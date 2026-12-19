@@ -34,7 +34,6 @@ namespace XG.Test.Plugin.Webserver.V1
 		{
 			var settings = new Settings();
 			settings.IrcPasswort = "irc-secret-1";
-			settings.JabberPassword = "jabber-secret-2";
 			settings.Password = "web-secret-3";
 			return settings;
 		}
@@ -49,27 +48,25 @@ namespace XG.Test.Plugin.Webserver.V1
 		{
 			var settings = Secrets();
 			string json = Json.Serialize(ConfigResource.From(settings));
-			foreach (string secret in new[] { "irc-secret-1", "jabber-secret-2", "web-secret-3" })
+			foreach (string secret in new[] { "irc-secret-1", "web-secret-3" })
 			{
 				Assert.IsFalse(json.Contains(secret), json);
 			}
 
 			var config = (JObject)Json.Parse(json);
 			Assert.IsTrue((bool)config["ircPasswordSet"]);
-			Assert.IsTrue((bool)config["jabberPasswordSet"]);
 			Assert.IsNull(config["password"]);
 			Assert.IsNull(config["ircPasswort"]);
 			Assert.IsNull(config["ircPassword"]);
-			Assert.IsNull(config["jabberPassword"]);
+			Assert.IsNull(config["jabberPasswordSet"]);
+			Assert.IsNull(config["useElasticSearch"]);
 			Assert.IsNotNull(config["webserverPort"]);
 			Assert.IsNotNull(config["maxDownloadSpeedInKB"]);
 			Assert.AreEqual(JTokenType.Array, config["fileHandlers"].Type);
 
 			settings.IrcPasswort = "";
-			settings.JabberPassword = "";
 			config = (JObject)Json.Parse(Json.Serialize(ConfigResource.From(settings)));
 			Assert.IsFalse((bool)config["ircPasswordSet"]);
-			Assert.IsFalse((bool)config["jabberPasswordSet"]);
 		}
 
 		[Test]
@@ -80,22 +77,20 @@ namespace XG.Test.Plugin.Webserver.V1
 			var errors = new List<string>();
 
 			// what a client sends back after a GET, with a changed nick
-			var update = Parse("{\"ircPassword\":\"\",\"jabberPassword\":null,\"ircNick\":\"lab-nick\",\"maxDownloads\":3," +
+			var update = Parse("{\"ircPassword\":\"\",\"ircNick\":\"lab-nick\",\"maxDownloads\":3," +
 				"\"fileHandlers\":[{\"regex\":\".*\",\"process\":{\"command\":\"rm\",\"arguments\":\"%PATH%\"}}],\"ircPasswordSet\":false,\"unknown\":1}", errors);
 			CollectionAssert.IsEmpty(errors);
 			update.ApplyTo(settings);
 
 			Assert.AreEqual("irc-secret-1", settings.IrcPasswort);
-			Assert.AreEqual("jabber-secret-2", settings.JabberPassword);
 			Assert.AreEqual("web-secret-3", settings.Password);
 			Assert.AreEqual("lab-nick", settings.IrcNick);
 			Assert.AreEqual(3, settings.MaxDownloads);
 			Assert.AreEqual(fileHandlers, settings.FileHandlers);
 
-			Parse("{\"ircPassword\":\"irc-new\",\"jabberPassword\":\"jabber-new\"}", errors).ApplyTo(settings);
+			Parse("{\"ircPassword\":\"irc-new\"}", errors).ApplyTo(settings);
 			CollectionAssert.IsEmpty(errors);
 			Assert.AreEqual("irc-new", settings.IrcPasswort);
-			Assert.AreEqual("jabber-new", settings.JabberPassword);
 			// the web password is not a field of the config
 			Parse("{\"password\":\"web-new\"}", errors).ApplyTo(settings);
 			Assert.AreEqual("web-secret-3", settings.Password);
@@ -122,7 +117,6 @@ namespace XG.Test.Plugin.Webserver.V1
 				"{\"webserverPort\":0}",
 				"{\"webserverPort\":65536}",
 				"{\"webserverPort\":\"5556\"}",
-				"{\"elasticSearchPort\":-1}",
 				"{\"maxDownloadSpeedInKB\":-5}",
 				"{\"maxDownloads\":-1}",
 				"{\"maxDownloads\":1.5}",
@@ -141,7 +135,7 @@ namespace XG.Test.Plugin.Webserver.V1
 			}
 
 			var valid = new List<string>();
-			Parse("{\"webserverPort\":1,\"elasticSearchPort\":65535,\"maxDownloadSpeedInKB\":0,\"maxDownloads\":0,\"useWebserver\":true}", valid);
+			Parse("{\"webserverPort\":65535,\"maxDownloadSpeedInKB\":0,\"maxDownloads\":0,\"useWebserver\":true}", valid);
 			CollectionAssert.IsEmpty(valid);
 		}
 	}

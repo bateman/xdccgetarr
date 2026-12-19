@@ -79,27 +79,11 @@
     <Reference Include="System.Xml" />
     <Reference Include="System.ComponentModel.DataAnnotations" />
     <Reference Include="System.Data" />
-    <Reference Include="Mono.Data.Sqlite" />
     <Reference Include="Db4objects.Db4o">
       <HintPath>..\packages\db4o-devel.8.1.184.15492\lib\net40\Db4objects.Db4o.dll</HintPath>
     </Reference>
-    <Reference Include="System.Data.SQLite">
-      <HintPath>..\packages\System.Data.SQLite.x86.1.0.94.1\lib\net45\System.Data.SQLite.dll</HintPath>
-    </Reference>
-    <Reference Include="System.Data.SQLite.Linq">
-      <HintPath>..\packages\System.Data.SQLite.x86.1.0.94.1\lib\net45\System.Data.SQLite.Linq.dll</HintPath>
-    </Reference>
-    <Reference Include="System.Data.SQLite.EF6">
-      <HintPath>..\packages\System.Data.SQLite.x86.1.0.94.1\lib\net45\System.Data.SQLite.EF6.dll</HintPath>
-    </Reference>
     <Reference Include="Quartz">
       <HintPath>..\packages\Quartz.2.2.4\lib\net40\Quartz.dll</HintPath>
-    </Reference>
-    <Reference Include="EntityFramework">
-      <HintPath>..\packages\EntityFramework.6.1.1\lib\net45\EntityFramework.dll</HintPath>
-    </Reference>
-    <Reference Include="EntityFramework.SqlServer">
-      <HintPath>..\packages\EntityFramework.6.1.1\lib\net45\EntityFramework.SqlServer.dll</HintPath>
     </Reference>
     <Reference Include="Common.Logging">
       <HintPath>..\packages\Common.Logging.2.1.2\lib\net40\Common.Logging.dll</HintPath>
@@ -137,7 +121,6 @@
     <Compile Include="Plugin\Irc\Parser\Types\XdccList.cs" />
     <Compile Include="Config\Properties\Settings.cs" />
     <Compile Include="Model\Extensions.cs" />
-    <Compile Include="Plugin\ElasticSearch\Object\Packet.cs" />
     <Compile Include="Plugin\Irc\Parser\Types\Dcc\Version.cs" />
     <Compile Include="Plugin\Irc\Parser\Types\Dcc\DownloadFromBot.cs" />
     <Compile Include="Plugin\Irc\Parser\Types\Xdcc\DccPending.cs" />
@@ -179,14 +162,6 @@
     <ProjectReference Include="..\XG.Model\XG.Model.csproj">
       <Project>{20384A6F-DEBE-438D-9B38-AD2AC36F5B21}</Project>
       <Name>XG.Model</Name>
-    </ProjectReference>
-    <ProjectReference Include="..\XG.Plugin.ElasticSearch\XG.Plugin.ElasticSearch.csproj">
-      <Project>{A1219CE4-01AC-4754-B620-CE281C8361D9}</Project>
-      <Name>XG.Plugin.ElasticSearch</Name>
-    </ProjectReference>
-    <ProjectReference Include="..\XG.Plugin.Import\XG.Plugin.Import.csproj">
-      <Project>{4D5707FE-5167-45DC-BFD7-A55E49757D0D}</Project>
-      <Name>XG.Plugin.Import</Name>
     </ProjectReference>
     <ProjectReference Include="..\XG.Plugin.Irc\XG.Plugin.Irc.csproj">
       <Project>{9BFA221A-262C-4474-81D1-BD0ABF84CA0E}</Project>

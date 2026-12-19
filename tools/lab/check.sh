@@ -170,8 +170,8 @@ done
 echo "ok   v1 reads: 403 without X-Requested-With, 400 for a search term with a line break"
 
 config=$(curl -sS -b "xg.password=$cookie" -H "X-Requested-With: lab" "$V/config")
-[[ $config == *'"ircPasswordSet":true'* && $config == *'"jabberPasswordSet":'* && $config == *'"webserverPort":15556'* ]] || fail "v1 config: $config"
-if grep -qiE 'xgisgreat|password123|"(password|ircPasswort|ircPassword|jabberPassword)"' <<<"$config"; then fail "v1 config shows a password: $config"; fi
+[[ $config == *'"ircPasswordSet":true'* && $config != *'"jabberPasswordSet"'* && $config != *'"useElasticSearch"'* && $config == *'"webserverPort":15556'* ]] || fail "v1 config: $config"
+if grep -qiE 'xgisgreat|password123|"(password|ircPasswort|ircPassword)"' <<<"$config"; then fail "v1 config shows a password: $config"; fi
 echo "ok   v1 config holds no password"
 
 # the messages hub sends what changes, as v1 resources

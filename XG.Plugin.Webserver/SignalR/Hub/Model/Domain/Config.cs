@@ -35,22 +35,15 @@ namespace XG.Plugin.Webserver.SignalR.Hub.Model.Domain
 		#region VARIABLES
 
 		public bool AutoRegisterNickserv { get; set; }
-		public string ElasticSearchHost { get; set; }
-		public int ElasticSearchPort { get; set; }
 		public bool EnableMultiDownloads { get; set; }
 		public IEnumerable<FileHandler> FileHandlers { get; set; }
 		public string IrcNick { get; set; }
 		public string IrcPasswort { get; set; }
 		public string IrcRegisterEmail { get; set; }
-		public string JabberPassword { get; set; }
-		public string JabberServer { get; set; }
-		public string JabberUser { get; set; }
 		public int MaxDownloadSpeedInKB { get; set; }
 		public string Password { get; set; }
 		public string ReadyPath { get; set; }
 		public string TempPath { get; set; }
-		public bool UseElasticSearch { get; set; }
-		public bool UseJabberClient { get; set; }
 		public bool UseWebserver { get; set; }
 		public int WebserverPort { get; set; }
 		public int MaxDownloads { get; set; }

@@ -157,21 +157,14 @@ export interface FileHandler {
 // The settings without secrets: the *PasswordSet flags instead of the passwords
 export interface XgConfig {
   autoRegisterNickserv: boolean;
-  elasticSearchHost?: string | null;
-  elasticSearchPort: number;
   fileHandlers: FileHandler[];
   ircNick?: string | null;
   ircPasswordSet: boolean;
   ircRegisterEmail?: string | null;
-  jabberPasswordSet: boolean;
-  jabberServer?: string | null;
-  jabberUser?: string | null;
   // per download, in units of 1000 bytes per second; 0 for no limit
   maxDownloadSpeedInKB: number;
   readyPath?: string | null;
   tempPath?: string | null;
-  useElasticSearch: boolean;
-  useJabberClient: boolean;
   useWebserver: boolean;
   webserverPort: number;
   // 0 for no limit
@@ -180,10 +173,9 @@ export interface XgConfig {
 
 // A PUT /config: a field left out keeps its value, and so does an empty password
 export type ConfigUpdate = Partial<
-  Omit<XgConfig, 'fileHandlers' | 'ircPasswordSet' | 'jabberPasswordSet'>
+  Omit<XgConfig, 'fileHandlers' | 'ircPasswordSet'>
 > & {
   ircPassword?: string;
-  jabberPassword?: string;
 };
 
 export interface ApiKey {

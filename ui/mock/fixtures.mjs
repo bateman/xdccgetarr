@@ -102,12 +102,12 @@ const notifications = Array.from({ length: 74 }, (_, i) => {
 
 // the settings without secrets, as GET /config answers them
 const config = {
-  autoRegisterNickserv: false, elasticSearchHost: '', elasticSearchPort: 0,
+  autoRegisterNickserv: false,
   fileHandlers: [
     { regex: '\\.(rar|zip)$', process: { command: '/usr/bin/unrar', arguments: 'x %PATH%%FILE% %PATH%', next: { command: '/bin/rm', arguments: '%PATH%%FILE%', next: null } } },
   ],
-  ircNick: 'xg-example', ircPasswordSet: true, ircRegisterEmail: 'xg@example.org', jabberPasswordSet: false, jabberServer: '', jabberUser: '',
-  maxDownloadSpeedInKB: 0, readyPath: '/downloads/', tempPath: '/config/temp/', useElasticSearch: false, useJabberClient: false,
+  ircNick: 'xg-example', ircPasswordSet: true, ircRegisterEmail: 'xg@example.org',
+  maxDownloadSpeedInKB: 0, readyPath: '/downloads/', tempPath: '/config/temp/',
   useWebserver: true, webserverPort: 5556, maxDownloads: 3,
 };
 
@@ -207,10 +207,9 @@ export function fixtures(method, route, body) {
   if (method === 'GET' && path === '/config') return config;
   if (method === 'PUT' && path === '/config') {
     // as XG: the file handlers and the flags are not changed, an empty password keeps the old one
-    const { fileHandlers, ircPasswordSet, jabberPasswordSet, ircPassword, jabberPassword, ...rest } = body ?? {};
+    const { fileHandlers, ircPasswordSet, ircPassword, ...rest } = body ?? {};
     Object.assign(config, rest);
     if (ircPassword) config.ircPasswordSet = true;
-    if (jabberPassword) config.jabberPasswordSet = true;
     return config;
   }
   if (method === 'GET' && path === '/apikeys') return [...apiKeys].sort((a, b) => a.name.localeCompare(b.name));

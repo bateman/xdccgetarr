@@ -27,27 +27,20 @@ using XG.Config.Properties;
 namespace XG.Plugin.Webserver.V1
 {
 	/// <summary>
-	/// The settings of the config hub without a single secret: whether the IRC and Jabber
-	/// passwords are set instead of their values, never the web password. The file handlers
+	/// The settings of the config hub without a single secret: whether the IRC password
+	/// is set instead of its value, never the web password. The file handlers
 	/// are shown but not changed: they run commands after every download.
 	/// </summary>
 	public class ConfigResource
 	{
 		public bool AutoRegisterNickserv { get; set; }
-		public string ElasticSearchHost { get; set; }
-		public int ElasticSearchPort { get; set; }
 		public IEnumerable<FileHandler> FileHandlers { get; set; }
 		public string IrcNick { get; set; }
 		public bool IrcPasswordSet { get; set; }
 		public string IrcRegisterEmail { get; set; }
-		public bool JabberPasswordSet { get; set; }
-		public string JabberServer { get; set; }
-		public string JabberUser { get; set; }
 		public int MaxDownloadSpeedInKB { get; set; }
 		public string ReadyPath { get; set; }
 		public string TempPath { get; set; }
-		public bool UseElasticSearch { get; set; }
-		public bool UseJabberClient { get; set; }
 		public bool UseWebserver { get; set; }
 		public int WebserverPort { get; set; }
 		public int MaxDownloads { get; set; }
@@ -66,20 +59,13 @@ namespace XG.Plugin.Webserver.V1
 			return new ConfigResource
 			{
 				AutoRegisterNickserv = aSettings.AutoRegisterNickserv,
-				ElasticSearchHost = aSettings.ElasticSearchHost,
-				ElasticSearchPort = aSettings.ElasticSearchPort,
 				FileHandlers = fileHandlers ?? new FileHandler[0],
 				IrcNick = aSettings.IrcNick,
 				IrcPasswordSet = !string.IsNullOrEmpty(aSettings.IrcPasswort),
 				IrcRegisterEmail = aSettings.IrcRegisterEmail,
-				JabberPasswordSet = !string.IsNullOrEmpty(aSettings.JabberPassword),
-				JabberServer = aSettings.JabberServer,
-				JabberUser = aSettings.JabberUser,
 				MaxDownloadSpeedInKB = aSettings.MaxDownloadSpeedInKB,
 				ReadyPath = aSettings.ReadyPath,
 				TempPath = aSettings.TempPath,
-				UseElasticSearch = aSettings.UseElasticSearch,
-				UseJabberClient = aSettings.UseJabberClient,
 				UseWebserver = aSettings.UseWebserver,
 				WebserverPort = aSettings.WebserverPort,
 				MaxDownloads = aSettings.MaxDownloads
@@ -89,25 +75,18 @@ namespace XG.Plugin.Webserver.V1
 
 	/// <summary>
 	/// A PUT of the config: every field is optional, a missing one keeps its value, and so does an
-	/// empty ircPassword or jabberPassword. Fields it does not know, the file handlers and the
+	/// empty ircPassword. Fields it does not know, the file handlers and the
 	/// *Set flags of GET are ignored, so the client can send back what it got.
 	/// </summary>
 	public class ConfigUpdate
 	{
 		public bool? AutoRegisterNickserv { get; private set; }
-		public string ElasticSearchHost { get; private set; }
-		public int? ElasticSearchPort { get; private set; }
 		public string IrcNick { get; private set; }
 		public string IrcPassword { get; private set; }
 		public string IrcRegisterEmail { get; private set; }
-		public string JabberPassword { get; private set; }
-		public string JabberServer { get; private set; }
-		public string JabberUser { get; private set; }
 		public int? MaxDownloadSpeedInKB { get; private set; }
 		public string ReadyPath { get; private set; }
 		public string TempPath { get; private set; }
-		public bool? UseElasticSearch { get; private set; }
-		public bool? UseJabberClient { get; private set; }
 		public bool? UseWebserver { get; private set; }
 		public int? WebserverPort { get; private set; }
 		public int? MaxDownloads { get; private set; }
@@ -121,19 +100,12 @@ namespace XG.Plugin.Webserver.V1
 			var update = new ConfigUpdate
 			{
 				AutoRegisterNickserv = reader.Bool("autoRegisterNickserv"),
-				ElasticSearchHost = reader.String("elasticSearchHost"),
-				ElasticSearchPort = reader.Int("elasticSearchPort", 1, 65535),
 				IrcNick = reader.String("ircNick"),
 				IrcPassword = reader.String("ircPassword"),
 				IrcRegisterEmail = reader.String("ircRegisterEmail"),
-				JabberPassword = reader.String("jabberPassword"),
-				JabberServer = reader.String("jabberServer"),
-				JabberUser = reader.String("jabberUser"),
 				MaxDownloadSpeedInKB = reader.Int("maxDownloadSpeedInKB", 0, int.MaxValue),
 				ReadyPath = reader.String("readyPath"),
 				TempPath = reader.String("tempPath"),
-				UseElasticSearch = reader.Bool("useElasticSearch"),
-				UseJabberClient = reader.Bool("useJabberClient"),
 				UseWebserver = reader.Bool("useWebserver"),
 				WebserverPort = reader.Int("webserverPort", 1, 65535),
 				MaxDownloads = reader.Int("maxDownloads", 0, int.MaxValue)
@@ -152,19 +124,12 @@ namespace XG.Plugin.Webserver.V1
 		public void ApplyTo(Settings aSettings)
 		{
 			if (AutoRegisterNickserv.HasValue) aSettings.AutoRegisterNickserv = AutoRegisterNickserv.Value;
-			if (ElasticSearchHost != null) aSettings.ElasticSearchHost = ElasticSearchHost;
-			if (ElasticSearchPort.HasValue) aSettings.ElasticSearchPort = ElasticSearchPort.Value;
 			if (IrcNick != null) aSettings.IrcNick = IrcNick.Trim();
 			if (!string.IsNullOrEmpty(IrcPassword)) aSettings.IrcPasswort = IrcPassword;
 			if (IrcRegisterEmail != null) aSettings.IrcRegisterEmail = IrcRegisterEmail;
-			if (!string.IsNullOrEmpty(JabberPassword)) aSettings.JabberPassword = JabberPassword;
-			if (JabberServer != null) aSettings.JabberServer = JabberServer;
-			if (JabberUser != null) aSettings.JabberUser = JabberUser;
 			if (MaxDownloadSpeedInKB.HasValue) aSettings.MaxDownloadSpeedInKB = MaxDownloadSpeedInKB.Value;
 			if (ReadyPath != null) aSettings.ReadyPath = SignalR.Hub.ConfigHub.NormalizeFolder(ReadyPath, aSettings.ReadyPath);
 			if (TempPath != null) aSettings.TempPath = SignalR.Hub.ConfigHub.NormalizeFolder(TempPath, aSettings.TempPath);
-			if (UseElasticSearch.HasValue) aSettings.UseElasticSearch = UseElasticSearch.Value;
-			if (UseJabberClient.HasValue) aSettings.UseJabberClient = UseJabberClient.Value;
 			if (UseWebserver.HasValue) aSettings.UseWebserver = UseWebserver.Value;
 			if (WebserverPort.HasValue) aSettings.WebserverPort = WebserverPort.Value;
 			if (MaxDownloads.HasValue) aSettings.MaxDownloads = MaxDownloads.Value;

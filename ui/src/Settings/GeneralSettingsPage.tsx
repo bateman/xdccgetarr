@@ -18,17 +18,15 @@ import styles from './Settings.module.css';
 
 const RESTART = 'XG uses it after a restart.';
 
-// The fields of the form. Left out on purpose: the Jabber settings (this build of XG
-// never starts its Jabber plugin) and useWebserver (off, XG would start without this
-// interface and without the API of Prowlarr, Sonarr and Radarr).
-const TEXT_FIELDS = ['tempPath', 'readyPath', 'ircNick', 'ircRegisterEmail', 'elasticSearchHost'] as const;
+// The fields of the form. Left out on purpose: useWebserver (off, XG would start without
+// this interface and without the API of Prowlarr, Sonarr and Radarr).
+const TEXT_FIELDS = ['tempPath', 'readyPath', 'ircNick', 'ircRegisterEmail'] as const;
 const NUMBER_FIELDS = {
   maxDownloadSpeedInKB: [0, 2147483647],
   maxDownloads: [0, 2147483647],
   webserverPort: [1, 65535],
-  elasticSearchPort: [1, 65535],
 } as const;
-const CHECK_FIELDS = ['autoRegisterNickserv', 'useElasticSearch'] as const;
+const CHECK_FIELDS = ['autoRegisterNickserv'] as const;
 
 type TextField = (typeof TEXT_FIELDS)[number];
 type NumberField = keyof typeof NUMBER_FIELDS;
@@ -58,7 +56,7 @@ function changesOf(config: XgConfig, draft: Draft) {
     }
   });
 
-  // only what changed is checked: XG keeps a port 0 for Elasticsearch until it is used
+  // only what changed is checked
   (Object.keys(NUMBER_FIELDS) as NumberField[]).forEach((name) => {
     const [min, max] = NUMBER_FIELDS[name];
     const value = Number(draft[name]);
@@ -267,21 +265,6 @@ function ConfigForm({ config }: { config: XgConfig }) {
           error={errors.webserverPort}
         >
           {text('webserverPort', 'number')}
-        </Setting>
-      </FieldSet>
-
-      <FieldSet legend="Elasticsearch">
-        <Setting name="useElasticSearch" label="Use Elasticsearch" help={RESTART}>
-          <CheckInput
-            id="useElasticSearch"
-            name="useElasticSearch"
-            value={draft.useElasticSearch}
-            onChange={change}
-          />
-        </Setting>
-        <Setting name="elasticSearchHost" label="Host">{text('elasticSearchHost')}</Setting>
-        <Setting name="elasticSearchPort" label="Port" error={errors.elasticSearchPort}>
-          {text('elasticSearchPort', 'number')}
         </Setting>
       </FieldSet>
 

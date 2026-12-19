@@ -34,6 +34,10 @@ Bots of networks that keep their lists to themselves can be replayed too:
 answer "XDCC SEARCH <words>" like iroffer-dinoex in Italian, with every pack whose
 name contains the words as typed, or "non ho trovato nulla".
 
+"announce_gap" waits that many seconds after each announcement line. XG keeps the
+time of an announcement in whole seconds, so a gap over a second gives every
+packet a time of its own, and searches sorted by it a fixed order.
+
 Usage: fakeirc.py lab.json
 All events are written as JSON lines to stdout so tests can assert on them.
 """
@@ -313,6 +317,7 @@ class Network:
     def __init__(self, config):
         self.channel = config.get("channel", "#lab")
         self.announce_every = config.get("announce_every", 30)
+        self.announce_gap = config.get("announce_gap", 0)
         self.bots = {b["nick"].lower(): Bot(self, b) for b in config["bots"]}
         self.users = []
 
@@ -382,6 +387,8 @@ class Network:
             for bot in self.bots.values():
                 for text in bot.announce_lines():
                     await user.send(":%s!bot@%s PRIVMSG %s :%s" % (bot.nick, SERVER, self.channel, text))
+                    if self.announce_gap:
+                        await asyncio.sleep(self.announce_gap)
             await asyncio.sleep(self.announce_every)
 
 

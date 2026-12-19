@@ -55,6 +55,35 @@ that are in the channel, sizes included, no subtitles, and no bot gets a questio
 across two bots offering the same file and with a passive bot, and fails unless
 XG resumes and the finished files are complete and byte-identical.
 
+`tools/lab/check-compat.sh <build dir>` pins what the Newznab and SABnzbd APIs
+answer Prowlarr, Sonarr and Radarr, so a new library or runtime can be shown to
+give them the same answers. On a network of its own (`scenarios/compat.json`: a
+bot that sends, one that never answers, every packet announced once) it asks
+for the caps, the RSS feeds, searches, pages, NZBs and errors, then adds, lists,
+retries and deletes jobs (one completed, one failed, two queued). The status,
+the headers a client reads (Content-Type, Content-Disposition, Content-Encoding,
+Location, Retry-After, Set-Cookie) and the body of every answer must be the
+same, byte for byte, as in `compat/<api>/<name>.txt`. Only what differs from run
+to run is replaced: packet GUIDs by `{packet:BOT#PACK}`, job ids by `{job:N}` in
+the order they first appear, the API key by `{apikey}`, the state folder by
+`{state}`, publish dates by `{date}`, the finish and download times of the
+history by `{unixtime}` and `{seconds}`. A difference is printed as a unified
+diff and fails the check. Every run keeps its answers, the raw responses and
+the logs in `$XG_COMPAT_OUT` (a temporary folder by default); the Lab workflow
+uploads them as the `compat-answers` artifact when the check fails.
+
+When a change is meant to change an answer, record them again, read the diff and
+commit the new files with the change:
+
+```bash
+# with Mono: writes tools/lab/compat/
+tools/lab/check-compat.sh --record /tmp/xg-head
+# or from the failed Lab run of the branch
+gh run download <run id> -R bateman/xdccgetarr -n compat-answers -D /tmp/compat-answers
+rm -r tools/lab/compat && cp -r /tmp/compat-answers/answers tools/lab/compat
+git diff tools/lab/compat
+```
+
 The lab API key is `0b1f5e2a-6c3d-4e7f-9a8b-1c2d3e4f5a6b` (override with
 `XG_LAB_API_KEY`), so the Newznab and SABnzbd APIs can be driven with curl
 exactly like Prowlarr, Sonarr and Radarr do.
@@ -66,7 +95,8 @@ Files:
 - `XgLab.cs` – starts XG like XG.Application, seeds the lab server and API key
 - `kernel32shim.c` – lets the NuGet db4o build run on Linux Mono
 - `build.sh`, `run.sh`, `stop.sh`, `check.sh`, `check-resume.sh`, `check-search.sh`,
-  `check-index.sh`, `torture.py`
+  `check-index.sh`, `check-compat.sh`, `torture.py`
+- `compat/` – the answers `check-compat.sh` expects
 
 Builds before the first-start fix may crash once while creating `xgsnapshots.db`
 (an existing issue in the RRD code); starting them again works.

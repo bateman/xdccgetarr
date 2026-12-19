@@ -1,0 +1,21 @@
+{
+  "_comment": "check-compat.sh: announced once, 1.5s apart, so every packet has its own publish second and the answers a fixed order",
+  "port": 16667,
+  "channel": "#lab",
+  "announce_every": 86400,
+  "announce_gap": 1.5,
+  "bots": [
+    { "nick": "LAB-COMPAT", "mode": "good", "ports": [46001],
+      "packs": [ { "id": 1, "name": "Compat.Show.S01E01.720p.mkv", "size": 1048576 },
+                 { "id": 2, "name": "Compat.Show.S01E02.720p.mkv", "size": 1048576 },
+                 { "id": 3, "name": "Compat.Show.S01E02.720p.srt", "size": 65536 },
+                 { "id": 4, "name": "Compat.Show.S02E01.1080p.mkv", "size": 2097152 },
+                 { "id": 5, "name": "Compat.Show.2x02.ITA.mkv", "size": 2097152 },
+                 { "id": 6, "name": "Compat.Movie.2021.1080p.mkv", "size": 3145728 },
+                 { "id": 7, "name": "Compat.Movie.2021.720p.CAM.mkv", "size": 1048576 },
+                 { "id": 8, "name": "Tom.&.Jerry's.Café.2019.720p.mkv", "size": 1048576 } ] },
+    { "nick": "LAB-COMPAT-SILENT", "mode": "silent",
+      "packs": [ { "id": 1, "name": "Compat.Silent.Movie.2020.1080p.mkv", "size": 2097152 },
+                 { "id": 2, "name": "Compat.Silent.S01E01.720p.mkv", "size": 1048576 } ] }
+  ]
+}

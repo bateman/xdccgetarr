@@ -1,3 +1,4 @@
+/* modified for XDCCGetarr on 2026-12-20: the primary bar has its own text colour. */
 .container {
   position: relative;
   overflow: hidden;
@@ -47,6 +48,11 @@
 .frontTextContainer {
   z-index: 1;
   color: var(--progressBarFrontTextColor);
+}
+
+/* the lime bar wants dark text */
+.frontTextContainer.primary {
+  color: var(--progressBarPrimaryTextColor, var(--progressBarFrontTextColor));
 }
 
 .backTextContainer {

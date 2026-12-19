@@ -56,6 +56,29 @@ const history = Array.from({ length: 57 }, (_, i) => {
   };
 });
 
+// [type, object 1, its parent, object 2]: a packet of its bot, a channel of its server
+const events = [
+  ['packetCompleted', 'Example.Movie.2002.iTALiAN.1080p.WEB-DL.x264-EX.mkv', 'EX|Film|03'],
+  ['botConnected', 'Example.Movie.2002.iTALiAN.1080p.WEB-DL.x264-EX.mkv', 'EX|Film|03'],
+  ['packetRequested', 'Example.Movie.2002.iTALiAN.1080p.WEB-DL.x264-EX.mkv', 'EX|Film|03'],
+  ['channelJoined', '#example', 'irc.example-files.org'],
+  ['serverConnected', 'irc.example-files.org'],
+  ['serverConnectFailed', 'irc.example-net.it'],
+  ['channelBanned', '#example-ita', 'irc.example-net.it'],
+  ['botConnectFailed', 'Example.Show.1x05.ITA.WEBRip.x264-EX.mkv', 'EX|Serie|01'],
+  ['packetFileMismatch', 'Example.Show.1x06.ITA.WEBRip.x264-EX.mkv', 'EX|Serie|01', 'Example.Show.1x06.ITA.WEBRip.x264-EX (1).mkv'],
+  ['channelParted', '#example-old', 'irc.example-files.org'],
+  ['fileFinishFailed', 'Example.Movie.1999.iTALiAN.720p.BluRay.x264-EX.mkv'],
+  ['packetRemoved', 'Example.Movie.1998.iTALiAN.720p.BluRay.x264-EX.mkv', 'EX|Film|02'],
+];
+const notifications = Array.from({ length: 74 }, (_, i) => {
+  const [type, objectName1, parentName1 = null, objectName2 = null] = events[i % events.length];
+  return {
+    guid: `n${i}`, type, time: new Date(Date.UTC(2026, 11, 19, 21, 30) - i * 11 * 60_000).toISOString(),
+    objectName1, parentName1, objectName2, parentName2: null,
+  };
+});
+
 function paged(records, params, sortKey) {
   const page = Number(params.get('page') ?? 1);
   const pageSize = Number(params.get('pageSize') ?? 50);
@@ -96,5 +119,6 @@ export function fixtures(method, route, body) {
   if (method === 'POST' && path === '/release') return {};
   if (method === 'GET' && path === '/files') return files;
   if (method === 'GET' && path === '/history') return paged(history, params, 'completed');
+  if (method === 'GET' && path === '/notifications') return paged(notifications, params, 'time');
   return undefined;
 }

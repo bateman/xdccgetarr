@@ -16,6 +16,7 @@ import HistoryPage from 'Activity/HistoryPage';
 import QueuePage from 'Activity/QueuePage';
 import NetworksPage from 'Network/NetworksPage';
 import SearchPage from 'Search/SearchPage';
+import EventsPage from 'System/EventsPage';
 import StatusPage from 'System/StatusPage';
 
 // The UI is served under /v2/ until it replaces the old one (vite.config.ts)
@@ -65,7 +66,7 @@ export function AppRoutes() {
         <Route path="/activity/history" element={<HistoryPage />} />
         <Route path="/settings/*" element={<PlaceholderPage title="Settings" />} />
         <Route path="/system/status" element={<StatusPage />} />
-        <Route path="/system/events" element={<PlaceholderPage title="Events" />} />
+        <Route path="/system/events" element={<EventsPage />} />
         <Route path="*" element={<PlaceholderPage title="This page" />} />
       </Routes>
     </Page>

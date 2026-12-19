@@ -140,3 +140,25 @@ describe('HistoryPage', () => {
     expect(String(fetchMock.mock.calls.find(([url]) => String(url).startsWith('/api/v1/history'))?.[0])).toContain('page=1');
   });
 });
+
+describe('EventsPage', () => {
+  it('words the event types and names what they are about', async () => {
+    mockApi((method, path) =>
+      method === 'GET' && path.startsWith('/notifications?')
+        ? {
+            page: 1, pageSize: 50, totalRecords: 3, records: [
+              { guid: 'n1', type: 'channelBanned', time: '2026-12-19T20:00:00Z', objectName1: '#example', parentName1: 'irc.example.org' },
+              { guid: 'n2', type: 'packetCompleted', time: '2026-12-19T19:00:00Z', objectName1: 'Example.2026.mkv', parentName1: 'EX|Film|01' },
+              { guid: 'n3', type: 'somethingNew', time: null },
+            ],
+          }
+        : undefined
+    );
+    renderAt('/system/events');
+    expect(await screen.findByText('Banned from the channel')).toBeTruthy();
+    expect(screen.getByText('#example (irc.example.org)')).toBeTruthy();
+    expect(screen.getByText('Packet is complete')).toBeTruthy();
+    expect(screen.getByText('Example.2026.mkv (EX|Film|01)')).toBeTruthy();
+    expect(screen.getByText('Something new')).toBeTruthy();
+  });
+});

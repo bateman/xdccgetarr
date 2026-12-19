@@ -1,6 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, query } from './client';
-import { HistoryItem, Packet, Paged, Release, Server, SystemStatus, XgFile } from './types';
+import {
+  HistoryItem,
+  Packet,
+  Paged,
+  Release,
+  Server,
+  SystemStatus,
+  XgFile,
+  XgNotification,
+} from './types';
 
 export function useAuth() {
   return useQuery({
@@ -128,6 +137,15 @@ export function useHistory(page: number, pageSize: number) {
   return useQuery({
     queryKey: ['history', page, pageSize],
     queryFn: () => api<Paged<HistoryItem>>('GET', `/history${query({ page, pageSize })}`),
+    placeholderData: (previous) => previous,
+  });
+}
+
+// What happened on IRC and to the downloads, newest first
+export function useNotifications(page: number, pageSize: number) {
+  return useQuery({
+    queryKey: ['notifications', page, pageSize],
+    queryFn: () => api<Paged<XgNotification>>('GET', `/notifications${query({ page, pageSize })}`),
     placeholderData: (previous) => previous,
   });
 }

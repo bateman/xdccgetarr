@@ -106,3 +106,37 @@ export interface HistoryItem {
   // the file path, only for completed jobs
   storage?: string | null;
 }
+
+// Notification.Types of XG, camelCase
+export type NotificationType =
+  | 'none'
+  | 'packetCompleted'
+  | 'packetIncomplete'
+  | 'packetBroken'
+  | 'packetFileMismatch'
+  | 'packetNameDifferent'
+  | 'packetRequested'
+  | 'packetRemoved'
+  | 'fileCompleted'
+  | 'fileFinishFailed'
+  | 'serverConnected'
+  | 'serverConnectFailed'
+  | 'channelJoined'
+  | 'channelJoinFailed'
+  | 'channelBanned'
+  | 'channelParted'
+  | 'channelKicked'
+  | 'botConnected'
+  | 'botConnectFailed'
+  | 'botSubmittedWrongData';
+
+// object 1 is a packet (its parent the bot), a channel (the server), a server or a file
+export interface XgNotification {
+  guid: string;
+  type: NotificationType;
+  time?: string | null;
+  objectName1?: string | null;
+  parentName1?: string | null;
+  objectName2?: string | null;
+  parentName2?: string | null;
+}

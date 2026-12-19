@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, query } from './client';
-import { Packet, Paged, Release, Server, SystemStatus, XgFile } from './types';
+import { HistoryItem, Packet, Paged, Release, Server, SystemStatus, XgFile } from './types';
 
 export function useAuth() {
   return useQuery({
@@ -120,5 +120,14 @@ export function useRemoveFile() {
   return useMutation({
     mutationFn: (guid: string) => api<void>('DELETE', `/files/${guid}`),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['files'] }),
+  });
+}
+
+// The finished SABnzbd jobs, newest first
+export function useHistory(page: number, pageSize: number) {
+  return useQuery({
+    queryKey: ['history', page, pageSize],
+    queryFn: () => api<Paged<HistoryItem>>('GET', `/history${query({ page, pageSize })}`),
+    placeholderData: (previous) => previous,
   });
 }

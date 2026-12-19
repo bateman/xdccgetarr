@@ -12,6 +12,7 @@ import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import Page from 'Components/Page/Page';
 import PlaceholderPage from 'Components/Page/PlaceholderPage';
 import LoginPage from 'Login/LoginPage';
+import HistoryPage from 'Activity/HistoryPage';
 import QueuePage from 'Activity/QueuePage';
 import NetworksPage from 'Network/NetworksPage';
 import SearchPage from 'Search/SearchPage';
@@ -61,7 +62,7 @@ export function AppRoutes() {
         <Route path="/" element={<SearchPage />} />
         <Route path="/networks" element={<NetworksPage />} />
         <Route path="/activity/queue" element={<QueuePage />} />
-        <Route path="/activity/history" element={<PlaceholderPage title="History" />} />
+        <Route path="/activity/history" element={<HistoryPage />} />
         <Route path="/settings/*" element={<PlaceholderPage title="Settings" />} />
         <Route path="/system/status" element={<StatusPage />} />
         <Route path="/system/events" element={<PlaceholderPage title="Events" />} />

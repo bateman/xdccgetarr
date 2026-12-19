@@ -117,3 +117,26 @@ describe('packet columns', () => {
     sortable.forEach((name) => expect(PACKET_SORT_KEYS).toContain(name));
   });
 });
+
+describe('HistoryPage', () => {
+  it('shows finished jobs, with the reason of a failed one', async () => {
+    const fetchMock = mockApi((method, path) =>
+      method === 'GET' && path.startsWith('/history?')
+        ? {
+            page: 1, pageSize: 50, totalRecords: 2, records: [
+              { nzoId: 'a', name: 'Example.Show.1x01.mkv', category: 'sonarr', client: 'Sonarr', status: 'completed', size: 1073741824, completed: '2026-12-19T20:00:00Z' },
+              { nzoId: 'b', name: 'Example.2026.mkv', category: 'radarr', client: null, status: 'failed', size: 0, completed: '2026-12-19T19:00:00Z', failMessage: 'The bot only offers passive DCC transfers' },
+            ],
+          }
+        : undefined
+    );
+    renderAt('/activity/history');
+    expect(await screen.findByText('Example.Show.1x01.mkv')).toBeTruthy();
+    expect(screen.getByText('sonarr')).toBeTruthy();
+    expect(screen.getByText('1.0 GB')).toBeTruthy();
+    expect(screen.getByTitle('Completed')).toBeTruthy();
+    expect(screen.getByTitle('Failed')).toBeTruthy();
+    expect(screen.getByText('The bot only offers passive DCC transfers')).toBeTruthy();
+    expect(String(fetchMock.mock.calls.find(([url]) => String(url).startsWith('/api/v1/history'))?.[0])).toContain('page=1');
+  });
+});

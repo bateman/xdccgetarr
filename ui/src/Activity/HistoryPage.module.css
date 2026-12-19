@@ -1,0 +1,27 @@
+.name {
+  overflow-wrap: anywhere;
+}
+
+/* the reason a job failed: often a sentence, it wraps */
+.message {
+  composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
+
+  min-width: 220px;
+  color: var(--inkSoft);
+  white-space: normal;
+}
+
+.empty {
+  color: var(--inkMuted);
+}
+
+@media (--breakpointSmall) {
+  .message {
+    min-width: 0;
+  }
+
+  /* a completed job has no message: no empty line on its card */
+  .message:empty {
+    display: none;
+  }
+}

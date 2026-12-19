@@ -32,6 +32,36 @@ const files = [
   },
 ];
 
+// newest first, as XG sends it; every fifth one failed
+const failures = [
+  "The bot EX|Film|02 did not answer XG's requests for 15 minutes",
+  'XG could not open the file transfer from the bot, even after asking again 3 times',
+  'The bot only offers passive DCC transfers',
+];
+const history = Array.from({ length: 57 }, (_, i) => {
+  const failed = i % 5 === 3;
+  const show = i % 2 === 0;
+  const finished = Date.UTC(2026, 11, 19, 21, 0) - i * 47 * 60_000;
+  return {
+    nzoId: `xg_h${i}`,
+    name: show ? `Example.Show.2x${String(10 - (i % 10)).padStart(2, '0')}.iTALiAN.1080p.WEB-DL.x264-EX.mkv` : `Example.Movie.${1990 + i}.iTALiAN.1080p.BluRay.x264-EX.mkv`,
+    category: show ? 'sonarr' : 'radarr',
+    client: i > 50 ? null : show ? 'Sonarr' : 'Radarr',
+    status: failed ? 'failed' : 'completed',
+    size: 420_000_000 + i * 53_000_000,
+    added: new Date(finished - 25 * 60_000).toISOString(),
+    completed: new Date(finished).toISOString(),
+    failMessage: failed ? failures[i % failures.length] : null,
+    storage: failed ? null : `/downloads/${show ? 'sonarr' : 'radarr'}/file${i}.mkv`,
+  };
+});
+
+function paged(records, params, sortKey) {
+  const page = Number(params.get('page') ?? 1);
+  const pageSize = Number(params.get('pageSize') ?? 50);
+  return { page, pageSize, sortKey, sortDirection: 'descending', totalRecords: records.length, records: records.slice((page - 1) * pageSize, page * pageSize) };
+}
+
 export function fixtures(method, route, body) {
   const [path, search = ''] = route.split('?');
   const params = new URLSearchParams(search);
@@ -65,5 +95,6 @@ export function fixtures(method, route, body) {
   }
   if (method === 'POST' && path === '/release') return {};
   if (method === 'GET' && path === '/files') return files;
+  if (method === 'GET' && path === '/history') return paged(history, params, 'completed');
   return undefined;
 }

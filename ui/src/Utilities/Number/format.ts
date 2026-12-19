@@ -36,3 +36,8 @@ export function formatDuration(seconds: number | undefined | null) {
 export function percent(part: number, whole: number) {
   return whole > 0 ? Math.min(100, (part / whole) * 100) : 0;
 }
+
+// A date of the API in local time; '' for one that never happened
+export function formatTime(iso: string | undefined | null) {
+  return iso ? new Date(iso).toLocaleString() : '';
+}

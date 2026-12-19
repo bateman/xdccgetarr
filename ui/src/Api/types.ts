@@ -90,3 +90,19 @@ export interface XgFile {
   state: 'downloading' | 'incomplete';
   arrJob?: ArrJob | null;
 }
+
+export interface HistoryItem {
+  nzoId: string;
+  name: string;
+  category: string;
+  // the User-Agent name of the *arr that added it; null for older jobs
+  client?: string | null;
+  status: 'completed' | 'failed' | 'active';
+  size: number;
+  added?: string | null;
+  completed?: string | null;
+  // only for failed jobs
+  failMessage?: string | null;
+  // the file path, only for completed jobs
+  storage?: string | null;
+}

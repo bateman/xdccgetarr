@@ -13,6 +13,7 @@ import TableRow from 'Components/Table/TableRow';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import { icons, kinds } from 'Helpers/Props';
 import { formatBytes, formatDuration, formatSpeed, percent } from 'Utilities/Number/format';
+import breakableName from 'Utilities/String/breakableName';
 import styles from './QueuePage.module.css';
 
 const columns: Column[] = [
@@ -44,12 +45,12 @@ function QueuePage() {
             <TableBody>
               {data.map((file) => (
                 <TableRow key={file.guid}>
-                  <TableRowCell>
-                    <span className={styles.name}>{file.name}</span>
+                  <TableRowCell data-cell="name">
+                    <span className={styles.name}>{breakableName(file.name)}</span>
                   </TableRowCell>
-                  <TableRowCell>{file.arrJob ? file.arrJob.category : 'manual'}</TableRowCell>
-                  <TableRowCell>{file.botName}</TableRowCell>
-                  <TableRowCell>
+                  <TableRowCell data-label="For">{file.arrJob ? file.arrJob.category : 'manual'}</TableRowCell>
+                  <TableRowCell data-label="Bot">{file.botName}</TableRowCell>
+                  <TableRowCell data-cell="wide">
                     <div className={styles.progress}>
                       <ProgressBar
                       progress={percent(file.currentSize, file.size)}
@@ -59,12 +60,12 @@ function QueuePage() {
                       />
                     </div>
                   </TableRowCell>
-                  <TableRowCell>
+                  <TableRowCell data-label="Size">
                     {formatBytes(file.currentSize)} / {formatBytes(file.size)}
                   </TableRowCell>
-                  <TableRowCell>{formatSpeed(file.speed)}</TableRowCell>
-                  <TableRowCell>{formatDuration(file.timeMissing)}</TableRowCell>
-                  <TableRowCell>
+                  <TableRowCell data-label="Speed">{formatSpeed(file.speed)}</TableRowCell>
+                  <TableRowCell data-label="Time left">{formatDuration(file.timeMissing)}</TableRowCell>
+                  <TableRowCell data-cell="actions">
                     <IconButton
                       name={icons.REMOVE}
                       title="Remove"

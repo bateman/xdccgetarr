@@ -17,5 +17,12 @@
 }
 
 .name {
-  word-break: break-all;
+  overflow-wrap: anywhere;
+}
+
+@media (--breakpointSmall) {
+  /* the two buttons share the line below the term */
+  .form > button {
+    flex: 1 1 0;
+  }
 }

@@ -2,11 +2,14 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 100%;
+  padding: 16px;
+  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .panel {
-  width: 340px;
+  width: 100%;
+  max-width: 340px;
   padding: 32px;
   border: 1px solid var(--hairline);
   border-radius: 8px;
@@ -38,5 +41,7 @@
 }
 
 .submit {
+  composes: button from 'Components/Link/Button.module.css';
+
   width: 100%;
 }

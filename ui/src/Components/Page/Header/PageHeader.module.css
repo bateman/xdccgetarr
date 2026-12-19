@@ -1,3 +1,4 @@
+/* modified for XDCCGetarr on 2026-12-19: on phones the menu button comes first, the name stays and the logout button goes right (there is no search box). */
 .header {
   display: flex;
   align-items: center;
@@ -106,6 +107,7 @@
 
   .sidebarToggleContainer {
     display: flex;
+    order: -1;
   }
 }
 
@@ -117,18 +119,10 @@
   }
 
   .logoContainer {
-    padding-left: 16px;
-  }
-
-  .brandName {
-    display: none;
+    padding-left: 0;
   }
 
   .donate {
     display: none;
-  }
-
-  .right {
-    flex-grow: 0;
   }
 }

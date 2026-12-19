@@ -22,6 +22,7 @@ import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import { icons, kinds } from 'Helpers/Props';
 import { SortDirection } from 'Helpers/Props/sortDirections';
 import { formatBytes } from 'Utilities/Number/format';
+import breakableName from 'Utilities/String/breakableName';
 import styles from './SearchPage.module.css';
 
 const PAGE_SIZE = 50;
@@ -106,18 +107,18 @@ function PacketResults({ term }: { term: string }) {
                       title={packet.connected ? 'Bot online' : 'Bot offline'}
                     />
                   </TableRowCell>
-                  <TableRowCell>
-                    <span className={styles.name}>{packet.name}</span>
+                  <TableRowCell data-cell="name">
+                    <span className={styles.name}>{breakableName(packet.name)}</span>
                   </TableRowCell>
-                  <TableRowCell>{formatBytes(packet.size)}</TableRowCell>
-                  <TableRowCell>
+                  <TableRowCell data-label="Size">{formatBytes(packet.size)}</TableRowCell>
+                  <TableRowCell data-label="Bot">
                     {packet.botName} #{packet.id}
                   </TableRowCell>
-                  <TableRowCell>
+                  <TableRowCell data-label="Channel">
                     {packet.channelName} ({packet.serverName})
                   </TableRowCell>
-                  <TableRowCell>{lastSeen(packet.lastMentioned)}</TableRowCell>
-                  <TableRowCell>
+                  <TableRowCell data-label="Last seen">{lastSeen(packet.lastMentioned)}</TableRowCell>
+                  <TableRowCell data-cell="actions">
                     <IconButton
                       name={packet.enabled ? icons.DOWNLOADING : icons.DOWNLOAD}
                       title={packet.enabled ? 'Queued or downloading' : 'Download'}
@@ -168,17 +169,17 @@ function ReleaseResults({ term }: { term: string }) {
           <TableBody>
             {data.map((release) => (
               <TableRow key={release.guid}>
-                <TableRowCell>
-                  <span className={styles.name}>{release.title}</span>
+                <TableRowCell data-cell="name">
+                  <span className={styles.name}>{breakableName(release.title)}</span>
                 </TableRowCell>
-                <TableRowCell>{formatBytes(release.size)}</TableRowCell>
-                <TableRowCell>
+                <TableRowCell data-label="Size">{formatBytes(release.size)}</TableRowCell>
+                <TableRowCell data-label="Bot">
                   {release.botName} #{release.packetId}
                 </TableRowCell>
-                <TableRowCell>
+                <TableRowCell data-label="Channel">
                   {release.channelName} ({release.serverName})
                 </TableRowCell>
-                <TableRowCell>
+                <TableRowCell data-cell="actions">
                   <IconButton
                     name={icons.DOWNLOAD}
                     title="Download"

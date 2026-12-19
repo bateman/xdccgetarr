@@ -14,7 +14,8 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
   const page = await context.newPage();
   page.on('pageerror', (error) => { console.error(error); process.exitCode = 1; });
   const shot = async (name) => {
-    await page.screenshot({ path: `${out}/${scheme}-${name}.png`, fullPage: true });
+    // a phone shows one screen at a time; the check below still covers the whole page
+    await page.screenshot({ path: `${out}/${scheme}-${name}.png`, fullPage: !phone });
     if (!phone) {
       return;
     }

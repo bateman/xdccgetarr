@@ -1,3 +1,4 @@
+// Copied from Sonarr (GPL-3.0-or-later), modified for XDCCGetarr on 2026-12-19: autoComplete passed through, no FormInputGroup context.
 import classNames from 'classnames';
 import React, {
   ChangeEvent,
@@ -10,7 +11,6 @@ import React, {
 } from 'react';
 import useCombinedRefs from 'Helpers/Hooks/useCombinedRefs';
 import { FileInputChanged, InputChanged } from 'typings/inputs';
-import { useFormInputGroup } from './FormInputGroupContext';
 import styles from './TextInput.module.css';
 
 export interface CommonTextInputProps {
@@ -18,6 +18,7 @@ export interface CommonTextInputProps {
   className?: string;
   readOnly?: boolean;
   autoFocus?: boolean;
+  autoComplete?: string;
   placeholder?: string;
   name: string;
   value: string | number | string[];
@@ -51,6 +52,7 @@ const TextInput = forwardRef<HTMLInputElement, TextInputProps | FileInputProps>(
       type = 'text',
       readOnly = false,
       autoFocus = false,
+      autoComplete,
       placeholder,
       name,
       value = '',
@@ -68,8 +70,7 @@ const TextInput = forwardRef<HTMLInputElement, TextInputProps | FileInputProps>(
     }: TextInputProps | FileInputProps,
     ref
   ) => {
-    const formInputGroup = useFormInputGroup();
-    const inputRef = useRef<HTMLInputElement>(null);
+      const inputRef = useRef<HTMLInputElement>(null);
     const combinedRef = useCombinedRefs(ref, inputRef);
     const selectionTimeout = useRef<ReturnType<typeof setTimeout>>();
     const selectionStart = useRef<number | null>();
@@ -165,11 +166,10 @@ const TextInput = forwardRef<HTMLInputElement, TextInputProps | FileInputProps>(
       <input
         ref={combinedRef}
         id={id}
-        aria-describedby={formInputGroup?.describedBy}
-        aria-invalid={formInputGroup?.hasError || undefined}
         type={type}
         readOnly={readOnly}
         autoFocus={autoFocus}
+        autoComplete={autoComplete}
         placeholder={placeholder}
         className={classNames(
           className,

@@ -147,7 +147,10 @@ namespace XG.Plugin.Webserver.V1
 
 	public class ApiKeyResource
 	{
-		public Guid Guid { get; set; }
+		/// <summary>
+		/// Names the key in URLs. Not the key: a URL ends up in the access log of a proxy.
+		/// </summary>
+		public string Id { get; set; }
 		public string Name { get; set; }
 		public string Key { get; set; }
 		public bool Enabled { get; set; }
@@ -362,7 +365,7 @@ namespace XG.Plugin.Webserver.V1
 		{
 			return new ApiKeyResource
 			{
-				Guid = aApiKey.Guid,
+				Id = ApiKeyId(aApiKey.Guid),
 				Name = aApiKey.Name,
 				// the key the *Arr apps send is the guid, see CompatApiKeys
 				Key = aApiKey.Guid.ToString("D"),
@@ -370,6 +373,18 @@ namespace XG.Plugin.Webserver.V1
 				SuccessCount = aApiKey.SuccessCount,
 				ErrorCount = aApiKey.ErrorCount
 			};
+		}
+
+		/// <summary>
+		/// 16 hex characters of the SHA-256 of the key: they name it and do not give it away.
+		/// </summary>
+		public static string ApiKeyId(Guid aKey)
+		{
+			using (var sha256 = System.Security.Cryptography.SHA256.Create())
+			{
+				var hash = sha256.ComputeHash(System.Text.Encoding.UTF8.GetBytes("apikey:" + aKey.ToString("D")));
+				return BitConverter.ToString(hash, 0, 8).Replace("-", "").ToLowerInvariant();
+			}
 		}
 
 		public static NotificationResource Notification(Notification aNotification)

@@ -132,6 +132,11 @@ namespace XG.Test.Plugin.Webserver.V1
 			var apiKey = new ApiKey { Name = "arr", Enabled = true };
 			var resource = Map.ApiKey(apiKey);
 			Assert.AreEqual(apiKey.Guid.ToString("D"), resource.Key);
+			// the id names the key in URLs without giving it away
+			Assert.AreEqual(16, resource.Id.Length);
+			Assert.AreEqual(Map.ApiKeyId(apiKey.Guid), resource.Id);
+			StringAssert.DoesNotContain(resource.Id, resource.Key.Replace("-", ""));
+			Assert.AreNotEqual(resource.Id, Map.ApiKeyId(Guid.NewGuid()));
 			Assert.AreEqual("arr", resource.Name);
 			Assert.IsTrue(resource.Enabled);
 		}

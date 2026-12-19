@@ -187,7 +187,8 @@ export type ConfigUpdate = Partial<
 };
 
 export interface ApiKey {
-  guid: string;
+  // names the key in URLs without giving it away (proxies log URLs)
+  id: string;
   name: string;
   // what Prowlarr, Sonarr and Radarr send
   key: string;

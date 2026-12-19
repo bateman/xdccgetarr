@@ -209,7 +209,11 @@ namespace XG.Plugin.Webserver.V1
 			{
 				// an update still kept would come after the delete
 				_throttle.Forget(Key(name, aObject));
-				Enqueue(new Message { Name = name, Action = "deleted", Resource = new JObject { { "guid", aObject.Guid.ToString("D") } } });
+				// an api key goes by its id: its guid is the key
+				var resource = aObject is ApiKey
+					? new JObject { { "id", Map.ApiKeyId(aObject.Guid) } }
+					: new JObject { { "guid", aObject.Guid.ToString("D") } };
+				Enqueue(new Message { Name = name, Action = "deleted", Resource = resource });
 			}
 		}
 

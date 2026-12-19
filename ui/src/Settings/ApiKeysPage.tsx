@@ -118,7 +118,7 @@ function ApiKeysPage() {
           <Table columns={columns}>
             <TableBody>
               {data.map((apiKey) => (
-                <TableRow key={apiKey.guid}>
+                <TableRow key={apiKey.id}>
                   <TableRowCell data-cell="name">{apiKey.name}</TableRowCell>
                   <TableRowCell data-cell="wide">
                     <KeyCell apiKey={apiKey} />
@@ -130,7 +130,7 @@ function ApiKeysPage() {
                       name={apiKey.enabled ? icons.CHECK_SQUARE : icons.SQUARE}
                       title={apiKey.enabled ? 'Enabled: click to disable' : 'Disabled: click to enable'}
                       isDisabled={setEnabled.isPending}
-                      onPress={() => setEnabled.mutate({ guid: apiKey.guid, enabled: !apiKey.enabled })}
+                      onPress={() => setEnabled.mutate({ id: apiKey.id, enabled: !apiKey.enabled })}
                     />
                     <IconButton
                       name={icons.DELETE}
@@ -138,7 +138,7 @@ function ApiKeysPage() {
                       isDisabled={remove.isPending}
                       onPress={() => {
                         if (window.confirm(`Delete the API key ${apiKey.name}? What uses it can no longer log in.`)) {
-                          remove.mutate(apiKey.guid);
+                          remove.mutate(apiKey.id);
                         }
                       }}
                     />

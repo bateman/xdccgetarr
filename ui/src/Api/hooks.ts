@@ -141,7 +141,6 @@ export function useNetworkDefinitions() {
   return useQuery({
     queryKey: ['networks'],
     queryFn: () => api<NetworkDefinition[]>('GET', '/networks'),
-    staleTime: Infinity,
   });
 }
 
@@ -266,8 +265,9 @@ export function useSetApiKeyEnabled() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ guid, enabled }: { guid: string; enabled: boolean }) =>
-      api<ApiKey>('PUT', `/apikeys/${guid}`, { enabled }),
+    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
+      // the id, never the key: the URL ends up in the access log of the proxy
+      api<ApiKey>('PUT', `/apikeys/${encodeURIComponent(id)}`, { enabled }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['apikeys'] }),
   });
 }
@@ -276,7 +276,7 @@ export function useDeleteApiKey() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (guid: string) => api<void>('DELETE', `/apikeys/${guid}`),
+    mutationFn: (id: string) => api<void>('DELETE', `/apikeys/${encodeURIComponent(id)}`),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['apikeys'] }),
   });
 }

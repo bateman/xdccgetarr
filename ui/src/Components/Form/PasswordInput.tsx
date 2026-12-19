@@ -1,3 +1,4 @@
+// Copied from Sonarr (GPL-3.0-or-later), modified for XDCCGetarr on 2026-12-19: autoComplete new-password.
 import React, { SyntheticEvent } from 'react';
 import TextInput, { TextInputProps } from './TextInput';
 
@@ -8,7 +9,8 @@ function onCopy(e: SyntheticEvent) {
 }
 
 function PasswordInput(props: TextInputProps) {
-  return <TextInput {...props} type="password" onCopy={onCopy} />;
+  // "new-password": a browser must not fill in the password it keeps for this site
+  return <TextInput autoComplete="new-password" {...props} type="password" onCopy={onCopy} />;
 }
 
 export default PasswordInput;

@@ -1,10 +1,10 @@
+// Copied from Sonarr (GPL-3.0-or-later), modified for XDCCGetarr on 2026-12-19: no FormInputGroup context.
 import classNames from 'classnames';
 import React, { SyntheticEvent, useCallback, useEffect, useRef } from 'react';
 import Icon from 'Components/Icon';
 import { icons } from 'Helpers/Props';
 import { Kind } from 'Helpers/Props/kinds';
 import { CheckInputChanged } from 'typings/inputs';
-import { useFormInputGroup } from './FormInputGroupContext';
 import FormInputHelpText from './FormInputHelpText';
 import styles from './CheckInput.module.css';
 
@@ -29,7 +29,6 @@ export interface CheckInputProps {
 }
 
 function CheckInput(props: CheckInputProps) {
-  const formInputGroup = useFormInputGroup();
   const {
     id,
     ariaLabel,
@@ -115,8 +114,6 @@ function CheckInput(props: CheckInputProps) {
           id={id}
           name={name}
           aria-label={ariaLabel}
-          aria-describedby={formInputGroup?.describedBy}
-          aria-invalid={formInputGroup?.hasError || undefined}
           checked={isChecked}
           disabled={isDisabled}
           onChange={handleChange}

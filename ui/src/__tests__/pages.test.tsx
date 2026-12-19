@@ -203,8 +203,8 @@ describe('GeneralSettingsPage', () => {
 
 describe('ApiKeysPage', () => {
   const apiKeys = [
-    { guid: 'k1', name: 'Prowlarr', key: '3f2b8c1e-5d4a-4c7b-9e1f-0a6d2b7c8e91', enabled: true, successCount: 12, errorCount: 3 },
-    { guid: 'k2', name: 'Sonarr', key: 'c4e7a1b2-9d8f-4e6c-a5b3-f1e2d3c4b5a6', enabled: false, successCount: 0, errorCount: 0 },
+    { id: 'k1', name: 'Prowlarr', key: '3f2b8c1e-5d4a-4c7b-9e1f-0a6d2b7c8e91', enabled: true, successCount: 12, errorCount: 3 },
+    { id: 'k2', name: 'Sonarr', key: 'c4e7a1b2-9d8f-4e6c-a5b3-f1e2d3c4b5a6', enabled: false, successCount: 0, errorCount: 0 },
   ];
 
   it('lists the keys and enables one', async () => {
@@ -222,13 +222,15 @@ describe('ApiKeysPage', () => {
     await vi.waitFor(() => {
       const put = fetchMock.mock.calls.find(([url, init]) => url === '/api/v1/apikeys/k2' && init?.method === 'PUT');
       expect(JSON.parse(String(put?.[1]?.body))).toEqual({ enabled: true });
+      // no request names a key in its URL: proxies log URLs
+      expect(fetchMock.mock.calls.some(([url]) => apiKeys.some((k) => String(url).includes(k.key)))).toBe(false);
     });
   });
 
   it('adds a key by name', async () => {
     const fetchMock = mockApi((method, path) => {
       if (path === '/apikeys' && method === 'GET') return apiKeys;
-      if (path === '/apikeys' && method === 'POST') return { ...apiKeys[0], guid: 'k3', name: 'Radarr' };
+      if (path === '/apikeys' && method === 'POST') return { ...apiKeys[0], id: 'k3', name: 'Radarr' };
       return undefined;
     });
     renderAt('/settings/apikeys');

@@ -1,4 +1,4 @@
-import React, { FormEvent, ReactNode, useState } from 'react';
+import React, { FormEvent, ReactNode, useEffect, useState } from 'react';
 import { useConfig, useSaveConfig } from 'Api/hooks';
 import { ConfigUpdate, FileHandler, FileHandlerProcess, XgConfig } from 'Api/types';
 import Alert from 'Components/Alert';
@@ -81,7 +81,7 @@ function changesOf(config: XgConfig, draft: Draft) {
   });
 
   // the nick goes into IRC commands, as XG checks it too
-  if (update.ircNick !== undefined && (!draft.ircNick.trim() || /\s/.test(draft.ircNick.trim()))) {
+  if (update.ircNick !== undefined && (!draft.ircNick.trim() || /\s/.test(draft.ircNick))) {
     errors.ircNick = 'Required, without spaces';
   }
 
@@ -163,6 +163,8 @@ function FileHandlers({ handlers }: { handlers: FileHandler[] }) {
 
 function ConfigForm({ config }: { config: XgConfig }) {
   const [draft, setDraft] = useState(() => draftOf(config));
+  // a fresh config (after a save, or changed in the old interface) replaces the draft: never save old values back
+  useEffect(() => setDraft(draftOf(config)), [config]);
   const save = useSaveConfig();
   const { update, errors } = changesOf(config, draft);
   const hasChanges = Object.keys(update).length > 0;
@@ -188,7 +190,7 @@ function ConfigForm({ config }: { config: XgConfig }) {
     event.preventDefault();
 
     if (hasChanges && !hasErrors) {
-      save.mutate(update, { onSuccess: (saved) => setDraft(draftOf(saved)) });
+      save.mutate(update);
     }
   };
 
@@ -291,7 +293,7 @@ function ConfigForm({ config }: { config: XgConfig }) {
         <Button kind={kinds.PRIMARY} type="submit" isDisabled={!hasChanges || hasErrors || save.isPending}>
           Save
         </Button>
-        <Button isDisabled={!hasChanges || save.isPending} onPress={() => setDraft(draftOf(config))}>
+        <Button isDisabled={(!hasChanges && !hasErrors) || save.isPending} onPress={() => setDraft(draftOf(config))}>
           Undo the changes
         </Button>
       </div>

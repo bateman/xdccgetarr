@@ -113,9 +113,9 @@ const config = {
 
 // made-up keys, in the shape of XG's (a guid)
 const apiKeys = [
-  { guid: 'k1', name: 'Prowlarr', key: '3f2b8c1e-5d4a-4c7b-9e1f-0a6d2b7c8e91', enabled: true, successCount: 1287, errorCount: 3 },
-  { guid: 'k2', name: 'Radarr', key: '8a1d4e7c-2b9f-4f3a-b6c5-d0e9f8a7b6c5', enabled: true, successCount: 412, errorCount: 0 },
-  { guid: 'k3', name: 'Sonarr', key: 'c4e7a1b2-9d8f-4e6c-a5b3-f1e2d3c4b5a6', enabled: false, successCount: 0, errorCount: 12 },
+  { id: 'k1', name: 'Prowlarr', key: '3f2b8c1e-5d4a-4c7b-9e1f-0a6d2b7c8e91', enabled: true, successCount: 1287, errorCount: 3 },
+  { id: 'k2', name: 'Radarr', key: '8a1d4e7c-2b9f-4f3a-b6c5-d0e9f8a7b6c5', enabled: true, successCount: 412, errorCount: 0 },
+  { id: 'k3', name: 'Sonarr', key: 'c4e7a1b2-9d8f-4e6c-a5b3-f1e2d3c4b5a6', enabled: false, successCount: 0, errorCount: 12 },
 ];
 
 
@@ -218,13 +218,13 @@ export function fixtures(method, route, body) {
     const name = String(body?.name ?? '').trim();
     if (!name) return { status: 400, message: 'name is required' };
     if (apiKeys.some((k) => k.name === name)) return { status: 400, message: 'There is an api key with this name already' };
-    const apiKey = { guid: `k${Date.now()}`, name, key: crypto.randomUUID(), enabled: false, successCount: 0, errorCount: 0 };
+    const apiKey = { id: `k${Date.now()}`, name, key: crypto.randomUUID(), enabled: false, successCount: 0, errorCount: 0 };
     apiKeys.push(apiKey);
     return apiKey;
   }
   const apiKey = path.match(/^\/apikeys\/(\w+)$/);
   if (apiKey) {
-    const found = apiKeys.find((k) => k.guid === apiKey[1]);
+    const found = apiKeys.find((k) => k.id === apiKey[1]);
     if (!found) return undefined;
     if (method === 'PUT' && typeof body?.enabled === 'boolean') found.enabled = body.enabled;
     if (method === 'DELETE') {

@@ -22,6 +22,7 @@ import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import { icons, kinds } from 'Helpers/Props';
 import { SortDirection } from 'Helpers/Props/sortDirections';
 import { formatBytes } from 'Utilities/Number/format';
+import breakableName from 'Utilities/String/breakableName';
 import styles from './SearchPage.module.css';
 
 const PAGE_SIZE = 50;
@@ -107,7 +108,7 @@ function PacketResults({ term }: { term: string }) {
                     />
                   </TableRowCell>
                   <TableRowCell data-cell="name">
-                    <span className={styles.name}>{packet.name}</span>
+                    <span className={styles.name}>{breakableName(packet.name)}</span>
                   </TableRowCell>
                   <TableRowCell data-label="Size">{formatBytes(packet.size)}</TableRowCell>
                   <TableRowCell data-label="Bot">
@@ -169,7 +170,7 @@ function ReleaseResults({ term }: { term: string }) {
             {data.map((release) => (
               <TableRow key={release.guid}>
                 <TableRowCell data-cell="name">
-                  <span className={styles.name}>{release.title}</span>
+                  <span className={styles.name}>{breakableName(release.title)}</span>
                 </TableRowCell>
                 <TableRowCell data-label="Size">{formatBytes(release.size)}</TableRowCell>
                 <TableRowCell data-label="Bot">

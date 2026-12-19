@@ -3,7 +3,8 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
-  height: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .panel {
@@ -40,5 +41,7 @@
 }
 
 .submit {
+  composes: button from 'Components/Link/Button.module.css';
+
   width: 100%;
 }

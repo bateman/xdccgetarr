@@ -13,6 +13,7 @@ import TableRow from 'Components/Table/TableRow';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import { icons, kinds } from 'Helpers/Props';
 import { formatBytes, formatDuration, formatSpeed, percent } from 'Utilities/Number/format';
+import breakableName from 'Utilities/String/breakableName';
 import styles from './QueuePage.module.css';
 
 const columns: Column[] = [
@@ -45,7 +46,7 @@ function QueuePage() {
               {data.map((file) => (
                 <TableRow key={file.guid}>
                   <TableRowCell data-cell="name">
-                    <span className={styles.name}>{file.name}</span>
+                    <span className={styles.name}>{breakableName(file.name)}</span>
                   </TableRowCell>
                   <TableRowCell data-label="For">{file.arrJob ? file.arrJob.category : 'manual'}</TableRowCell>
                   <TableRowCell data-label="Bot">{file.botName}</TableRowCell>

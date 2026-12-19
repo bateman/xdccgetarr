@@ -1,0 +1,6 @@
+GET /newznab/api?t=get&id=00000000-0000-4000-8000-0000000000aa&apikey={apikey}
+HTTP 200
+Content-Type: application/xml; charset=utf-8
+
+<?xml version="1.0" encoding="utf-8"?>
+<error code="300" description="No such item" />

@@ -1,0 +1,5 @@
+GET /sabnzbd/api?mode=addurl&name=http%3A%2F%2F127.0.0.1%3A15556%2Fnewznab%2Fapi%3Ft%3Dget%26id%3Dnope%26apikey%3D{apikey}&cat=tv&apikey={apikey}&output=json
+HTTP 200
+Content-Type: application/json; charset=utf-8
+
+{"status":false,"error":"Invalid XG packet id"}

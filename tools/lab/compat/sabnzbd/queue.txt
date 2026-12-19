@@ -1,0 +1,5 @@
+GET /sabnzbd/api?mode=queue&start=0&limit=0&apikey={apikey}&output=json
+HTTP 200
+Content-Type: application/json; charset=utf-8
+
+{"queue":{"status":"Idle","paused":false,"kbpersec":"0.00","noofslots":2,"noofslots_total":2,"slots":[{"status":"Queued","index":0,"timeleft":"0:00:00","mb":"2.00","mbleft":"2.00","filename":"Compat.Silent.Movie.2020.1080p.mkv","priority":"Normal","cat":"movies","percentage":0,"nzo_id":"{job:2}"},{"status":"Queued","index":1,"timeleft":"0:00:00","mb":"1.00","mbleft":"1.00","filename":"Compat.Silent.S01E01.720p.mkv","priority":"Normal","cat":"anime","percentage":0,"nzo_id":"{job:3}"}]}}

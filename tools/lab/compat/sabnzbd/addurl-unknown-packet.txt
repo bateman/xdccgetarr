@@ -1,0 +1,5 @@
+GET /sabnzbd/api?mode=addurl&name=http%3A%2F%2F127.0.0.1%3A15556%2Fnewznab%2Fapi%3Ft%3Dget%26id%3D00000000-0000-4000-8000-0000000000aa%26apikey%3D{apikey}&cat=tv&apikey={apikey}&output=json
+HTTP 200
+Content-Type: application/json; charset=utf-8
+
+{"status":false,"error":"Unknown XG packet, it may have been removed from the bot"}

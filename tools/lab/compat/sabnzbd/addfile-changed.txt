@@ -1,0 +1,5 @@
+POST /sabnzbd/api?mode=addfile&cat=tv&apikey={apikey}&output=json [name=@changed.nzb]
+HTTP 200
+Content-Type: application/json; charset=utf-8
+
+{"status":false,"error":"The XG packet changed since it was found, it now offers 'Compat.Show.S01E01.720p.mkv'"}

@@ -1,0 +1,5 @@
+GET /sabnzbd/api?mode=fullstatus&skip_dashboard=1&apikey={apikey}&output=json
+HTTP 200
+Content-Type: application/json; charset=utf-8
+
+{"status":{"completedir":"{state}/home/.config/XG/dl"}}

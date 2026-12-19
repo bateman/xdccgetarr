@@ -1,0 +1,13 @@
+GET /newznab/api?t=search&q=compat&apikey={apikey}&offset=8&limit=2
+HTTP 200
+Content-Type: application/xml; charset=utf-8
+
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">
+  <channel>
+    <title>XG</title>
+    <description>XG XDCC packets</description>
+    <link>http://127.0.0.1:15556/newznab/api</link>
+    <newznab:response offset="8" total="8" />
+  </channel>
+</rss>

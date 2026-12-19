@@ -1,0 +1,5 @@
+GET /sabnzbd/api?mode=version&output=json
+HTTP 200
+Content-Type: application/json; charset=utf-8
+
+{"version":"4.3.0"}

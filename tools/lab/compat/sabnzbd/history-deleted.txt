@@ -1,0 +1,5 @@
+GET /sabnzbd/api?mode=history&start=0&limit=60&apikey={apikey}&output=json
+HTTP 200
+Content-Type: application/json; charset=utf-8
+
+{"history":{"paused":false,"noofslots":0,"slots":[]}}

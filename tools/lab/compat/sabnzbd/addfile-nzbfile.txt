@@ -1,0 +1,5 @@
+POST /sabnzbd/api?mode=addfile&cat=movies&priority=-100&apikey={apikey}&output=json [nzbfile=@Compat.Silent.Movie.2020.1080p.mkv.nzb]
+HTTP 200
+Content-Type: application/json; charset=utf-8
+
+{"status":true,"nzo_ids":["{job:2}"]}

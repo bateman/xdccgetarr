@@ -1,0 +1,5 @@
+POST /sabnzbd/api?mode=addfile&cat=tv&priority=-100&apikey={apikey}&output=json [name=@Compat.Show.S01E01.720p.mkv.nzb]
+HTTP 200
+Content-Type: application/json; charset=utf-8
+
+{"status":true,"nzo_ids":["{job:1}"]}

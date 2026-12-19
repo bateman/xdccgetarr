@@ -1,0 +1,21 @@
+GET /newznab/api?t=caps&apikey={apikey}
+HTTP 200
+Content-Type: application/xml; charset=utf-8
+
+<?xml version="1.0" encoding="utf-8"?>
+<caps>
+  <server version="1.0" title="XG" strapline="XDCC Grabscher Newznab compatibility" />
+  <limits max="100" default="100" />
+  <searching>
+    <search available="yes" supportedParams="q" />
+    <tv-search available="yes" supportedParams="q,season,ep" />
+    <movie-search available="yes" supportedParams="q" />
+    <audio-search available="no" supportedParams="" />
+    <book-search available="no" supportedParams="" />
+  </searching>
+  <categories>
+    <category id="2000" name="Movies" />
+    <category id="5000" name="TV" />
+    <category id="8000" name="Other" />
+  </categories>
+</caps>

@@ -1,12 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, query } from './client';
 import {
+  ApiKey,
+  ConfigUpdate,
   HistoryItem,
   Packet,
   Paged,
   Release,
   Server,
   SystemStatus,
+  XgConfig,
   XgFile,
   XgNotification,
 } from './types';
@@ -147,5 +150,57 @@ export function useNotifications(page: number, pageSize: number) {
     queryKey: ['notifications', page, pageSize],
     queryFn: () => api<Paged<XgNotification>>('GET', `/notifications${query({ page, pageSize })}`),
     placeholderData: (previous) => previous,
+  });
+}
+
+export function useConfig() {
+  return useQuery({
+    queryKey: ['config'],
+    queryFn: () => api<XgConfig>('GET', '/config'),
+  });
+}
+
+export function useSaveConfig() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (update: ConfigUpdate) => api<XgConfig>('PUT', '/config', update),
+    onSuccess: (config) => queryClient.setQueryData(['config'], config),
+  });
+}
+
+// The keys are secrets of the user: only the Settings page asks for them
+export function useApiKeys() {
+  return useQuery({
+    queryKey: ['apikeys'],
+    queryFn: () => api<ApiKey[]>('GET', '/apikeys'),
+  });
+}
+
+export function useAddApiKey() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (name: string) => api<ApiKey>('POST', '/apikeys', { name }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['apikeys'] }),
+  });
+}
+
+export function useSetApiKeyEnabled() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ guid, enabled }: { guid: string; enabled: boolean }) =>
+      api<ApiKey>('PUT', `/apikeys/${guid}`, { enabled }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['apikeys'] }),
+  });
+}
+
+export function useDeleteApiKey() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (guid: string) => api<void>('DELETE', `/apikeys/${guid}`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['apikeys'] }),
   });
 }

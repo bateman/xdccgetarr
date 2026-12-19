@@ -140,3 +140,58 @@ export interface XgNotification {
   objectName2?: string | null;
   parentName2?: string | null;
 }
+
+// A file handler runs its processes, one after the other, on every finished file whose
+// name matches the regex. Shown only: they are changed in the old interface.
+export interface FileHandlerProcess {
+  command?: string | null;
+  arguments?: string | null;
+  next?: FileHandlerProcess | null;
+}
+
+export interface FileHandler {
+  regex?: string | null;
+  process?: FileHandlerProcess | null;
+}
+
+// The settings without secrets: the *PasswordSet flags instead of the passwords
+export interface XgConfig {
+  autoRegisterNickserv: boolean;
+  elasticSearchHost?: string | null;
+  elasticSearchPort: number;
+  fileHandlers: FileHandler[];
+  ircNick?: string | null;
+  ircPasswordSet: boolean;
+  ircRegisterEmail?: string | null;
+  jabberPasswordSet: boolean;
+  jabberServer?: string | null;
+  jabberUser?: string | null;
+  // per download, in units of 1000 bytes per second; 0 for no limit
+  maxDownloadSpeedInKB: number;
+  readyPath?: string | null;
+  tempPath?: string | null;
+  useElasticSearch: boolean;
+  useJabberClient: boolean;
+  useWebserver: boolean;
+  webserverPort: number;
+  // 0 for no limit
+  maxDownloads: number;
+}
+
+// A PUT /config: a field left out keeps its value, and so does an empty password
+export type ConfigUpdate = Partial<
+  Omit<XgConfig, 'fileHandlers' | 'ircPasswordSet' | 'jabberPasswordSet'>
+> & {
+  ircPassword?: string;
+  jabberPassword?: string;
+};
+
+export interface ApiKey {
+  guid: string;
+  name: string;
+  // what Prowlarr, Sonarr and Radarr send
+  key: string;
+  enabled: boolean;
+  successCount: number;
+  errorCount: number;
+}

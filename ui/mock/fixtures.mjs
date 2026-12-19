@@ -79,6 +79,25 @@ const notifications = Array.from({ length: 74 }, (_, i) => {
   };
 });
 
+// the settings without secrets, as GET /config answers them
+const config = {
+  autoRegisterNickserv: false, elasticSearchHost: '', elasticSearchPort: 0,
+  fileHandlers: [
+    { regex: '\\.(rar|zip)$', process: { command: '/usr/bin/unrar', arguments: 'x %PATH%%FILE% %PATH%', next: { command: '/bin/rm', arguments: '%PATH%%FILE%', next: null } } },
+  ],
+  ircNick: 'xg-example', ircPasswordSet: true, ircRegisterEmail: 'xg@example.org', jabberPasswordSet: false, jabberServer: '', jabberUser: '',
+  maxDownloadSpeedInKB: 0, readyPath: '/downloads/', tempPath: '/config/temp/', useElasticSearch: false, useJabberClient: false,
+  useWebserver: true, webserverPort: 5556, maxDownloads: 3,
+};
+
+// made-up keys, in the shape of XG's (a guid)
+const apiKeys = [
+  { guid: 'k1', name: 'Prowlarr', key: '3f2b8c1e-5d4a-4c7b-9e1f-0a6d2b7c8e91', enabled: true, successCount: 1287, errorCount: 3 },
+  { guid: 'k2', name: 'Radarr', key: '8a1d4e7c-2b9f-4f3a-b6c5-d0e9f8a7b6c5', enabled: true, successCount: 412, errorCount: 0 },
+  { guid: 'k3', name: 'Sonarr', key: 'c4e7a1b2-9d8f-4e6c-a5b3-f1e2d3c4b5a6', enabled: false, successCount: 0, errorCount: 12 },
+];
+
+
 function paged(records, params, sortKey) {
   const page = Number(params.get('page') ?? 1);
   const pageSize = Number(params.get('pageSize') ?? 50);
@@ -120,5 +139,34 @@ export function fixtures(method, route, body) {
   if (method === 'GET' && path === '/files') return files;
   if (method === 'GET' && path === '/history') return paged(history, params, 'completed');
   if (method === 'GET' && path === '/notifications') return paged(notifications, params, 'time');
+  if (method === 'GET' && path === '/config') return config;
+  if (method === 'PUT' && path === '/config') {
+    // as XG: the file handlers and the flags are not changed, an empty password keeps the old one
+    const { fileHandlers, ircPasswordSet, jabberPasswordSet, ircPassword, jabberPassword, ...rest } = body ?? {};
+    Object.assign(config, rest);
+    if (ircPassword) config.ircPasswordSet = true;
+    if (jabberPassword) config.jabberPasswordSet = true;
+    return config;
+  }
+  if (method === 'GET' && path === '/apikeys') return [...apiKeys].sort((a, b) => a.name.localeCompare(b.name));
+  if (method === 'POST' && path === '/apikeys') {
+    const name = String(body?.name ?? '').trim();
+    if (!name) return { status: 400, message: 'name is required' };
+    if (apiKeys.some((k) => k.name === name)) return { status: 400, message: 'There is an api key with this name already' };
+    const apiKey = { guid: `k${Date.now()}`, name, key: crypto.randomUUID(), enabled: false, successCount: 0, errorCount: 0 };
+    apiKeys.push(apiKey);
+    return apiKey;
+  }
+  const apiKey = path.match(/^\/apikeys\/(\w+)$/);
+  if (apiKey) {
+    const found = apiKeys.find((k) => k.guid === apiKey[1]);
+    if (!found) return undefined;
+    if (method === 'PUT' && typeof body?.enabled === 'boolean') found.enabled = body.enabled;
+    if (method === 'DELETE') {
+      apiKeys.splice(apiKeys.indexOf(found), 1);
+      return { status: 204 };
+    }
+    return found;
+  }
   return undefined;
 }

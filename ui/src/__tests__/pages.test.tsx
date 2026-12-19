@@ -162,3 +162,81 @@ describe('EventsPage', () => {
     expect(screen.getByText('Something new')).toBeTruthy();
   });
 });
+
+const config = {
+  autoRegisterNickserv: false, elasticSearchHost: '', elasticSearchPort: 0,
+  fileHandlers: [{ regex: '\\.rar$', process: { command: '/usr/bin/unrar', arguments: 'x %FILE%', next: null } }],
+  ircNick: 'xg-example', ircPasswordSet: true, ircRegisterEmail: '', jabberPasswordSet: false, jabberServer: '', jabberUser: '',
+  maxDownloadSpeedInKB: 0, readyPath: '/downloads/', tempPath: '/config/temp/', useElasticSearch: false, useJabberClient: false,
+  useWebserver: true, webserverPort: 5556, maxDownloads: 3,
+};
+
+describe('GeneralSettingsPage', () => {
+  it('shows the settings and sends only what changed', async () => {
+    const fetchMock = mockApi((method, path, body) => {
+      if (path === '/config' && method === 'GET') return config;
+      if (path === '/config' && method === 'PUT') return { ...config, ...(body as object) };
+      return undefined;
+    });
+    renderAt('/settings/general');
+    const nick = (await screen.findByLabelText('Nick')) as HTMLInputElement;
+    expect(nick.value).toBe('xg-example');
+    expect(screen.getByText('Set. Leave it empty to keep it.')).toBeTruthy();
+    expect((screen.getByLabelText('NickServ password') as HTMLInputElement).value).toBe('');
+    expect(screen.getByText('/usr/bin/unrar x %FILE%')).toBeTruthy();
+    expect(screen.queryByLabelText('Jabber')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Downloads at once'), { target: { value: '5' } });
+    fireEvent.change(nick, { target: { value: 'xg example' } });
+    expect(screen.getByText('Required, without spaces')).toBeTruthy();
+    expect((screen.getByText('Save').closest('button') as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.change(nick, { target: { value: 'xg-example' } });
+    fireEvent.click(screen.getByText('Save'));
+    await vi.waitFor(() => {
+      const put = fetchMock.mock.calls.find(([url, init]) => url === '/api/v1/config' && init?.method === 'PUT');
+      expect(JSON.parse(String(put?.[1]?.body))).toEqual({ maxDownloads: 5 });
+    });
+    expect(await screen.findByText('Saved.')).toBeTruthy();
+  });
+});
+
+describe('ApiKeysPage', () => {
+  const apiKeys = [
+    { guid: 'k1', name: 'Prowlarr', key: '3f2b8c1e-5d4a-4c7b-9e1f-0a6d2b7c8e91', enabled: true, successCount: 12, errorCount: 3 },
+    { guid: 'k2', name: 'Sonarr', key: 'c4e7a1b2-9d8f-4e6c-a5b3-f1e2d3c4b5a6', enabled: false, successCount: 0, errorCount: 0 },
+  ];
+
+  it('lists the keys and enables one', async () => {
+    const fetchMock = mockApi((method, path, body) => {
+      if (path === '/apikeys' && method === 'GET') return apiKeys;
+      if (path === '/apikeys/k2' && method === 'PUT') return { ...apiKeys[1], ...(body as object) };
+      return undefined;
+    });
+    renderAt('/settings/apikeys');
+    expect(await screen.findByText('Prowlarr')).toBeTruthy();
+    expect(screen.getByText('3f2b8c1e-5d4a-4c7b-9e1f-0a6d2b7c8e91')).toBeTruthy();
+    expect(screen.getByText('12')).toBeTruthy();
+
+    fireEvent.click(screen.getByTitle('Disabled: click to enable'));
+    await vi.waitFor(() => {
+      const put = fetchMock.mock.calls.find(([url, init]) => url === '/api/v1/apikeys/k2' && init?.method === 'PUT');
+      expect(JSON.parse(String(put?.[1]?.body))).toEqual({ enabled: true });
+    });
+  });
+
+  it('adds a key by name', async () => {
+    const fetchMock = mockApi((method, path) => {
+      if (path === '/apikeys' && method === 'GET') return apiKeys;
+      if (path === '/apikeys' && method === 'POST') return { ...apiKeys[0], guid: 'k3', name: 'Radarr' };
+      return undefined;
+    });
+    renderAt('/settings/apikeys');
+    fireEvent.change(await screen.findByLabelText('Name of the new key'), { target: { value: ' Radarr ' } });
+    fireEvent.click(screen.getByText('Add'));
+    await vi.waitFor(() => {
+      const post = fetchMock.mock.calls.find(([url, init]) => url === '/api/v1/apikeys' && init?.method === 'POST');
+      expect(JSON.parse(String(post?.[1]?.body))).toEqual({ name: 'Radarr' });
+    });
+  });
+});

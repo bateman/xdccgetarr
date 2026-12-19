@@ -5,7 +5,7 @@ import {
   QueryClientProvider,
 } from '@tanstack/react-query';
 import React from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ApiError } from 'Api/client';
 import { useAuth } from 'Api/hooks';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
@@ -16,6 +16,8 @@ import HistoryPage from 'Activity/HistoryPage';
 import QueuePage from 'Activity/QueuePage';
 import NetworksPage from 'Network/NetworksPage';
 import SearchPage from 'Search/SearchPage';
+import ApiKeysPage from 'Settings/ApiKeysPage';
+import GeneralSettingsPage from 'Settings/GeneralSettingsPage';
 import EventsPage from 'System/EventsPage';
 import StatusPage from 'System/StatusPage';
 
@@ -64,7 +66,9 @@ export function AppRoutes() {
         <Route path="/networks" element={<NetworksPage />} />
         <Route path="/activity/queue" element={<QueuePage />} />
         <Route path="/activity/history" element={<HistoryPage />} />
-        <Route path="/settings/*" element={<PlaceholderPage title="Settings" />} />
+        <Route path="/settings" element={<Navigate to="/settings/general" replace={true} />} />
+        <Route path="/settings/general" element={<GeneralSettingsPage />} />
+        <Route path="/settings/apikeys" element={<ApiKeysPage />} />
         <Route path="/system/status" element={<StatusPage />} />
         <Route path="/system/events" element={<EventsPage />} />
         <Route path="*" element={<PlaceholderPage title="This page" />} />

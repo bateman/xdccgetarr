@@ -1,4 +1,6 @@
-// Screenshots of every page against the mock server, for review in CI artifacts
+// Screenshots of every page against the mock server, for review in CI artifacts.
+// On the phone (the light pass) it also fails when anything sticks out on the right:
+// every page must fit the screen without scrolling sideways.
 import { chromium } from 'playwright';
 
 const base = process.env.BASE ?? 'http://localhost:5558/v2';
@@ -7,10 +9,26 @@ const pages = ['/networks', '/activity/queue', '/system/status'];
 const browser = await chromium.launch();
 
 for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['light', { width: 390, height: 844 }]]) {
+  const phone = viewport.width < 768;
   const context = await browser.newContext({ viewport, colorScheme: scheme });
   const page = await context.newPage();
   page.on('pageerror', (error) => { console.error(error); process.exitCode = 1; });
-  const shot = (name) => page.screenshot({ path: `${out}/${scheme}-${name}.png`, fullPage: true });
+  const shot = async (name) => {
+    await page.screenshot({ path: `${out}/${scheme}-${name}.png`, fullPage: true });
+    if (!phone) {
+      return;
+    }
+    const wide = await page.evaluate(() =>
+      [...document.querySelectorAll('body *')]
+        .filter((element) => element.getBoundingClientRect().right > window.innerWidth + 1)
+        .slice(0, 5)
+        .map((element) => `<${element.tagName.toLowerCase()} class="${element.className}"> ${Math.round(element.getBoundingClientRect().right)}px`)
+    );
+    if (wide.length > 0) {
+      console.error(`${name}: wider than the ${viewport.width}px screen:\n  ${wide.join('\n  ')}`);
+      process.exitCode = 1;
+    }
+  };
 
   await page.goto(base + '/');
   await shot('login');
@@ -30,6 +48,12 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
     await page.goto(base + route);
     await page.waitForLoadState('networkidle');
     await shot(route.slice(1).replaceAll('/', '-'));
+  }
+
+  if (phone) {
+    await page.click('#sidebar-toggle-button');
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${out}/${scheme}-menu.png` });
   }
   await context.close();
 }

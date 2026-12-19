@@ -58,10 +58,10 @@ function ServerRow({ server, isSaving, onToggle }: ServerRowProps) {
       <TableRowCell>
         <Icon name={status.name} kind={status.kind} title={status.title} />
       </TableRowCell>
-      <TableRowCell>{server.name}</TableRowCell>
-      <TableRowCell>{server.port}</TableRowCell>
-      <TableRowCell>{server.channelCount}</TableRowCell>
-      <TableRowCell>
+      <TableRowCell data-cell="name">{server.name}</TableRowCell>
+      <TableRowCell data-label="Port">{server.port}</TableRowCell>
+      <TableRowCell data-label="Channels">{server.channelCount}</TableRowCell>
+      <TableRowCell data-cell="actions">
         <IconButton
           name={server.enabled ? icons.CHECK_SQUARE : icons.SQUARE}
           title={

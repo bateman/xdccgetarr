@@ -14,6 +14,7 @@ import PlaceholderPage from 'Components/Page/PlaceholderPage';
 import LoginPage from 'Login/LoginPage';
 import HistoryPage from 'Activity/HistoryPage';
 import QueuePage from 'Activity/QueuePage';
+import ChannelsPage from 'Network/ChannelsPage';
 import NetworksPage from 'Network/NetworksPage';
 import SearchPage from 'Search/SearchPage';
 import ApiKeysPage from 'Settings/ApiKeysPage';
@@ -64,6 +65,7 @@ export function AppRoutes() {
       <Routes>
         <Route path="/" element={<SearchPage />} />
         <Route path="/networks" element={<NetworksPage />} />
+        <Route path="/networks/:serverGuid" element={<ChannelsPage />} />
         <Route path="/activity/queue" element={<QueuePage />} />
         <Route path="/activity/history" element={<HistoryPage />} />
         <Route path="/settings" element={<Navigate to="/settings/general" replace={true} />} />

@@ -1,8 +1,29 @@
 // Fake answers of /api/v1 for the mock server (made-up hosts, bots and files)
 const servers = [
-  { guid: 's1', name: 'irc.example-files.org', port: 6667, enabled: true, connected: true, channelCount: 6 },
-  { guid: 's2', name: 'irc.example-net.it', port: 6667, enabled: true, connected: false, errorCode: 'connectionRefused', channelCount: 2 },
-  { guid: 's3', name: 'irc.example-old.net', port: 6697, enabled: false, connected: false, channelCount: 0 },
+  { guid: 's1', name: 'irc.example-files.org', port: 6667, enabled: true, connected: true },
+  { guid: 's2', name: 'irc.example-net.it', port: 6667, enabled: true, connected: false, errorCode: 'connectionRefused' },
+  { guid: 's3', name: 'irc.example-old.net', port: 6697, enabled: false, connected: false },
+];
+
+// the channels of the servers above; a server's channelCount is counted from them
+const channels = [
+  ['s1', '#example', true, true, 214, 31, 'Welcome to #example | !list for the bots | no requests in the channel, please'],
+  ['s1', '#example-film', true, true, 96, 12, 'Films only. XDCC SEND EX|Film|01 #1 for the first pack'],
+  ['s1', '#example-serie', true, true, 88, 9, 'Series: EX|Serie|01 to EX|Serie|04'],
+  ['s1', '#example-chat', true, true, 41, 0, ''],
+  ['s1', '#example-old', false, false, 0, 0, null],
+  ['s1', '#example-vip', true, false, 0, 0, null, 473],
+  ['s2', '#example-ita', true, false, 0, 0, null, 474],
+  ['s2', '#example-help', true, false, 0, 0, null],
+].map(([serverGuid, name, enabled, connected, userCount, botCount, topic, errorCode = null], i) => ({
+  guid: `c${i}`, serverGuid, name, enabled, connected, userCount, topic, errorCode, botCount, askForVersion: i === 3,
+}));
+const withCount = (server) => ({ ...server, channelCount: channels.filter((c) => c.serverGuid === server.guid).length });
+
+// the network definitions XG read at start
+const networks = [
+  { id: 'examplefiles', file: 'examplefiles.json', name: 'ExampleFiles', host: 'irc.example-files.org', port: 6667, tls: false, channels: ['#example', '#example-film', '#example-serie'], xdccEu: true, search: false, hasNickServPassword: true },
+  { id: 'examplenet', file: 'examplenet.json', name: 'ExampleNet', host: 'irc.example-net.it', port: 6667, tls: false, channels: ['#example-ita'], xdccEu: false, search: true, hasNickServPassword: true },
 ];
 
 const packets = Array.from({ length: 63 }, (_, i) => ({
@@ -111,13 +132,57 @@ export function fixtures(method, route, body) {
   if (method === 'GET' && path === '/system/status') {
     return { version: '3.3.3.2', startTime: '2026-12-19T18:49:45Z', uptimeSeconds: 93780, runtime: 'Mono 6.12.0.200' };
   }
-  if (method === 'GET' && path === '/servers') return servers;
+  if (method === 'GET' && path === '/servers') return servers.map(withCount);
+  if (method === 'POST' && path === '/servers') {
+    const name = String(body?.name ?? '').trim();
+    if (!name || /\s/.test(name)) return { status: 400, message: 'name is required, without spaces' };
+    if (servers.some((s) => s.name === name)) return { status: 400, message: 'There is a server with this name already' };
+    const added = { guid: `s${Date.now()}`, name, port: body?.port ?? (name.startsWith('ircs://') ? 6697 : 6667), enabled: true, connected: false, errorCode: null };
+    servers.push(added);
+    return withCount(added);
+  }
   const server = path.match(/^\/servers\/(\w+)$/);
-  if (method === 'PUT' && server) {
+  if (server) {
     const found = servers.find((s) => s.guid === server[1]);
-    if (found && typeof body?.enabled === 'boolean') found.enabled = body.enabled;
+    if (!found) return undefined;
+    if (method === 'PUT' && typeof body?.enabled === 'boolean') found.enabled = body.enabled;
+    if (method === 'DELETE') {
+      servers.splice(servers.indexOf(found), 1);
+      channels.splice(0, channels.length, ...channels.filter((c) => c.serverGuid !== found.guid));
+      return { status: 204 };
+    }
+    return withCount(found);
+  }
+  if (method === 'GET' && path === '/channels') {
+    const guid = params.get('server');
+    if (guid && !servers.some((s) => s.guid === guid)) return undefined;
+    return channels.filter((c) => !guid || c.serverGuid === guid).sort((a, b) => a.name.localeCompare(b.name));
+  }
+  if (method === 'POST' && path === '/channels') {
+    const name = String(body?.name ?? '').trim();
+    if (!servers.some((s) => s.guid === body?.serverGuid)) return { status: 404, message: 'Unknown server' };
+    if (!name.replace(/^#/, '') || /\s/.test(name)) return { status: 400, message: 'name is required, without spaces' };
+    const channelName = name.startsWith('#') ? name : `#${name}`;
+    if (channels.some((c) => c.serverGuid === body.serverGuid && c.name === channelName)) return { status: 400, message: 'The server has this channel already' };
+    const added = { guid: `c${Date.now()}`, serverGuid: body.serverGuid, name: channelName, enabled: true, connected: false, userCount: 0, topic: null, errorCode: null, botCount: 0, askForVersion: false };
+    channels.push(added);
+    return added;
+  }
+  const channel = path.match(/^\/channels\/(\w+)$/);
+  if (channel) {
+    const found = channels.find((c) => c.guid === channel[1]);
+    if (!found) return undefined;
+    if (method === 'PUT') {
+      if (typeof body?.enabled === 'boolean') found.enabled = body.enabled;
+      if (typeof body?.askForVersion === 'boolean') found.askForVersion = body.askForVersion;
+    }
+    if (method === 'DELETE') {
+      channels.splice(channels.indexOf(found), 1);
+      return { status: 204 };
+    }
     return found;
   }
+  if (method === 'GET' && path === '/networks') return networks;
   if (method === 'GET' && path === '/packets') {
     // as XG: an unknown sort key is a 400
     const sortKey = params.get('sortKey') ?? 'name';

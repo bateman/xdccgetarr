@@ -1,0 +1,64 @@
+/* the add form above a table, as on the search page */
+.addForm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.nameInput {
+  composes: input from 'Components/Form/Input.module.css';
+
+  flex: 1 1 260px;
+}
+
+.portInput {
+  composes: input from 'Components/Form/Input.module.css';
+
+  flex: 0 1 110px;
+  min-width: 90px;
+}
+
+.muted {
+  color: var(--inkMuted);
+}
+
+.definitions {
+  margin-top: 48px;
+}
+
+.back {
+  margin-bottom: 12px;
+}
+
+.server {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.serverName {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* a topic is a sentence: it wraps */
+.topic {
+  composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
+
+  min-width: 200px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (--breakpointSmall) {
+  .topic {
+    min-width: 0;
+  }
+
+  .topic:empty {
+    display: none;
+  }
+}

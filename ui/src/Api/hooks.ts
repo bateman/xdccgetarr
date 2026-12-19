@@ -2,8 +2,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, query } from './client';
 import {
   ApiKey,
+  Channel,
   ConfigUpdate,
   HistoryItem,
+  NetworkDefinition,
   Packet,
   Paged,
   Release,
@@ -66,6 +68,80 @@ export function useSetServerEnabled() {
     mutationFn: ({ guid, enabled }: { guid: string; enabled: boolean }) =>
       api<Server>('PUT', `/servers/${guid}`, { enabled }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['servers'] }),
+  });
+}
+
+export function useAddServer() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ name, port }: { name: string; port?: number }) =>
+      api<Server>('POST', '/servers', { name, port }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['servers'] }),
+  });
+}
+
+export function useDeleteServer() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (guid: string) => api<void>('DELETE', `/servers/${guid}`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['servers'] }),
+  });
+}
+
+export function useChannels(serverGuid: string) {
+  return useQuery({
+    queryKey: ['channels', serverGuid],
+    queryFn: () => api<Channel[]>('GET', `/channels${query({ server: serverGuid })}`),
+  });
+}
+
+// A channel changes its server's channelCount
+function useInvalidateChannels() {
+  const queryClient = useQueryClient();
+
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['channels'] }),
+      queryClient.invalidateQueries({ queryKey: ['servers'] }),
+    ]);
+}
+
+export function useAddChannel() {
+  const invalidate = useInvalidateChannels();
+
+  return useMutation({
+    mutationFn: ({ serverGuid, name }: { serverGuid: string; name: string }) =>
+      api<Channel>('POST', '/channels', { serverGuid, name }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useUpdateChannel() {
+  const invalidate = useInvalidateChannels();
+
+  return useMutation({
+    mutationFn: ({ guid, ...change }: { guid: string; enabled?: boolean; askForVersion?: boolean }) =>
+      api<Channel>('PUT', `/channels/${guid}`, change),
+    onSuccess: invalidate,
+  });
+}
+
+export function useDeleteChannel() {
+  const invalidate = useInvalidateChannels();
+
+  return useMutation({
+    mutationFn: (guid: string) => api<void>('DELETE', `/channels/${guid}`),
+    onSuccess: invalidate,
+  });
+}
+
+export function useNetworkDefinitions() {
+  return useQuery({
+    queryKey: ['networks'],
+    queryFn: () => api<NetworkDefinition[]>('GET', '/networks'),
+    staleTime: Infinity,
   });
 }
 

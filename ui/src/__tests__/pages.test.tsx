@@ -240,3 +240,78 @@ describe('ApiKeysPage', () => {
     });
   });
 });
+
+const server = { guid: 's1', name: 'irc.example.org', port: 6667, enabled: true, connected: true, channelCount: 2 };
+
+describe('NetworksPage', () => {
+  it('adds a server and shows the network definitions', async () => {
+    const fetchMock = mockApi((method, path) => {
+      if (path === '/servers' && method === 'GET') return [server];
+      if (path === '/servers' && method === 'POST') return { ...server, guid: 's2', name: 'ircs://irc.example.net', port: 6697 };
+      if (path === '/networks') {
+        return [{ id: 'example', file: 'example.json', name: 'Example', host: 'irc.example.org', port: 6697, tls: true, channels: ['#example', '#example-film'], xdccEu: true, search: false, hasNickServPassword: false }];
+      }
+      return undefined;
+    });
+    renderAt('/networks');
+    expect((await screen.findByText('irc.example.org')).closest('a')?.getAttribute('href')).toBe('/networks/s1');
+    expect(await screen.findByText('Example')).toBeTruthy();
+    expect(screen.getByText('#example #example-film')).toBeTruthy();
+    expect(screen.getByText(/NickServ password: not set/)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Server of the new network'), { target: { value: 'ircs://irc.example.net' } });
+    fireEvent.click(screen.getByText('Add server'));
+    await vi.waitFor(() => {
+      const post = fetchMock.mock.calls.find(([url, init]) => url === '/api/v1/servers' && init?.method === 'POST');
+      expect(JSON.parse(String(post?.[1]?.body))).toEqual({ name: 'ircs://irc.example.net' });
+    });
+  });
+});
+
+describe('ChannelsPage', () => {
+  const channels = [
+    { guid: 'c1', serverGuid: 's1', name: '#example', enabled: true, connected: true, userCount: 214, topic: 'Welcome to #example', errorCode: null, botCount: 31, askForVersion: false },
+    { guid: 'c2', serverGuid: 's1', name: '#example-vip', enabled: true, connected: false, userCount: 0, topic: null, errorCode: 474, botCount: 0, askForVersion: false },
+  ];
+
+  it('lists the channels of a server and disables one', async () => {
+    const fetchMock = mockApi((method, path, body) => {
+      if (path === '/servers') return [server];
+      if (path === '/channels?server=s1') return channels;
+      if (path === '/channels/c1' && method === 'PUT') return { ...channels[0], ...(body as object) };
+      return undefined;
+    });
+    renderAt('/networks/s1');
+    expect(await screen.findByText('#example')).toBeTruthy();
+    expect(screen.getByText('214')).toBeTruthy();
+    expect(screen.getByText('Welcome to #example')).toBeTruthy();
+    expect(screen.getByTitle('Not joined: banned')).toBeTruthy();
+
+    fireEvent.click(screen.getAllByTitle('Enabled: click to disable')[0]);
+    await vi.waitFor(() => {
+      const put = fetchMock.mock.calls.find(([url, init]) => url === '/api/v1/channels/c1' && init?.method === 'PUT');
+      expect(JSON.parse(String(put?.[1]?.body))).toEqual({ enabled: false });
+    });
+  });
+
+  it('deletes a channel only when confirmed', async () => {
+    const fetchMock = mockApi((method, path) => {
+      if (path === '/servers') return [server];
+      if (path === '/channels?server=s1') return channels;
+      if (path === '/channels/c2' && method === 'DELETE') return {};
+      return undefined;
+    });
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirm);
+    renderAt('/networks/s1');
+    fireEvent.click((await screen.findAllByTitle('Delete'))[1]);
+    expect(confirm).toHaveBeenCalledWith('Leave and delete the channel #example-vip?');
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getAllByTitle('Delete')[1]);
+    await vi.waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/v1/channels/c2' && init?.method === 'DELETE')).toBe(true)
+    );
+  });
+});

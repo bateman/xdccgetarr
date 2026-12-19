@@ -195,3 +195,19 @@ export interface ApiKey {
   successCount: number;
   errorCount: number;
 }
+
+// A network definition loaded at start (README, "Network definitions and search")
+export interface NetworkDefinition {
+  id: string;
+  file: string;
+  name: string;
+  host: string;
+  port: number;
+  tls: boolean;
+  channels: string[];
+  // looked up on xdcc.eu, or by asking the bots
+  xdccEu: boolean;
+  search: boolean;
+  // the same for every network: the settings have one NickServ password
+  hasNickServPassword: boolean;
+}

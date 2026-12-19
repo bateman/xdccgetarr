@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 
 const base = process.env.BASE ?? 'http://localhost:5558/v2';
 const out = process.env.OUT ?? 'screenshots';
-const pages = ['/networks', '/activity/queue', '/activity/history', '/settings/general', '/settings/apikeys', '/system/status', '/system/events'];
+const pages = ['/networks', '/networks/s1', '/activity/queue', '/activity/history', '/settings/general', '/settings/apikeys', '/system/status', '/system/events'];
 const browser = await chromium.launch();
 
 for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['light', { width: 390, height: 844 }]]) {

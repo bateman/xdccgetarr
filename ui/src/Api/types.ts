@@ -90,3 +90,125 @@ export interface XgFile {
   state: 'downloading' | 'incomplete';
   arrJob?: ArrJob | null;
 }
+
+export interface HistoryItem {
+  nzoId: string;
+  name: string;
+  category: string;
+  // the User-Agent name of the *arr that added it; null for older jobs
+  client?: string | null;
+  status: 'completed' | 'failed' | 'active';
+  size: number;
+  added?: string | null;
+  completed?: string | null;
+  // only for failed jobs
+  failMessage?: string | null;
+  // the file path, only for completed jobs
+  storage?: string | null;
+}
+
+// Notification.Types of XG, camelCase
+export type NotificationType =
+  | 'none'
+  | 'packetCompleted'
+  | 'packetIncomplete'
+  | 'packetBroken'
+  | 'packetFileMismatch'
+  | 'packetNameDifferent'
+  | 'packetRequested'
+  | 'packetRemoved'
+  | 'fileCompleted'
+  | 'fileFinishFailed'
+  | 'serverConnected'
+  | 'serverConnectFailed'
+  | 'channelJoined'
+  | 'channelJoinFailed'
+  | 'channelBanned'
+  | 'channelParted'
+  | 'channelKicked'
+  | 'botConnected'
+  | 'botConnectFailed'
+  | 'botSubmittedWrongData';
+
+// object 1 is a packet (its parent the bot), a channel (the server), a server or a file
+export interface XgNotification {
+  guid: string;
+  type: NotificationType;
+  time?: string | null;
+  objectName1?: string | null;
+  parentName1?: string | null;
+  objectName2?: string | null;
+  parentName2?: string | null;
+}
+
+// A file handler runs its processes, one after the other, on every finished file whose
+// name matches the regex. Shown only: they are changed in the old interface.
+export interface FileHandlerProcess {
+  command?: string | null;
+  arguments?: string | null;
+  next?: FileHandlerProcess | null;
+}
+
+export interface FileHandler {
+  regex?: string | null;
+  process?: FileHandlerProcess | null;
+}
+
+// The settings without secrets: the *PasswordSet flags instead of the passwords
+export interface XgConfig {
+  autoRegisterNickserv: boolean;
+  elasticSearchHost?: string | null;
+  elasticSearchPort: number;
+  fileHandlers: FileHandler[];
+  ircNick?: string | null;
+  ircPasswordSet: boolean;
+  ircRegisterEmail?: string | null;
+  jabberPasswordSet: boolean;
+  jabberServer?: string | null;
+  jabberUser?: string | null;
+  // per download, in units of 1000 bytes per second; 0 for no limit
+  maxDownloadSpeedInKB: number;
+  readyPath?: string | null;
+  tempPath?: string | null;
+  useElasticSearch: boolean;
+  useJabberClient: boolean;
+  useWebserver: boolean;
+  webserverPort: number;
+  // 0 for no limit
+  maxDownloads: number;
+}
+
+// A PUT /config: a field left out keeps its value, and so does an empty password
+export type ConfigUpdate = Partial<
+  Omit<XgConfig, 'fileHandlers' | 'ircPasswordSet' | 'jabberPasswordSet'>
+> & {
+  ircPassword?: string;
+  jabberPassword?: string;
+};
+
+export interface ApiKey {
+  // names the key in URLs without giving it away (proxies log URLs)
+  id: string;
+  name: string;
+  // what Prowlarr, Sonarr and Radarr send
+  key: string;
+  enabled: boolean;
+  successCount: number;
+  errorCount: number;
+}
+
+// A network definition loaded at start (README, "Network definitions and search")
+export interface NetworkDefinition {
+  id: string;
+  file: string;
+  name: string;
+  host: string;
+  port: number;
+  tls: boolean;
+  channels: string[];
+  // looked up on xdcc.eu, or by asking the bots
+  xdccEu: boolean;
+  search: boolean;
+  // the same for every network: the settings have one NickServ password
+  hasNickServPassword: boolean;
+}

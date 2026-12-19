@@ -88,8 +88,8 @@ namespace XG.Plugin.Webserver.V1
 
 			Get["/apikeys"] = _ => Run(() => Ok(WebHelper.ApiKeys.All.OrderBy(k => k.Name).Select(Map.ApiKey).ToList()));
 			Post["/apikeys"] = _ => Run(AddApiKey);
-			Put["/apikeys/{guid}"] = p => { string guid = (string)p.guid; return Run(() => UpdateApiKey(guid)); };
-			Delete["/apikeys/{guid}"] = p => { string guid = (string)p.guid; return Run(() => DeleteApiKey(guid)); };
+			Put["/apikeys/{id}"] = p => { string id = (string)p.id; return Run(() => UpdateApiKey(id)); };
+			Delete["/apikeys/{id}"] = p => { string id = (string)p.id; return Run(() => DeleteApiKey(id)); };
 
 			Get["/networks"] = _ => Run(() => Ok(LoadedNetworks.All.Select(n => Map.Network(n, !string.IsNullOrEmpty(Settings.Default.IrcPasswort))).ToList()));
 
@@ -596,10 +596,10 @@ namespace XG.Plugin.Webserver.V1
 			return Ok(Map.ApiKey(apiKey), HttpStatusCode.Created);
 		}
 
-		Response UpdateApiKey(string aGuid)
+		Response UpdateApiKey(string aId)
 		{
 			Response error;
-			var apiKey = Find(aGuid, WebHelper.ApiKeys.WithGuid, out error);
+			var apiKey = FindApiKey(aId, out error);
 			if (apiKey == null)
 			{
 				return error;
@@ -613,10 +613,10 @@ namespace XG.Plugin.Webserver.V1
 			return Ok(Map.ApiKey(apiKey));
 		}
 
-		Response DeleteApiKey(string aGuid)
+		Response DeleteApiKey(string aId)
 		{
 			Response error;
-			var apiKey = Find(aGuid, WebHelper.ApiKeys.WithGuid, out error);
+			var apiKey = FindApiKey(aId, out error);
 			if (apiKey == null)
 			{
 				return error;
@@ -751,6 +751,15 @@ namespace XG.Plugin.Webserver.V1
 		/// <summary>
 		/// The object of a guid of the url; error is 400 for something that is no guid and 404 for an unknown one.
 		/// </summary>
+		// by its id (Map.ApiKeyId), never by the key: the URL ends up in the access log of a proxy
+		static ApiKey FindApiKey(string aId, out Response aError)
+		{
+			string id = (aId ?? "").Trim().ToLowerInvariant();
+			var apiKey = WebHelper.ApiKeys.All.FirstOrDefault(k => Map.ApiKeyId(k.Guid) == id);
+			aError = apiKey == null ? Error(HttpStatusCode.NotFound, "Unknown api key") : null;
+			return apiKey;
+		}
+
 		static T Find<T>(string aGuid, Func<Guid, T> aLookup, out Response aError) where T : class
 		{
 			Guid guid;

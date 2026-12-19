@@ -337,6 +337,18 @@ for path in system/status channels bots files searches apikeys networks notifica
 done
 echo "ok   v1 status, channels, bots, files, searches, apikeys, networks and notifications answer"
 
+# An api key goes by its id in URLs, never by the key: proxies log URLs
+created=$(json_post -b "xg.password=$cookie" -H "X-Requested-With: lab" -d '{"name":"lab-id"}' "$V/apikeys")
+read -r key_id key < <(python3 -c 'import json, sys; k = json.loads(sys.argv[1]); print(k["id"], k["key"])' "$created")
+[[ $key_id =~ ^[0-9a-f]{16}$ && $key != *"$key_id"* ]] || fail "v1 api key id: $created"
+code=$(put -o /dev/null -w '%{http_code}' -H "X-Requested-With: lab" -d '{"enabled":true}' "$V/apikeys/$key")
+[[ $code == 404 ]] || fail "v1 PUT /apikeys/<key> answers HTTP $code"
+answer=$(put -H "X-Requested-With: lab" -d '{"enabled":true}' "$V/apikeys/$key_id")
+[[ $answer == *'"enabled":true'* ]] || fail "v1 PUT /apikeys/<id>: $answer"
+code=$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE -b "xg.password=$cookie" -H "X-Requested-With: lab" "$V/apikeys/$key_id")
+[[ $code == 204 ]] || fail "v1 DELETE /apikeys/<id> answers HTTP $code"
+echo "ok   v1 api keys: changed and deleted by their id, not by the key"
+
 # every IRC message must be handled once; a second copy of an offer shows up as this
 if grep -q "is already connected" "$STATE/xg.log"; then
 	echo "FAIL a DCC offer was handled twice:"

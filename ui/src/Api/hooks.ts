@@ -1,6 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, query } from './client';
-import { Packet, Paged, Release, Server, SystemStatus, XgFile } from './types';
+import {
+  ApiKey,
+  Channel,
+  ConfigUpdate,
+  HistoryItem,
+  NetworkDefinition,
+  Packet,
+  Paged,
+  Release,
+  Server,
+  SystemStatus,
+  XgConfig,
+  XgFile,
+  XgNotification,
+} from './types';
 
 export function useAuth() {
   return useQuery({
@@ -54,6 +68,79 @@ export function useSetServerEnabled() {
     mutationFn: ({ guid, enabled }: { guid: string; enabled: boolean }) =>
       api<Server>('PUT', `/servers/${guid}`, { enabled }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['servers'] }),
+  });
+}
+
+export function useAddServer() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ name, port }: { name: string; port?: number }) =>
+      api<Server>('POST', '/servers', { name, port }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['servers'] }),
+  });
+}
+
+export function useDeleteServer() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (guid: string) => api<void>('DELETE', `/servers/${guid}`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['servers'] }),
+  });
+}
+
+export function useChannels(serverGuid: string) {
+  return useQuery({
+    queryKey: ['channels', serverGuid],
+    queryFn: () => api<Channel[]>('GET', `/channels${query({ server: serverGuid })}`),
+  });
+}
+
+// A channel changes its server's channelCount
+function useInvalidateChannels() {
+  const queryClient = useQueryClient();
+
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['channels'] }),
+      queryClient.invalidateQueries({ queryKey: ['servers'] }),
+    ]);
+}
+
+export function useAddChannel() {
+  const invalidate = useInvalidateChannels();
+
+  return useMutation({
+    mutationFn: ({ serverGuid, name }: { serverGuid: string; name: string }) =>
+      api<Channel>('POST', '/channels', { serverGuid, name }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useUpdateChannel() {
+  const invalidate = useInvalidateChannels();
+
+  return useMutation({
+    mutationFn: ({ guid, ...change }: { guid: string; enabled?: boolean; askForVersion?: boolean }) =>
+      api<Channel>('PUT', `/channels/${guid}`, change),
+    onSuccess: invalidate,
+  });
+}
+
+export function useDeleteChannel() {
+  const invalidate = useInvalidateChannels();
+
+  return useMutation({
+    mutationFn: (guid: string) => api<void>('DELETE', `/channels/${guid}`),
+    onSuccess: invalidate,
+  });
+}
+
+export function useNetworkDefinitions() {
+  return useQuery({
+    queryKey: ['networks'],
+    queryFn: () => api<NetworkDefinition[]>('GET', '/networks'),
   });
 }
 
@@ -120,5 +207,76 @@ export function useRemoveFile() {
   return useMutation({
     mutationFn: (guid: string) => api<void>('DELETE', `/files/${guid}`),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['files'] }),
+  });
+}
+
+// The finished SABnzbd jobs, newest first
+export function useHistory(page: number, pageSize: number) {
+  return useQuery({
+    queryKey: ['history', page, pageSize],
+    queryFn: () => api<Paged<HistoryItem>>('GET', `/history${query({ page, pageSize })}`),
+    placeholderData: (previous) => previous,
+  });
+}
+
+// What happened on IRC and to the downloads, newest first
+export function useNotifications(page: number, pageSize: number) {
+  return useQuery({
+    queryKey: ['notifications', page, pageSize],
+    queryFn: () => api<Paged<XgNotification>>('GET', `/notifications${query({ page, pageSize })}`),
+    placeholderData: (previous) => previous,
+  });
+}
+
+export function useConfig() {
+  return useQuery({
+    queryKey: ['config'],
+    queryFn: () => api<XgConfig>('GET', '/config'),
+  });
+}
+
+export function useSaveConfig() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (update: ConfigUpdate) => api<XgConfig>('PUT', '/config', update),
+    onSuccess: (config) => queryClient.setQueryData(['config'], config),
+  });
+}
+
+// The keys are secrets of the user: only the Settings page asks for them
+export function useApiKeys() {
+  return useQuery({
+    queryKey: ['apikeys'],
+    queryFn: () => api<ApiKey[]>('GET', '/apikeys'),
+  });
+}
+
+export function useAddApiKey() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (name: string) => api<ApiKey>('POST', '/apikeys', { name }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['apikeys'] }),
+  });
+}
+
+export function useSetApiKeyEnabled() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
+      // the id, never the key: the URL ends up in the access log of the proxy
+      api<ApiKey>('PUT', `/apikeys/${encodeURIComponent(id)}`, { enabled }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['apikeys'] }),
+  });
+}
+
+export function useDeleteApiKey() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => api<void>('DELETE', `/apikeys/${encodeURIComponent(id)}`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['apikeys'] }),
   });
 }

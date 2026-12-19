@@ -1,0 +1,52 @@
+.muted {
+  color: var(--inkMuted);
+}
+
+.code {
+  font-family: var(--monoSpaceFontFamily);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.handler + .handler {
+  padding-top: 16px;
+  border-top: 1px solid var(--borderColor);
+}
+
+.processes {
+  margin: 8px 0 0;
+  padding-left: 24px;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* the add form above a table, as on the search page */
+.addForm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.addInput {
+  composes: input from 'Components/Form/Input.module.css';
+
+  flex: 1 1 240px;
+}
+
+.hint {
+  margin-bottom: 16px;
+  color: var(--inkMuted);
+}
+
+.key {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}

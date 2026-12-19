@@ -288,6 +288,6 @@ fi
 if diff -ru "$LAB/compat" "$OUT/answers"; then
 	echo "ok   the $n answers of the Newznab and SABnzbd APIs are the recorded ones"
 else
-	echo "FAIL answers differ from tools/lab/compat/ (diff above); all of them are in $OUT/answers, --record writes them there"
+	echo "FAIL answers differ from tools/lab/compat/ (diff above); all of them are in $OUT/answers, --record writes them into tools/lab/compat/"
 	exit 1
 fi

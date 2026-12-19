@@ -1,9 +1,9 @@
 {
-  "_comment": "check-compat.sh: announced once, 1.5s apart, so every packet has its own publish second and the answers a fixed order",
+  "_comment": "check-compat.sh: announced once, 2s apart, so every packet has its own publish second and the answers a fixed order",
   "port": 16667,
   "channel": "#lab",
   "announce_every": 86400,
-  "announce_gap": 1.5,
+  "announce_gap": 2,
   "bots": [
     { "nick": "LAB-COMPAT", "mode": "good", "ports": [46001],
       "packs": [ { "id": 1, "name": "Compat.Show.S01E01.720p.mkv", "size": 1048576 },

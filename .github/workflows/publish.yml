@@ -1,9 +1,8 @@
 name: Publish image
 
 # Builds mono-2026 for amd64 and arm64 and publishes it as
-# ghcr.io/bateman/xdccgetarr:latest and :<version>-<commit>, and for now under
-# the old name ghcr.io/bateman/xdcc-grabscher too. Runs on every push to
-# mono-2026; a version already published is not built again. Pull requests
+# ghcr.io/bateman/xdccgetarr:latest and :<version>-<commit>. Runs on every
+# push to mono-2026; a version already published is not built again. Pull requests
 # build the image without publishing it. Since the hard fork (2026-12-19) no
 # upstream release is merged: CaptainEpix's last one, v3.3.3.2-mono2026, is
 # part of mono-2026.
@@ -17,8 +16,6 @@ on:
 env:
   VERSION: 3.3.3.2
   IMAGE: ghcr.io/bateman/xdccgetarr
-  # the name before the rename, published until the NAS pulls the new one
-  OLD_IMAGE: ghcr.io/bateman/xdcc-grabscher
 
 jobs:
   publish:
@@ -79,8 +76,6 @@ jobs:
           tags: |
             ${{ env.IMAGE }}:${{ steps.src.outputs.version }}
             ${{ env.IMAGE }}:latest
-            ${{ env.OLD_IMAGE }}:${{ steps.src.outputs.version }}
-            ${{ env.OLD_IMAGE }}:latest
           labels: |
             org.opencontainers.image.title=XDCCGetarr
             org.opencontainers.image.source=https://github.com/bateman/xdccgetarr

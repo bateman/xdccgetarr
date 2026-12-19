@@ -77,7 +77,7 @@ ghcr.io/bateman/xdccgetarr:latest
 ghcr.io/bateman/xdccgetarr:3.3.3.2-<commit>
 ```
 
-`latest` follows the newest commit; a versioned tag stays fixed. Use either one instead of `xdccgetarr` in the examples below if you do not want to build the image yourself. For now the same images are also published under the old name, `ghcr.io/bateman/xdcc-grabscher`.
+`latest` follows the newest commit; a versioned tag stays fixed. Use either one instead of `xdccgetarr` in the examples below if you do not want to build the image yourself.
 
 The unRAID template in Community Applications (*XDCC-Grabscher*) installs CaptainEpix's image, not this one.
 

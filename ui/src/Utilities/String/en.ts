@@ -1,5 +1,7 @@
 // English strings of the components taken from Sonarr (its Localization/Core/en.json, GPL-3.0-or-later)
 const strings: Record<string, string> = {
+  "AddToDownloadQueue": "Add to download queue",
+  "AddedToDownloadQueue": "Added to download queue",
   "ApiKey": "API Key",
   "Cancel": "Cancel",
   "Close": "Close",

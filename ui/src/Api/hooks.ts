@@ -182,7 +182,12 @@ export function usePackets(params: PacketQuery) {
     queryKey: ['packets', params],
     queryFn: () => api<Paged<Packet>>('GET', `/packets${query({ ...params })}`),
     enabled: params.term.trim().length > 1,
-    placeholderData: (previous) => previous,
+    // a page, a sort or the bots filter keep the rows until the new ones come;
+    // another term does not: its search shows the loading indicator
+    placeholderData: (previous, previousQuery) =>
+      (previousQuery?.queryKey[1] as PacketQuery | undefined)?.term === params.term
+        ? previous
+        : undefined,
   });
 }
 
@@ -197,14 +202,12 @@ export function useReleases(term: string) {
   });
 }
 
-export const DOWNLOAD_PACKET: MutationKey = ['packets', 'download'];
-
-// The packet's icon turns to "downloading" and the queue gets the file
+// One per row, as Sonarr's useGrabRelease: each row spins, succeeds or fails
+// alone. The packet's icon turns to "downloading" and the queue gets the file
 export function useDownloadPacket() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationKey: DOWNLOAD_PACKET,
     mutationFn: (guid: string) =>
       api<unknown>('PUT', `/packets/${guid}`, { enabled: true }),
     onSuccess: () =>
@@ -215,15 +218,17 @@ export function useDownloadPacket() {
   });
 }
 
-export const GRAB_RELEASE: MutationKey = ['release', 'grab'];
-
+// One per row too; a release is a packet XG knows now, enabled by the grab
 export function useGrabRelease() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationKey: GRAB_RELEASE,
     mutationFn: (guid: string) => api<unknown>('POST', '/release', { guid }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['files'] }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['files'] }),
+        queryClient.invalidateQueries({ queryKey: ['packets'] }),
+      ]),
   });
 }
 

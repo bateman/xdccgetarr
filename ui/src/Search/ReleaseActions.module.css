@@ -1,0 +1,26 @@
+/* modified for XDCCGetarr on 2026-12-20: the grab button only */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.actionButton {
+  composes: link from 'Components/Link/Link.module.css';
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--borderColor);
+  border-radius: 8px;
+
+  &:hover {
+    color: var(--iconButtonHoverColor);
+  }
+
+  &:global(.isDisabled) {
+    color: var(--iconButtonDisabledColor);
+  }
+}

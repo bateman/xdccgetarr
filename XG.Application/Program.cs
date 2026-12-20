@@ -201,6 +201,7 @@ namespace XG.Application
 				// it again at once (restart: unless-stopped), so a cause that lasts would be a loop that
 				// imports, logs and exits every few seconds: wait first. A stop (SIGTERM) still ends it at
 				// once, through the signal thread (app is null)
+				LogManager.GetLogger(typeof(Programm)).Fatal("XG waits 5 minutes before it exits, so that a restart does not loop; a stop ends the wait");
 				System.Threading.Thread.Sleep(TimeSpan.FromMinutes(5));
 				Environment.Exit(1);
 			}

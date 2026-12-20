@@ -163,7 +163,7 @@ In the data folder, `/config/.config/XG/`:
 |---|---|
 | `xgobjects.sqlite` | servers, channels, bots, packets, files, saved searches and API keys, and the statistics samples (3.4) |
 | `xgobjects.db4o` | the same objects as XG 3.3 kept them; 3.4 imports it once and leaves it as it is |
-| `xg.lock` | an empty file, locked while XG runs: a second XG started on the same folder stops |
+| `xg.lock` | an empty file, locked while XG runs: a second XG started on the same folder stops. The lock needs a file system that honours locks (a local disk or a Docker volume does; NFS without locking or CIFS with `nobrl` may not) |
 | `arr-jobs.json` | the jobs of the SABnzbd API |
 | `xg.config` | the settings |
 
@@ -176,7 +176,9 @@ INFO  Storage: Open() xgobjects.db4o (24005840 bytes, written 2026-12-20T15:01:5
 INFO  Storage: Open() XG keeps its data in xgobjects.sqlite from now on and no longer writes xgobjects.db4o: ...
 ```
 
-If anything goes wrong, XG deletes the temporary file, logs a FATAL line with the reason and exits with an error: it never starts empty next to data it could not read, and `xgobjects.db4o` is still as it was. A crash or a stop in the middle of the import leaves only the temporary file, which the next start deletes before it imports again.
+The import needs free space of about twice `xgobjects.db4o` in the data folder (the copy and the new file) while it runs.
+
+If anything goes wrong, XG deletes the temporary file and the copy, logs a FATAL line with the reason, waits 5 minutes (so Docker does not restart it in a loop; a stop ends the wait) and exits with an error: it never starts empty next to data it could not read, and `xgobjects.db4o` is still as it was. A crash or a stop in the middle of the import leaves only the temporary files, which the next start deletes before it imports again.
 
 **Rolling back** to the previous image (3.3.3.2) works: it starts on `xgobjects.db4o` as it was at the upgrade. What changed since (packets, searches, API keys) is only in `xgobjects.sqlite` and is not there: an API key deleted after the upgrade is valid again, delete it again. Starting 3.4 again later uses `xgobjects.sqlite` and logs a warning at every start that `xgobjects.db4o` changed after the import: `XG_DB_IMPORT=force` imports it again, and moving `xgobjects.db4o` out of the folder keeps `xgobjects.sqlite` and ends the warning.
 
@@ -184,7 +186,7 @@ If anything goes wrong, XG deletes the temporary file, logs a FATAL line with th
 
 | Value | What happens |
 |---|---|
-| `dry-run` | The import is done into the temporary file, checked, counted in the log and deleted. XG then runs on what it ran on before: `xgobjects.sqlite` if it is there, otherwise `xgobjects.db4o`, which it writes as 3.3 did. A dry run that fails logs an error and does not stop XG. |
+| `dry-run` | The import is done into the temporary file, checked, counted in the log and deleted. XG then runs on what it ran on before: `xgobjects.sqlite` if it is there, otherwise `xgobjects.db4o`, which it writes as 3.3 did. A dry run that fails logs an error and does not stop XG; a `xgobjects.db4o` that XG can not read at all still stops it, as without the variable. |
 | `force` | Imports `xgobjects.db4o` again over an existing `xgobjects.sqlite`, which is renamed to `xgobjects.sqlite.<yyyyMMddTHHmmssZ>` first, for example after a rollback that changed the db4o data. If `xgobjects.sqlite` was imported from this same `xgobjects.db4o` (same size and time), nothing is done and a warning says to remove the variable: left set, it would otherwise throw away everything changed since at every start. API keys deleted since the first import are valid again: delete them again. |
 
 Remove the variable afterwards.

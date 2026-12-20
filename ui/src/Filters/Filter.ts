@@ -1,4 +1,4 @@
-import ModelBase from 'App/ModelBase';
+/* modified for XDCCGetarr on 2026-12-20: a custom filter is a saved search of XG (a term and a size, named by its guid), not a list of property filters. */
 import { FilterBuilderTypes } from 'Helpers/Props/filterBuilderTypes';
 import { DateFilterValue, FilterType } from 'Helpers/Props/filterTypes';
 
@@ -27,8 +27,11 @@ export interface Filter {
   filters: PropertyFilter[];
 }
 
-export interface CustomFilter extends ModelBase {
-  type: string;
+export interface CustomFilter {
+  // the guid of the saved search
+  id: string;
   label: string;
-  filters: PropertyFilter[];
+  term: string;
+  // bytes a packet must be larger than, 0 for any
+  size: number;
 }

@@ -137,7 +137,15 @@ namespace XG.Application
 			}
 			new DirectoryInfo(Settings.Default.ReadyPath).Create();
 
-			Settings.Default.Save();
+			try
+			{
+				Settings.Default.Save();
+			}
+			catch (Exception ex)
+			{
+				// as before: XG starts with the settings it has; the log is not set up yet
+				Console.Error.WriteLine("Can not write the settings: " + ex.Message);
+			}
 
 			if (File.Exists(Settings.Default.GetAppDataPath() + "log4net.xml"))
 			{

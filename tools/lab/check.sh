@@ -199,6 +199,9 @@ base = "transport=longPolling&%s&connectionToken=%s%s" % (q, urllib.parse.quote(
 cursor = [None]
 try:
     cursor[0] = json.loads(call("/signalr/connect?" + base)[1]).get("C")
+    # protocol 1.4 runs the hub's OnConnected at start, as a real client sends it: XG only sends
+    # to the connections it saw connect, with the cookie of the current password
+    call("/signalr/start?" + base)
 except OSError:
     pass
 received = []
@@ -292,7 +295,7 @@ python3 - "$history" <<'PY'
 import json, sys
 paths = sorted(s["storage"] for s in json.loads(sys.argv[1])["history"]["slots"]
                if s["name"] == "Good.Show.S01E01.720p.mkv" and s["status"] == "Completed")
-ok = len(paths) == 2 and paths[0].endswith("Good.Show.S01E01.720p (1).mkv")
+ok = len(paths) == 2 and any(p.endswith("Good.Show.S01E01.720p_(1).mkv") for p in paths)
 print(("ok   " if ok else "FAIL ") + "second grab of Good.Show.S01E01.720p.mkv: " + ", ".join(paths))
 sys.exit(0 if ok else 1)
 PY

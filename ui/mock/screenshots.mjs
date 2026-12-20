@@ -62,6 +62,23 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
   await page.getByRole('menuitemradio', { name: 'Exclude Offline Bots' }).click();
   await page.waitForSelector('text="Offline"', { state: 'detached' });
 
+  // the saved searches, as Sonarr's custom filters: run from the menu, listed, and one in its builder
+  await page.getByRole('button', { name: 'Filter' }).click();
+  await page.getByRole('menuitemradio', { name: 'example movie (> 2 GiB)' }).click();
+  await page.waitForSelector('text=Larger than 2 GiB');
+  await page.getByRole('button', { name: 'Filter' }).click();
+  await page.waitForSelector('[role=menu]');
+  await shot('search-saved');
+  await page.getByRole('menuitem', { name: 'Custom Filters' }).click();
+  await page.waitForSelector('[role=dialog]');
+  await shot('search-custom-filters');
+  await page.getByLabel('Edit Custom Filter, example movie (> 2 GiB)').click();
+  await page.waitForSelector('#savedSearchTerm');
+  await shot('search-custom-filter');
+  await page.click('[role=dialog] >> text=Cancel');
+  await page.click('[role=dialog] >> text=Close');
+  await page.waitForSelector('[role=dialog]', { state: 'detached' });
+
   // the networks, when asked; a grab that worked and one that did not
   await page.getByRole('button', { name: 'Ask the networks' }).click();
   await page.waitForSelector('input[name=releaseFilter]');
@@ -131,6 +148,20 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
   await page.click('[role=dialog] >> text=Stay and review changes');
   await page.getByTitle('Shown, click to hide').click();
 
+  // the password, with a confirmation that does not match yet, and a file handler, in their modals
+  await page.goto(base + '/settings/general');
+  await page.getByRole('button', { name: 'Change Password' }).click();
+  await page.waitForSelector('#currentPassword');
+  await page.fill('#newPassword', 'a new password');
+  await page.fill('#passwordConfirmation', 'a new pass');
+  await shot('settings-password');
+  await page.click('[role=dialog] >> text=Cancel');
+  await page.waitForSelector('[role=dialog]', { state: 'detached' });
+  await page.getByLabel('Edit File Handler, \\.(rar|zip)$').click();
+  await page.waitForSelector('#regex');
+  await shot('settings-filehandler');
+  await page.click('[role=dialog] >> text=Cancel');
+
   // a key in its modal, as Sonarr's connections
   await page.goto(base + '/settings/apikeys');
   await page.getByLabel('Edit API Key, Prowlarr').click();
@@ -148,6 +179,20 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
   await page.getByText('Add Channel').click();
   await page.waitForSelector('[role=dialog]');
   await shot('channels-add');
+  await page.click('[role=dialog] >> text=Cancel');
+  await page.waitForSelector('[role=dialog]', { state: 'detached' });
+
+  // the bots of a channel, from its bot count
+  await page.getByLabel('Bots of #example', { exact: true }).click();
+  await page.getByText('EX|01|Film').waitFor();
+  await shot('channels-bots');
+  await page.click('[role=dialog] >> text=Close');
+  await page.waitForSelector('[role=dialog]', { state: 'detached' });
+
+  // the message a channel gets after the join, in its edit modal
+  await page.getByLabel('Edit Channel, #example-film').click();
+  await page.waitForSelector('#messageAfterConnect');
+  await shot('channels-edit');
   await page.click('[role=dialog] >> text=Cancel');
 
   if (phone) {

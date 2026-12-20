@@ -95,7 +95,7 @@
 						<input class="form-control" type="text" ng-model="config.IrcNick" ng-required="true" placeholder="{{'User'|translate}}" title="{{'User'|translate}}"/>
 					</div>
 					<div class="col-lg-3" ng-show="configReady">
-						<input class="form-control" type="password" ng-model="config.IrcPasswort" placeholder="{{'Password'|translate}}" title="{{'Password'|translate}}"/>
+						<input class="form-control" type="password" ng-model="config.IrcPasswort" placeholder="{{'Password (empty keeps it)'|translate}}" title="{{'Password'|translate}}"/>
 					</div>
 					<div class="col-lg-3" ng-show="configReady">
 						<input class="form-control" type="email" ng-model="config.IrcRegisterEmail" placeholder="{{'Email'|translate}}" title="{{'Email'|translate}}"/>
@@ -110,7 +110,7 @@
 						<input type="checkbox" ng-model="config.UseWebserver">
 					</div>
 					<div class="col-lg-6" ng-show="configReady">
-						<input class="form-control" type="password" ng-model="config.Password" ng-required="config.UseWebserver" ng-disabled="!config.UseWebserver" placeholder="{{'Password'|translate}}" title="{{'Password'|translate}}"/>
+						<input class="form-control" type="password" ng-model="config.Password" ng-disabled="!config.UseWebserver" placeholder="{{'Password (empty keeps it)'|translate}}" title="{{'Password'|translate}}"/>
 					</div>
 					<div class="col-lg-2" ng-show="configReady">
 						<input class="form-control" type="number" ng-model="config.WebserverPort" ng-required="config.UseWebserver" min="1" max="65535" ng-disabled="!config.UseWebserver" placeholder="{{'Port'|translate}}" title="{{'Port'|translate}}"/>

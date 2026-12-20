@@ -62,7 +62,7 @@ jobs:
         shell: bash
         run: |
           docker run --rm -v "$PWD:/src" -v "$RUNNER_TEMP:/ci" -w /src mono:6.12 sh -euc '
-            mono /ci/NUnit.Runners.2.6.4/tools/nunit-console.exe XG.Test/bin/Build.Mono/XG.Test.dll -nologo -run=XG.Test.Plugin.Webserver,XG.Test.Plugin.Irc.Networks,XG.Test.Plugin.Irc.ChannelTextTest,XG.Test.Plugin.Irc.IrcConnection,XG.Test.Plugin.Irc.Parser.Types.Info,XG.Test.Business.Helper.ElisionTest,XG.Test.Plugin.SchedulerTest,XG.Test.SmartIrc4net,XG.Test.DB.Sqlite
+            mono /ci/NUnit.Runners.2.6.4/tools/nunit-console.exe XG.Test/bin/Build.Mono/XG.Test.dll -nologo -run=XG.Test.Plugin.Webserver,XG.Test.Config.XgSettingsProviderTest,XG.Test.Plugin.Irc.Networks,XG.Test.Plugin.Irc.ChannelTextTest,XG.Test.Plugin.Irc.IrcConnection,XG.Test.Plugin.Irc.Parser.Types.Info,XG.Test.Business.Helper.ElisionTest,XG.Test.Business.Helper.FileHandlerMatchTest,XG.Test.Business.Helper.FileHandlerArgumentsTest,XG.Test.Model.Domain.Helper,XG.Test.Plugin.SchedulerTest,XG.Test.SmartIrc4net,XG.Test.DB.Sqlite
           ' | tee "$RUNNER_TEMP/nunit.log"
           # NUnit 2.6 exits with 0 when -run= matches nothing
           grep -q "Tests run: [1-9]" "$RUNNER_TEMP/nunit.log" || { echo "::error::no test ran"; exit 1; }

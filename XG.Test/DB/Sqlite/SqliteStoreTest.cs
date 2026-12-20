@@ -655,6 +655,14 @@ namespace XG.Test.DB.Sqlite
 				Assert.Less(loaded, 60000);
 				Assert.Less(loadedHeap, builtHeap * 3 / 2, "loading costs about what the model costs");
 			}
+
+			// for the real XG in the image (test.yml): the file, closed
+			string keep = Environment.GetEnvironmentVariable("XG_TEST_KEEP_SQLITE");
+			if (!string.IsNullOrEmpty(keep))
+			{
+				Assert.IsFalse(System.IO.File.Exists(_path + "-wal"), "the store left its log");
+				System.IO.File.Copy(_path, keep, true);
+			}
 		}
 	}
 }

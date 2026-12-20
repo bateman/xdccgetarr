@@ -7,10 +7,9 @@ name: Tests
 # the announcement parsers that turn bot lines into packets, the threads of an
 # IRC connection (XG.Test.SmartIrc4net), the web API v1
 # of the new web interface (its tests are in XG.Test.Plugin.Webserver.V1), and the
-# SQLite store with the import of 3.3's xgobjects.db4o and the statistics samples
-# (XG.Test.DB.Sqlite). The SQLite tests run a second time on arm64, inside the
-# image itself, which then imports 100,000 packets the way an install upgrading
-# from 3.3 does at its first start.
+# SQLite store, what XG starts on (also: not on 3.3's xgobjects.db4o alone) and
+# the statistics samples (XG.Test.DB.Sqlite). The SQLite tests run a second time
+# on arm64, inside the image itself, which then starts on 100,000 packets.
 
 on:
   pull_request:
@@ -48,14 +47,6 @@ jobs:
         run: |
           curl -fsSL -o "$RUNNER_TEMP/runners.zip" https://api.nuget.org/v3-flatcontainer/nunit.runners/2.6.4/nunit.runners.2.6.4.nupkg
           unzip -q "$RUNNER_TEMP/runners.zip" -d "$RUNNER_TEMP/NUnit.Runners.2.6.4"
-
-      - name: Let the NuGet db4o run on Linux
-        # it calls kernel32's FlushFileBuffers; the image uses Debian's db4o
-        # build instead, the lab and this job map it to fsync (tools/lab)
-        run: |
-          gcc -shared -fPIC -o XG.Test/bin/Build.Mono/libkernel32shim.so tools/lab/kernel32shim.c
-          printf '<configuration>\n  <dllmap dll="kernel32.dll" target="/src/XG.Test/bin/Build.Mono/libkernel32shim.so" />\n</configuration>\n' \
-            >XG.Test/bin/Build.Mono/Db4objects.Db4o.dll.config
 
       - name: Test
         # bash with pipefail: the exit code is NUnit's, through tee
@@ -98,10 +89,10 @@ jobs:
       - name: Test
         shell: bash
         run: |
-          # the 100,000 packets' xgobjects.db4o comes out for the next step
+          # the 100,000 packets' xgobjects.sqlite comes out for the next step
           mkdir -p "$RUNNER_TEMP/out" && chmod 777 "$RUNNER_TEMP/out"
           # HOME: NUnit keeps its settings there, and /config is not writable here
-          docker run --rm -e HOME=/tmp -e XG_TEST_KEEP_DB4O=/out/xgobjects.db4o -v "$RUNNER_TEMP/out:/out" \
+          docker run --rm -e HOME=/tmp -e XG_TEST_KEEP_SQLITE=/out/xgobjects.sqlite -v "$RUNNER_TEMP/out:/out" \
             -v "$PWD/XG.Test/bin/Build.Mono:/tests:ro" -v "$RUNNER_TEMP/NUnit.Runners.2.6.4:/nunit:ro" \
             --entrypoint sh xdccgetarr:arm64-check -euc '
               test "$(uname -m)" = aarch64
@@ -113,16 +104,16 @@ jobs:
             ' | tee "$RUNNER_TEMP/nunit.log"
           grep -q "Tests run: [1-9]" "$RUNNER_TEMP/nunit.log" || { echo "::error::no test ran"; exit 1; }
 
-      - name: Import 100,000 packets in XG, as an upgrade from 3.3 does
-        # XG itself, from the image, on the xgobjects.db4o of the test above: the
-        # first start imports it, the second only opens xgobjects.sqlite. Prints
-        # what XG logs and its memory (VmHWM is the peak) when the store has
-        # loaded and once the web server answers.
+      - name: Start XG on 100,000 packets
+        # XG itself, from the image, on the xgobjects.sqlite of the test above,
+        # twice; a second XG on the same folder stops at the lock. Prints what XG
+        # logs and its memory (VmHWM is the peak) when the store has loaded and
+        # once the web server answers.
         shell: bash
         run: |
           config="$RUNNER_TEMP/config"
           mkdir -p "$config/.config/XG"
-          cp "$RUNNER_TEMP/out/xgobjects.db4o" "$config/.config/XG/"
+          cp "$RUNNER_TEMP/out/xgobjects.sqlite" "$config/.config/XG/"
           printf '%s\n' '<log4net>' \
             '  <appender name="Console" type="log4net.Appender.ConsoleAppender">' \
             '    <layout type="log4net.Layout.PatternLayout"><conversionPattern value="%date{HH:mm:ss,fff} %-5level %logger{1}: %message%newline" /></layout>' \
@@ -130,7 +121,6 @@ jobs:
             '  <root><level value="INFO" /><appender-ref ref="Console" /></root>' \
             '</log4net>' >"$config/.config/XG/log4net.xml"
           chmod -R a+rwX "$config"
-          # the store's own Load() line: the import's temporary file logs one too, with 0 objects
           loaded_line='SqliteStore: Load\(\) [1-9][0-9]* objects'
           for start in first second; do
             begin=$(date +%s.%N)
@@ -174,8 +164,30 @@ jobs:
             echo "store loaded: $loaded"
             echo "web server answering after $(awk -v a="$answering" -v b="$begin" 'BEGIN { printf "%.1f", a - b }') s: $started"
             grep -Eq "$loaded_line" <<<"$log" || { echo "::error::XG did not load its objects at its $start start"; exit 1; }
-            imports=$(grep -c "imported into xgobjects.sqlite" <<<"$log" || true)
-            [[ $imports == $([[ $start == first ]] && echo 1 || echo 0) ]] || { echo "::error::$imports imports at the $start start"; exit 1; }
             [[ $code == 0 ]] || { echo "::error::XG exited with $code after docker stop at its $start start"; exit 1; }
             docker rm "xg-$start" >/dev/null
           done
+
+      - name: Stop on 3.3's xgobjects.db4o alone
+        # only 3.4 imports it: XG says to start 3.4 first, writes nothing next to
+        # it, waits (no restart loop), and a stop ends the wait with 1
+        shell: bash
+        run: |
+          config="$RUNNER_TEMP/config-db4o"
+          mkdir -p "$config/.config/XG"
+          echo "3.3's data" >"$config/.config/XG/xgobjects.db4o"
+          chmod -R a+rwX "$config"
+          docker run -d --name xg-db4o -v "$config:/config" xdccgetarr:arm64-check >/dev/null
+          for i in $(seq 1 300); do
+            log=$(docker logs xg-db4o 2>&1)
+            grep -q "XG waits 5 minutes" <<<"$log" && break
+            sleep 0.2
+          done
+          docker stop -t 30 xg-db4o >/dev/null
+          log=$(docker logs xg-db4o 2>&1)
+          code=$(docker inspect -f '{{.State.ExitCode}}' xg-db4o)
+          docker rm xg-db4o >/dev/null
+          echo "$log"
+          grep -q "FATAL.*xgobjects.db4o is the data of XG 3.3.*start XG 3.4.0.0" <<<"$log" || { echo "::error::XG did not name 3.4 for xgobjects.db4o"; exit 1; }
+          [[ $code == 1 ]] || { echo "::error::XG exited with $code, not 1"; exit 1; }
+          [[ ! -e "$config/.config/XG/xgobjects.sqlite" ]] || { echo "::error::XG wrote xgobjects.sqlite next to xgobjects.db4o"; exit 1; }

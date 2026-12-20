@@ -1,7 +1,7 @@
 # Build XG (.NET Framework 4.8) with the dotnet SDK; Mono runs it. The output
-# is CIL (every project is AnyCPU), so this stage and the db4o one run on the
-# builder's own platform and only the runtime stage, which runs nothing, is
-# taken per target platform: arm64 needs no emulation.
+# is CIL (every project is AnyCPU), so this stage runs on the builder's own
+# platform and only the runtime stage, which runs nothing, is taken per target
+# platform: arm64 needs no emulation.
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 
 WORKDIR /src
@@ -37,21 +37,6 @@ COPY ui/ ./
 RUN npm run build
 
 
-# Obtain Debian's Mono-compatible db4o build.
-#
-# The NuGet db4o binary calls the Windows-only FlushFileBuffers API
-# when run under modern Mono. Debian's db4o package contains a
-# Mono-compatible build of the same library.
-FROM --platform=$BUILDPLATFORM debian:bookworm-slim AS db4o
-
-RUN apt-get update \
- && apt-get install -y --no-install-recommends libdb4o8.0-cil \
- && find /usr/lib -type f -name 'Db4objects.Db4o.dll' \
-      -exec cp '{}' /Db4objects.Db4o.dll ';' \
- && test -f /Db4objects.Db4o.dll \
- && rm -rf /var/lib/apt/lists/*
-
-
 # Runtime
 FROM mono:6.12
 
@@ -60,9 +45,6 @@ WORKDIR /app
 COPY --from=build /src/XG.Application/bin/Build.Mono/ /app/
 
 COPY --from=ui /ui/dist/ /app/ui/
-
-# Replace the NuGet db4o DLL with the Mono-compatible Debian build.
-COPY --from=db4o /Db4objects.Db4o.dll /app/Db4objects.Db4o.dll
 
 ENV HOME=/config
 

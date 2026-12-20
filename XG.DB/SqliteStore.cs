@@ -933,7 +933,7 @@ CREATE TABLE snapshot_network (
 				using (var command = _connection.CreateCommand())
 				{
 					command.Transaction = transaction;
-					command.CommandText = "INSERT INTO snapshot (time, bytes_received, bots_online, packets) VALUES ($0, $1, $2, $3); SELECT last_insert_rowid()";
+					command.CommandText = "INSERT INTO snapshot (time, bytes_received, bots_online, packets) VALUES ($0, $1, $2, $3) RETURNING id";
 					command.Parameters.AddWithValue("$0", ToUnixSeconds(aSnapshot.Time));
 					command.Parameters.AddWithValue("$1", aSnapshot.BytesReceived);
 					command.Parameters.AddWithValue("$2", aSnapshot.BotsOnline);

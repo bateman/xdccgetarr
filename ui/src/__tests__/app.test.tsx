@@ -35,6 +35,40 @@ describe('AppRoutes', () => {
     expect(await screen.findByLabelText('Password')).toBeTruthy();
   });
 
+  it('says a wrong password under the button, and logs in with the right one', async () => {
+    let loggedIn = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = url.replace('/api/v1', '');
+        if (path === '/auth') return new Response(JSON.stringify({ loggedIn }), { status: 200 });
+        if (path === '/login') {
+          loggedIn = JSON.parse(String(init?.body)).password === 'test';
+          return loggedIn
+            ? new Response(null, { status: 204 })
+            : new Response(JSON.stringify({ message: 'Wrong password' }), { status: 401 });
+        }
+        return new Response(JSON.stringify({ message: 'not found' }), { status: 404 });
+      })
+    );
+    renderAt('/');
+    const password = (await screen.findByLabelText('Password')) as HTMLInputElement;
+    // Sonarr's: no label, the placeholder says it
+    expect(password.placeholder).toBe('Password');
+    expect(screen.getByText('SIGN IN TO CONTINUE')).toBeTruthy();
+    fireEvent.change(password, { target: { value: 'wrong' } });
+    fireEvent.click(screen.getByText('Login'));
+    expect((await screen.findByRole('alert')).textContent).toBe('Incorrect Password');
+    // below the button
+    expect(screen.getByText('Login').compareDocumentPosition(screen.getByRole('alert'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+
+    fireEvent.change(password, { target: { value: 'test' } });
+    fireEvent.click(screen.getByText('Login'));
+    expect(await screen.findByLabelText('Search term')).toBeTruthy();
+  });
+
   it('shows the status page when logged in', async () => {
     mockApi({
       '/auth': { loggedIn: true },

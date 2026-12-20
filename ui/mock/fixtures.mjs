@@ -38,6 +38,8 @@ const packets = Array.from({ length: 63 }, (_, i) => ({
   enabled: i === 2,
   connected: i % 5 !== 0,
   lastMentioned: new Date(Date.UTC(2026, 11, 19, 12, i)).toISOString(),
+  // when the bot started to offer it: minutes, hours and days ago
+  lastUpdated: new Date(Date.now() - (i * i + 1) * 1_800_000).toISOString(),
   downloading: i === 2,
 }));
 
@@ -132,6 +134,12 @@ function paged(records, params, sortKey, sortDirection = 'descending') {
   return { page, pageSize, sortKey, sortDirection, totalRecords: records.length, records: records.slice((page - 1) * pageSize, page * pageSize) };
 }
 
+// the packets whose name has every word of the term
+function matching(params) {
+  const term = (params.get('term') ?? '').toLowerCase().split(/\s+/);
+  return packets.filter((p) => term.every((t) => p.name.toLowerCase().includes(t)));
+}
+
 // as XG (Paging.ParseChoice): a missing parameter is the default, an unknown one a 400
 function choice(params, name, fallback, choices) {
   const value = params.get(name)?.trim() || fallback;
@@ -220,23 +228,27 @@ export function fixtures(method, route, body) {
   }
   if (method === 'GET' && path === '/networks') return networks;
   if (method === 'GET' && path === '/packets') {
-    // as XG: an unknown sort key is a 400
+    // as XG: an unknown sort key is a 400, offline bots only when asked for
     const sortKey = params.get('sortKey') ?? 'name';
     if (!['name', 'id', 'size', 'lastUpdated', 'lastMentioned'].includes(sortKey)) return { status: 400, message: 'sortKey must be one of name, id, size, lastUpdated, lastMentioned' };
     const page = Number(params.get('page') ?? 1);
     const pageSize = Number(params.get('pageSize') ?? 50);
-    const term = (params.get('term') ?? '').toLowerCase().split(/\s+/);
-    const found = packets.filter((p) => term.every((t) => p.name.toLowerCase().includes(t)));
+    const found = matching(params).filter((p) => p.connected || params.get('offline') === 'true');
+    const direction = params.get('sortDirection') === 'descending' ? -1 : 1;
+    found.sort((a, b) => (a[sortKey] < b[sortKey] ? -1 : a[sortKey] > b[sortKey] ? 1 : 0) * direction);
     return { page, pageSize, totalRecords: found.length, records: found.slice((page - 1) * pageSize, page * pageSize) };
   }
   const packet = path.match(/^\/packets\/(\w+)$/);
   if (method === 'PUT' && packet) return packets.find((p) => p.guid === packet[1]);
   if (method === 'GET' && path === '/release') {
-    return packets.slice(0, 5).map((p) => ({
+    // the networks answer for the online bots only, as XG
+    return matching(params).filter((p) => p.connected).slice(0, 8).map((p) => ({
       guid: p.guid, title: p.name, size: p.size, botName: p.botName, channelName: p.channelName, serverName: p.serverName, packetId: p.id,
+      age: Math.round((Date.now() - Date.parse(p.lastUpdated)) / 1000),
     }));
   }
-  if (method === 'POST' && path === '/release') return {};
+  // a bot that left between the search and the grab
+  if (method === 'POST' && path === '/release') return body?.guid === 'p3' ? { status: 404, message: 'Unknown packet' } : {};
   if (method === 'GET' && path === '/files') return files;
   const file = path.match(/^\/files\/(\w+)$/);
   if (method === 'DELETE' && file) {

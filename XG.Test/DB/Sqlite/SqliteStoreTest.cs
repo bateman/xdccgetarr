@@ -449,7 +449,7 @@ namespace XG.Test.DB.Sqlite
 					failure = ex;
 				}
 				// as often as a caller would: copying in a tight loop holds the lock nearly all the time,
-				// and Mono's unfair lock then starves the adding thread
+				// and an unfair lock then starves the adding thread
 				Thread.Sleep(1);
 			}
 			adder.Join();

@@ -52,7 +52,7 @@ namespace XG.Plugin
 
 		#region FUNCTIONS
 
-		// an unhandled exception in any thread ends the whole process under Mono
+		// an unhandled exception in any thread ends the whole process
 		void RunSafely()
 		{
 			try

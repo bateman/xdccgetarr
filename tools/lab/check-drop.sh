@@ -10,7 +10,7 @@
 # finds it), the transfer goes on through the second drop and its file is
 # byte-identical, and after each drop XG runs one set of the IRC connection's
 # threads (SmartIrc4net's and its own), none of them reported as left behind.
-# The threads are counted by the names Mono gives the system's threads
+# The threads are counted by the names the runtime gives the system's threads
 # (/proc/<pid>/task/*/comm).
 set -euo pipefail
 XG="$1"

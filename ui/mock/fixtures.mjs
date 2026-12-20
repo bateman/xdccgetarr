@@ -252,7 +252,7 @@ export function fixtures(method, route, body) {
   const params = new URLSearchParams(search);
 
   if (method === 'GET' && path === '/system/status') {
-    return { version: '3.3.3.2', startTime: '2026-12-19T18:49:45Z', uptimeSeconds: 93780, runtime: 'Mono 6.12.0.200' };
+    return { version: '4.0.0.0', startTime: '2026-12-19T18:49:45Z', uptimeSeconds: 93780, runtime: '.NET 10.0.6' };
   }
   // what XG's checks find in the servers and channels above
   if (method === 'GET' && path === '/health') {

@@ -29,11 +29,14 @@ using System.Configuration;
 using System.IO;
 using System.Xml;
 using System.Xml.Serialization;
+using log4net;
 
 namespace XG.Config
 {
 	public class XgSettingsProvider : SettingsProvider
 	{
+		static readonly ILog Log = LogManager.GetLogger(typeof(XgSettingsProvider));
+
 		const string Xmlroot = "configuration";
 		const string Confignode = "configSections";
 		const string Groupnode = "sectionGroup";
@@ -92,13 +95,18 @@ namespace XG.Config
 				SetSetting(spVal);
 			}
 
+			string file = Path.Combine(GetAppPath(), GetSettingsFilename());
 			try
 			{
-				XmlConfig.Save(Path.Combine(GetAppPath(), GetSettingsFilename()));
+				XmlConfig.Save(file);
 			}
 			catch (Exception ex)
 			{
-				Console.WriteLine("Error writing configuration file to disk: " + ex.Message);
+				// the next read loads the file again: what is in memory was not written. Thrown, so a
+				// change can be undone and reported (Settings.Save() said nothing before)
+				_xmlDoc = null;
+				Log.Error("SetPropertyValues() can not write " + file, ex);
+				throw;
 			}
 		}
 

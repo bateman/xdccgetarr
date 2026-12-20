@@ -532,6 +532,15 @@ if (!String.IsNullOrEmpty(commandForLog) &&
 
 		#endregion
 
+		/// <summary>
+		/// Whether a channel message may go to IRC as it is: not blank, and one line. A line break would
+		/// send an IRC command of its own; the web API v1 refuses one, the old hubs do not.
+		/// </summary>
+		public static bool CanSend(string aMessage)
+		{
+			return !string.IsNullOrWhiteSpace(aMessage) && !aMessage.Any(char.IsControl);
+		}
+
 		#region TIMER
 
 		public void TriggerTimerRun()
@@ -570,15 +579,13 @@ if (!String.IsNullOrEmpty(commandForLog) &&
 			foreach (var channel in channelsReady)
 			{
 				string message = channel.MessageAfterConnect;
-				// cleared since the join
-				if (string.IsNullOrWhiteSpace(message))
+				if (!CanSend(message))
 				{
-					continue;
-				}
-				// a line break would send an IRC command of its own: the web API v1 refuses one, the old hubs do not
-				if (message.Any(char.IsControl))
-				{
-					_log.Warn("TriggerChannelMessageRun(" + channel.Name + ") not sent: the message has control characters");
+					// blank: cleared since the join
+					if (!string.IsNullOrWhiteSpace(message))
+					{
+						_log.Warn("TriggerChannelMessageRun(" + channel.Name + ") not sent: the message has control characters");
+					}
 					continue;
 				}
 				_client.SendMessage(SendType.Message, channel.Name, message);

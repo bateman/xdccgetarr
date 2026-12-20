@@ -58,5 +58,21 @@ namespace XG.Test.Plugin.Irc
 			requests.Add("OldBot@XDCC LIST", DateTime.Now.AddSeconds(-1));
 			Assert.IsFalse(connection.AskedForXdccList("OldBot"), "an old request does not count");
 		}
+
+		[Test]
+		public void AChannelMessageGoesOutAsOneLineOnlyTest()
+		{
+			Assert.IsTrue(XG.Plugin.Irc.IrcConnection.CanSend("!rules"));
+			Assert.IsTrue(XG.Plugin.Irc.IrcConnection.CanSend("ciao à tutti"));
+			// a second IRC command, CTCP, mIRC colours, a C1 line break
+			Assert.IsFalse(XG.Plugin.Irc.IrcConnection.CanSend("a\r\nQUIT"));
+			Assert.IsFalse(XG.Plugin.Irc.IrcConnection.CanSend("a\nQUIT"));
+			Assert.IsFalse(XG.Plugin.Irc.IrcConnection.CanSend("\u0001VERSION\u0001"));
+			Assert.IsFalse(XG.Plugin.Irc.IrcConnection.CanSend("\u00034red"));
+			Assert.IsFalse(XG.Plugin.Irc.IrcConnection.CanSend("a\u0085QUIT"));
+			// cleared
+			Assert.IsFalse(XG.Plugin.Irc.IrcConnection.CanSend(null));
+			Assert.IsFalse(XG.Plugin.Irc.IrcConnection.CanSend("  "));
+		}
 	}
 }

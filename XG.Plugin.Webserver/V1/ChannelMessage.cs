@@ -19,7 +19,6 @@
 //
 
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 using Newtonsoft.Json.Linq;
 
@@ -45,25 +44,16 @@ namespace XG.Plugin.Webserver.V1
 		/// <returns>the message, null to send none (an empty one clears it)</returns>
 		public static string Read(JObject aBody, List<string> aErrors, out bool aHas)
 		{
-			aHas = false;
-			JToken token;
-			if (aBody == null || !aBody.TryGetValue(Name, out token) || token.Type == JTokenType.Null)
+			var reader = new BodyReader(aBody, aErrors);
+			aHas = reader.Has(Name);
+			// one line: BodyReader refuses control characters
+			string message = reader.String(Name, MaxBytes);
+			if (message != null && Encoding.UTF8.GetByteCount(message) > MaxBytes)
 			{
+				aErrors.Add(Name + " must be at most " + MaxBytes + " bytes in UTF-8");
 				return null;
 			}
-			aHas = true;
-			if (token.Type != JTokenType.String)
-			{
-				aErrors.Add(Name + " must be a string");
-				return null;
-			}
-			string message = token.Value<string>();
-			if (message.Any(char.IsControl) || Encoding.UTF8.GetByteCount(message) > MaxBytes)
-			{
-				aErrors.Add(Name + " must be one line of at most " + MaxBytes + " bytes in UTF-8, without control characters");
-				return null;
-			}
-			return message.Trim().Length == 0 ? null : message;
+			return message == null || message.Trim().Length == 0 ? null : message;
 		}
 	}
 }

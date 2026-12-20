@@ -91,8 +91,9 @@ namespace XG.Model.Domain
 
 		/// <summary>
 		/// The name XG stores a file under, from the name a bot sent: no folder, and nothing a command
-		/// line reads as syntax. File handlers get the name in one arguments string that Mono splits as
-		/// a shell would (whitespace, quotes, a backslash escapes), so a name keeps none of them, no
+		/// line reads as syntax. File handlers get the name in one arguments string that .NET splits (at
+		/// spaces and tabs, with double quotes and backslashes; Mono split as a shell would), so a name
+		/// keeps no whitespace, quote or backslash, no
 		/// control character either, no leading dash, which a command takes for an option, and never only
 		/// dots (or nothing), which name a folder.
 		/// </summary>

@@ -20,7 +20,7 @@
 
 using System;
 using System.Collections.Generic;
-using System.Text;
+using System.Diagnostics;
 using NUnit.Framework;
 
 namespace XG.Test.Business.Helper
@@ -32,92 +32,27 @@ namespace XG.Test.Business.Helper
 	[TestFixture]
 	public class FileHandlerArgumentsTest
 	{
-		static bool IsSpace(char c)
-		{
-			return c == ' ' || c == '\t' || c == '\n' || c == '\v' || c == '\f' || c == '\r';
-		}
-
 		/// <summary>
-		/// eglib's split_cmdline (mono/eglib/gshell.c), with which Mono 6.12 splits the arguments of
-		/// a process it starts without a shell.
+		/// The arguments a command gets from XG: .NET splits the one arguments string of a file handler
+		/// itself (at spaces and tabs, with double quotes and backslashes before them), so the test
+		/// starts printf the same way and reads back what it got, one argument per NUL.
 		/// </summary>
-		static List<string> SplitLikeMono(string aLine)
+		static List<string> SplitArguments(string aLine)
 		{
-			var args = new List<string>();
-			var current = new StringBuilder();
-			bool escaped = false, fresh = true;
-			char quote = '\0';
-			for (int i = 0; i < aLine.Length; i++)
+			var info = new ProcessStartInfo("printf", "%s\\0 " + aLine)
 			{
-				char c = aLine[i];
-				if (escaped)
-				{
-					if (quote == '"')
-					{
-						if (!(c == '$' || c == '`' || c == '"' || c == '\\'))
-						{
-							current.Append('\\');
-						}
-						current.Append(c);
-					}
-					else if (!IsSpace(c))
-					{
-						current.Append(c);
-					}
-					escaped = false;
-				}
-				else if (quote != '\0')
-				{
-					if (c == quote)
-					{
-						quote = '\0';
-						if (fresh && (i + 1 == aLine.Length || IsSpace(aLine[i + 1])))
-						{
-							args.Add(current.ToString());
-							current.Clear();
-						}
-					}
-					else if (c == '\\')
-					{
-						escaped = true;
-					}
-					else
-					{
-						current.Append(c);
-					}
-				}
-				else if (IsSpace(c))
-				{
-					if (current.Length > 0)
-					{
-						args.Add(current.ToString());
-						current.Clear();
-					}
-				}
-				else if (c == '\\')
-				{
-					escaped = true;
-				}
-				else if (c == '\'' || c == '"')
-				{
-					fresh = current.Length == 0;
-					quote = c;
-				}
-				else
-				{
-					current.Append(c);
-				}
-			}
-			if (escaped || quote != '\0')
+				UseShellExecute = false,
+				RedirectStandardOutput = true
+			};
+			using (var process = System.Diagnostics.Process.Start(info))
 			{
-				// Mono refuses to start the process
-				throw new FormatException("unfinished escape or quote: " + aLine);
+				string output = process.StandardOutput.ReadToEnd();
+				process.WaitForExit();
+				var args = new List<string>(output.Split('\0'));
+				// after the last NUL
+				args.RemoveAt(args.Count - 1);
+				return args;
 			}
-			if (current.Length > 0)
-			{
-				args.Add(current.ToString());
-			}
-			return args;
 		}
 
 		static readonly string[] Names =
@@ -137,11 +72,13 @@ namespace XG.Test.Business.Helper
 		};
 
 		[Test]
-		public void TheSplitterSplitsAsMonoDoes()
+		public void DotNetSplitsAtSpacesAndQuotes()
 		{
-			CollectionAssert.AreEqual(new[] { "x", "/a b/c d", "e" }, SplitLikeMono("x \"/a b/c d\" e"));
-			CollectionAssert.AreEqual(new[] { "x", "a", "b" }, SplitLikeMono("x a\tb"));
-			Assert.Throws<FormatException>(() => SplitLikeMono("x a\"b"));
+			CollectionAssert.AreEqual(new[] { "x", "/a b/c d", "e" }, SplitArguments("x \"/a b/c d\" e"));
+			CollectionAssert.AreEqual(new[] { "x", "a", "b" }, SplitArguments("x a\tb"));
+			// a lone quote runs to the end, a newline or a single quote splits nothing
+			CollectionAssert.AreEqual(new[] { "x", "ab c" }, SplitArguments("x a\"b c"));
+			CollectionAssert.AreEqual(new[] { "x", "a\nb'c" }, SplitArguments("x a\nb'c"));
 		}
 
 		[Test]
@@ -152,15 +89,15 @@ namespace XG.Test.Business.Helper
 				string path = "/downloads/tv/" + new XG.Model.Domain.File(sent, 1).Name;
 				Assert.AreNotEqual(0, System.IO.Path.GetFileName(path).Trim('.').Length, sent + ": a file, not the folder");
 
-				var quoted = SplitLikeMono(XG.Business.Helper.FileActions.FillPlaceholders("x \"%PATH%\" \"%FOLDER%/\"", path));
+				var quoted = SplitArguments(XG.Business.Helper.FileActions.FillPlaceholders("x \"%PATH%\" \"%FOLDER%/\"", path));
 				CollectionAssert.AreEqual(new[] { "x", path, "/downloads/tv/" }, quoted, sent);
 
-				var unquoted = SplitLikeMono(XG.Business.Helper.FileActions.FillPlaceholders("x %PATH% %FOLDER%/", path));
+				var unquoted = SplitArguments(XG.Business.Helper.FileActions.FillPlaceholders("x %PATH% %FOLDER%/", path));
 				CollectionAssert.AreEqual(new[] { "x", path, "/downloads/tv/" }, unquoted, sent);
 
 				foreach (string placeholder in new[] { "%FILE%", "%FILENAME%" })
 				{
-					var name = SplitLikeMono(XG.Business.Helper.FileActions.FillPlaceholders(placeholder, path));
+					var name = SplitArguments(XG.Business.Helper.FileActions.FillPlaceholders(placeholder, path));
 					Assert.AreEqual(1, name.Count, sent);
 					Assert.IsFalse(name[0].StartsWith("-", StringComparison.Ordinal), sent + ": no option");
 				}
@@ -172,9 +109,9 @@ namespace XG.Test.Business.Helper
 		{
 			// the owner's folders may have spaces; a renamed file ends in "_(1)", without one
 			const string path = "/downloads/my tv/Some.Show.S01E01_(1).mkv";
-			CollectionAssert.AreEqual(new[] { "x", path, "/downloads/my tv/" }, SplitLikeMono(XG.Business.Helper.FileActions.FillPlaceholders("x \"%PATH%\" \"%FOLDER%/\"", path)));
-			Assert.AreEqual(5, SplitLikeMono(XG.Business.Helper.FileActions.FillPlaceholders("x %PATH% %FOLDER%/", path)).Count);
-			CollectionAssert.AreEqual(new[] { "x", "/downloads/tv/Some.Show.S01E01_(1).mkv" }, SplitLikeMono(XG.Business.Helper.FileActions.FillPlaceholders("x %PATH%", "/downloads/tv/Some.Show.S01E01_(1).mkv")));
+			CollectionAssert.AreEqual(new[] { "x", path, "/downloads/my tv/" }, SplitArguments(XG.Business.Helper.FileActions.FillPlaceholders("x \"%PATH%\" \"%FOLDER%/\"", path)));
+			Assert.AreEqual(5, SplitArguments(XG.Business.Helper.FileActions.FillPlaceholders("x %PATH% %FOLDER%/", path)).Count);
+			CollectionAssert.AreEqual(new[] { "x", "/downloads/tv/Some.Show.S01E01_(1).mkv" }, SplitArguments(XG.Business.Helper.FileActions.FillPlaceholders("x %PATH%", "/downloads/tv/Some.Show.S01E01_(1).mkv")));
 		}
 	}
 }

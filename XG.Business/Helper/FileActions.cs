@@ -246,7 +246,7 @@ namespace XG.Business.Helper
 						// great, all went right, so lets check what we can do with the file
 						var thread = new Thread(() =>
 						{
-							// an unhandled exception in any thread ends the whole process under Mono
+							// an unhandled exception in any thread ends the whole process
 							try
 							{
 								HandleFile(readyPath);
@@ -328,8 +328,8 @@ namespace XG.Business.Helper
 		}
 
 		/// <summary>
-		/// The arguments of a file handler's command for a finished file. Mono splits them at whitespace
-		/// and quotes: the file's name has neither (Helper.RemoveBadCharsFromFileName), its folder may,
+		/// The arguments of a file handler's command for a finished file. .NET splits them at spaces and
+		/// tabs, with double quotes and backslashes: the file's name has neither (Helper.RemoveBadCharsFromFileName), its folder may,
 		/// so the owner puts the placeholders in quotes.
 		/// </summary>
 		public static string FillPlaceholders(string aArguments, string aPath)

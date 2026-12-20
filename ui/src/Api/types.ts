@@ -55,6 +55,8 @@ export interface Channel {
   errorCode?: number | null;
   botCount: number;
   askForVersion: boolean;
+  // what XG says in the channel after every join, null for nothing
+  messageAfterConnect?: string | null;
 }
 
 export interface Packet {

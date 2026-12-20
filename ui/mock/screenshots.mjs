@@ -187,6 +187,13 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
   await page.getByText('EX|01|Film').waitFor();
   await shot('channels-bots');
   await page.click('[role=dialog] >> text=Close');
+  await page.waitForSelector('[role=dialog]', { state: 'detached' });
+
+  // the message a channel gets after the join, in its edit modal
+  await page.getByLabel('Edit Channel, #example-film').click();
+  await page.waitForSelector('#messageAfterConnect');
+  await shot('channels-edit');
+  await page.click('[role=dialog] >> text=Cancel');
 
   if (phone) {
     await page.click('#sidebar-toggle-button');

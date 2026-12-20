@@ -295,6 +295,8 @@ namespace XG.Plugin.Webserver.V1
 			var reader = new BodyReader(body, errors);
 			var serverGuid = reader.ReadGuid("serverGuid");
 			string name = reader.String("name", 200);
+			bool hasMessage;
+			string message = ChannelMessage.Read(body, errors, out hasMessage);
 			if (errors.Count == 0 && serverGuid == null)
 			{
 				errors.Add("serverGuid is required");
@@ -319,7 +321,7 @@ namespace XG.Plugin.Webserver.V1
 				name = "#" + name;
 			}
 			// like the old web interface
-			var channel = new Channel { Name = name, Enabled = true };
+			var channel = new Channel { Name = name, Enabled = true, MessageAfterConnect = message };
 			if (!server.AddChannel(channel))
 			{
 				return Error(HttpStatusCode.BadRequest, "The server has this channel already");
@@ -340,9 +342,11 @@ namespace XG.Plugin.Webserver.V1
 			var reader = new BodyReader(body, errors);
 			bool? enabled = reader.Bool("enabled");
 			bool? askForVersion = reader.Bool("askForVersion");
-			if (errors.Count == 0 && enabled == null && askForVersion == null)
+			bool hasMessage;
+			string message = ChannelMessage.Read(body, errors, out hasMessage);
+			if (errors.Count == 0 && enabled == null && askForVersion == null && !hasMessage)
 			{
-				errors.Add("enabled or askForVersion is required");
+				errors.Add("enabled, askForVersion or messageAfterConnect is required");
 			}
 			if (errors.Count > 0)
 			{
@@ -352,8 +356,13 @@ namespace XG.Plugin.Webserver.V1
 			if (askForVersion.HasValue)
 			{
 				channel.AskForVersion = askForVersion.Value;
-				channel.Commit();
 			}
+			if (hasMessage)
+			{
+				// sent the next time XG joins the channel
+				channel.MessageAfterConnect = message;
+			}
+			channel.Commit();
 			if (enabled.HasValue)
 			{
 				channel.Enabled = enabled.Value;

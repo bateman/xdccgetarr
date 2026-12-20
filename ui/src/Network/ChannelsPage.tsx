@@ -27,7 +27,7 @@ import TableRow from 'Components/Table/TableRow';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import { icons, kinds } from 'Helpers/Props';
 import settingsStyles from 'Settings/Settings.module.css';
-import AddChannelModal from './AddChannelModal';
+import EditChannelModal from './EditChannelModal';
 import ChannelBotsModal from './ChannelBotsModal';
 import { serverStatus } from './NetworksPage';
 import styles from './NetworksPage.module.css';
@@ -89,6 +89,7 @@ function ChannelsPage() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [toDelete, setToDelete] = useState<Channel | null>(null);
   const [botsOf, setBotsOf] = useState<Channel | null>(null);
+  const [toEdit, setToEdit] = useState<Channel | null>(null);
   const [isDeleteServerModalOpen, setIsDeleteServerModalOpen] = useState(false);
 
   const server = servers.data?.find((s) => s.guid === serverGuid);
@@ -198,6 +199,13 @@ function ChannelsPage() {
                           onPress={() => update.mutate({ guid: channel.guid, enabled: !channel.enabled })}
                         />
                         <IconButton
+                          name={icons.EDIT}
+                          title="Edit Channel"
+                          aria-label={`Edit Channel, ${channel.name}`}
+                          isDisabled={isSaving}
+                          onPress={() => setToEdit(channel)}
+                        />
+                        <IconButton
                           name={icons.DELETE}
                           title="Delete Channel"
                           isDisabled={isSaving}
@@ -222,12 +230,22 @@ function ChannelsPage() {
 
       {botsOf ? <ChannelBotsModal isOpen={true} channel={botsOf} onModalClose={() => setBotsOf(null)} /> : null}
 
-      <AddChannelModal
+      <EditChannelModal
         isOpen={isAddModalOpen}
         serverGuid={serverGuid}
         serverName={server?.name}
         onModalClose={() => setIsAddModalOpen(false)}
       />
+
+      {toEdit ? (
+        <EditChannelModal
+          isOpen={true}
+          serverGuid={serverGuid}
+          serverName={server?.name}
+          channel={toEdit}
+          onModalClose={() => setToEdit(null)}
+        />
+      ) : null}
 
       <ConfirmModal
         isOpen={!!toDelete}

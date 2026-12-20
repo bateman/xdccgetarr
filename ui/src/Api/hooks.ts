@@ -141,8 +141,9 @@ export function useAddChannel() {
   const invalidate = useInvalidateChannels();
 
   return useMutation({
-    mutationFn: ({ serverGuid, name }: { serverGuid: string; name: string }) =>
-      api<Channel>('POST', '/channels', { serverGuid, name }),
+    // the message only when there is one: XG keeps none by default
+    mutationFn: (channel: { serverGuid: string; name: string; messageAfterConnect?: string }) =>
+      api<Channel>('POST', '/channels', channel),
     onSuccess: invalidate,
   });
 }
@@ -151,7 +152,16 @@ export function useUpdateChannel() {
   const invalidate = useInvalidateChannels();
 
   return useMutation({
-    mutationFn: ({ guid, ...change }: { guid: string; enabled?: boolean; askForVersion?: boolean }) =>
+    // an empty message clears it
+    mutationFn: ({
+      guid,
+      ...change
+    }: {
+      guid: string;
+      enabled?: boolean;
+      askForVersion?: boolean;
+      messageAfterConnect?: string;
+    }) =>
       api<Channel>('PUT', `/channels/${guid}`, change),
     onSuccess: invalidate,
   });

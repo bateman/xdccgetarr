@@ -1432,6 +1432,50 @@ describe('ChannelsPage', () => {
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
+  it('adds a channel with a message after join, and edits the message', async () => {
+    const fetchMock = mockApi((method, path, body) =>
+      path === '/channels?server=s1'
+        ? [{ ...channels[0], messageAfterConnect: '!rules' }, channels[1]]
+        : channelsApi(method, path, body)
+    );
+    renderAt('/networks/s1');
+    await screen.findByText('#example');
+    fireEvent.click(screen.getByText('Add Channel'));
+    let dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Channel'), { target: { value: '#example-new' } });
+    const message = within(dialog).getByLabelText('Message After Join');
+    // one IRC line: bytes, not characters
+    fireEvent.change(message, { target: { value: 'à'.repeat(201) } });
+    expect(within(dialog).getByText('At most 400 bytes: an accent counts 2, an emoji 4')).toBeTruthy();
+    expect((within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(message, { target: { value: '!list' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() =>
+      expect(bodies(fetchMock, '/channels', 'POST')).toEqual([{ serverGuid: 's1', name: '#example-new', messageAfterConnect: '!list' }])
+    );
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    // the name stays, the message changes; empty clears it
+    fireEvent.click(screen.getByLabelText('Edit Channel, #example'));
+    dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Edit Channel')).toBeTruthy();
+    expect((within(dialog).getByLabelText('Channel') as HTMLInputElement).readOnly).toBe(true);
+    expect((within(dialog).getByLabelText('Message After Join') as HTMLInputElement).value).toBe('!rules');
+    fireEvent.change(within(dialog).getByLabelText('Message After Join'), { target: { value: '' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(bodies(fetchMock, '/channels/c1', 'PUT')).toEqual([{ messageAfterConnect: '' }]));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('refuses a message IRC would take for more than one line', async () => {
+    const { messageError } = await import('Network/EditChannelModal');
+    expect(messageError('!list')).toBeUndefined();
+    expect(messageError('a\r\nQUIT')).toBe('One line, without control characters');
+    expect(messageError('\u0001VERSION\u0001')).toBe('One line, without control characters');
+    expect(messageError('a'.repeat(400))).toBeUndefined();
+    expect(messageError('😀'.repeat(101))).toBeTruthy();
+  });
+
   it('deletes a channel only when confirmed', async () => {
     const fetchMock = mockApi(channelsApi);
     renderAt('/networks/s1');

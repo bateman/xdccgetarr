@@ -17,6 +17,7 @@ const channels = [
   ['s2', '#example-help', true, false, 0, 0, null],
 ].map(([serverGuid, name, enabled, connected, userCount, botCount, topic, errorCode = null], i) => ({
   guid: `c${i}`, serverGuid, name, enabled, connected, userCount, topic, errorCode, botCount, askForVersion: i === 3,
+  messageAfterConnect: i === 1 ? '!rules' : null,
 }));
 const withCount = (server) => ({ ...server, channelCount: channels.filter((c) => c.serverGuid === server.guid).length });
 
@@ -165,6 +166,17 @@ const searches = [
 ];
 
 
+// as XG (ChannelMessage): one line of at most 400 bytes, empty for none
+function channelMessage(body) {
+  const message = body?.messageAfterConnect;
+  if (message === undefined || message === null) return {};
+  // eslint-disable-next-line no-control-regex
+  if (typeof message !== 'string' || /[\u0000-\u001f\u007f-\u009f]/.test(message) || Buffer.byteLength(message) > 400) {
+    return { status: 400, message: 'messageAfterConnect must be one line of at most 400 bytes in UTF-8, without control characters' };
+  }
+  return { value: message.trim() ? message : null };
+}
+
 function paged(records, params, sortKey, sortDirection = 'descending') {
   const page = Number(params.get('page') ?? 1);
   const pageSize = Number(params.get('pageSize') ?? 50);
@@ -245,7 +257,9 @@ export function fixtures(method, route, body) {
     if (!name.replace(/^#/, '') || /\s/.test(name)) return { status: 400, message: 'name is required, without spaces' };
     const channelName = name.startsWith('#') ? name : `#${name}`;
     if (channels.some((c) => c.serverGuid === body.serverGuid && c.name === channelName)) return { status: 400, message: 'The server has this channel already' };
-    const added = { guid: `c${Date.now()}`, serverGuid: body.serverGuid, name: channelName, enabled: true, connected: false, userCount: 0, topic: null, errorCode: null, botCount: 0, askForVersion: false };
+    const message = channelMessage(body);
+    if (message.status) return message;
+    const added = { guid: `c${Date.now()}`, serverGuid: body.serverGuid, name: channelName, enabled: true, connected: false, userCount: 0, topic: null, errorCode: null, botCount: 0, askForVersion: false, messageAfterConnect: message.value ?? null };
     channels.push(added);
     return added;
   }
@@ -254,8 +268,12 @@ export function fixtures(method, route, body) {
     const found = channels.find((c) => c.guid === channel[1]);
     if (!found) return undefined;
     if (method === 'PUT') {
+      // checked before anything changes, as XG
+      const message = channelMessage(body);
+      if (message.status) return message;
       if (typeof body?.enabled === 'boolean') found.enabled = body.enabled;
       if (typeof body?.askForVersion === 'boolean') found.askForVersion = body.askForVersion;
+      if ('value' in message) found.messageAfterConnect = message.value;
     }
     if (method === 'DELETE') {
       channels.splice(channels.indexOf(found), 1);

@@ -569,7 +569,19 @@ if (!String.IsNullOrEmpty(commandForLog) &&
 			var channelsReady = _channelToSendMessageQueue.GetExpiredItems();
 			foreach (var channel in channelsReady)
 			{
-				_client.SendMessage(SendType.Message, channel.Name, channel.MessageAfterConnect);
+				string message = channel.MessageAfterConnect;
+				// cleared since the join
+				if (string.IsNullOrWhiteSpace(message))
+				{
+					continue;
+				}
+				// a line break would send an IRC command of its own: the web API v1 refuses one, the old hubs do not
+				if (message.Any(char.IsControl))
+				{
+					_log.Warn("TriggerChannelMessageRun(" + channel.Name + ") not sent: the message has control characters");
+					continue;
+				}
+				_client.SendMessage(SendType.Message, channel.Name, message);
 			}
 		}
 

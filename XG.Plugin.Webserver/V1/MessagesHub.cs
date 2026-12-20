@@ -20,6 +20,7 @@
 
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
@@ -37,11 +38,41 @@ namespace XG.Plugin.Webserver.V1
 	/// <summary>
 	/// The hub of the new web interface. It has no methods: it only sends receiveMessage(message),
 	/// message = { name, body: { action, resource } }, to every logged in client (see MessageForwarder).
+	/// XG remembers the cookie each connection connected with (OnConnected, which SignalR 2.1 runs at
+	/// the client's start request) and sends to the connections of the password it has now, so a password change leaves the old ones without messages. Not by groups:
+	/// with long polling a client only stays in a group if it sends SignalR's groups token back.
 	/// </summary>
 	[HubName("messages")]
 	[SignalR.Hub.HubAuthorize]
 	public class MessagesHub : Hub
 	{
+		/// <summary>the cookie of each connection, by its id</summary>
+		public static readonly ConcurrentDictionary<string, string> Cookies = new ConcurrentDictionary<string, string>();
+
+		public override Task OnConnected()
+		{
+			Remember();
+			return base.OnConnected();
+		}
+
+		// a reconnect may bring the cookie of a new password
+		public override Task OnReconnected()
+		{
+			Remember();
+			return base.OnReconnected();
+		}
+
+		public override Task OnDisconnected(bool stopCalled)
+		{
+			string cookie;
+			Cookies.TryRemove(Context.ConnectionId, out cookie);
+			return base.OnDisconnected(stopCalled);
+		}
+
+		void Remember()
+		{
+			Cookies[Context.ConnectionId] = SignalR.Hub.HubAudience.CookieOf(Context.Request);
+		}
 	}
 
 	/// <summary>
@@ -102,7 +133,7 @@ namespace XG.Plugin.Webserver.V1
 			_wake.Set();
 		}
 
-		void Send(Message aMessage)
+		protected void Send(Message aMessage)
 		{
 			try
 			{
@@ -116,17 +147,33 @@ namespace XG.Plugin.Webserver.V1
 					{ "name", aMessage.Name },
 					{ "body", new JObject { { "action", aMessage.Action }, { "resource", resource } } }
 				};
-				if (_hub == null)
+				// the connections of the password XG has now, none of an old one
+				var connections = SignalR.Hub.HubAudience.Current(MessagesHub.Cookies, PasswordHash);
+				if (connections.Count > 0)
 				{
-					_hub = GlobalHost.ConnectionManager.GetHubContext<MessagesHub>();
+					Deliver(connections, aMessage.Name, message);
 				}
-				Task task = ((IClientProxy)_hub.Clients.All).Invoke("receiveMessage", message);
-				task.ContinueWith(t => Log.Warn("Send() " + aMessage.Name + " failed: " + t.Exception.GetBaseException().Message), TaskContinuationOptions.OnlyOnFaulted);
 			}
 			catch (Exception ex)
 			{
 				Log.Warn("Send() " + aMessage.Name + " " + aMessage.Action + " failed", ex);
 			}
+		}
+
+		/// <summary>the hash of the password XG has now</summary>
+		protected virtual string PasswordHash
+		{
+			get { return WebHelper.PasswortHash; }
+		}
+
+		protected virtual void Deliver(IList<string> aConnectionIds, string aName, JObject aMessage)
+		{
+			if (_hub == null)
+			{
+				_hub = GlobalHost.ConnectionManager.GetHubContext<MessagesHub>();
+			}
+			Task task = ((IClientProxy)_hub.Clients.Clients(aConnectionIds)).Invoke("receiveMessage", aMessage);
+			task.ContinueWith(t => Log.Warn("Send() " + aName + " failed: " + t.Exception.GetBaseException().Message), TaskContinuationOptions.OnlyOnFaulted);
 		}
 
 		/// <summary>

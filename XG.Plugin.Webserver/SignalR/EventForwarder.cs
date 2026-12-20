@@ -260,7 +260,13 @@ namespace XG.Plugin.Webserver.SignalR
 			}
 		}
 
-		HashSet<Client> GetClientsForObject(AObject aObject)
+		// only the clients of the password XG has now: HubAuthorize does not see a push
+		List<Client> GetClientsForObject(AObject aObject)
+		{
+			return HubAudience.Current(ConnectedClientsOf(aObject), Hub.Helper.PasswortHash);
+		}
+
+		HashSet<Client> ConnectedClientsOf(AObject aObject)
 		{
 			if (aObject is Server)
 			{

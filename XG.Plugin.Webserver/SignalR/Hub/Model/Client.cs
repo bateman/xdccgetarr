@@ -34,6 +34,9 @@ namespace XG.Plugin.Webserver.SignalR.Hub.Model
 
 		public string ConnectionId { get; set; }
 
+		/// <summary>the cookie it connected with: once the password changes, it gets nothing pushed</summary>
+		public string Hash { get; set; }
+
 		public HashSet<Guid> LoadedObjects { get; set; }
 
 		public object LastSearch { get; set; }

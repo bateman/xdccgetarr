@@ -41,6 +41,7 @@ namespace XG.Plugin.Webserver.SignalR.Hub
 				new Client
 				{
 					ConnectionId = Context.ConnectionId,
+					Hash = HubAudience.CookieOf(Context.Request),
 					LoadedObjects = new HashSet<Guid>(),
 					MaxObjects = 0,
 					VisibleHubs = new List<Type>()
@@ -66,6 +67,8 @@ namespace XG.Plugin.Webserver.SignalR.Hub
 			var client = GetClient(connectionId);
 			if (client != null)
 			{
+				// the cookie of this call, which HubAuthorize let in: a tab of the browser that changed the password gets pushes again
+				client.Hash = HubAudience.CookieOf(Context.Request);
 				client.LoadedObjects = aGuids;
 				client.MaxObjects = aMaxObjects;
 			}

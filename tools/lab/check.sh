@@ -199,6 +199,9 @@ base = "transport=longPolling&%s&connectionToken=%s%s" % (q, urllib.parse.quote(
 cursor = [None]
 try:
     cursor[0] = json.loads(call("/signalr/connect?" + base)[1]).get("C")
+    # protocol 1.4 runs the hub's OnConnected at start, as a real client sends it: XG only sends
+    # to the connections it saw connect, with the cookie of the current password
+    call("/signalr/start?" + base)
 except OSError:
     pass
 received = []

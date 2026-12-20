@@ -138,9 +138,6 @@ namespace XG.Test.Plugin.Webserver.V1
 			string missing = Path.Combine(Path.GetTempPath(), "xg-health-test-missing");
 			_folders[1] = new KeyValuePair<string, string>("Download Folder", missing);
 			Assert.AreEqual("FolderCheck error: The download folder " + missing + " does not exist", Describe(Check()));
-
-			_folders[0] = new KeyValuePair<string, string>("Temporary Folder", "");
-			Assert.AreEqual("FolderCheck error: The temporary folder is not set | FolderCheck error: The download folder " + missing + " does not exist", Describe(Check()));
 		}
 	}
 }

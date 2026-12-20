@@ -49,11 +49,6 @@ namespace XG.Plugin.Webserver.V1
 			var space = new DiskSpaceResource { Path = aPath, Label = aLabel };
 			try
 			{
-				if (string.IsNullOrWhiteSpace(aPath))
-				{
-					space.Error = "Not set";
-					return space;
-				}
 				string path = System.IO.Path.GetFullPath(aPath);
 				if (!Directory.Exists(path))
 				{

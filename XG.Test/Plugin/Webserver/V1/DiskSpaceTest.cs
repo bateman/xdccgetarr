@@ -48,9 +48,9 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.IsNull(missing.FreeSpace);
 			Assert.IsNull(missing.TotalSpace);
 
-			Assert.AreEqual("Not set", DiskSpace.Measure("", "Download Folder").Error);
-			Assert.AreEqual("Not set", DiskSpace.Measure(null, "Download Folder").Error);
-			// a path the system refuses
+			// paths the system refuses
+			Assert.IsNotNull(DiskSpace.Measure("", "Download Folder").Error);
+			Assert.IsNotNull(DiskSpace.Measure(null, "Download Folder").Error);
 			Assert.IsNotNull(DiskSpace.Measure("bad\0path", "Download Folder").Error);
 		}
 

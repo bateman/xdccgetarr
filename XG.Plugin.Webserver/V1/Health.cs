@@ -80,11 +80,8 @@ namespace XG.Plugin.Webserver.V1
 			foreach (var folder in aFolders)
 			{
 				string name = folder.Key.ToLowerInvariant();
-				if (string.IsNullOrWhiteSpace(folder.Value))
-				{
-					problems.Add(Problem(FolderCheck, Error, "The " + name + " is not set"));
-				}
-				else if (!Directory.Exists(folder.Value))
+				// XG fills both folders at start and never takes an empty one
+				if (!Directory.Exists(folder.Value))
 				{
 					problems.Add(Problem(FolderCheck, Error, "The " + name + " " + folder.Value + " does not exist"));
 				}
@@ -115,13 +112,14 @@ namespace XG.Plugin.Webserver.V1
 		{
 			switch (aReplyCode)
 			{
-				case 403: return "no such channel";
+				// the codes XdccClient keeps as a channel's error
 				case 405: return "too many channels";
+				case 451: return "not registered yet";
 				case 471: return "the channel is full";
 				case 473: return "invite only";
 				case 474: return "banned";
-				case 475: return "needs a key";
 				case 477: return "needs a registered nick";
+				case 485: return "needs special rights";
 				default: return "IRC error " + aReplyCode;
 			}
 		}

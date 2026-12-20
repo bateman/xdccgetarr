@@ -36,7 +36,11 @@ export function createQueryClient() {
 
   const queryClient: QueryClient = new QueryClient({
     queryCache: new QueryCache({ onError }),
-    mutationCache: new MutationCache({ onError }),
+    // a change can fix or cause a health issue: the sidebar badge would wait its 60 s
+    mutationCache: new MutationCache({
+      onError,
+      onSuccess: () => queryClient.invalidateQueries({ queryKey: ['health'] }),
+    }),
     defaultOptions: {
       queries: {
         retry: (count, error) =>

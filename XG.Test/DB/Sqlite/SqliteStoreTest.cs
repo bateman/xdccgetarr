@@ -36,6 +36,8 @@ namespace XG.Test.DB.Sqlite
 	/// batch at most.
 	/// </summary>
 	[TestFixture]
+	// a test that hangs (a lock that never comes free) fails instead of stopping the CI job
+	[Timeout(120000)]
 	public class SqliteStoreTest
 	{
 		// long enough that nothing is written behind a test's back: the tests call Flush()
@@ -433,7 +435,7 @@ namespace XG.Test.DB.Sqlite
 				{
 					bot.AddPacket(new Packet { Id = a, Name = "p" + a });
 				}
-			});
+			}) { IsBackground = true };
 			adder.Start();
 			int copies = 0;
 			Exception failure = null;
@@ -447,6 +449,9 @@ namespace XG.Test.DB.Sqlite
 				{
 					failure = ex;
 				}
+				// as often as a caller would: copying in a tight loop holds the lock nearly all the time,
+				// and Mono's unfair lock then starves the adding thread
+				Thread.Sleep(1);
 			}
 			adder.Join();
 			Assert.IsNull(failure, "after " + copies + " copies");

@@ -579,9 +579,11 @@ namespace XG.Plugin.Webserver.Search
 
 		public static void Save()
 		{
+			// no forced merge into one segment: searches read the writer's live reader, which sees every
+			// change, and the merge policy joins the segments by itself; rewriting the whole index after
+			// each round of changes allocated over 600 MB and took half a second for 100,000 packets
 			if (_saveNeeded)
 			{
-				_writer.ForceMerge(1);
 				_writer.Commit();
 				_saveNeeded = false;
 			}

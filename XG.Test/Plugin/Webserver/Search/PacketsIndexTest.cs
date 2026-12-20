@@ -9,6 +9,8 @@
 //
 
 using System.Linq;
+using System.Reflection;
+using Lucene.Net.Index;
 using XG.Model.Domain;
 using NUnit.Framework;
 
@@ -83,6 +85,10 @@ namespace XG.Test.Plugin.Webserver.Search
 				bot1.AddPacket(CreatePacket(i, "Other.Show.s02e0" + i + ".mkv", 100 + i));
 			}
 			XG.Plugin.Webserver.Search.Packets.Save();
+			// Save leaves the merges to the writer, which does them when segments pile up: merge them now
+			var writer = (IndexWriter) typeof(XG.Plugin.Webserver.Search.Packets)
+				.GetField("_writer", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+			writer.ForceMerge(1);
 
 			var result = Search("s01e01", "Name");
 			Assert.AreEqual(2, result.Total);

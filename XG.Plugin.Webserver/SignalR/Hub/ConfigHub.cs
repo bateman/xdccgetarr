@@ -31,7 +31,7 @@ using XG.Config.Properties;
 
 namespace XG.Plugin.Webserver.SignalR.Hub
 {
-	// its Load returns every password, its Save sets the file handlers XG runs as commands
+	// its Load sends no password, its Save sets the file handlers XG runs as commands
 	[HubAuthorize]
 	public class ConfigHub : Microsoft.AspNet.SignalR.Hub
 	{
@@ -43,10 +43,11 @@ namespace XG.Plugin.Webserver.SignalR.Hub
 			config.AutoRegisterNickserv = Settings.Default.AutoRegisterNickserv;
 			config.FileHandlers = Settings.Default.GetFileHandlers();
 			config.IrcNick = Settings.Default.IrcNick;
-			config.IrcPasswort = Settings.Default.IrcPasswort;
+			// never sent: a cookie alone must not tell them, as GET /api/v1/config does not
+			config.IrcPasswort = null;
 			config.IrcRegisterEmail = Settings.Default.IrcRegisterEmail;
 			config.MaxDownloadSpeedInKB = Settings.Default.MaxDownloadSpeedInKB;
-			config.Password = Settings.Default.Password;
+			config.Password = null;
 			config.ReadyPath = Settings.Default.ReadyPath;
 			config.TempPath = Settings.Default.TempPath;
 			config.UseWebserver = Settings.Default.UseWebserver;
@@ -60,10 +61,17 @@ namespace XG.Plugin.Webserver.SignalR.Hub
 			Settings.Default.AutoRegisterNickserv = aConfig.AutoRegisterNickserv;
 			Settings.Default.SetFileHandlers(aConfig.FileHandlers);
 			Settings.Default.IrcNick = aConfig.IrcNick;
-			Settings.Default.IrcPasswort = aConfig.IrcPasswort;
+			// empty keeps them, as Load sends none
+			if (!string.IsNullOrEmpty(aConfig.IrcPasswort))
+			{
+				Settings.Default.IrcPasswort = aConfig.IrcPasswort;
+			}
 			Settings.Default.IrcRegisterEmail = aConfig.IrcRegisterEmail;
 			Settings.Default.MaxDownloadSpeedInKB = aConfig.MaxDownloadSpeedInKB;
-			Settings.Default.Password = aConfig.Password;
+			if (!string.IsNullOrEmpty(aConfig.Password))
+			{
+				Settings.Default.Password = aConfig.Password;
+			}
 			Settings.Default.ReadyPath = NormalizeFolder(aConfig.ReadyPath, Settings.Default.ReadyPath);
 			Settings.Default.TempPath = NormalizeFolder(aConfig.TempPath, Settings.Default.TempPath);
 			Settings.Default.UseWebserver = aConfig.UseWebserver;

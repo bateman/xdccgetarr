@@ -1,6 +1,6 @@
 // The web password, in a modal of its own as Sonarr's edit modals: XG wants the
-// current one too (the cookie alone must not be enough to lock the owner out), and
-// the change is saved on its own, not with the page's Save Changes.
+// current one too (a browser left logged in does not tell it: no page of XG sends
+// it), and the change is saved on its own, not with the page's Save Changes.
 import React, { useState } from 'react';
 import { useChangePassword } from 'Api/hooks';
 import Alert from 'Components/Alert';

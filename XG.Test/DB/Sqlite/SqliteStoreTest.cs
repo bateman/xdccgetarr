@@ -388,6 +388,37 @@ namespace XG.Test.DB.Sqlite
 		}
 
 		[Test]
+		public void FailedBatchIsKeptTest()
+		{
+			using (var store = new SqliteStore(_path, "test", Never))
+			{
+				store.Servers.Add(NewServer("irc.one", 1, 2, 3));
+				store.Flush();
+				Bot[] bots = store.Servers.All.First().Channels.First().Bots.ToArray();
+
+				// a batch that can not be written (here the packet table is away) stays queued
+				Sql(_path, "ALTER TABLE packet RENAME TO packet_away");
+				bots[0].AddPacket(new Packet { Id = 10, Name = "new" });
+				bots[0].Packets.First().Size = 7;
+				Packet removed = bots[1].Packets.First();
+				bots[1].RemovePacket(removed);
+				Assert.Throws<InvalidOperationException>(() => store.Flush());
+
+				// what changes meanwhile joins it: added and changed again, removed after a write, added back
+				bots[0].Packet(10).Name = "newer";
+				bots[1].Packets.Last().Size = 8;
+				bots[1].RemovePacket(bots[1].Packets.Last());
+				bots[0].Name = "renamed";
+				bots[1].AddPacket(removed);
+
+				Sql(_path, "ALTER TABLE packet_away RENAME TO packet");
+				var expected = Dump(store);
+				store.Flush();
+				CollectionAssert.AreEqual(Sorted(expected), Sorted(Reload()));
+			}
+		}
+
+		[Test]
 		public void WriterThreadTest()
 		{
 			// without Flush(): the writer thread writes within the batch delay

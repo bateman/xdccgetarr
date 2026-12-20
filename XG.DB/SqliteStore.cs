@@ -276,20 +276,7 @@ CREATE TABLE snapshot_network (
 				"success_count", "_successCount")
 		};
 
-		static Table TableOf(AObject aObject)
-		{
-			for (Type type = aObject.GetType(); type != null; type = type.BaseType)
-			{
-				foreach (var table in Tables)
-				{
-					if (table.Type == type)
-					{
-						return table;
-					}
-				}
-			}
-			return null;
-		}
+		static readonly Dictionary<Type, Table> TableOfType = Tables.ToDictionary(table => table.Type);
 
 		static bool IsSupported(Type aType)
 		{
@@ -388,8 +375,7 @@ CREATE TABLE snapshot_network (
 		readonly Thread _writer;
 		readonly AutoResetEvent _wake = new AutoResetEvent(false);
 		readonly ManualResetEvent _stop = new ManualResetEvent(false);
-		bool _disposed;
-		// set under _lock: a change noted after it, by an event already under way, is dropped
+		// set under _lock by Dispose(): a change noted after it, by an event already under way, is dropped
 		bool _closed;
 
 		public Servers Servers { get; private set; }
@@ -399,6 +385,8 @@ CREATE TABLE snapshot_network (
 		public Searches Searches { get; private set; }
 
 		public ApiKeys ApiKeys { get; private set; }
+
+		AObjects[] _roots;
 
 		#endregion
 
@@ -439,18 +427,12 @@ CREATE TABLE snapshot_network (
 				throw;
 			}
 
-			Servers.OnAdded += ObjectAdded;
-			Servers.OnRemoved += ObjectRemoved;
-			Servers.OnWritten += ObjectWritten;
-			Files.OnAdded += ObjectAdded;
-			Files.OnRemoved += ObjectRemoved;
-			Files.OnWritten += ObjectWritten;
-			Searches.OnAdded += ObjectAdded;
-			Searches.OnRemoved += ObjectRemoved;
-			Searches.OnWritten += ObjectWritten;
-			ApiKeys.OnAdded += ObjectAdded;
-			ApiKeys.OnRemoved += ObjectRemoved;
-			ApiKeys.OnWritten += ObjectWritten;
+			foreach (var root in _roots)
+			{
+				root.OnAdded += ObjectAdded;
+				root.OnRemoved += ObjectRemoved;
+				root.OnWritten += ObjectWritten;
+			}
 
 			_writer = new Thread(WriteLoop) { Name = "SqliteStore", IsBackground = true };
 			_writer.Start();
@@ -518,6 +500,7 @@ CREATE TABLE snapshot_network (
 			Files = new Files();
 			Searches = new Searches();
 			ApiKeys = new ApiKeys();
+			_roots = new AObjects[] { Servers, Files, Searches, ApiKeys };
 
 			// the GUIDs of the four roots, so that ParentGuid stays what it was
 			using (var transaction = _connection.BeginTransaction())
@@ -649,8 +632,8 @@ CREATE TABLE snapshot_network (
 
 		void Note(Kind aKind, AObject aObject)
 		{
-			Table table = TableOf(aObject);
-			if (table == null || _closed)
+			Table table;
+			if (_closed || !TableOfType.TryGetValue(aObject.GetType(), out table))
 			{
 				return;
 			}
@@ -785,7 +768,7 @@ CREATE TABLE snapshot_network (
 				}
 				top = parent;
 			}
-			return top == Servers || top == Files || top == Searches || top == ApiKeys;
+			return _roots.Contains(top);
 		}
 
 		#endregion
@@ -966,31 +949,19 @@ CREATE TABLE snapshot_network (
 		/// </summary>
 		public void Dispose()
 		{
-			lock (_dbLock)
+			lock (_lock)
 			{
-				if (_disposed)
+				if (_closed)
 				{
 					return;
 				}
-				_disposed = true;
-			}
-
-			Servers.OnAdded -= ObjectAdded;
-			Servers.OnRemoved -= ObjectRemoved;
-			Servers.OnWritten -= ObjectWritten;
-			Files.OnAdded -= ObjectAdded;
-			Files.OnRemoved -= ObjectRemoved;
-			Files.OnWritten -= ObjectWritten;
-			Searches.OnAdded -= ObjectAdded;
-			Searches.OnRemoved -= ObjectRemoved;
-			Searches.OnWritten -= ObjectWritten;
-			ApiKeys.OnAdded -= ObjectAdded;
-			ApiKeys.OnRemoved -= ObjectRemoved;
-			ApiKeys.OnWritten -= ObjectWritten;
-
-			lock (_lock)
-			{
 				_closed = true;
+			}
+			foreach (var root in _roots)
+			{
+				root.OnAdded -= ObjectAdded;
+				root.OnRemoved -= ObjectRemoved;
+				root.OnWritten -= ObjectWritten;
 			}
 			_stop.Set();
 			_writer.Join();

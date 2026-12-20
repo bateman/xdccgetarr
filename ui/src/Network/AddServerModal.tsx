@@ -62,7 +62,7 @@ function AddServerModalContent({ onModalClose }: AddServerModalContentProps) {
             value={name}
             autoFocus={true}
             onChange={({ value }) => {
-              add.reset();
+              if (add.isError) add.reset();
               setName(value);
             }}
           />

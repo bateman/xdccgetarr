@@ -179,21 +179,25 @@ function GeneralSettingsPage() {
   const { update, errors } = config && draft ? changesOf(config, draft) : { update: {}, errors: {} };
   const hasErrors = Object.keys(errors).length > 0;
   const hasPendingChanges = Object.keys(update).length > 0 || hasErrors;
-  const { mutate, reset } = save;
+  const { mutate, reset, isError, isPending } = save;
 
   const change = useCallback(
     ({ name, value }: { name: string; value: string | boolean }) => {
-      reset();
+      // only an old error: a reset would detach the save still running from this page
+      if (isError) {
+        reset();
+      }
       setEdits((current) => ({ ...current, [name]: value }));
     },
-    [reset]
+    [isError, reset]
   );
 
   const handleSavePress = useCallback(() => {
-    if (!hasErrors && Object.keys(update).length > 0) {
+    // Ctrl/Cmd+S too: one save at a time
+    if (!isPending && !hasErrors && Object.keys(update).length > 0) {
       mutate(update, { onSuccess: () => setEdits({}) });
     }
-  }, [hasErrors, update, mutate]);
+  }, [isPending, hasErrors, update, mutate]);
 
   const text = (name: TextField | NumberField, type: 'text' | 'number' = 'text') => (
     <TextInput

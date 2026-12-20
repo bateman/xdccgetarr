@@ -1,5 +1,6 @@
-/* modified for XDCCGetarr on 2026-12-20: useBlocker from react-router-dom, the package XDCCGetarr depends on. */
-import { useCallback, useState } from 'react';
+/* modified for XDCCGetarr on 2026-12-20: useBlocker from react-router-dom, the package XDCCGetarr depends on;
+   a navigation blocked while a save was running goes on once that save leaves nothing pending. */
+import { useCallback, useEffect, useState } from 'react';
 import { useBlocker } from 'react-router-dom';
 import useBeforeUnload from './useBeforeUnload';
 
@@ -15,6 +16,13 @@ function useUnsavedChanges({
   const blocker = useBlocker(hasUnsavedChanges);
   const [isClosePending, setIsClosePending] = useState(false);
   useBeforeUnload(hasUnsavedChanges);
+
+  // Save, then a click away before the answer: nothing is left to discard once it is saved
+  useEffect(() => {
+    if (!hasUnsavedChanges && blocker.state === 'blocked') {
+      blocker.proceed();
+    }
+  }, [hasUnsavedChanges, blocker]);
 
   const handleClose = useCallback(() => {
     if (hasUnsavedChanges) {

@@ -320,11 +320,13 @@ export function useAddApiKey() {
     mutationFn: async ({ name, enabled }: { name: string; enabled: boolean }) => {
       const apiKey = await api<ApiKey>('POST', '/apikeys', { name });
 
+      // when only the enabling fails the key is there, disabled: the modal closes on it
       return enabled
-        ? api<ApiKey>('PUT', `/apikeys/${encodeURIComponent(apiKey.id)}`, { enabled: true })
+        ? api<ApiKey>('PUT', `/apikeys/${encodeURIComponent(apiKey.id)}`, { enabled: true }).catch(
+            () => apiKey
+          )
         : apiKey;
     },
-    // also when only the enabling failed: the key is there
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['apikeys'] }),
   });
 }

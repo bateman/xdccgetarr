@@ -673,6 +673,27 @@ describe('GeneralSettingsPage', () => {
     expect(await screen.findByText('Queue is empty')).toBeTruthy();
   });
 
+  it('leaves once a save running when the user clicked away is done', async () => {
+    const fetchMock = mockApi(configApi);
+    const answer = fetchMock.getMockImplementation()!;
+    let release = () => {};
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') await new Promise<void>((resolve) => (release = resolve));
+      return answer(url, init);
+    });
+    renderAt('/settings/general');
+    fireEvent.change(await screen.findByLabelText('Nick'), { target: { value: 'xg-other' } });
+    fireEvent.click(screen.getByTitle('Save Changes'));
+    fireEvent.click(screen.getByText('Queue'));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+
+    // typing during the save keeps it attached to the page
+    fireEvent.change(screen.getByLabelText('Nick'), { target: { value: 'xg-other' } });
+    await act(async () => release());
+    expect(await screen.findByText('Queue is empty')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('shows a failed save at the top', async () => {
     mockApi((method, path, body) => (method === 'PUT' ? undefined : configApi(method, path, body)));
     renderAt('/settings/general');

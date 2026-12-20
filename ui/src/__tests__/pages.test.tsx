@@ -1,8 +1,8 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, configure, fireEvent, render, screen, within } from '@testing-library/react';
 import React from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createQueryClient, ROUTES } from 'App/App';
 import { resetOptionsStores } from 'Helpers/Hooks/useOptionsStore';
 import { resetPage } from 'Helpers/Hooks/usePage';
@@ -72,6 +72,11 @@ function requests(fetchMock: ReturnType<typeof mockApi>, route: string, method =
 }
 
 describe('SearchPage', () => {
+  // a search waits for the typing to pause (300 ms) before it asks: more time than
+  // the 1 s default when the whole suite runs at once
+  beforeAll(() => configure({ asyncUtilTimeout: 3000 }));
+  afterAll(() => configure({ asyncUtilTimeout: 1000 }));
+
   const other = { ...packet, guid: 'p2', id: 8, name: 'Example.2025.mkv', size: 2147483648 };
   const packets = (records: unknown[]) => ({ page: 1, pageSize: 50, totalRecords: records.length, records });
   const release = (guid: string, title: string, size: number, age: number | null) => ({

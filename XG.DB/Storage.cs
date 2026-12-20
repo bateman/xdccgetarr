@@ -48,7 +48,7 @@ namespace XG.DB
 		/// The release that imports xgobjects.db4o, and an image of it.
 		/// </summary>
 		public const string BridgeVersion = "3.4.0.0";
-		public const string BridgeImage = "ghcr.io/bateman/xdccgetarr:3.4.0.0-63343bb";
+		public const string BridgeImage = "any ghcr.io/bateman/xdccgetarr:3.4.0.0-* tag";
 
 		public Servers Servers { get; private set; }
 

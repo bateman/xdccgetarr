@@ -173,7 +173,7 @@ In the data folder, `/config/.config/XG/`:
 
 3.5 no longer reads `xgobjects.db4o`. From 3.3, go through **3.4.0.0**, which imports it into `xgobjects.sqlite`:
 
-1. Start the 3.4 image once on the data folder, for example `ghcr.io/bateman/xdccgetarr:3.4.0.0-63343bb`, and wait for its log to say that the import is done (about 8 s for 100,000 packets on a GitHub arm64 runner; a small NAS is slower):
+1. Start the 3.4 image once on the data folder (any `ghcr.io/bateman/xdccgetarr:3.4.0.0-*` tag; the last one is the newest), and wait for its log to say that the import is done (about 8 s for 100,000 packets on a GitHub arm64 runner; a small NAS is slower):
 
    ```text
    INFO  Storage: Open() xgobjects.db4o (24005840 bytes, written 2026-12-20T15:01:58.4375036Z) imported into xgobjects.sqlite: 1 server, 10 channel, 100 bot, 100000 packet, 0 file, 0 search, 0 api_key in 7.9 s (...); integrity, foreign keys, row counts and the roots' GUIDs ok
@@ -185,7 +185,7 @@ In the data folder, `/config/.config/XG/`:
 Started on a folder with `xgobjects.db4o` and no `xgobjects.sqlite`, this version writes nothing, logs
 
 ```text
-FATAL Storage: Open() xgobjects.db4o is the data of XG 3.3, which this version no longer reads: start XG 3.4.0.0 (image ghcr.io/bateman/xdccgetarr:3.4.0.0-63343bb) once on /config/.config/XG/ to import it into xgobjects.sqlite, then this version again
+FATAL Storage: Open() xgobjects.db4o is the data of XG 3.3, which this version no longer reads: start XG 3.4.0.0 (image any ghcr.io/bateman/xdccgetarr:3.4.0.0-* tag) once on /config/.config/XG/ to import it into xgobjects.sqlite, then this version again
 ```
 
 waits 5 minutes (so Docker does not restart it in a loop; a stop ends the wait) and exits with an error. Next to `xgobjects.sqlite`, `xgobjects.db4o` is not used: XG says at start that it can be deleted, and leaves it. Keep a copy if you may want to go back to 3.3.

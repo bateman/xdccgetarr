@@ -117,24 +117,6 @@
 					</div>
 				</div>
 			</div>
-
-			<div class="form-horizontal">
-				<div class="form-group">
-					<label class="col-lg-3 control-label"><span translate>Jabber</span> *</label>
-					<div class="col-lg-1" ng-show="configReady">
-						<input type="checkbox" ng-model="config.UseJabberClient">
-					</div>
-					<div class="col-lg-3" ng-show="configReady">
-						<input class="form-control" type="text" ng-model="config.JabberUser" ng-required="config.UseJabberClient" ng-disabled="!config.UseJabberClient" placeholder="{{'User'|translate}}" title="{{'User'|translate}}"/>
-					</div>
-					<div class="col-lg-3" ng-show="configReady">
-						<input class="form-control" type="password" ng-model="config.JabberPassword" ng-required="config.UseJabberClient" ng-disabled="!config.UseJabberClient" placeholder="{{'Password'|translate}}" title="{{'Password'|translate}}"/>
-					</div>
-					<div class="col-lg-2" ng-show="configReady">
-						<input class="form-control" type="text" ng-model="config.JabberServer" ng-required="config.UseJabberClient" ng-disabled="!config.UseJabberClient" placeholder="{{'Server'|translate}}" title="{{'Server'|translate}}"/>
-					</div>
-				</div>
-			</div>
 		</div>
 		<div ng-show="slide == 2">
 			<div class="form-horizontal">

@@ -180,10 +180,6 @@ namespace XG.Application
 			app = new App();
 
 			app.AddPlugin(new Plugin.Irc.Plugin());
-			if (Settings.Default.UseElasticSearch)
-			{
-				app.AddPlugin(new Plugin.ElasticSearch.Plugin());
-			}
 			if (Settings.Default.UseWebserver)
 			{
 				var webServer = new Plugin.Webserver.Plugin { RrdDB = app.RrdDb };

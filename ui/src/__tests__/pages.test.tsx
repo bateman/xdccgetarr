@@ -164,10 +164,10 @@ describe('EventsPage', () => {
 });
 
 const config = {
-  autoRegisterNickserv: false, elasticSearchHost: '', elasticSearchPort: 0,
+  autoRegisterNickserv: false,
   fileHandlers: [{ regex: '\\.rar$', process: { command: '/usr/bin/unrar', arguments: 'x %FILE%', next: null } }],
-  ircNick: 'xg-example', ircPasswordSet: true, ircRegisterEmail: '', jabberPasswordSet: false, jabberServer: '', jabberUser: '',
-  maxDownloadSpeedInKB: 0, readyPath: '/downloads/', tempPath: '/config/temp/', useElasticSearch: false, useJabberClient: false,
+  ircNick: 'xg-example', ircPasswordSet: true, ircRegisterEmail: '',
+  maxDownloadSpeedInKB: 0, readyPath: '/downloads/', tempPath: '/config/temp/',
   useWebserver: true, webserverPort: 5556, maxDownloads: 3,
 };
 
@@ -184,7 +184,7 @@ describe('GeneralSettingsPage', () => {
     expect(screen.getByText('Set. Leave it empty to keep it.')).toBeTruthy();
     expect((screen.getByLabelText('NickServ password') as HTMLInputElement).value).toBe('');
     expect(screen.getByText('/usr/bin/unrar x %FILE%')).toBeTruthy();
-    expect(screen.queryByLabelText('Jabber')).toBeNull();
+    expect(screen.queryByLabelText('Use Elasticsearch')).toBeNull();
 
     fireEvent.change(screen.getByLabelText('Downloads at once'), { target: { value: '5' } });
     fireEvent.change(nick, { target: { value: 'xg example' } });

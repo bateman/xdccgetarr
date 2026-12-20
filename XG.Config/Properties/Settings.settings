@@ -83,27 +83,6 @@
     <Setting Name="WebserverPort" Provider="XgSettingsProvider" Type="System.Int32" Scope="User">
       <Value Profile="(Default)">5556</Value>
     </Setting>
-    <Setting Name="UseJabberClient" Provider="XgSettingsProvider" Type="System.Boolean" Scope="User">
-      <Value Profile="(Default)">False</Value>
-    </Setting>
-    <Setting Name="JabberServer" Provider="XgSettingsProvider" Type="System.String" Scope="User">
-      <Value Profile="(Default)" />
-    </Setting>
-    <Setting Name="JabberUser" Provider="XgSettingsProvider" Type="System.String" Scope="User">
-      <Value Profile="(Default)" />
-    </Setting>
-    <Setting Name="JabberPassword" Provider="XgSettingsProvider" Type="System.String" Scope="User">
-      <Value Profile="(Default)" />
-    </Setting>
-    <Setting Name="UseElasticSearch" Provider="XgSettingsProvider" Type="System.Boolean" Scope="User">
-      <Value Profile="(Default)">False</Value>
-    </Setting>
-    <Setting Name="ElasticSearchHost" Provider="XgSettingsProvider" Type="System.String" Scope="User">
-      <Value Profile="(Default)" />
-    </Setting>
-    <Setting Name="ElasticSearchPort" Provider="XgSettingsProvider" Type="System.Int32" Scope="User">
-      <Value Profile="(Default)">0</Value>
-    </Setting>
     <Setting Name="FileHandlers" Provider="XgSettingsProvider" Type="System.String" Scope="User">
       <Value Profile="(Default)">[]</Value>
     </Setting>

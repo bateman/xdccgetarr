@@ -149,7 +149,42 @@ const config = {
   ircNick: 'xg-example', ircPasswordSet: true, ircRegisterEmail: 'xg@example.org',
   maxDownloadSpeedInKB: 0, readyPath: '/downloads/', tempPath: '/config/temp/',
   useWebserver: true, webserverPort: 5556, maxDownloads: 3,
+  bindAddress: '*', urlBase: '', instanceName: 'XDCCGetarr',
+  authenticationMethod: 'forms', authenticationRequired: 'enabled',
+  trustedNetworks: ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.0/8', '::1/128', 'fc00::/7', 'fe80::/10'],
+  allowedNetworks: [],
+  // the browser as XG sees it, behind no proxy
+  clientAddress: '192.168.1.20', proxyAddress: null,
 };
+
+// whether an IPv4 address is in one of the networks (the mock's browser is IPv4)
+function inNetworks(address, networks) {
+  const bits = (ip) => ip.split('.').reduce((n, part) => n * 256 + Number(part), 0);
+  return networks.some((network) => {
+    const [base, prefix = '32'] = network.split('/');
+    if (!/^\d+\.\d+\.\d+\.\d+$/.test(base)) return false;
+    const size = 2 ** (32 - Number(prefix));
+    return Math.floor(bits(address) / size) === Math.floor(bits(base) / size);
+  });
+}
+
+// as XG (SecurityChange): what must be confirmed before a security change is saved
+function securityWarnings(next) {
+  const warnings = [];
+  if (next.allowedNetworks.length > 0 && !inNetworks(config.clientAddress, next.allowedNetworks)) {
+    warnings.push(`Your address ${config.clientAddress} is not in the new Allowed Networks: XG will refuse everything it asks (403), this page included. Only editing xg.config undoes it.`);
+  }
+  if (next.authenticationMethod !== config.authenticationMethod && next.authenticationMethod === 'external') {
+    warnings.push('Authentication becomes External: XG asks nobody for a password. Only safe behind a proxy that does the login, with XG reachable through that proxy only.');
+  }
+  if (next.authenticationMethod !== config.authenticationMethod && next.authenticationMethod === 'basic') {
+    warnings.push('Authentication becomes Basic: the browser asks for the web password in a window of its own (any user name), and there is no logout.');
+  }
+  if (next.authenticationMethod !== 'external' && next.authenticationRequired === 'disabledForTrustedNetworks' && config.authenticationRequired !== 'disabledForTrustedNetworks') {
+    warnings.push(`Authentication is no longer required from the Trusted Networks: anyone in ${next.trustedNetworks.join(', ')} uses XG without a password.`);
+  }
+  return warnings;
+}
 
 // made-up keys, in the shape of XG's (a guid)
 const apiKeys = [
@@ -394,7 +429,11 @@ export function fixtures(method, route, body) {
   if (method === 'GET' && path === '/config') return config;
   if (method === 'PUT' && path === '/config') {
     // as XG: the file handlers and the flags are not changed, an empty password keeps the old one
-    const { fileHandlers, ircPasswordSet, ircPassword, ...rest } = body ?? {};
+    const { fileHandlers, ircPasswordSet, ircPassword, clientAddress, proxyAddress, confirm, ...rest } = body ?? {};
+    const warnings = securityWarnings({ ...config, ...rest });
+    if (warnings.length > 0 && !confirm) {
+      return { status: 400, body: { message: 'Confirm these changes with confirm: true: ' + warnings.join(' '), confirmationRequired: true, changes: warnings } };
+    }
     Object.assign(config, rest);
     if (ircPassword) config.ircPasswordSet = true;
     return config;

@@ -176,6 +176,19 @@ export interface FileHandler {
 }
 
 // The settings without secrets: the *PasswordSet flags instead of the passwords
+// GET /auth: whether this browser may use XG, and whether it needs the login page
+export interface AuthState {
+  loggedIn: boolean;
+  authenticationMethod?: AuthenticationMethod;
+  // false when the security settings let this browser in (no logout then)
+  loginRequired?: boolean;
+}
+
+// Settings › General › Security, as Sonarr's: the login page, the browser's own
+// password prompt, or none because a proxy in front of XG does the login
+export type AuthenticationMethod = 'forms' | 'basic' | 'external';
+export type AuthenticationRequired = 'enabled' | 'disabledForTrustedNetworks';
+
 export interface XgConfig {
   autoRegisterNickserv: boolean;
   fileHandlers: FileHandler[];
@@ -190,14 +203,36 @@ export interface XgConfig {
   webserverPort: number;
   // 0 for no limit
   maxDownloads: number;
+  // Host: saved at once, in effect after a restart
+  bindAddress: string;
+  urlBase: string;
+  instanceName: string;
+  // Security: in effect at once
+  authenticationMethod: AuthenticationMethod;
+  authenticationRequired: AuthenticationRequired;
+  trustedNetworks: string[];
+  // empty: every network
+  allowedNetworks: string[];
+  // this browser as XG sees it, and the trusted proxy that named it
+  clientAddress?: string | null;
+  proxyAddress?: string | null;
 }
 
 // A PUT /config: a field left out keeps its value, and so does an empty password
 export type ConfigUpdate = Partial<
-  Omit<XgConfig, 'fileHandlers' | 'ircPasswordSet'>
+  Omit<XgConfig, 'fileHandlers' | 'ircPasswordSet' | 'clientAddress' | 'proxyAddress'>
 > & {
   ircPassword?: string;
+  // a security change that could lock this browser out, or lets more in, is saved with it only
+  confirm?: boolean;
 };
+
+// The 400 of PUT /config for such a change: what it would do
+export interface ConfirmationRequired {
+  message: string;
+  confirmationRequired: true;
+  changes: string[];
+}
 
 export interface ApiKey {
   // names the key in URLs without giving it away (proxies log URLs)

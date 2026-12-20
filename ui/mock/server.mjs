@@ -25,7 +25,7 @@ function readBody(req) {
 
 async function api(req, res, route) {
   const loggedIn = /(?:^|; )mock=1(?:;|$)/.test(req.headers.cookie ?? '');
-  if (route === '/auth') return json(res, 200, { loggedIn });
+  if (route === '/auth') return json(res, 200, { loggedIn, authenticationMethod: 'forms', loginRequired: true });
   if (route === '/login') {
     const body = await readBody(req);
     if (body?.password !== 'test') return json(res, 401, { message: 'wrong password' });
@@ -40,19 +40,32 @@ async function api(req, res, route) {
   }
   const found = fixtures(req.method, route, await readBody(req));
   if (found === undefined) return json(res, 404, { message: 'not found' });
-  if (found.status >= 400) return json(res, found.status, { message: found.message });
+  if (found.status >= 400) return json(res, found.status, found.body ?? { message: found.message });
   if (found.status === 204) return json(res, 204);
   return json(res, 200, found);
 }
 
+// XG_URL_BASE=/xg: below a URL base, as XG with one (its <base href> in index.html)
+const urlBase = (process.env.XG_URL_BASE ?? '').replace(/\/+$/, '');
+
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
-  if (url.pathname.startsWith('/api/v1')) {
-    api(req, res, url.pathname.slice(7) + url.search).catch((e) => json(res, 500, { message: String(e) }));
+  if (urlBase && url.pathname !== urlBase && !url.pathname.startsWith(urlBase + '/')) {
+    res.writeHead(url.pathname === '/' ? 302 : 404, url.pathname === '/' ? { Location: urlBase + '/' } : {});
+    res.end();
     return;
   }
-  const file = path.join(dist, path.normalize(url.pathname));
+  const pathname = url.pathname.slice(urlBase.length) || '/';
+  if (pathname.startsWith('/api/v1')) {
+    api(req, res, pathname.slice(7) + url.search).catch((e) => json(res, 500, { message: String(e) }));
+    return;
+  }
+  const file = path.join(dist, path.normalize(pathname));
   const target = file.startsWith(dist + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile() ? file : path.join(dist, 'index.html');
   res.writeHead(200, { 'Content-Type': types[path.extname(target)] ?? 'application/octet-stream' });
+  if (target.endsWith('index.html')) {
+    res.end(fs.readFileSync(target, 'utf8').replace(/<base href="[^"]*"/, `<base href="${urlBase}/"`));
+    return;
+  }
   fs.createReadStream(target).pipe(res);
-}).listen(port, () => console.log(`mock XG on http://localhost:${port}/`));
+}).listen(port, () => console.log(`mock XG on http://localhost:${port}${urlBase}/`));

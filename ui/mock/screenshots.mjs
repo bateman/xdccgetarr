@@ -6,7 +6,8 @@ import { chromium } from 'playwright';
 const base = process.env.BASE ?? 'http://localhost:5558';
 const out = process.env.OUT ?? 'screenshots';
 const pages = ['/networks', '/networks/s1', '/activity/queue', '/activity/history', '/settings', '/settings/general', '/settings/apikeys', '/system/status', '/system/events', '/system/stats'];
-const browser = await chromium.launch();
+// CHROMIUM=/path/to/chrome: a browser of the system instead of Playwright's own
+const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 
 for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['light', { width: 390, height: 844 }]]) {
   const phone = viewport.width < 768;
@@ -168,6 +169,18 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
   await page.waitForSelector('#regex');
   await shot('settings-filehandler');
   await page.click('[role=dialog] >> text=Cancel');
+
+  // the Security section, and the one question before a change that would lock this browser out
+  await page.goto(base + '/settings/general');
+  await page.locator('h2', { hasText: 'Security' }).evaluate((heading) => heading.scrollIntoView({ block: 'start' }));
+  await shot('settings-security');
+  await page.fill('#allowedNetworks', '10.0.0.0/8');
+  await page.selectOption('#authenticationMethod', 'basic');
+  await page.getByTitle('Save Changes').click();
+  await page.waitForSelector('[role=dialog] >> text=Confirm Security Changes');
+  await shot('settings-security-confirm');
+  await page.click('[role=dialog] >> text=Cancel');
+  await page.waitForSelector('[role=dialog]', { state: 'detached' });
 
   // a key in its modal, as Sonarr's connections
   await page.goto(base + '/settings/apikeys');

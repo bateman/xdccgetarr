@@ -1,16 +1,20 @@
 # XDCCGetarr web interface
 
 The new web interface, a React + TypeScript single-page app built by Vite.
-XG serves it at `/` (`/v2`, where it was served next to the old interface,
-redirects there); it talks only to XG's `/api/v1` and its messages hub (see the
-main README, "Web API v1").
+XG serves it at `/`, or below the URL base of Settings › General › Host (`/v2`,
+where it was served next to the old interface, redirects there); it talks only
+to XG's `/api/v1` and its messages hub (see the main README, "Web API v1"). It is
+built with relative links: XG writes the URL base into the `<base href>` of
+`index.html` and the instance name into its `<title>`, and the app reads both
+from there (`src/Utilities/instance.ts`).
 
 ```bash
 npm ci                     # exact versions from package-lock.json; install scripts are off (.npmrc)
 npm run typecheck && npm test
 npm run build              # dist/, which the Dockerfile copies to /app/ui in the image
 npm run dev                # Vite on :5557, /api and /signalr proxied to XG_URL (default http://localhost:5556)
-npm run mock               # after a build: dist/ against a fake XG on :5558 (password "test")
+npm run mock               # after a build: dist/ against a fake XG on :5558 (password "test");
+                           # XG_URL_BASE=/xg serves it below a URL base
 ```
 
 The `UI` workflow runs the same checks and keeps screenshots of every page

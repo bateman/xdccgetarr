@@ -6,10 +6,13 @@ export const API_ROOT = `${URL_BASE}/api/v1`;
 
 export class ApiError extends Error {
   status: number;
+  // the JSON XG answered with, if any: { message, ... }
+  body?: Record<string, unknown>;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, body?: Record<string, unknown>) {
     super(message);
     this.status = status;
+    this.body = body;
   }
 }
 
@@ -39,15 +42,16 @@ export async function api<T>(
 
   if (!response.ok) {
     let message = response.statusText;
+    let body: Record<string, unknown> | undefined;
 
     try {
-      const error = (await response.json()) as { message?: string };
-      message = error.message ?? message;
+      body = (await response.json()) as Record<string, unknown>;
+      message = typeof body.message === 'string' ? body.message : message;
     } catch {
       // not JSON: keep the status text
     }
 
-    throw new ApiError(response.status, message);
+    throw new ApiError(response.status, message, body);
   }
 
   if (response.status === 204) {

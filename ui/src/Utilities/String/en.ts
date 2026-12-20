@@ -4,6 +4,13 @@ const strings: Record<string, string> = {
   "AddToDownloadQueue": "Add to download queue",
   "AddedToDownloadQueue": "Added to download queue",
   "ApiKey": "API Key",
+  "AuthBasic": "Basic (Browser Popup)",
+  "AuthForm": "Forms (Login Page)",
+  "Authentication": "Authentication",
+  "AuthenticationRequired": "Authentication Required",
+  "AuthenticationRequiredHelpText": "Change which requests authentication is required for. Do not change unless you understand the risks.",
+  "BindAddress": "Bind Address",
+  "BindAddressHelpText": "Valid IP address, localhost or '*' for all interfaces",
   "Cancel": "Cancel",
   "Close": "Close",
   "CopiedToClipboard": "Copied to clipboard",
@@ -20,6 +27,7 @@ const strings: Record<string, string> = {
   "ErrorLoadingContent": "There was an error loading this content",
   "ErrorLoadingItem": "There was an error loading this item",
   "ErrorLoadingPage": "There was an error loading this page",
+  "External": "External",
   "Filter": "Filter",
   "FilterContains": "contains",
   "FilterDoesNotContain": "does not contain",
@@ -46,6 +54,8 @@ const strings: Record<string, string> = {
   "GeneralSettingsLoadError": "Unable to load General settings",
   "HiddenClickToShow": "Hidden, click to show",
   "HideAdvanced": "Hide Advanced",
+  "Host": "Host",
+  "InstanceName": "Instance Name",
   "More": "More",
   "Name": "Name",
   "NoChanges": "No Changes",
@@ -59,6 +69,7 @@ const strings: Record<string, string> = {
   "PendingChangesDiscardChangesAndClose": "Discard changes and close",
   "PendingChangesMessage": "You have unsaved changes, are you sure you want to leave this page?",
   "PendingChangesStayReview": "Stay and review changes",
+  "PortNumber": "Port Number",
   "ProgressBarProgress": "Progress Bar at {progress}%",
   "Remove": "Remove",
   "RemoveCustomFilterName": "Remove Custom Filter, {name}",
@@ -71,6 +82,7 @@ const strings: Record<string, string> = {
   "RestartRequiredHelpTextWarning": "Requires restart to take effect",
   "Save": "Save",
   "SaveChanges": "Save Changes",
+  "Security": "Security",
   "SelectAll": "Select All",
   "SelectRow": "Select row",
   "Settings": "Settings",
@@ -84,7 +96,9 @@ const strings: Record<string, string> = {
   "TablePageSizeMaximum": "Page size must not exceed {maximumValue}",
   "TablePageSizeMinimum": "Page size must be at least {minimumValue}",
   "TotalRecords": "Total records: {totalRecords}",
-  "UnsavedChanges": "Unsaved Changes"
+  "UnsavedChanges": "Unsaved Changes",
+  "UrlBase": "URL Base",
+  "UrlBaseHelpText": "For reverse proxy support, default is empty"
 }
 ;
 

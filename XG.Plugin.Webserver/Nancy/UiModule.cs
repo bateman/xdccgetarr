@@ -126,7 +126,8 @@ namespace XG.Plugin.Webserver.Nancy
 		/// <summary>
 		/// The Location of /v2/some/page?x=1: /some/page?x=1, a page of this XG only (//host or /\host
 		/// would be another site). Nowin passes the path and query with ASCII still escaped and the
-		/// rest decoded, so only that rest is escaped again.
+		/// rest decoded, so that rest is escaped again, and any control character or space in case
+		/// they arrive decoded.
 		/// </summary>
 		public static string FromOldBasePath(string aPath, string aQuery)
 		{
@@ -141,7 +142,9 @@ namespace XG.Plugin.Webserver.Nancy
 			int start = -1;
 			for (int i = 0; i <= aText.Length; i++)
 			{
-				if (i < aText.Length && aText[i] >= 0x80)
+				// beyond ASCII, and the controls and space: a browser drops a tab from a URL (/<tab>/host
+				// is //host), and CR LF would end the Location header
+				if (i < aText.Length && (aText[i] >= 0x7F || aText[i] <= 0x20))
 				{
 					if (start < 0)
 					{

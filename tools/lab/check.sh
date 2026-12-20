@@ -86,6 +86,12 @@ for path in "/v2" "/v2/" "/v2/networks" "/v2/some/path?x=1" "/v2//lab.example/x"
 	answer=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "$U$path")
 	[[ $answer == "302 $U$expected" ]] || fail "$path: $answer, not a 302 to $expected"
 done
+# escaped controls stay escaped: a tab would make /<tab>/host another site, CR LF a header of its own
+answer=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "$U/v2/%09/lab.example/x")
+[[ $answer == "302 $U/%09/lab.example/x" ]] || fail "/v2/%09/lab.example/x: $answer"
+headers=$(curl -sS -o /dev/null -D - "$U/v2/x?a%0d%0aX-Lab:1" | tr -d '\r')
+grep -q '^HTTP/1\.[01] 302' <<<"$headers" || fail "/v2/x?a%0d%0a…: $(head -1 <<<"$headers")"
+! grep -qi '^X-Lab:' <<<"$headers" || fail "/v2/x?a%0d%0a… made a header of its own"
 echo "ok   /v2 and every page below it send to the same page at /, never to another host"
 
 # The web API v1 of the new web interface: the same login, as a cookie the

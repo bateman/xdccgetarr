@@ -75,6 +75,9 @@ namespace XG.Test.Plugin.Webserver
 			Assert.AreEqual("/", UiPaths.FromOldBasePath("/v2", ""));
 			Assert.AreEqual("/", UiPaths.FromOldBasePath("/v2/", null));
 			Assert.AreEqual("/some/path?x=1", UiPaths.FromOldBasePath("/v2/some/path", "x=1"));
+			// controls that arrive decoded are escaped: /<tab>/host would be another site, CR LF a header
+			Assert.AreEqual("/%09/lab.example/x", UiPaths.FromOldBasePath("/v2/\t/lab.example/x", null));
+			Assert.AreEqual("/x?a%0D%0AX:1", UiPaths.FromOldBasePath("/v2/x", "a\r\nX:1"));
 			Assert.AreEqual("/some/path?x=1", UiPaths.FromOldBasePath("/v2/some/path", "?x=1"));
 			Assert.AreEqual("/a%20b?q=%C3%A9", UiPaths.FromOldBasePath("/v2/a%20b", "q=\u00e9"));
 			Assert.AreEqual("/%E6%97%A5%F0%9F%98%80", UiPaths.FromOldBasePath("/v2/\u65e5\ud83d\ude00", ""));

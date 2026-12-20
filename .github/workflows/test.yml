@@ -1,7 +1,8 @@
 name: Tests
 
-# Builds XG with Mono 6.12, as the Dockerfile does, and runs the tests of the
-# parts a change to the *Arr integration touches: packet search, the Newznab
+# Builds XG with the dotnet SDK, as the Dockerfile does, and runs with Mono 6.12,
+# which runs XG, the tests of the parts a change to the *Arr integration
+# touches: packet search, the Newznab
 # indexer and the SABnzbd client, the network definitions and live bot search,
 # the announcement parsers that turn bot lines into packets, and the web API v1
 # of the new web interface (its tests are in XG.Test.Plugin.Webserver.V1).
@@ -22,14 +23,21 @@ jobs:
       - name: Check out
         uses: actions/checkout@v6
 
-      - name: Download NuGet
-        run: curl -fsSL -o "$RUNNER_TEMP/nuget.exe" https://dist.nuget.org/win-x86-commandline/latest/nuget.exe
+      - name: Set up the dotnet SDK
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
 
-      - name: Build and test
+      - name: Build
+        run: dotnet build XG.Test/XG.Test.csproj -c Build.Mono -nologo -v minimal
+
+      - name: Download the NUnit 2.6.4 console
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/runners.zip" https://api.nuget.org/v3-flatcontainer/nunit.runners/2.6.4/nunit.runners.2.6.4.nupkg
+          unzip -q "$RUNNER_TEMP/runners.zip" -d "$RUNNER_TEMP/NUnit.Runners.2.6.4"
+
+      - name: Test
         run: |
           docker run --rm -v "$PWD:/src" -v "$RUNNER_TEMP:/ci" -w /src mono:6.12 sh -euc '
-            mono /ci/nuget.exe restore XG.sln -PackagesDirectory packages -NonInteractive
-            mono /ci/nuget.exe install NUnit.Runners -Version 2.6.4 -OutputDirectory /ci -NonInteractive
-            xbuild XG.Test/XG.Test.csproj /p:Configuration=Build.Mono /v:minimal
             mono /ci/NUnit.Runners.2.6.4/tools/nunit-console.exe XG.Test/bin/Build.Mono/XG.Test.dll -nologo -run=XG.Test.Plugin.Webserver,XG.Test.Plugin.Irc.Networks,XG.Test.Plugin.Irc.ChannelTextTest,XG.Test.Plugin.Irc.Parser.Types.Info,XG.Test.Business.Helper.ElisionTest
           '

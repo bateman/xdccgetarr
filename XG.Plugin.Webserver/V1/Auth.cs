@@ -34,20 +34,20 @@ namespace XG.Plugin.Webserver.V1
 	}
 
 	/// <summary>
-	/// The login of the web API v1. It uses the cookie of the old web interface, xg.password with the
-	/// salted password hash, so the hubs accept the new interface too. Without Nancy, to be testable.
+	/// The login of the web API v1: the cookie xg.password with the salted password hash, which the
+	/// messages hub accepts too. Without Nancy, to be testable.
 	/// </summary>
 	public static class Auth
 	{
 		public const string CookieName = "xg.password";
 
 		/// <summary>
-		/// 21 days, like the old web interface's cookie.
+		/// 21 days.
 		/// </summary>
 		public const int CookieMaxAgeSeconds = 1814400;
 
 		/// <summary>
-		/// How long a wrong password waits for its answer, at both logins: guessing gets slow.
+		/// How long a wrong password waits for its answer, at the login and at a password change: guessing gets slow.
 		/// </summary>
 		public static readonly TimeSpan FailedLoginDelay = TimeSpan.FromSeconds(1);
 
@@ -90,7 +90,7 @@ namespace XG.Plugin.Webserver.V1
 		}
 
 		/// <summary>
-		/// The hash the old web interface computes in the browser: SHA-256 of salt + password + salt, lower case hex.
+		/// The hash of the login cookie: SHA-256 of salt + password + salt, lower case hex.
 		/// </summary>
 		public static string HashPassword(string aSalt, string aPassword)
 		{

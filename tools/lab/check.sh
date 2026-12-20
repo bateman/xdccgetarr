@@ -43,15 +43,13 @@ negotiate() {
 	curl -sS -o /dev/null -w '%{http_code}' ${2:+-b "xg.password=$2"} \
 		"$U/signalr/negotiate?clientProtocol=1.4&connectionData=%5B%7B%22name%22%3A%22$1%22%7D%5D"
 }
-page=$(curl -sS -o /dev/null -w '%{redirect_url}' "$U/")
-salt=$(curl -sS -H 'Accept-Language: en' "${page%index.html}js/config/config.js" | sed -n "s/.*'SALT', '\([0-9a-f]*\)'.*/\1/p")
-[[ -n "$salt" ]] || { echo "FAIL: no salt in config.js below $page"; exit 1; }
-cookie=$(printf '%s' "${salt}xgisgreat${salt}" | sha256sum | cut -d' ' -f1)
+cookie=$(curl -sS -o /dev/null -D - -H 'Content-Type: application/json' -d '{"password":"xgisgreat"}' "$U/api/v1/login" | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: *xg\.password=\([0-9a-f]*\);.*/\1/p')
+[[ -n "$cookie" ]] || { echo "FAIL: no v1 login cookie"; exit 1; }
 # its files are resources of XG.Plugin.Webserver.dll, found by name: one of each
 # folder, angular-ui for the dash that MSBuild would have turned into an underscore
 for asset in Resources/index.html Resources/favicon.ico Scripts/require.js Scripts/angular-ui/ui-bootstrap-tpls.min.js \
 	Content/bootstrap.min.css fonts/glyphicons-halflings-regular.woff; do
-	size=$(curl -sS -o /dev/null -w '%{http_code} %{size_download}' "${page%Resources/index.html}$asset")
+	size=$(curl -sS -o /dev/null -w '%{http_code} %{size_download}' "$U/$asset")
 	[[ $size == 200\ [1-9]* ]] || { echo "FAIL: old interface file $asset: $size"; exit 1; }
 done
 echo "ok   the old interface's files are served"
@@ -93,16 +91,6 @@ set_cookie=$(json_post -o /dev/null -D - -H 'X-Forwarded-Proto: https' -d '{"pas
 [[ $set_cookie == *"; Secure"* ]] || fail "v1 login behind a TLS proxy sets no Secure cookie: $set_cookie"
 echo "ok   v1 login: 401 with a wrong password, an HttpOnly SameSite=Strict cookie with the right one"
 
-# The old interface's login (its Angular posts the hash as JSON) sets the same
-# cookie: its own script can not overwrite an HttpOnly one, so after a restart
-# it could not log in again.
-code=$(json_post -o /dev/null -w '%{http_code}' -d 'wrong' "$U/login")
-[[ $code == 403 ]] || fail "old login with a wrong hash answers HTTP $code"
-set_cookie=$(json_post -o /dev/null -D - -d "$cookie" "$U/login" | tr -d '\r' | grep -i '^set-cookie: *xg\.password=' || true)
-[[ $set_cookie == *"xg.password=$cookie;"* && $set_cookie == *"; HttpOnly"* && $set_cookie == *"; SameSite=Strict"* ]] \
-	|| fail "old login sets no HttpOnly cookie: $set_cookie"
-echo "ok   old login: 403 with a wrong hash, the same HttpOnly cookie with the right one"
-
 [[ $(curl -sS "$V/auth") == '{"loggedIn":false}' ]] || fail "v1 auth without cookie: $(curl -sS "$V/auth")"
 [[ $(curl -sS -b "xg.password=$cookie" -H "X-Requested-With: lab" "$V/auth") == '{"loggedIn":true}' ]] || fail "v1 auth with cookie"
 code=$(curl -sS -o /dev/null -w '%{http_code}' "$V/servers")
@@ -127,8 +115,8 @@ answer=$(put -w '\n%{http_code}' -H 'X-Requested-With: XMLHttpRequest' -d '{"ena
 answer=$(put -w '\n%{http_code}' -H 'X-Requested-With: XMLHttpRequest' -d '{"enabled":"yes"}' "$V/servers/$server")
 [[ $(tail -1 <<<"$answer") == 400 && $answer == *'"message":'* ]] || fail "v1 PUT with a wrong type: $answer"
 echo "ok   v1 writes: 403 without X-Requested-With, 200 with it, 404 and 400 as JSON"
-# reads need the header too: the release search starts IRC traffic, and the old web
-# interface's cookie (no SameSite) may come along with a request from another site
+# reads need the header too: the release search starts IRC traffic, and SameSite=Strict
+# counts every app below the same domain as the same site
 code=$(curl -sS -o /dev/null -w '%{http_code}' -b "xg.password=$cookie" "$V/release?term=good")
 [[ $code == 403 ]] || fail "v1 release search without X-Requested-With answers HTTP $code"
 code=$(curl -sS -o /dev/null -w '%{http_code}' -b "xg.password=$cookie" "$V/servers")

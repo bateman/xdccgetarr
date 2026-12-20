@@ -34,7 +34,6 @@ using Nancy.Responses;
 using Nancy.Serialization.JsonNet;
 using Nancy.TinyIoc;
 using XG.Config.Properties;
-using XG.Plugin.Webserver.Nancy.Authentication;
 
 namespace XG.Plugin.Webserver.Nancy
 {
@@ -63,13 +62,6 @@ namespace XG.Plugin.Webserver.Nancy
 					c.Serializers.Insert(0, typeof(JsonNetSerializer));
 				});
 			}
-		}
-
-		protected override void ApplicationStartup(TinyIoCContainer container, IPipelines pipelines)
-		{
-			base.ApplicationStartup(container, pipelines);
-
-			pipelines.EnableApiKeyAuthentication();
 		}
 
 		byte[] LoadFavIcon()

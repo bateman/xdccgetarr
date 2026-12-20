@@ -57,17 +57,6 @@ namespace XG.Plugin.Webserver
 
 		#endregion
 
-		#region EVENTS
-
-		public virtual event EventHandler OnShutdown = delegate {};
-
-		protected void FireShutdown(object aSender, EventArgs aEventArgs)
-		{
-			OnShutdown(aSender, aEventArgs);
-		}
-
-		#endregion
-
 		string Hash(string aStr = null)
 		{
 			byte[] bytes = aStr == null ? BitConverter.GetBytes(new Random().Next()) : Encoding.UTF8.GetBytes(aStr);
@@ -97,7 +86,6 @@ namespace XG.Plugin.Webserver
 			Nancy.Helper.PasswortHash = passwortHash;
 			Nancy.Helper.Notifications = Notifications;
 			Nancy.Helper.StartTime = DateTime.UtcNow;
-			Nancy.Helper.OnShutdown += FireShutdown;
 
 			var options = new StartOptions("http://*:" + Settings.Default.WebserverPort)
 			{
@@ -112,14 +100,10 @@ namespace XG.Plugin.Webserver
 			_messageForwarder.Notifications = Notifications;
 			_messageForwarder.ApiKeys = ApiKeys;
 			_messageForwarder.Start(typeof(V1.MessageForwarder).ToString());
-
-			var settings = new RemoteSettings { Version = new Version(), ExternalSearch = new ExternalSearch { Enabled = false } };
-			Nancy.Helper.RemoteSettings = settings;
 		}
 
 		protected override void StopRun()
 		{
-			Nancy.Helper.OnShutdown -= FireShutdown;
 			// StartRun runs on its own thread: XG can stop before it started the web server
 			if (_messageForwarder != null)
 			{

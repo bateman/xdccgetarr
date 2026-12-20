@@ -58,6 +58,12 @@ namespace XG.Plugin.Webserver.SignalR.Hub
 
 		public void Save(SignalR.Hub.Model.Domain.Config aConfig)
 		{
+			Apply(aConfig);
+			Settings.Default.SaveOrUndo();
+		}
+
+		public static void Apply(SignalR.Hub.Model.Domain.Config aConfig)
+		{
 			Settings.Default.AutoRegisterNickserv = aConfig.AutoRegisterNickserv;
 			Settings.Default.SetFileHandlers(aConfig.FileHandlers);
 			Settings.Default.IrcNick = aConfig.IrcNick;
@@ -77,7 +83,6 @@ namespace XG.Plugin.Webserver.SignalR.Hub
 			Settings.Default.UseWebserver = aConfig.UseWebserver;
 			Settings.Default.WebserverPort = aConfig.WebserverPort;
 			Settings.Default.MaxDownloads = aConfig.MaxDownloads;
-			Settings.Default.SaveOrUndo();
 		}
 
 		// file names are appended to these folders as strings, so they need the trailing separator that Program adds on startup

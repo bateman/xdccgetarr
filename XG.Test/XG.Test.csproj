@@ -11,15 +11,10 @@
     <Reference Include="System.ComponentModel.DataAnnotations" />
     <Reference Include="System.Data" />
     <Reference Include="System.Xml" />
-    <Reference Include="Meebey.SmartIrc4net">
-      <HintPath>..\packages\smartirc4net.0.5.0\Meebey.SmartIrc4net.dll</HintPath>
-    </Reference>
-    <Reference Include="StarkSoftProxy">
-      <HintPath>..\packages\smartirc4net.0.5.0\StarkSoftProxy.dll</HintPath>
-    </Reference>
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Meebey.SmartIrc4net\Meebey.SmartIrc4net.csproj" />
     <ProjectReference Include="..\XG.Business\XG.Business.csproj" />
     <ProjectReference Include="..\XG.Config\XG.Config.csproj" />
     <ProjectReference Include="..\XG.DB\XG.DB.csproj" />

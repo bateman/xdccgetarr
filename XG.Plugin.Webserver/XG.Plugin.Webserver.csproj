@@ -5,7 +5,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Common.Logging" Version="2.1.2" />
     <PackageReference Include="db4o-devel" Version="8.1.184.15492" />
     <PackageReference Include="log4net" Version="3.6.0" />
     <PackageReference Include="Lucene.Net" Version="3.0.3" />
@@ -21,7 +20,6 @@
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageReference Include="Nowin" Version="0.12.1.0" />
     <PackageReference Include="Owin" Version="1.0" />
-    <PackageReference Include="Quartz" Version="2.2.4" />
   </ItemGroup>
 
   <ItemGroup>

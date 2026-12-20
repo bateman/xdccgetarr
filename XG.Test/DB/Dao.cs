@@ -27,7 +27,6 @@ using NUnit.Framework;
 using XG.Model.Domain;
 using System;
 using System.Linq;
-using Quartz.Impl;
 
 namespace XG.Test.DB
 {
@@ -41,7 +40,7 @@ namespace XG.Test.DB
 		public void DaoLoadObjectsTest()
 		{
 			var dao = new XG.DB.Dao();
-			dao.Scheduler = new StdSchedulerFactory().GetScheduler();
+			dao.Scheduler = new XG.Plugin.Scheduler();
 			dao.Start("Dao");
 		}
 			
@@ -50,7 +49,7 @@ namespace XG.Test.DB
 		public void DaoWriteObjectsTest()
 		{
 			var dao = new XG.DB.Dao();
-			dao.Scheduler = new StdSchedulerFactory().GetScheduler();
+			dao.Scheduler = new XG.Plugin.Scheduler();
 			dao.Start("Dao");
 
 			var files = dao.Files;

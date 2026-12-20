@@ -26,7 +26,6 @@
 using System;
 using log4net;
 using System.Reflection;
-using Quartz;
 
 namespace XG.Plugin.Irc.Job
 {
@@ -37,7 +36,7 @@ namespace XG.Plugin.Irc.Job
 		public Connection Connection { get; set; }
 		public Int64 MaximalTimeAfterLastContact { get; set; }
 
-		public void Execute (IJobExecutionContext context)
+		public void Execute()
 		{
 			if ((DateTime.Now - Connection.LastContact).TotalSeconds < MaximalTimeAfterLastContact)
 			{

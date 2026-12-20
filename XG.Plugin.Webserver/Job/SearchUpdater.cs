@@ -24,7 +24,6 @@
 //  
 
 using System.Threading;
-using Quartz;
 using XG.Model.Domain;
 
 namespace XG.Plugin.Webserver.Job
@@ -33,7 +32,7 @@ namespace XG.Plugin.Webserver.Job
 	{
 		public Searches Searches { get; set; }
 
-		public void Execute (IJobExecutionContext context)
+		public void Execute()
 		{
 			Thread.CurrentThread.Priority = ThreadPriority.Lowest;
 			Search.Packets.Save();

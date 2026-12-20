@@ -77,5 +77,15 @@ namespace XG.Test.Plugin.Irc
 			// 819,200 bytes take about 819 ms, of which 100 reading
 			Assert.That(clock.Now, Is.InRange(700, 1000), "slept " + clock.Slept + " ms");
 		}
+
+		[Test]
+		public void BytesPerSecondTest()
+		{
+			Assert.AreEqual(0, XG.Plugin.Irc.ThrottledStream.BytesPerSecond(0));
+			Assert.AreEqual(2147484000L, XG.Plugin.Irc.ThrottledStream.BytesPerSecond(2147484));
+			Assert.AreEqual(2147483647000L, XG.Plugin.Irc.ThrottledStream.BytesPerSecond(int.MaxValue));
+			// the stream of a download with the highest limit the settings take
+			Assert.DoesNotThrow(() => new XG.Plugin.Irc.ThrottledStream(new MemoryStream(), XG.Plugin.Irc.ThrottledStream.BytesPerSecond(int.MaxValue)));
+		}
 	}
 }

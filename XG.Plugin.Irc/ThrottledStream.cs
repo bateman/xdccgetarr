@@ -134,6 +134,14 @@ namespace XG.Plugin.Irc
 
 		#endregion
 
+		/// <summary>
+		/// The limit for a setting in KB a second, 0 for none. As a long: an int overflows from 2,147,484 KB.
+		/// </summary>
+		public static long BytesPerSecond(int aKilobytesPerSecond)
+		{
+			return aKilobytesPerSecond * 1000L;
+		}
+
 		#region Stream Methods
 
 		public override void Flush()

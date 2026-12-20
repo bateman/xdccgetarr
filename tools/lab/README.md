@@ -58,9 +58,9 @@ first by closing it 10 seconds after the join, then by resetting it in the
 middle of a DCC transfer (`scenarios/drop.json`). It fails unless XG logs each
 drop, connects again and joins the channel, indexes what a bot announces only
 after the first drop, finishes the transfer byte-identical, and is left with one
-read, write and idle worker thread of SmartIrc4net and one connection thread
-(counted by their names in `/proc/<pid>/task/*/comm`), none reported as left
-behind.
+read, write and idle worker thread of SmartIrc4net and one connection and event
+thread of XG (counted by their names in `/proc/<pid>/task/*/comm`), none
+reported as left behind.
 
 `tools/lab/check-resume.sh <build dir>` breaks transfers midway, within one bot,
 across two bots offering the same file and with a passive bot, and fails unless

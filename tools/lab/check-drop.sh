@@ -9,8 +9,9 @@
 # indexes what a bot announces only after the first drop (the Newznab search
 # finds it), the transfer goes on through the second drop and its file is
 # byte-identical, and after each drop XG runs one set of the IRC connection's
-# threads, none of them reported as left behind. The threads are counted by the
-# names Mono gives the system's threads (/proc/<pid>/task/*/comm).
+# threads (SmartIrc4net's and its own), none of them reported as left behind.
+# The threads are counted by the names Mono gives the system's threads
+# (/proc/<pid>/task/*/comm).
 set -euo pipefail
 XG="$1"
 LAB="$(cd "$(dirname "$0")" && pwd)"
@@ -55,8 +56,10 @@ fi
 PID="$(pgrep -f '^mono XgLab.exe' | head -1 || true)"
 [[ -n "$PID" ]] || fail "no XG process"
 
-# SmartIrc4net's read, write and idle worker threads and XG's own thread of the
-# connection (named after the server), by their names cut to 15 characters
+# SmartIrc4net's read, write and idle worker threads, and XG's two threads of the
+# connection: the one named after the server and its event thread, which has no
+# name and so keeps the one of the thread that started it. Names are cut to 15
+# characters.
 check_threads() {
 	local names counts
 	names="$(cat /proc/"$PID"/task/*/comm 2>/dev/null || true)"
@@ -64,9 +67,9 @@ check_threads() {
 	for name in 'ReadThread (' 'WriteThread (' 'IdleWorkerThr' 'Server|127.0.0'; do
 		counts+="$name=$(grep -c -F -- "$name" <<<"$names" || true) "
 	done
-	[[ "$counts" == "ReadThread (=1 WriteThread (=1 IdleWorkerThr=1 Server|127.0.0=1 " ]] ||
+	[[ "$counts" == "ReadThread (=1 WriteThread (=1 IdleWorkerThr=1 Server|127.0.0=2 " ]] ||
 		fail "$1: threads $counts(all: $(sort <<<"$names" | uniq -c | tr -s ' \n' ' '))"
-	ok "$1: one read, one write, one idle worker and one connection thread"
+	ok "$1: one read, one write and one idle worker thread, XG's connection and event thread"
 }
 
 wait_for "$STATE/xg.log" "joined Channel|#lab" 1 60 || fail "XG did not join #lab"

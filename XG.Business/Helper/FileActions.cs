@@ -203,6 +203,12 @@ namespace XG.Business.Helper
 
 		#region FINISH FILE
 
+		static bool IsFile(Packet aPacket, XG.Model.Domain.File aFile)
+		{
+			return (!string.IsNullOrEmpty(aPacket.RealName) && XG.Model.Domain.Helper.ShrinkFileName(aPacket.RealName, aPacket.RealSize) == aFile.TmpName) ||
+				(!string.IsNullOrEmpty(aPacket.Name) && XG.Model.Domain.Helper.ShrinkFileName(aPacket.Name, aPacket.Size) == aFile.TmpName);
+		}
+
 		public static void FinishFile(XG.Model.Domain.File aFile)
 		{
 			lock (aFile)
@@ -214,8 +220,8 @@ namespace XG.Business.Helper
 
 				#region DISABLE ALL MATCHING PACKETS
 
-				string fileName = XG.Model.Domain.Helper.ShrinkFileName(aFile.Name, 0);
-				List<Packet> matchedPackets = (from server in Servers.All from channel in server.Channels from bot in channel.Bots from packet in bot.Packets where packet.Enabled && (XG.Model.Domain.Helper.ShrinkFileName(packet.RealName, 0).EndsWith(fileName) || XG.Model.Domain.Helper.ShrinkFileName(packet.Name, 0).EndsWith(fileName)) select packet).ToList();
+				// the same file: the same shrunk name and the same size, as the temporary file is named
+				List<Packet> matchedPackets = (from server in Servers.All from channel in server.Channels from bot in channel.Bots from packet in bot.Packets where packet.Enabled && IsFile(packet, aFile) select packet).ToList();
 				FireFileFinishing(aFile, matchedPackets.ToArray());
 				foreach (Packet tPack in matchedPackets)
 				{

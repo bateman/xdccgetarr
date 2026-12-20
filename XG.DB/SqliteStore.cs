@@ -223,11 +223,19 @@ CREATE TABLE snapshot_network (
 			/// </summary>
 			public object[] Values(AObject aObject)
 			{
+				return Values(aObject, ParentColumn != null ? aObject.Parent.Guid : Guid.Empty);
+			}
+
+			/// <summary>
+			/// The values of a row, with the parent's GUID given rather than read from the object.
+			/// </summary>
+			public object[] Values(AObject aObject, Guid aParentGuid)
+			{
 				var values = new List<object>();
 				values.Add(ToDb(Fields[0].GetValue(aObject)));
 				if (ParentColumn != null)
 				{
-					values.Add(ToDb(aObject.Parent.Guid));
+					values.Add(ToDb(aParentGuid));
 				}
 				for (int a = 1; a < Fields.Length; a++)
 				{
@@ -354,6 +362,9 @@ CREATE TABLE snapshot_network (
 
 		// failed writes in a row; guarded by _dbLock
 		int _failedWrites;
+
+		// the connection is closed; guarded by _dbLock
+		bool _disposed;
 
 		enum Kind
 		{
@@ -824,6 +835,86 @@ CREATE TABLE snapshot_network (
 
 		#endregion
 
+		#region IMPORT
+
+		/// <summary>
+		/// Writes another tree into this new, empty store in one transaction, for the import of
+		/// xgobjects.db4o (Db4oImport): every object below the four roots in the order they are listed,
+		/// and the roots' GUIDs. A child is written where it is listed, whatever its parent field says;
+		/// an object listed twice gets one row, where it is listed last. The values are read from the
+		/// fields, so db4o must have activated every object. The objects are only read: they stay where
+		/// they are, and this store's own tree stays empty. Open the file again to use them.
+		/// </summary>
+		public void WriteTree(Servers aServers, Files aFiles, Searches aSearches, ApiKeys aApiKeys)
+		{
+			if (_roots.Any(root => root.ChildCount > 0))
+			{
+				throw new InvalidOperationException("WriteTree() needs an empty store");
+			}
+			lock (_dbLock)
+			{
+				using (var transaction = _connection.BeginTransaction())
+				{
+					SetMeta("servers_guid", aServers.Guid.ToString(), transaction);
+					SetMeta("files_guid", aFiles.Guid.ToString(), transaction);
+					SetMeta("searches_guid", aSearches.Guid.ToString(), transaction);
+					SetMeta("api_keys_guid", aApiKeys.Guid.ToString(), transaction);
+					foreach (AObjects root in new AObjects[] { aServers, aFiles, aSearches, aApiKeys })
+					{
+						WriteChildren(root, transaction);
+					}
+					transaction.Commit();
+				}
+			}
+		}
+
+		void WriteChildren(AObjects aParent, SqliteTransaction aTransaction)
+		{
+			foreach (var child in aParent.Children)
+			{
+				// db4o's lists can hold empty entries
+				if (child == null)
+				{
+					continue;
+				}
+				// a parent before its children: the foreign keys
+				Table table = TableOfType[child.GetType()];
+				Run(_commands[table].Upsert, aTransaction, table.Values(child, aParent.Guid));
+				var children = child as AObjects;
+				if (children != null)
+				{
+					WriteChildren(children, aTransaction);
+				}
+			}
+		}
+
+		/// <summary>
+		/// The meta table of a store file, without opening it as a store.
+		/// </summary>
+		public static Dictionary<string, string> ReadMeta(string aPath)
+		{
+			var meta = new Dictionary<string, string>();
+			var builder = new SqliteConnectionStringBuilder { DataSource = aPath, Mode = SqliteOpenMode.ReadWrite, Pooling = false };
+			using (var connection = new SqliteConnection(builder.ToString()))
+			{
+				connection.Open();
+				using (var command = connection.CreateCommand())
+				{
+					command.CommandText = "SELECT name, value FROM meta";
+					using (var reader = command.ExecuteReader())
+					{
+						while (reader.Read())
+						{
+							meta[reader.GetString(0)] = reader.IsDBNull(1) ? null : reader.GetString(1);
+						}
+					}
+				}
+			}
+			return meta;
+		}
+
+		#endregion
+
 		#region SNAPSHOTS
 
 		/// <summary>
@@ -833,6 +924,7 @@ CREATE TABLE snapshot_network (
 		{
 			lock (_dbLock)
 			{
+				ThrowIfDisposed();
 				using (var transaction = _connection.BeginTransaction())
 				using (var command = _connection.CreateCommand())
 				{
@@ -868,6 +960,7 @@ CREATE TABLE snapshot_network (
 
 			lock (_dbLock)
 			{
+				ThrowIfDisposed();
 				using (var command = _connection.CreateCommand())
 				{
 					command.CommandText = "SELECT id, time, bytes_received, bots_online, packets FROM snapshot WHERE time BETWEEN $0 AND $1 ORDER BY time, id";
@@ -910,6 +1003,23 @@ CREATE TABLE snapshot_network (
 				}
 			}
 			return snapshots;
+		}
+
+		/// <summary>
+		/// Deletes the samples taken before aTime, with their networks; returns how many.
+		/// </summary>
+		public int DeleteSnapshotsBefore(DateTime aTime)
+		{
+			lock (_dbLock)
+			{
+				ThrowIfDisposed();
+				using (var command = _connection.CreateCommand())
+				{
+					command.CommandText = "DELETE FROM snapshot WHERE time < $0";
+					command.Parameters.AddWithValue("$0", ToUnixSeconds(aTime));
+					return command.ExecuteNonQuery();
+				}
+			}
 		}
 
 		static readonly DateTime Epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -1024,6 +1134,7 @@ CREATE TABLE snapshot_network (
 
 			lock (_dbLock)
 			{
+				_disposed = true;
 				foreach (var commands in _commands.Values)
 				{
 					commands.Upsert.Dispose();
@@ -1034,6 +1145,15 @@ CREATE TABLE snapshot_network (
 			}
 			_wake.Dispose();
 			_stop.Dispose();
+		}
+
+		// under _dbLock: a sample taken while XG stops comes after the file is closed
+		void ThrowIfDisposed()
+		{
+			if (_disposed)
+			{
+				throw new ObjectDisposedException(GetType().Name);
+			}
 		}
 
 		#endregion

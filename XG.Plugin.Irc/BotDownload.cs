@@ -153,6 +153,7 @@ namespace XG.Plugin.Irc
 
 								if (data != null && data.Length != 0)
 								{
+									ReceivedBytes.Add(data.Length);
 									SaveData(data);
 									missing -= data.Length;
 								}

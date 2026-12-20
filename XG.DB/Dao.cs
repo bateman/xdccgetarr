@@ -23,6 +23,7 @@
 //  Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 //  
 
+
 using System;
 using System.Reflection;
 using System.Threading;
@@ -39,6 +40,11 @@ using log4net;
 
 namespace XG.DB
 {
+	/// <summary>
+	/// XG 3.3's store, xgobjects.db4o. XG 3.4 keeps its objects in SQLite (SqliteStore) and opens this
+	/// file only read-only, to import it (Db4oImport), or as 3.3 did while XG_DB_IMPORT=dry-run keeps
+	/// it there (Storage).
+	/// </summary>
 	public class Dao : APlugin
 	{
 		#region VARIABLES
@@ -49,6 +55,10 @@ namespace XG.DB
 
 		readonly object _lock = new object();
 
+		readonly string _path;
+
+		readonly bool _readOnly;
+
 		// every change used to commit right away; a commit stores every modified list completely,
 		// so a bot with 100,000 packets cost a whole list write for each packet it announced
 		const int CommitDelayMilliseconds = 2000;
@@ -57,26 +67,39 @@ namespace XG.DB
 
 		#endregion
 
+		public Dao() : this(Settings.Default.GetAppDataPath() + "xgobjects.db4o", false) {}
+
+		/// <param name="aPath">the db4o file</param>
+		/// <param name="aReadOnly">only read it: nothing is written, not even the roots of a file without them</param>
+		public Dao(string aPath, bool aReadOnly)
+		{
+			_path = aPath;
+			_readOnly = aReadOnly;
+		}
+
 		#region AWorker
 
 		protected override void StartRun()
 		{
-			string dbPath = Settings.Default.GetAppDataPath() + "xgobjects.db4o";
+			Open();
+		}
 
+		/// <summary>
+		/// Opens the file and loads the roots. Start() logs what goes wrong, this throws it.
+		/// </summary>
+		public void Open()
+		{
 			IEmbeddedConfiguration config = Db4oEmbedded.NewConfiguration();
 			config.Common.StringEncoding = StringEncodings.Utf8();
 			config.Common.Add(new TransparentActivationSupport());
 			config.Common.Add(new TransparentPersistenceSupport());
+			config.File.ReadOnly = _readOnly;
 
-			/*if (System.IO.File.Exists(dbPath))
+			_db = Db4oEmbedded.OpenFile(config, _path);
+			if (!_readOnly)
 			{
-				DefragmentConfig defragmentConfig = new DefragmentConfig(dbPath);
-				defragmentConfig.Db4oConfig(config);
-				Defragment.Defrag(defragmentConfig);
-			}*/
-
-			_db = Db4oEmbedded.OpenFile(config, dbPath);
-			_commitTimer = new Timer(CommitPending, null, Timeout.Infinite, Timeout.Infinite);
+				_commitTimer = new Timer(CommitPending, null, Timeout.Infinite, Timeout.Infinite);
+			}
 
 			Load();
 		}
@@ -95,7 +118,14 @@ namespace XG.DB
 					_commitTimer.Dispose();
 				}
 				_commitPending = false;
-				_db.Commit();
+				if (_db == null)
+				{
+					return;
+				}
+				if (!_readOnly)
+				{
+					_db.Commit();
+				}
 				_db.Close();
 			}
 		}
@@ -175,55 +205,36 @@ namespace XG.DB
 
 		void Load()
 		{
-			try
-			{
-				Servers = _db.Query<Servers>(typeof(Servers))[0];
-			}
-			catch (InvalidOperationException) {}
-			catch (Db4oRecoverableException) {}
-			if (Servers == null)
-			{
-				Servers = new Servers();
-				_db.Store(Servers);
-			}
-
-			try
-			{
-				Files = _db.Query<Files>(typeof(Files))[0];
-			}
-			catch (InvalidOperationException) {}
-			catch (Db4oRecoverableException) {}
-			if (Files == null)
-			{
-				Files = new Files();
-				_db.Store(Files);
-			}
-
-			try
-			{
-				Searches = _db.Query<Searches>(typeof(Searches))[0];
-			}
-			catch (InvalidOperationException) {}
-			catch (Db4oRecoverableException) {}
-			if (Searches == null)
-			{
-				Searches = new Searches();
-				_db.Store(Searches);
-			}
-
-			try
-			{
-				ApiKeys = _db.Query<ApiKeys>(typeof(ApiKeys))[0];
-			}
-			catch (InvalidOperationException) {}
-			catch (Db4oRecoverableException) {}
-			if (ApiKeys == null)
-			{
-				ApiKeys = new ApiKeys();
-				_db.Store(ApiKeys);
-			}
+			Servers = LoadRoot<Servers>();
+			Files = LoadRoot<Files>();
+			Searches = LoadRoot<Searches>();
+			ApiKeys = LoadRoot<ApiKeys>();
 
 			TryCommit();
+		}
+
+		/// <summary>
+		/// The first stored object of a root type, as 3.3 took it, or a new one, stored unless the file is
+		/// only read.
+		/// </summary>
+		T LoadRoot<T>() where T : AObjects, new()
+		{
+			T root = null;
+			try
+			{
+				root = _db.Query<T>(typeof(T))[0];
+			}
+			catch (InvalidOperationException) {}
+			catch (Db4oRecoverableException) {}
+			if (root == null)
+			{
+				root = new T();
+				if (!_readOnly)
+				{
+					_db.Store(root);
+				}
+			}
+			return root;
 		}
 
 		/// <summary>
@@ -233,6 +244,10 @@ namespace XG.DB
 		{
 			lock (_lock)
 			{
+				if (_readOnly)
+				{
+					return;
+				}
 				if (!_commitPending)
 				{
 					_commitPending = true;
@@ -266,4 +281,4 @@ namespace XG.DB
 
 		#endregion
 	}
-}	
+}

@@ -28,6 +28,7 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
+using XG.Business.Helper;
 using XG.Config.Properties;
 using XG.Extensions;
 using XG.Model.Domain;
@@ -95,6 +96,7 @@ namespace XG.Plugin.Irc
 
 								if (data != null && data.Length != 0)
 								{
+									ReceivedBytes.Add(data.Length);
 									SaveData(data);
 									missing -= data.Length;
 								}

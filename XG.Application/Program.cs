@@ -106,6 +106,12 @@ namespace XG.Application
 			{
 				// Wait for a signal to be delivered
 				UnixSignal.WaitAny(signals.ToArray(), -1);
+				if (app == null)
+				{
+					// still opening its data (an import): nothing to stop yet, and an import cut short
+					// leaves only its temporary file, deleted at the next start
+					Environment.Exit(1);
+				}
 				app.Shutdown("UnixSignal");
 			}).Start();
 #endif
@@ -177,7 +183,15 @@ namespace XG.Application
 			}
 #endif
 
-			app = new App();
+			try
+			{
+				app = new App();
+			}
+			catch (XG.DB.StorageException)
+			{
+				// logged as FATAL: XG must not run without its data, nor start empty over it
+				Environment.Exit(1);
+			}
 
 			app.AddPlugin(new Plugin.Irc.Plugin());
 			if (Settings.Default.UseWebserver)

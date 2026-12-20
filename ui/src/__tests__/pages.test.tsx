@@ -1,8 +1,8 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, configure, fireEvent, render, screen, within } from '@testing-library/react';
 import React from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createQueryClient, ROUTES } from 'App/App';
 import { resetOptionsStores } from 'Helpers/Hooks/useOptionsStore';
 import { resetPage } from 'Helpers/Hooks/usePage';
@@ -21,6 +21,7 @@ function mockApi(handler: Handler) {
     if (path === '/auth') return new Response(JSON.stringify({ loggedIn: true }), { status: 200 });
     const result = handler(method, path, init?.body ? JSON.parse(String(init.body)) : undefined);
     if (result === NEVER) return new Promise<Response>(() => {});
+    if (result instanceof Response || result instanceof Promise) return result;
     return result === undefined
       ? new Response(JSON.stringify({ message: 'not found' }), { status: 404 })
       : new Response(JSON.stringify(result), { status: 200 });
@@ -29,12 +30,23 @@ function mockApi(handler: Handler) {
   return fetchMock;
 }
 
-function renderAt(path: string) {
+function renderRouter(router: ReturnType<typeof createMemoryRouter>) {
   return render(
     <QueryClientProvider client={createQueryClient()}>
-      <RouterProvider router={createMemoryRouter(ROUTES, { initialEntries: [path] })} />
+      <RouterProvider router={router} />
     </QueryClientProvider>
   );
+}
+
+function renderAt(path: string) {
+  return renderRouter(createMemoryRouter(ROUTES, { initialEntries: [path] }));
+}
+
+// the router too, to read the URL the page wrote
+function renderRouterAt(path: string) {
+  const router = createMemoryRouter(ROUTES, { initialEntries: [path] });
+  renderRouter(router);
+  return router;
 }
 
 const packet = {
@@ -60,66 +72,282 @@ function requests(fetchMock: ReturnType<typeof mockApi>, route: string, method =
 }
 
 describe('SearchPage', () => {
-  it('searches the known packets and starts a download', async () => {
-    const fetchMock = mockApi((method, path) => {
-      if (method === 'GET' && path.startsWith('/packets?')) {
-        return { page: 1, pageSize: 50, totalRecords: 1, records: [packet] };
-      }
-      if (method === 'PUT' && path === '/packets/p1') return packet;
-      if (path === '/files') return [];
-      return undefined;
-    });
-    renderAt('/');
-    fireEvent.change(await screen.findByLabelText('Search term'), { target: { value: 'example 2026' } });
-    fireEvent.click(screen.getByText('Search known packets'));
-    expect(await screen.findByText('Example.2026.mkv')).toBeTruthy();
-    expect(screen.getByText('1 GiB')).toBeTruthy();
-    const call = fetchMock.mock.calls.find(([url]) => String(url).startsWith('/api/v1/packets?'));
-    expect(String(call?.[0])).toContain('term=example+2026');
+  // a search waits for the typing to pause (300 ms) before it asks: more time than
+  // the 1 s default when the whole suite runs at once
+  beforeAll(() => configure({ asyncUtilTimeout: 3000 }));
+  afterAll(() => configure({ asyncUtilTimeout: 1000 }));
 
-    const searches = () => fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/v1/packets?')).length;
-    const before = searches();
-    fireEvent.click(screen.getByTitle('Download'));
-    await vi.waitFor(() =>
-      expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/v1/packets/p1' && init?.method === 'PUT')).toBe(true)
-    );
-    // the packets again, for the icon of the one now queued
-    await vi.waitFor(() => expect(searches()).toBeGreaterThan(before));
+  const other = { ...packet, guid: 'p2', id: 8, name: 'Example.2025.mkv', size: 2147483648 };
+  const packets = (records: unknown[]) => ({ page: 1, pageSize: 50, totalRecords: records.length, records });
+  const release = (guid: string, title: string, size: number, age: number | null) => ({
+    guid, title, size, botName: 'EX|Film|01', channelName: '#example', serverName: 'irc.example.org', packetId: 7, age,
+  });
+  const type = async (value: string) =>
+    fireEvent.change(await screen.findByLabelText('Search term'), { target: { value } });
+  const row = (name: string) => screen.getByText(name).closest('tr') as HTMLElement;
+  // a link or a reload with ?mode=networks asks nothing until the button is pressed
+  const askFromLink = async (term: string) => {
+    const prompt = await screen.findByText(`Ask the networks for '${term}'`);
+    fireEvent.click(within(prompt.parentElement as HTMLElement).getByRole('button', { name: 'Ask the networks' }));
+  };
+
+  it('shows what it can do until a term is typed', async () => {
+    const fetchMock = mockApi(() => undefined);
+    renderAt('/');
+    expect(await screen.findByText(/just start typing/)).toBeTruthy();
+    expect(screen.getByRole('heading').textContent).toContain('XDCC · Search');
+    expect((screen.getByText('Ask the networks').closest('button') as HTMLButtonElement).disabled).toBe(true);
+    expect(requests(fetchMock, '/packets')).toHaveLength(0);
   });
 
-  it('spins only the row whose download is starting', async () => {
-    const other = { ...packet, guid: 'p2', id: 8, name: 'Example.2025.mkv' };
-    mockApi((method, path) => {
-      if (method === 'GET' && path.startsWith('/packets?')) {
-        return { page: 1, pageSize: 50, totalRecords: 2, records: [packet, other] };
-      }
-      if (method === 'PUT' && path === '/packets/p1') return NEVER;
+  it('searches the known packets as the term is typed, and starts a download', async () => {
+    const fetchMock = mockApi((method, path) => {
+      if (method === 'GET' && path.startsWith('/packets?')) return packets([packet]);
+      if (method === 'PUT' && path === '/packets/p1') return packet;
       return undefined;
     });
-    renderAt('/');
-    fireEvent.change(await screen.findByLabelText('Search term'), { target: { value: 'example' } });
-    fireEvent.click(screen.getByText('Search known packets'));
-    const row = (name: string) => screen.getByText(name).closest('tr') as HTMLElement;
-    const button = (name: string) => within(row(name)).getByTitle('Download') as HTMLButtonElement;
+    const router = renderRouterAt('/');
+    await type('example 2026');
+    // once the typing pauses, and only then
+    expect(requests(fetchMock, '/packets')).toHaveLength(0);
+    expect(await screen.findByText('Example.2026.mkv')).toBeTruthy();
+    const [search] = requests(fetchMock, '/packets');
+    expect(search.searchParams.get('term')).toBe('example 2026');
+    expect(search.searchParams.get('offline')).toBe('false');
+    expect(router.state.location.search).toBe('?term=example+2026');
+    expect(screen.getByText('1 Result')).toBeTruthy();
+    expect(within(row('Example.2026.mkv')).getByText('EX|Film|01 #7 · #example (irc.example.org)')).toBeTruthy();
+    expect(screen.getByText('1 GiB')).toBeTruthy();
+    const headers = [...document.querySelectorAll('thead th')].map((th) => th.textContent);
+    expect(headers.slice(0, 3)).toEqual(['Release', 'Age', 'Size']);
+
+    const before = requests(fetchMock, '/packets').length;
+    fireEvent.click(screen.getByTitle('Add to download queue'));
+    await vi.waitFor(() => expect(requests(fetchMock, '/packets/p1', 'PUT')).toHaveLength(1));
+    // the packets again, for the icon of the one now queued
+    await vi.waitFor(() => expect(requests(fetchMock, '/packets').length).toBeGreaterThan(before));
+    expect(await screen.findByTitle('Added to download queue')).toBeTruthy();
+  });
+
+  it('starts, and fails, the download of one row only', async () => {
+    mockApi((method, path) => {
+      if (method === 'GET' && path.startsWith('/packets?')) return packets([packet, other]);
+      if (method === 'PUT' && path === '/packets/p1') return NEVER;
+      if (method === 'PUT' && path === '/packets/p2') {
+        return new Response(JSON.stringify({ message: 'Unknown packet' }), { status: 404 });
+      }
+      return undefined;
+    });
+    renderAt('/?term=example');
+    const button = (name: string) => within(row(name)).getByRole('button') as HTMLButtonElement;
     await screen.findByText('Example.2026.mkv');
 
     fireEvent.click(button('Example.2026.mkv'));
     await vi.waitFor(() => expect(button('Example.2026.mkv').disabled).toBe(true));
     expect(button('Example.2025.mkv').disabled).toBe(false);
+
+    fireEvent.click(button('Example.2025.mkv'));
+    // the error on its own row, as Sonarr's release
+    await vi.waitFor(() => expect(button('Example.2025.mkv').getAttribute('title')).toBe('Unknown packet'));
+    expect(button('Example.2026.mkv').disabled).toBe(true);
   });
 
-  it('asks the networks only when told to', async () => {
+  it('shows the packets of offline bots when the filter asks for them', async () => {
+    const offline = { ...other, connected: false };
     const fetchMock = mockApi((method, path) => {
+      if (method !== 'GET' || !path.startsWith('/packets?')) return undefined;
+      return path.includes('offline=true') ? packets([packet, offline]) : packets([packet]);
+    });
+    renderAt('/?term=example');
+    await screen.findByText('Example.2026.mkv');
+    expect(screen.queryByText('Offline')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(await screen.findByText('All'));
+    expect(await screen.findByText('Example.2025.mkv')).toBeTruthy();
+    expect(within(row('Example.2025.mkv')).getByText('Offline')).toBeTruthy();
+    expect(within(row('Example.2026.mkv')).queryByText('Offline')).toBeNull();
+    expect(requests(fetchMock, '/packets').at(-1)?.searchParams.get('offline')).toBe('true');
+  });
+
+  it('sorts the known packets through XG, the age by when the bot started to offer them', async () => {
+    const fetchMock = mockApi((method, path) =>
+      method === 'GET' && path.startsWith('/packets?') ? packets([packet]) : undefined
+    );
+    renderAt('/?term=example');
+    await screen.findByText('Example.2026.mkv');
+    fireEvent.click(screen.getByText('Age'));
+    // the youngest first: the latest lastUpdated
+    await vi.waitFor(() => {
+      const last = requests(fetchMock, '/packets').at(-1);
+      expect(last?.searchParams.get('sortKey')).toBe('lastUpdated');
+      expect(last?.searchParams.get('sortDirection')).toBe('descending');
+    });
+  });
+
+  it('asks the networks only when told to, grabs a release, and shows a failed second ask above the rows', async () => {
+    let asked = 0;
+    let answerSecond: (response: Response) => void = () => undefined;
+    const fetchMock = mockApi((method, path) => {
+      if (method === 'GET' && path.startsWith('/packets?')) return packets([]);
       if (method === 'GET' && path.startsWith('/release?')) {
-        return [{ guid: 'p1', title: 'Example.2026.mkv', size: 1, botName: 'EX|Film|01', channelName: '#example', serverName: 'irc.example.org', packetId: 7 }];
+        asked += 1;
+        // the second ask: XG restarting behind the proxy, when the test says so
+        return asked === 1
+          ? [release('p1', 'Example.2026.mkv', 1, 7200)]
+          : new Promise<Response>((resolve) => (answerSecond = resolve));
       }
+      if (method === 'POST' && path === '/release') return packet;
       return undefined;
     });
-    renderAt('/');
-    fireEvent.change(await screen.findByLabelText('Search term'), { target: { value: 'example' } });
-    expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('/api/v1/release'))).toBe(false);
-    fireEvent.click(screen.getByText('Ask the networks'));
+    const router = renderRouterAt('/');
+    await type('example');
+    expect(await screen.findByText("Couldn't find any results for 'example'")).toBeTruthy();
+    // a known packet of an offline bot may be what the user looks for
+    expect(screen.getByText(/Packets of offline bots are hidden: Filter → All shows them\./)).toBeTruthy();
+    expect(requests(fetchMock, '/release')).toHaveLength(0);
+
+    // from the empty state, as from the heading
+    fireEvent.click(within(screen.getByText(/No known packet matches/)).getByText('Ask the networks'));
     expect(await screen.findByText('Example.2026.mkv')).toBeTruthy();
+    expect(router.state.location.search).toBe('?term=example&mode=networks');
+    expect(screen.getByText('2 hours')).toBeTruthy();
+
+    fireEvent.click(screen.getByTitle('Add to download queue'));
+    expect(await screen.findByTitle('Added to download queue')).toBeTruthy();
+    expect(requests(fetchMock, '/release', 'POST')).toHaveLength(1);
+
+    // every press asks again; the rows, and what was grabbed, stay meanwhile
+    const askButton = () => screen.getByText('Ask the networks').closest('button') as HTMLButtonElement;
+    fireEvent.click(askButton());
+    await vi.waitFor(() => expect(requests(fetchMock, '/release')).toHaveLength(2));
+    await vi.waitFor(() => expect(askButton().disabled).toBe(true));
+    expect(screen.getByText('Example.2026.mkv')).toBeTruthy();
+    expect(screen.getByTitle('Added to download queue')).toBeTruthy();
+
+    await act(async () => answerSecond(new Response('', { status: 502, statusText: 'Bad Gateway' })));
+    expect(await screen.findByText('Bad Gateway')).toBeTruthy();
+    expect(screen.getByText('Example.2026.mkv')).toBeTruthy();
+    expect(askButton().disabled).toBe(false);
+    expect(requests(fetchMock, '/release')).toHaveLength(2);
+  });
+
+  it('asks the networks once per press: a failed ask is not repeated by itself', async () => {
+    const fetchMock = mockApi((method, path) =>
+      method === 'GET' && path.startsWith('/release?')
+        ? new Response(JSON.stringify({ message: 'xdcc.eu did not answer' }), { status: 500 })
+        : undefined
+    );
+    renderAt('/?term=example&mode=networks');
+    await askFromLink('example');
+    // with the app's retries the error would come after two more asks, seconds later
+    expect(await screen.findByText('xdcc.eu did not answer')).toBeTruthy();
+    expect(requests(fetchMock, '/release')).toHaveLength(1);
+  });
+
+  it('searches the known packets again once the term changes', async () => {
+    const fetchMock = mockApi((method, path) => {
+      if (method === 'GET' && path.startsWith('/release?')) return [release('p1', 'Example.2026.mkv', 1, 60)];
+      if (method === 'GET' && path.startsWith('/packets?')) return packets([other]);
+      return undefined;
+    });
+    const router = renderRouterAt('/?term=example&mode=networks');
+    expect(await screen.findByText("Ask the networks for 'example'")).toBeTruthy();
+    expect(requests(fetchMock, '/release')).toHaveLength(0);
+    await askFromLink('example');
+    expect(await screen.findByText('Example.2026.mkv')).toBeTruthy();
+    expect((screen.getByLabelText('Search term') as HTMLInputElement).value).toBe('example');
+    expect(requests(fetchMock, '/release')).toHaveLength(1);
+
+    await type('example 2025');
+    expect(await screen.findByText('Example.2025.mkv')).toBeTruthy();
+    expect(router.state.location.search).toBe('?term=example+2025');
+
+    // the clear button empties the box, the URL and the results
+    fireEvent.click(screen.getByLabelText('Clear search'));
+    expect(await screen.findByText(/just start typing/)).toBeTruthy();
+    await vi.waitFor(() => expect(router.state.location.search).toBe(''));
+  });
+
+  it('follows the URL when Back or a link changes it, and does not undo it', async () => {
+    mockApi((method, path) => {
+      if (method === 'GET' && path.startsWith('/release?')) return [release('p1', 'Example.2026.mkv', 1, 60)];
+      if (method === 'GET' && path.startsWith('/packets?')) return packets(path.includes('2025') ? [other] : [packet]);
+      return undefined;
+    });
+    const router = renderRouterAt('/');
+    const box = () => screen.getByLabelText('Search term') as HTMLInputElement;
+    // longer than the typing pause: a term put back by mistake would be in the URL by then
+    const pause = () => act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+    await type('example');
+    await screen.findByText('Example.2026.mkv');
+    fireEvent.click(screen.getByText('Ask the networks'));
+    await vi.waitFor(() => expect(router.state.location.search).toBe('?term=example&mode=networks'));
+    await type('example 2025');
+    expect(await screen.findByText('Example.2025.mkv')).toBeTruthy();
+
+    // every URL the router shows from here: none with the term typed before Back
+    const shown: string[] = [];
+    router.subscribe((state) => shown.push(state.location.search));
+
+    // Back: the known packets of the term before
+    await act(() => router.navigate(-1));
+    await vi.waitFor(() => expect(box().value).toBe('example'));
+    await pause();
+    expect(shown).not.toContain('?term=example+2025');
+    expect(router.state.location.search).toBe('?term=example');
+    expect(await screen.findByText('Example.2026.mkv')).toBeTruthy();
+
+    // the sidebar's link to the search: an empty box
+    await act(() => router.navigate('/'));
+    await vi.waitFor(() => expect(box().value).toBe(''));
+    await pause();
+    expect(shown.slice(-1)).toEqual(['']);
+    expect(shown.filter((search) => search !== '' && search !== '?term=example')).toEqual([]);
+    expect(router.state.location.search).toBe('');
+    expect(screen.getByText(/just start typing/)).toBeTruthy();
+  });
+
+  it('sorts and filters what the networks found', async () => {
+    mockApi((method, path) =>
+      method === 'GET' && path.startsWith('/release?')
+        ? [release('a', 'Example.A.mkv', 3, 60), release('b', 'Example.B.mkv', 1, null), release('c', 'Other.C.mkv', 2, 600)]
+        : undefined
+    );
+    renderAt('/?term=example&mode=networks');
+    await askFromLink('example');
+    await screen.findByText('Example.A.mkv');
+    const titles = () => [...document.querySelectorAll('tbody tr')].map((tr) => tr.querySelector('td')?.firstChild?.textContent);
+    // XG's order until a column is picked
+    expect(titles()).toEqual(['Example.A.mkv', 'Example.B.mkv', 'Other.C.mkv']);
+    fireEvent.click(screen.getByText('Size'));
+    expect(titles()).toEqual(['Example.B.mkv', 'Other.C.mkv', 'Example.A.mkv']);
+    // an age XG does not know goes last
+    fireEvent.click(screen.getByText('Age'));
+    expect(titles()).toEqual(['Example.A.mkv', 'Other.C.mkv', 'Example.B.mkv']);
+    expect(screen.getByText('3 Results')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Filter releases by title'), { target: { value: 'example.' } });
+    expect(titles()).toEqual(['Example.A.mkv', 'Example.B.mkv']);
+    expect(screen.getByText('Some results are hidden by the applied filter')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Filter releases by title'), { target: { value: 'nothing' } });
+    expect(screen.getByText('All results are hidden by the applied filter')).toBeTruthy();
+  });
+
+  it('says so when the networks have nothing, or the search fails', async () => {
+    mockApi((_method, path) => {
+      if (path.startsWith('/release?term=nothing')) return [];
+      if (path.startsWith('/packets?')) return new Response(JSON.stringify({ message: 'term is too short' }), { status: 400 });
+      return undefined;
+    });
+    renderAt('/?term=nothing&mode=networks');
+    await askFromLink('nothing');
+    expect(await screen.findByText("Couldn't find any results for 'nothing'")).toBeTruthy();
+    expect(screen.getByText('No bot on the networks has it.')).toBeTruthy();
+
+    await type('broken');
+    expect(await screen.findByText('Failed to load search results, please try again.')).toBeTruthy();
+    expect(screen.getByText('term is too short')).toBeTruthy();
   });
 });
 
@@ -356,11 +584,24 @@ describe('format', () => {
 });
 
 describe('packet columns', () => {
-  it('sort only by keys the API accepts', async () => {
-    const { packetColumns, PACKET_SORT_KEYS } = await import('Search/SearchPage');
+  it('sort only by keys the API accepts, the age the other way round', async () => {
+    const { packetColumns, packetSort, PACKET_SORT_KEYS } = await import('Search/KnownPackets');
     const sortable = packetColumns.filter((c) => c.isSortable).map((c) => c.name);
     expect(sortable.length).toBeGreaterThan(0);
-    sortable.forEach((name) => expect(PACKET_SORT_KEYS).toContain(name));
+    sortable.forEach((name) => expect(PACKET_SORT_KEYS).toContain(packetSort(name, 'ascending').sortKey));
+    expect(packetSort('age', 'ascending')).toEqual({ sortKey: 'lastUpdated', sortDirection: 'descending' });
+    expect(packetSort('size', 'descending')).toEqual({ sortKey: 'size', sortDirection: 'descending' });
+  });
+});
+
+describe('formatAge', () => {
+  it('writes minutes under 2 hours, hours under 2 days, else days, as Sonarr', async () => {
+    const { default: formatAge } = await import('Utilities/Number/formatAge');
+    expect(formatAge(90)).toBe('2 minutes');
+    expect(formatAge(5400)).toBe('90 minutes');
+    expect(formatAge(9000)).toBe('2.5 hours');
+    expect(formatAge(3 * 86400)).toBe('3 days');
+    expect(formatAge(null)).toBe('');
   });
 });
 

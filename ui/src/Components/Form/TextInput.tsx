@@ -1,4 +1,5 @@
 // Copied from Sonarr (GPL-3.0-or-later), modified for XDCCGetarr on 2026-12-19: autoComplete passed through, no FormInputGroup context.
+// modified for XDCCGetarr on 2026-12-20: aria-label passed through, for an input with a placeholder only.
 import classNames from 'classnames';
 import React, {
   ChangeEvent,
@@ -20,6 +21,7 @@ export interface CommonTextInputProps {
   autoFocus?: boolean;
   autoComplete?: string;
   placeholder?: string;
+  'aria-label'?: string;
   name: string;
   value: string | number | string[];
   hasError?: boolean;
@@ -54,6 +56,7 @@ const TextInput = forwardRef<HTMLInputElement, TextInputProps | FileInputProps>(
       autoFocus = false,
       autoComplete,
       placeholder,
+      'aria-label': ariaLabel,
       name,
       value = '',
       hasError,
@@ -171,6 +174,7 @@ const TextInput = forwardRef<HTMLInputElement, TextInputProps | FileInputProps>(
         autoFocus={autoFocus}
         autoComplete={autoComplete}
         placeholder={placeholder}
+        aria-label={ariaLabel}
         className={classNames(
           className,
           readOnly && styles.readOnly,

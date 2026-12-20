@@ -57,6 +57,7 @@ namespace XG.Plugin.Webserver
 			StaticConfiguration.Caching.EnableRuntimeViewDiscovery = true;
 			StaticConfiguration.Caching.EnableRuntimeViewUpdates = true;
 #endif
+			app.Use(new Func<AppFunc, AppFunc>(FrameGuard.Middleware));
 			app.MapSignalR(hubConfiguration);
 			app.UseNancy();
 		}

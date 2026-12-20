@@ -36,17 +36,46 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
 
   await page.goto(base + '/');
   await shot('login');
+  // a wrong password: the error under the button
+  await page.fill('#password', 'wrong');
+  await page.click('button[type=submit]');
+  await page.waitForSelector('[role=alert]');
+  await shot('login-error');
   await page.fill('#password', 'test');
   await page.click('button[type=submit]');
   await page.waitForSelector('#main-content');
 
-  await page.fill('input[type=search]', 'example movie');
-  await page.click('button[type=submit]');
+  // nothing typed yet, then the known packets as the term is typed
+  await page.waitForSelector('input[name=packetSearch]');
+  await shot('search');
+  await page.fill('input[name=packetSearch]', 'example movie');
   await page.waitForSelector('table');
   await shot('search-packets');
-  await page.click('text=Ask the networks');
-  await page.waitForSelector('table');
+  // offline bots too, from the filter
+  await page.getByRole('button', { name: 'Filter' }).click();
+  await page.waitForSelector('[role=menu]');
+  await shot('search-filter');
+  await page.getByRole('menuitemradio', { name: 'All', exact: true }).click();
+  await page.waitForSelector('text="Offline"');
+  await shot('search-packets-offline');
+  await page.getByRole('button', { name: 'Filter' }).click();
+  await page.getByRole('menuitemradio', { name: 'Exclude Offline Bots' }).click();
+  await page.waitForSelector('text="Offline"', { state: 'detached' });
+
+  // the networks, when asked; a grab that worked and one that did not
+  await page.getByRole('button', { name: 'Ask the networks' }).click();
+  await page.waitForSelector('input[name=releaseFilter]');
   await shot('search-networks');
+  await page.locator('tbody tr').nth(0).getByRole('button').click();
+  await page.locator('tbody tr').nth(2).getByRole('button').click();
+  await page.waitForSelector('[title="Added to download queue"]');
+  await page.waitForSelector('[title="Unknown packet"]');
+  await shot('search-grab');
+
+  // nothing found: the networks can be asked from there
+  await page.fill('input[name=packetSearch]', 'nothing like this');
+  await page.waitForSelector("text=Couldn't find any results");
+  await shot('search-no-results');
 
   for (const route of pages) {
     await page.goto(base + route);

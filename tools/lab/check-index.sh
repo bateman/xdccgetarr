@@ -178,6 +178,15 @@ others="$(asked | grep -iv ' xdcc send ' || true)"
 [[ -z "$others" ]] || fail "XG sent the bots: $others"
 ok "no bot got a question"
 
+# no page of XG may be framed by another (FrameGuard): the new interface, and an
+# API answer, as every response has the two headers
+for path in /v2/ /api/v1/auth; do
+	headers="$(curl -sS -o /dev/null -D - "$U$path" | tr -d '\r')"
+	{ grep -qix 'X-Frame-Options: DENY' <<<"$headers" && grep -qix "Content-Security-Policy: frame-ancestors 'none'" <<<"$headers"; } \
+		|| fail "$path may be framed: $headers"
+done
+ok "no page may be framed"
+
 # the web API v1 of the new web interface: the loaded definition without a
 # password, and its release search is the one above, with the same cache
 cookie=$(curl -sS -o /dev/null -D - -H 'Content-Type: application/json' -d '{"password":"xgisgreat"}' "$U/api/v1/login" | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: *xg\.password=\([0-9a-f]*\);.*/\1/p')

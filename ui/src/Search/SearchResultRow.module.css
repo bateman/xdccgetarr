@@ -1,0 +1,49 @@
+/* After Sonarr's InteractiveSearch/InteractiveSearchReleaseRow.module.css: the release
+   cell wraps, the age and the size do not */
+.release {
+  composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
+
+  white-space: normal;
+}
+
+.title {
+  overflow-wrap: anywhere;
+}
+
+/* not bold on a phone's card either, where the release cell is */
+.details {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 4px;
+  font-weight: 400;
+  gap: 6px;
+}
+
+.source {
+  min-width: 0;
+  color: var(--inkMuted);
+  overflow-wrap: anywhere;
+}
+
+.age,
+.size {
+  composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
+
+  width: 92px;
+  white-space: nowrap;
+}
+
+.actions {
+  composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
+
+  width: 50px;
+}
+
+@media (--breakpointSmall) {
+  .age,
+  .size,
+  .actions {
+    width: auto;
+  }
+}

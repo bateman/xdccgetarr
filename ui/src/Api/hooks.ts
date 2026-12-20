@@ -1,6 +1,8 @@
+import { useCallback } from 'react';
 import {
   MutationKey,
   useMutation,
+  useIsFetching,
   useMutationState,
   useQuery,
   useQueryClient,
@@ -182,29 +184,52 @@ export function usePackets(params: PacketQuery) {
     queryKey: ['packets', params],
     queryFn: () => api<Paged<Packet>>('GET', `/packets${query({ ...params })}`),
     enabled: params.term.trim().length > 1,
+    // a page, a sort or the bots filter keep the rows until the new ones come (a
+    // new term mounts the list again, with its loading indicator)
     placeholderData: (previous) => previous,
   });
 }
 
-// Asks the networks (live search, xdcc.eu) like a Prowlarr search does:
-// only when asked, never on every keystroke
+// Asking the networks (live search, xdcc.eu) like a Prowlarr search does sends the
+// term to IRC bots and to xdcc.eu: only when the user presses the button, never on
+// every keystroke, nor because a link or a reload has ?mode=networks. Never retried
+// either: a failed ask is asked again only by another press
+const releasesQuery = (term: string) => ({
+  queryKey: ['release', term],
+  queryFn: () => api<Release[]>('GET', `/release${query({ term })}`),
+  retry: false,
+});
+
+// What the networks answered, from the cache only: nothing until asked
 export function useReleases(term: string) {
-  return useQuery({
-    queryKey: ['release', term],
-    queryFn: () => api<Release[]>('GET', `/release${query({ term })}`),
-    enabled: term.trim().length > 1,
-    staleTime: 5 * 60 * 1000,
-  });
+  return useQuery({ ...releasesQuery(term), enabled: false });
 }
 
-export const DOWNLOAD_PACKET: MutationKey = ['packets', 'download'];
+// Asks them, again on every press: the bots may have answered more since. A failed
+// ask keeps the last answer: useReleases has both, and the page shows the error
+// above it
+export function useAskNetworks() {
+  const queryClient = useQueryClient();
 
-// The packet's icon turns to "downloading" and the queue gets the file
+  return useCallback(
+    (term: string) => {
+      queryClient.fetchQuery({ ...releasesQuery(term), staleTime: 0 }).catch(() => undefined);
+    },
+    [queryClient]
+  );
+}
+
+// The networks are being asked for this term (another term's ask does not block it)
+export function useIsAskingNetworks(term: string) {
+  return useIsFetching({ queryKey: ['release', term] }) > 0;
+}
+
+// One per row, as Sonarr's useGrabRelease: each row spins, succeeds or fails
+// alone. The packet's icon turns to "downloading" and the queue gets the file
 export function useDownloadPacket() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationKey: DOWNLOAD_PACKET,
     mutationFn: (guid: string) =>
       api<unknown>('PUT', `/packets/${guid}`, { enabled: true }),
     onSuccess: () =>
@@ -215,15 +240,17 @@ export function useDownloadPacket() {
   });
 }
 
-export const GRAB_RELEASE: MutationKey = ['release', 'grab'];
-
+// One per row too; a release is a packet XG knows now, enabled by the grab
 export function useGrabRelease() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationKey: GRAB_RELEASE,
     mutationFn: (guid: string) => api<unknown>('POST', '/release', { guid }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['files'] }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['files'] }),
+        queryClient.invalidateQueries({ queryKey: ['packets'] }),
+      ]),
   });
 }
 

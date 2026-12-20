@@ -1,8 +1,9 @@
+// Sonarr's login page (frontend/src/login.html, GPL-3.0-or-later) as a React page,
+// modified for XDCCGetarr on 2026-12-20: the password only (XG has no users), no
+// Remember Me, password reset or SSO, and the name instead of the logo.
 import React, { FormEvent, useState } from 'react';
 import { ApiError } from 'Api/client';
 import { useLogin } from 'Api/hooks';
-import Button from 'Components/Link/Button';
-import { kinds } from 'Helpers/Props';
 import styles from './LoginPage.module.css';
 
 function LoginPage() {
@@ -11,44 +12,54 @@ function LoginPage() {
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
-    login.mutate(password);
+
+    if (password && !login.isPending) {
+      login.mutate(password);
+    }
   };
 
   const error = login.error as ApiError | null;
 
   return (
     <div className={styles.center}>
-      <form className={styles.panel} onSubmit={handleSubmit}>
-        <div className={styles.brand}>XDCCGetarr</div>
-
-        <label className={styles.label} htmlFor="password">
-          Password
-        </label>
-        <input
-          id="password"
-          className={styles.input}
-          type="password"
-          autoComplete="current-password"
-          autoFocus={true}
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-        />
-
-        {error ? (
-          <div className={styles.error} role="alert">
-            {error.status === 401 ? 'Wrong password' : error.message}
+      <div className={styles.content}>
+        <div className={styles.panel}>
+          <div className={styles.panelHeader}>
+            <div className={styles.brand}>XDCCGetarr</div>
           </div>
-        ) : null}
 
-        <Button
-          className={styles.submit}
-          kind={kinds.PRIMARY}
-          type="submit"
-          isDisabled={login.isPending || !password}
-        >
-          Log in
-        </Button>
-      </form>
+          <div className={styles.panelBody}>
+            <div className={styles.signIn}>SIGN IN TO CONTINUE</div>
+
+            <form onSubmit={handleSubmit}>
+              <div className={styles.formGroup}>
+                <input
+                  id="password"
+                  className={styles.formInput}
+                  type="password"
+                  name="password"
+                  placeholder="Password"
+                  aria-label="Password"
+                  autoComplete="current-password"
+                  autoFocus={true}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                />
+              </div>
+
+              <button className={styles.button} type="submit" disabled={login.isPending}>
+                Login
+              </button>
+
+              {error ? (
+                <div className={styles.loginFailed} role="alert">
+                  {error.status === 401 ? 'Incorrect Password' : error.message}
+                </div>
+              ) : null}
+            </form>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

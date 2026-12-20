@@ -26,7 +26,9 @@ the Activity files named as Sonarr's (`RemoveQueueItemModal`,
 `HistoryEventTypeCell`, `HistoryDetails`, `HistoryDetailsModal`), the
 Settings files named as Sonarr's (`Settings`, `SettingsPage`,
 `SettingsSaveItems`, `useSettingsSave`, `AdvancedSettingsButton`,
-`advancedSettingsStore`, `Settings.module.css`) and `postcss.config.cjs`.
+`advancedSettingsStore`, `Settings.module.css`), `src/Search/ReleaseActions` and
+`src/Search/SearchPage.module.css` (Sonarr's `AddNewSeries.module.css`), the login
+page (`src/Login`, from Sonarr's `login.html`) and `postcss.config.cjs`.
 
 > Copyright (C) 2014-2017 Mark McDowall, Keivan Beigi, Taloth Saldono and
 > contributors; 2010-2014 Mark McDowall, Keivan Beigi and contributors.

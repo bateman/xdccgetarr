@@ -21,13 +21,14 @@ import { icons, kinds } from 'Helpers/Props';
 import { SortDirection } from 'Helpers/Props/sortDirections';
 import { SelectStateInputProps } from 'typings/props';
 import { TableOptionsChangePayload } from 'typings/Table';
+import sortByValue, { SortValues } from 'Utilities/Array/sortByValue';
 import { percent } from 'Utilities/Number/format';
 import { setQueueOptions, setQueueSort, useQueueOptions } from './queueOptionsStore';
 import QueueRow from './QueueRow';
 import RemoveQueueItemModal from './RemoveQueueItemModal';
 
 // XG answers the whole queue: it is sorted and paged here
-const SORT_VALUES: Record<string, (file: XgFile) => string | number> = {
+const SORT_VALUES: SortValues<XgFile> = {
   name: (file) => file.name,
   category: (file) => (file.arrJob ? file.arrJob.category : 'manual'),
   botName: (file) => file.botName ?? '',
@@ -36,27 +37,6 @@ const SORT_VALUES: Record<string, (file: XgFile) => string | number> = {
   timeMissing: (file) => file.timeMissing,
   progress: (file) => percent(file.currentSize, file.size),
 };
-
-function sortFiles(files: XgFile[], sortKey?: string, sortDirection?: SortDirection) {
-  const value = sortKey ? SORT_VALUES[sortKey] : undefined;
-
-  if (!value) {
-    return files;
-  }
-
-  const direction = sortDirection === 'descending' ? -1 : 1;
-
-  return [...files].sort((a, b) => {
-    const x = value(a);
-    const y = value(b);
-    const order =
-      typeof x === 'number' && typeof y === 'number'
-        ? x - y
-        : String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: 'base' });
-
-    return order * direction;
-  });
-}
 
 // the downloads a Remove modal asks about: one row's, or the selected ones
 type RemoveTarget = { files: XgFile[]; isSelection: boolean };
@@ -85,7 +65,7 @@ function QueuePage() {
   const { data, isLoading, error, refetch } = useFiles({ isPaused: isRefreshBlocked });
 
   const sorted = useMemo(
-    () => sortFiles(data ?? [], sortKey, sortDirection),
+    () => sortByValue(data ?? [], SORT_VALUES, sortKey, sortDirection),
     [data, sortKey, sortDirection]
   );
   const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));

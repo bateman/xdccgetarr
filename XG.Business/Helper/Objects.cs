@@ -25,7 +25,6 @@
 
 using System;
 using System.Linq;
-using XG.Business.Model;
 using XG.Model;
 using XG.Model.Domain;
 using System.Collections.Generic;

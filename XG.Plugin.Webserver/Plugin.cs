@@ -30,7 +30,6 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Owin.Hosting;
 using Nowin;
-using SharpRobin.Core;
 using XG.Business.Helper;
 using XG.Config.Properties;
 using XG.Extensions;
@@ -50,8 +49,6 @@ namespace XG.Plugin.Webserver
 		System.Threading.Timer _silentBotTimer;
 
 		static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(Plugin));
-
-		public RrdDb RrdDB { get; set; }
 
 		SHA256Managed _sha256 = new SHA256Managed();
 

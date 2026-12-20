@@ -209,8 +209,7 @@ namespace XG.Application
 			app.AddPlugin(new Plugin.Irc.Plugin());
 			if (Settings.Default.UseWebserver)
 			{
-				var webServer = new Plugin.Webserver.Plugin { RrdDB = app.RrdDb };
-				app.AddPlugin(webServer);
+				app.AddPlugin(new Plugin.Webserver.Plugin());
 			}
 
 			app.OnShutdownComplete += delegate { Environment.Exit(0); };

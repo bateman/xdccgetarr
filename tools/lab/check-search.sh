@@ -63,11 +63,7 @@ for item in ET.parse(sys.stdin).getroot().iter("item"):
 }
 
 "$LAB/run.sh" "$XG" "$LAB/scenarios/search.json" "$STATE" >/dev/null
-if ! ready; then
-	# the first start can crash creating xgsnapshots.db, the second works
-	"$LAB/stop.sh" "$STATE"; "$LAB/run.sh" "$XG" "$LAB/scenarios/search.json" "$STATE" >/dev/null
-	ready || { echo "FAIL: XG did not start"; tail -20 "$STATE/xg.log"; exit 1; }
-fi
+ready || { echo "FAIL: XG did not start"; tail -20 "$STATE/xg.log"; exit 1; }
 
 grep -q "network definition lab.json loaded" "$STATE/xg.log" || fail "the network definition was not loaded"
 for i in $(seq 1 30); do

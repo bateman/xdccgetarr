@@ -28,7 +28,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using SharpRobin.Core;
 using XG.Config.Properties;
 using XG.DB;
 using XG.Model.Domain;
@@ -47,16 +46,6 @@ namespace XG.Business
 		readonly Storage _storage;
 
 		readonly Plugins _plugins;
-
-		readonly RrdDb _rrdDb;
-
-		public RrdDb RrdDb
-		{
-			get
-			{
-				return _rrdDb;
-			}
-		}
 
 		public bool ShutdownInProgress { get; private set; }
 
@@ -86,7 +75,6 @@ namespace XG.Business
 			FileActions.OnNotificationAdded += NotificationAdded;
 
 			_plugins = new Plugins();
-			_rrdDb = new Rrd().GetDb();
 
 			Objects.CheckAndRemoveDuplicates(Servers);
 			int duplicates = Objects.RemoveDuplicatePackets(Servers);
@@ -137,9 +125,6 @@ namespace XG.Business
 
 		void CreateJobs()
 		{
-			AddRepeatingJob(typeof(Job.Rrd), "RrdDbCollector", "Core", Settings.Default.TakeSnapshotTimeInMinutes * 60, 
-				new JobItem("RrdDB", _rrdDb));
-
 			AddRepeatingJob(typeof(Job.BotWatchdog), "BotWatchdog", "Core", Settings.Default.BotOfflineCheckTime,
 				new JobItem("Servers", Servers));
 
@@ -184,9 +169,6 @@ namespace XG.Business
 
 			FileActions.Files = Files;
 			FileActions.Servers = Servers;
-
-			Snapshots.Files = Files;
-			Snapshots.Servers = Servers;
 
 			Notifications = new Notifications();
 		}

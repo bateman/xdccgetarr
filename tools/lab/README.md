@@ -109,5 +109,6 @@ Files:
   `check-index.sh`, `check-compat.sh`, `check-drop.sh`, `torture.py`
 - `compat/` – the answers `check-compat.sh` expects
 
-Builds before the first-start fix may crash once while creating `xgsnapshots.db`
-(an existing issue in the RRD code); starting them again works.
+The db4o release that `check-upgrade.sh` builds may crash once while creating
+`xgsnapshots.db` (its RRD statistics, which XG no longer has); starting it again
+works.

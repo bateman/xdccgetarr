@@ -31,11 +31,7 @@ ready() {
 	return 1
 }
 "$LAB/run.sh" "$XG" "$LAB/scenarios/arr.json" "$STATE" >/dev/null
-if ! ready; then
-	# the first start can crash creating xgsnapshots.db, the second works
-	"$LAB/stop.sh" "$STATE"; "$LAB/run.sh" "$XG" "$LAB/scenarios/arr.json" "$STATE" >/dev/null
-	ready || { echo "FAIL: XG did not start"; tail -20 "$STATE/xg.log"; exit 1; }
-fi
+ready || { echo "FAIL: XG did not start"; tail -20 "$STATE/xg.log"; exit 1; }
 sleep 5
 
 # The messages hub needs the login, the password cookie of the browser.

@@ -93,11 +93,7 @@ sab_history() {
 }
 
 "$LAB/run.sh" "$XG" "$LAB/scenarios/compat.json" "$STATE" >/dev/null
-if ! ready; then
-	# the first start can crash creating xgsnapshots.db, the second works
-	"$LAB/stop.sh" "$STATE"; "$LAB/run.sh" "$XG" "$LAB/scenarios/compat.json" "$STATE" >/dev/null
-	ready || fail "XG did not start"
-fi
+ready || fail "XG did not start"
 
 # the packets with their GUIDs, through the web API v1, once the last one is announced
 cookie=$(curl -sS -o /dev/null -D - -H 'Content-Type: application/json' -d '{"password":"xgisgreat"}' "$U/api/v1/login" | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: *xg\.password=\([0-9a-f]*\);.*/\1/p')

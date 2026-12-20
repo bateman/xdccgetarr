@@ -34,9 +34,19 @@ namespace XG.Config.Properties
 	{
 		public static string GetAppDataPath(this Settings aSettings)
 		{
-			string appDataPath = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+			string appDataPath = AppData();
 			appDataPath = appDataPath + (appDataPath.EndsWith("" + Path.DirectorySeparatorChar) ? "" : "" + Path.DirectorySeparatorChar) + "XG" + Path.DirectorySeparatorChar;
 			return appDataPath;
+		}
+
+		/// <summary>
+		/// The folder of the user's settings ($XDG_CONFIG_HOME, else $HOME/.config), also before it
+		/// exists: .NET answers an empty path for a folder that is not there yet (a new /config volume),
+		/// which would put XG's data below /XG.
+		/// </summary>
+		public static string AppData()
+		{
+			return Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify);
 		}
 
 		public static IEnumerable<FileHandler> GetFileHandlers(this Settings aSettings)

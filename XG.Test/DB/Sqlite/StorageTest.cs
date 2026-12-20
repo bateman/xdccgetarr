@@ -161,7 +161,7 @@ namespace XG.Test.DB.Sqlite
 
 			var ex = Assert.Throws<StorageException>(() => Open());
 			StringAssert.Contains("xgobjects.db4o is the data of XG 3.3", ex.Message);
-			StringAssert.Contains("start XG 3.4.0.0 (image ghcr.io/bateman/xdccgetarr:3.4.0.0-", ex.Message);
+			StringAssert.Contains("start XG 3.4.0.0 (image any ghcr.io/bateman/xdccgetarr:3.4.0.0-* tag) once", ex.Message);
 			StringAssert.Contains("once on " + _dir + " to import it into xgobjects.sqlite, then this version again", ex.Message);
 			Assert.AreEqual(ex.Message, Messages(Level.Fatal).Single().Substring("Open() ".Length));
 

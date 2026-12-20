@@ -4,7 +4,10 @@ name: Lab
 # bots that only answer "xdcc search" (check-search.sh), the search on a fake
 # xdcc.eu page (check-index.sh), downloads through the SABnzbd API from good,
 # flaky, refusing, mute, passive and silent bots (check.sh), and a server that
-# drops XG's IRC connection, once in the middle of a transfer (check-drop.sh).
+# drops XG's IRC connection, once in the middle of a transfer (check-drop.sh),
+# transfers that break and resume (check-resume.sh), and the upgrade from the
+# db4o release: the import into SQLite, its answers, a restart, a rollback
+# (check-upgrade.sh).
 # check.sh and check-index.sh also try the web API v1 of the new web interface.
 # check-compat.sh compares what the Newznab and SABnzbd APIs answer with
 # tools/lab/compat/ and, when an answer differs, keeps all of them as the
@@ -68,3 +71,29 @@ jobs:
 
       - name: Dropped connections
         run: tools/lab/check-drop.sh "$RUNNER_TEMP/xg"
+
+      - name: Resumed downloads
+        run: tools/lab/check-resume.sh "$RUNNER_TEMP/xg"
+
+      - name: Build the db4o release
+        # the last commit that keeps XG's objects in xgobjects.db4o (3.3.3.2,
+        # merge of #35); the checkout is shallow, build.sh needs it in the clone
+        env:
+          XG_DB4O_RELEASE: 9699bdf05d5833cb3ae302d51276de5a60e0f3c7
+        run: |
+          git fetch -q --no-tags --depth=1 origin "$XG_DB4O_RELEASE"
+          tools/lab/build.sh "$XG_DB4O_RELEASE" "$RUNNER_TEMP/xg-db4o"
+
+      - name: Upgrade from db4o
+        id: upgrade
+        run: tools/lab/check-upgrade.sh "$RUNNER_TEMP/xg-db4o" "$RUNNER_TEMP/xg"
+        env:
+          XG_UPGRADE_OUT: ${{ runner.temp }}/upgrade
+
+      - name: Keep the upgrade's answers and logs
+        if: failure() && steps.upgrade.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: upgrade
+          path: ${{ runner.temp }}/upgrade/
+          retention-days: 14

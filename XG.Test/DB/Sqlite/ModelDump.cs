@@ -24,6 +24,7 @@ using System.Linq;
 using System.Net;
 using System.Reflection;
 using Db4objects.Db4o;
+using Db4objects.Db4o.Activation;
 using XG.Model.Domain;
 
 namespace XG.Test.DB.Sqlite
@@ -230,6 +231,58 @@ namespace XG.Test.DB.Sqlite
 					}
 				}
 			}
+		}
+
+		/// <summary>
+		/// Activates every object of a tree db4o loaded, as XG's getters do one at a time, so that its
+		/// fields can be read.
+		/// </summary>
+		public static void ActivateAll(AObjects aRoot)
+		{
+			aRoot.Activate(ActivationPurpose.Read);
+			foreach (var child in aRoot.Children)
+			{
+				child.Activate(ActivationPurpose.Read);
+				var children = child as AObjects;
+				if (children != null)
+				{
+					ActivateAll(children);
+				}
+			}
+		}
+
+		/// <summary>
+		/// Like Dump(), but through the getters XG uses: for every stored field the public property that
+		/// reads it (Size for _size), and ParentGuid. Fields without one are added to aMissing.
+		/// </summary>
+		public static List<string> PropertyDump(Servers aServers, Files aFiles, Searches aSearches, ApiKeys aApiKeys, ISet<string> aMissing)
+		{
+			var lines = new List<string>();
+			foreach (AObjects root in new AObjects[] { aServers, aFiles, aSearches, aApiKeys })
+			{
+				lines.Add(root.GetType().Name + " " + root.Guid);
+				foreach (var obj in All(root))
+				{
+					var values = new List<string> { "ParentGuid=" + obj.ParentGuid };
+					foreach (var field in StoredFields(obj.GetType()))
+					{
+						string name = char.ToUpperInvariant(field.Name[1]) + field.Name.Substring(2);
+						PropertyInfo property = null;
+						for (Type type = obj.GetType(); type != null && property == null; type = type.BaseType)
+						{
+							property = type.GetProperty(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly);
+						}
+						if (property == null)
+						{
+							aMissing.Add(field.DeclaringType.Name + "." + field.Name);
+							continue;
+						}
+						values.Add(name + "=" + Format(property.GetValue(obj, null)));
+					}
+					lines.Add(obj.GetType().Name + " " + string.Join(" ", values));
+				}
+			}
+			return lines;
 		}
 	}
 }

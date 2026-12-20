@@ -145,13 +145,17 @@ CREATE TABLE snapshot (
 	packets INTEGER NOT NULL
 );
 CREATE INDEX snapshot_time ON snapshot (time);
+CREATE TABLE snapshot_server (
+	id INTEGER PRIMARY KEY,
+	server_guid TEXT NOT NULL UNIQUE,
+	name TEXT
+);
 CREATE TABLE snapshot_network (
 	snapshot_id INTEGER NOT NULL REFERENCES snapshot (id) ON DELETE CASCADE,
-	server_guid TEXT NOT NULL,
-	name TEXT,
+	server INTEGER NOT NULL REFERENCES snapshot_server (id),
 	connected INTEGER NOT NULL,
-	PRIMARY KEY (snapshot_id, server_guid)
-);
+	PRIMARY KEY (snapshot_id, server)
+) WITHOUT ROWID;
 ";
 
 		/// <summary>
@@ -936,11 +940,18 @@ CREATE TABLE snapshot_network (
 					command.Parameters.AddWithValue("$3", aSnapshot.Packets);
 					long id = (long) command.ExecuteScalar();
 
-					using (var insert = Command("INSERT INTO snapshot_network (snapshot_id, server_guid, name, connected) VALUES ($0, $1, $2, $3)", 4))
+					// a network's GUID and name are kept once, in snapshot_server, with the name it had last;
+					// a sample's row per network is three integers
+					using (var server = Command("INSERT INTO snapshot_server (server_guid, name) VALUES ($0, $1) ON CONFLICT (server_guid) DO UPDATE SET name = excluded.name RETURNING id", 2))
+					using (var insert = Command("INSERT INTO snapshot_network (snapshot_id, server, connected) VALUES ($0, $1, $2)", 3))
 					{
 						foreach (var network in aSnapshot.Networks)
 						{
-							Run(insert, transaction, id, network.Server.ToString(), (object) network.Name ?? DBNull.Value, network.Connected ? 1L : 0L);
+							server.Transaction = transaction;
+							server.Parameters[0].Value = network.Server.ToString();
+							server.Parameters[1].Value = (object) network.Name ?? DBNull.Value;
+							long serverId = (long) server.ExecuteScalar();
+							Run(insert, transaction, id, serverId, network.Connected ? 1L : 0L);
 						}
 					}
 					transaction.Commit();
@@ -985,7 +996,9 @@ CREATE TABLE snapshot_network (
 
 				using (var command = _connection.CreateCommand())
 				{
-					command.CommandText = "SELECT n.snapshot_id, n.server_guid, n.name, n.connected FROM snapshot_network n JOIN snapshot s ON s.id = n.snapshot_id WHERE s.time BETWEEN $0 AND $1 ORDER BY n.rowid";
+					// the networks of a sample in the order they were first sampled
+					command.CommandText = "SELECT n.snapshot_id, v.server_guid, v.name, n.connected FROM snapshot_network n JOIN snapshot s ON s.id = n.snapshot_id JOIN snapshot_server v ON v.id = n.server" +
+						" WHERE s.time BETWEEN $0 AND $1 ORDER BY n.snapshot_id, n.server";
 					command.Parameters.AddWithValue("$0", from);
 					command.Parameters.AddWithValue("$1", to);
 					using (var reader = command.ExecuteReader())

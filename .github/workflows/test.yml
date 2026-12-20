@@ -130,11 +130,15 @@ jobs:
             '  <root><level value="INFO" /><appender-ref ref="Console" /></root>' \
             '</log4net>' >"$config/.config/XG/log4net.xml"
           chmod -R a+rwX "$config"
+          # the store's own Load() line: the import's temporary file logs one too, with 0 objects
+          loaded_line='SqliteStore: Load\(\) [1-9][0-9]* objects'
           for start in first second; do
             begin=$(date +%s.%N)
             docker run -d --name "xg-$start" -v "$config:/config" xdccgetarr:arm64-check >/dev/null
+            # the logs into a variable first: grep -q on a pipe ends it early, and pipefail fails the step
             for i in $(seq 1 1500); do
-              docker logs "xg-$start" 2>&1 | grep -q "SqliteStore: Load()" && break
+              log=$(docker logs "xg-$start" 2>&1)
+              grep -Eq "$loaded_line" <<<"$log" && break
               sleep 0.2
             done
             loaded=$(docker exec "xg-$start" grep -E "VmHWM|VmRSS" /proc/1/status | tr -s ' \t\n' ' ')
@@ -145,12 +149,13 @@ jobs:
             answering=$(date +%s.%N)
             started=$(docker exec "xg-$start" grep -E "VmHWM|VmRSS" /proc/1/status | tr -s ' \t\n' ' ')
             docker stop "xg-$start" >/dev/null
+            log=$(docker logs "xg-$start" 2>&1)
             echo "--- $start start"
-            docker logs "xg-$start" 2>&1 | grep -E "Storage: |SqliteStore: |FATAL|ERROR" || true
+            grep -E "Storage: |SqliteStore: |FATAL|ERROR" <<<"$log" || true
             echo "store loaded: $loaded"
             echo "web server answering after $(awk -v a="$answering" -v b="$begin" 'BEGIN { printf "%.1f", a - b }') s: $started"
-            docker logs "xg-$start" 2>&1 | grep -q "SqliteStore: Load()" || { echo "::error::XG did not load its objects at its $start start"; exit 1; }
-            imports=$(docker logs "xg-$start" 2>&1 | grep -c "imported into xgobjects.sqlite" || true)
+            grep -Eq "$loaded_line" <<<"$log" || { echo "::error::XG did not load its objects at its $start start"; exit 1; }
+            imports=$(grep -c "imported into xgobjects.sqlite" <<<"$log" || true)
             [[ $imports == $([[ $start == first ]] && echo 1 || echo 0) ]] || { echo "::error::$imports imports at the $start start"; exit 1; }
             docker rm "xg-$start" >/dev/null
           done

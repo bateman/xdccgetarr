@@ -1,0 +1,27 @@
+.status {
+  composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
+
+  width: 35px;
+}
+
+/* the bot's last line, muted under its name, as the search rows' second line */
+.lastMessage {
+  @add-mixin truncate;
+
+  max-width: 360px;
+  color: var(--inkMuted);
+  font-weight: 400;
+  font-size: 12px;
+}
+
+.passive {
+  composes: label from 'Components/Label.module.css';
+
+  margin-left: 8px;
+}
+
+@media (--breakpointSmall) {
+  .lastMessage {
+    max-width: 100%;
+  }
+}

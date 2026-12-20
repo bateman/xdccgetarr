@@ -27,7 +27,8 @@ import TableRow from 'Components/Table/TableRow';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import { icons, kinds } from 'Helpers/Props';
 import settingsStyles from 'Settings/Settings.module.css';
-import AddChannelModal from './AddChannelModal';
+import EditChannelModal from './EditChannelModal';
+import ChannelBotsModal from './ChannelBotsModal';
 import { serverStatus } from './NetworksPage';
 import styles from './NetworksPage.module.css';
 
@@ -87,6 +88,8 @@ function ChannelsPage() {
   const removeServer = useDeleteServer();
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [toDelete, setToDelete] = useState<Channel | null>(null);
+  const [botsOf, setBotsOf] = useState<Channel | null>(null);
+  const [toEdit, setToEdit] = useState<Channel | null>(null);
   const [isDeleteServerModalOpen, setIsDeleteServerModalOpen] = useState(false);
 
   const server = servers.data?.find((s) => s.guid === serverGuid);
@@ -162,7 +165,17 @@ function ChannelsPage() {
                       </TableRowCell>
                       <TableRowCell data-cell="name">{channel.name}</TableRowCell>
                       <TableRowCell data-label="Users">{channel.userCount}</TableRowCell>
-                      <TableRowCell data-label="Bots">{channel.botCount}</TableRowCell>
+                      <TableRowCell data-label="Bots">
+                        {/* the count opens the list of the bots */}
+                        <Link
+                          className={styles.botCount}
+                          aria-label={`Bots of ${channel.name}`}
+                          title={`Bots of ${channel.name}`}
+                          onPress={() => setBotsOf(channel)}
+                        >
+                          {channel.botCount}
+                        </Link>
+                      </TableRowCell>
                       <TableRowCell className={styles.topic} data-cell="wide">
                         {channel.topic}
                       </TableRowCell>
@@ -184,6 +197,13 @@ function ChannelsPage() {
                           title={channel.enabled ? 'Enabled: click to disable' : 'Disabled: click to enable'}
                           isDisabled={isSaving}
                           onPress={() => update.mutate({ guid: channel.guid, enabled: !channel.enabled })}
+                        />
+                        <IconButton
+                          name={icons.EDIT}
+                          title="Edit Channel"
+                          aria-label={`Edit Channel, ${channel.name}`}
+                          isDisabled={isSaving}
+                          onPress={() => setToEdit(channel)}
                         />
                         <IconButton
                           name={icons.DELETE}
@@ -208,12 +228,24 @@ function ChannelsPage() {
         </div>
       </PageContentBody>
 
-      <AddChannelModal
+      {botsOf ? <ChannelBotsModal isOpen={true} channel={botsOf} onModalClose={() => setBotsOf(null)} /> : null}
+
+      <EditChannelModal
         isOpen={isAddModalOpen}
         serverGuid={serverGuid}
         serverName={server?.name}
         onModalClose={() => setIsAddModalOpen(false)}
       />
+
+      {toEdit ? (
+        <EditChannelModal
+          isOpen={true}
+          serverGuid={serverGuid}
+          serverName={server?.name}
+          channel={toEdit}
+          onModalClose={() => setToEdit(null)}
+        />
+      ) : null}
 
       <ConfirmModal
         isOpen={!!toDelete}

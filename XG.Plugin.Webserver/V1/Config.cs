@@ -28,8 +28,8 @@ namespace XG.Plugin.Webserver.V1
 {
 	/// <summary>
 	/// The settings of the config hub without a single secret: whether the IRC password
-	/// is set instead of its value, never the web password. The file handlers
-	/// are shown but not changed: they run commands after every download.
+	/// is set instead of its value, never the web password. The file handlers, which run
+	/// commands after every download, are changed by PUT /config/filehandlers only (FileHandlerUpdate).
 	/// </summary>
 	public class ConfigResource
 	{

@@ -46,6 +46,23 @@ namespace XG.Config.Properties
 			return fileHandlers;
 		}
 
+		/// <summary>
+		/// Saves the settings; when that fails, they are read back from the file, so a change that was
+		/// not written does not stay in effect either, and the error is thrown.
+		/// </summary>
+		public static void SaveOrUndo(this Settings aSettings)
+		{
+			try
+			{
+				aSettings.Save();
+			}
+			catch
+			{
+				aSettings.Reload();
+				throw;
+			}
+		}
+
 		public static void SetFileHandlers(this Settings aSettings, IEnumerable<FileHandler> aFileHandlers)
 		{
 			var fileHandlers = JsonConvert.SerializeObject(aFileHandlers);

@@ -1,5 +1,6 @@
 // English strings of the components taken from Sonarr (its Localization/Core/en.json, GPL-3.0-or-later)
 const strings: Record<string, string> = {
+  "AddCustomFilter": "Add Custom Filter",
   "AddToDownloadQueue": "Add to download queue",
   "AddedToDownloadQueue": "Added to download queue",
   "ApiKey": "API Key",
@@ -8,9 +9,11 @@ const strings: Record<string, string> = {
   "CopiedToClipboard": "Copied to clipboard",
   "CopyToClipboard": "Copy to Clipboard",
   "CopyToClipboardError": "Unable to copy to clipboard",
+  "CustomFilter": "Custom Filter",
   "CustomFilters": "Custom Filters",
   "Delete": "Delete",
   "Disabled": "Disabled",
+  "EditCustomFilterName": "Edit Custom Filter, {name}",
   "Enable": "Enable",
   "Enabled": "Enabled",
   "Error": "Error",
@@ -58,6 +61,7 @@ const strings: Record<string, string> = {
   "PendingChangesStayReview": "Stay and review changes",
   "ProgressBarProgress": "Progress Bar at {progress}%",
   "Remove": "Remove",
+  "RemoveCustomFilterName": "Remove Custom Filter, {name}",
   "RemoveQueueItem": "Remove - {sourceTitle}",
   "RemoveQueueItemConfirmation": "Are you sure you want to remove '{sourceTitle}' from the queue?",
   "RemoveSelectedItem": "Remove Selected Item",

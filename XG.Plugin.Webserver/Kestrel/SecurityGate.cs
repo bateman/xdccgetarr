@@ -116,7 +116,7 @@ namespace XG.Plugin.Webserver.Kestrel
 
 			var policy = _state.Security ?? NetworkPolicy.Default;
 			var caller = policy.Resolve(KestrelHttp.RemoteIp(aContext), ForwardedFor(request));
-			caller.LocalHostName = Caller.IsLocalHostName(request.Host.Value);
+			caller.LocalHostName = policy.IsLocalHostName(request.Host.Value);
 			aContext.Items[CallerItem] = caller;
 			var kind = inside ? Kind(KestrelHttp.RawPath(aContext)) : RouteKind.Ui;
 			var verdict = policy.Decide(kind, caller, null);

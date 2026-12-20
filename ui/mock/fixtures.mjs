@@ -92,10 +92,17 @@ const events = [
   ['fileFinishFailed', 'Example.Movie.1999.iTALiAN.720p.BluRay.x264-EX.mkv'],
   ['packetRemoved', 'Example.Movie.1998.iTALiAN.720p.BluRay.x264-EX.mkv', 'EX|Film|02'],
 ];
+// XG's levels of the types (V1/Lists.cs, Level)
+const levels = {
+  info: ['packetCompleted', 'packetRequested', 'fileCompleted', 'serverConnected', 'channelJoined', 'botConnected'],
+  warning: ['packetIncomplete', 'packetNameDifferent', 'packetRemoved'],
+  error: ['packetBroken', 'packetFileMismatch', 'fileFinishFailed', 'serverConnectFailed', 'channelJoinFailed', 'channelBanned', 'channelKicked', 'botConnectFailed', 'botSubmittedWrongData'],
+};
+const levelOf = (type) => Object.keys(levels).find((level) => levels[level].includes(type)) ?? 'debug';
 const notifications = Array.from({ length: 74 }, (_, i) => {
   const [type, objectName1, parentName1 = null, objectName2 = null] = events[i % events.length];
   return {
-    guid: `n${i}`, type, time: new Date(Date.UTC(2026, 11, 19, 21, 30) - i * 11 * 60_000).toISOString(),
+    guid: `n${i}`, type, level: levelOf(type), time: new Date(Date.UTC(2026, 11, 19, 21, 30) - i * 11 * 60_000).toISOString(),
     objectName1, parentName1, objectName2, parentName2: null,
   };
 });
@@ -119,10 +126,25 @@ const apiKeys = [
 ];
 
 
-function paged(records, params, sortKey) {
+function paged(records, params, sortKey, sortDirection = 'descending') {
   const page = Number(params.get('page') ?? 1);
   const pageSize = Number(params.get('pageSize') ?? 50);
-  return { page, pageSize, sortKey, sortDirection: 'descending', totalRecords: records.length, records: records.slice((page - 1) * pageSize, page * pageSize) };
+  return { page, pageSize, sortKey, sortDirection, totalRecords: records.length, records: records.slice((page - 1) * pageSize, page * pageSize) };
+}
+
+// as XG (Paging.ParseChoice): a missing parameter is the default, an unknown one a 400
+function choice(params, name, fallback, choices) {
+  const value = params.get(name)?.trim() || fallback;
+  return choices.includes(value) ? { value } : { status: 400, message: `${name} must be one of ${choices.join(', ')}` };
+}
+
+// sorted like a list of XG: newest first unless asked otherwise
+function sortBy(records, value, descending) {
+  return [...records].sort((a, b) => {
+    const [x, y] = [value(a), value(b)];
+    const order = typeof x === 'string' ? x.localeCompare(y, undefined, { sensitivity: 'base' }) : x - y;
+    return descending ? -order : order;
+  });
 }
 
 export function fixtures(method, route, body) {
@@ -202,8 +224,35 @@ export function fixtures(method, route, body) {
   }
   if (method === 'POST' && path === '/release') return {};
   if (method === 'GET' && path === '/files') return files;
-  if (method === 'GET' && path === '/history') return paged(history, params, 'completed');
-  if (method === 'GET' && path === '/notifications') return paged(notifications, params, 'time');
+  const file = path.match(/^\/files\/(\w+)$/);
+  if (method === 'DELETE' && file) {
+    const found = files.findIndex((f) => f.guid === file[1]);
+    if (found < 0) return undefined;
+    files.splice(found, 1);
+    return { status: 204 };
+  }
+  if (method === 'GET' && path === '/history') {
+    const sortKey = choice(params, 'sortKey', 'completed', ['completed', 'name', 'size']);
+    const sortDirection = choice(params, 'sortDirection', 'descending', ['ascending', 'descending']);
+    const filter = choice(params, 'filter', 'all', ['all', 'completed', 'failed']);
+    const invalid = [sortKey, sortDirection, filter].find((c) => c.status);
+    if (invalid) return invalid;
+    const values = { completed: (j) => j.completed, name: (j) => j.name, size: (j) => j.size };
+    const jobs = history.filter((j) => filter.value === 'all' || j.status === filter.value);
+    return paged(sortBy(jobs, values[sortKey.value], sortDirection.value === 'descending'), params, sortKey.value, sortDirection.value);
+  }
+  if (method === 'GET' && path === '/notifications') {
+    const sortDirection = choice(params, 'sortDirection', 'descending', ['ascending', 'descending']);
+    const level = choice(params, 'level', 'all', ['all', 'info', 'warning', 'error']);
+    const invalid = [sortDirection, level].find((c) => c.status);
+    if (invalid) return invalid;
+    const found = notifications.filter((n) => level.value === 'all' || n.level === level.value);
+    return paged(sortBy(found, (n) => n.time, sortDirection.value === 'descending'), params, 'time', sortDirection.value);
+  }
+  if (method === 'DELETE' && path === '/notifications') {
+    notifications.splice(0, notifications.length);
+    return { status: 204 };
+  }
   if (method === 'GET' && path === '/config') return config;
   if (method === 'PUT' && path === '/config') {
     // as XG: the file handlers and the flags are not changed, an empty password keeps the old one

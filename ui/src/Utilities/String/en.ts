@@ -1,10 +1,12 @@
 // English strings of the components taken from Sonarr (its Localization/Core/en.json, GPL-3.0-or-later)
 const strings: Record<string, string> = {
   "Close": "Close",
+  "CustomFilters": "Custom Filters",
   "Error": "Error",
   "ErrorLoadingContent": "There was an error loading this content",
   "ErrorLoadingItem": "There was an error loading this item",
   "ErrorLoadingPage": "There was an error loading this page",
+  "Filter": "Filter",
   "FilterContains": "contains",
   "FilterDoesNotContain": "does not contain",
   "FilterDoesNotEndWith": "does not end with",
@@ -32,6 +34,22 @@ const strings: Record<string, string> = {
   "PagerGoToPage": "Go to page {page} of {totalPages}",
   "PagerGoToPreviousPage": "Go to previous page",
   "ProgressBarProgress": "Progress Bar at {progress}%",
+  "Remove": "Remove",
+  "RemoveQueueItem": "Remove - {sourceTitle}",
+  "RemoveQueueItemConfirmation": "Are you sure you want to remove '{sourceTitle}' from the queue?",
+  "RemoveSelectedItem": "Remove Selected Item",
+  "RemoveSelectedItemQueueMessageText": "Are you sure you want to remove 1 item from the queue?",
+  "RemoveSelectedItems": "Remove Selected Items",
+  "RemoveSelectedItemsQueueMessageText": "Are you sure you want to remove {selectedCount} items from the queue?",
+  "SelectAll": "Select All",
+  "SelectRow": "Select row",
+  "TableColumns": "Columns",
+  "TableColumnsHelpText": "Choose which columns are visible",
+  "TableOptions": "Table Options",
+  "TablePageSize": "Page Size",
+  "TablePageSizeHelpText": "Number of items to show on each page",
+  "TablePageSizeMaximum": "Page size must not exceed {maximumValue}",
+  "TablePageSizeMinimum": "Page size must be at least {minimumValue}",
   "TotalRecords": "Total records: {totalRecords}"
 }
 ;

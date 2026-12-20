@@ -1,77 +1,84 @@
-import React, { useState } from 'react';
-import { useNotifications } from 'Api/hooks';
+import React, { useCallback, useState } from 'react';
+import { useClearNotifications, useNotifications } from 'Api/hooks';
 import { NotificationType, XgNotification } from 'Api/types';
 import Alert from 'Components/Alert';
-import Icon, { IconKind, IconName } from 'Components/Icon';
+import Icon from 'Components/Icon';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
+import FilterMenu from 'Components/Menu/FilterMenu';
+import ConfirmModal from 'Components/Modal/ConfirmModal';
 import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
 import PageHeading from 'Components/Page/PageHeading';
 import PageToolbar from 'Components/Page/Toolbar/PageToolbar';
+import PageToolbarSpacer from 'Components/Page/Toolbar/PageToolbarSpacer';
 import ToolbarItem from 'Components/Page/Toolbar/ToolbarItem';
-import Column from 'Components/Table/Column';
 import Table from 'Components/Table/Table';
 import TableBody from 'Components/Table/TableBody';
+import TableOptionsModal from 'Components/Table/TableOptions/TableOptionsModal';
 import TablePager from 'Components/Table/TablePager';
 import TableRow from 'Components/Table/TableRow';
 import RelativeDateCell from 'Components/Table/Cells/RelativeDateCell';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
-import { icons, kinds } from 'Helpers/Props';
+import { Filter } from 'Filters/Filter';
+import usePage from 'Helpers/Hooks/usePage';
+import { align, icons, kinds } from 'Helpers/Props';
+import { SortDirection } from 'Helpers/Props/sortDirections';
+import { TableOptionsChangePayload } from 'typings/Table';
 import breakableName from 'Utilities/String/breakableName';
+import {
+  setEventOption,
+  setEventOptions,
+  setEventSort,
+  useEventOptions,
+} from './eventOptionsStore';
 import styles from './EventsPage.module.css';
 
-const PAGE_SIZE = 50;
-
-const columns: Column[] = [
-  { name: 'kind', label: '', isVisible: true },
-  { name: 'time', label: 'Time', isVisible: true },
-  { name: 'type', label: 'Event', isVisible: true },
-  { name: 'objects', label: 'Name', isVisible: true },
+// as Sonarr's System/Events/useEvents.ts; XG filters by the key, /notifications?level=
+const FILTERS: Filter[] = [
+  { key: 'all', label: 'All', filters: [] },
+  { key: 'info', label: 'Info', filters: [{ key: 'level', value: 'info', type: 'equal' }] },
+  { key: 'warning', label: 'Warning', filters: [{ key: 'level', value: 'warning', type: 'equal' }] },
+  { key: 'error', label: 'Error', filters: [{ key: 'level', value: 'error', type: 'equal' }] },
 ];
 
-type EventKind = 'success' | 'info' | 'warning' | 'danger' | 'default';
-
 // The headers of the old interface (js/i18n/en.js, Notification_Header_<n>)
-const EVENT_TEXT: Record<NotificationType, [string, EventKind]> = {
-  none: ['Event', 'default'],
-  packetCompleted: ['Packet is complete', 'success'],
-  packetIncomplete: ['Packet is not complete', 'warning'],
-  packetBroken: ['Packet is broken', 'danger'],
-  packetFileMismatch: ['Packet does not match the file', 'danger'],
-  packetNameDifferent: ['Packet has another name than expected', 'warning'],
-  packetRequested: ['Packet was requested', 'info'],
-  packetRemoved: ['Packet was removed from the queue', 'warning'],
-  fileCompleted: ['File is complete', 'success'],
-  fileFinishFailed: ['File could not be finished', 'danger'],
-  serverConnected: ['Server is connected', 'success'],
-  serverConnectFailed: ['Server could not be connected', 'danger'],
-  channelJoined: ['Channel joined', 'success'],
-  channelJoinFailed: ['Channel could not be joined', 'danger'],
-  channelBanned: ['Banned from the channel', 'danger'],
-  channelParted: ['Channel parted', 'default'],
-  channelKicked: ['Kicked from the channel', 'danger'],
-  botConnected: ['Packet is downloading', 'info'],
-  botConnectFailed: ['Packet could not be downloaded', 'danger'],
-  botSubmittedWrongData: ['Bot sent wrong data', 'danger'],
+const EVENT_TEXT: Record<NotificationType, string> = {
+  none: 'Event',
+  packetCompleted: 'Packet is complete',
+  packetIncomplete: 'Packet is not complete',
+  packetBroken: 'Packet is broken',
+  packetFileMismatch: 'Packet does not match the file',
+  packetNameDifferent: 'Packet has another name than expected',
+  packetRequested: 'Packet was requested',
+  packetRemoved: 'Packet was removed from the queue',
+  fileCompleted: 'File is complete',
+  fileFinishFailed: 'File could not be finished',
+  serverConnected: 'Server is connected',
+  serverConnectFailed: 'Server could not be connected',
+  channelJoined: 'Channel joined',
+  channelJoinFailed: 'Channel could not be joined',
+  channelBanned: 'Banned from the channel',
+  channelParted: 'Channel parted',
+  channelKicked: 'Kicked from the channel',
+  botConnected: 'Packet is downloading',
+  botConnectFailed: 'Packet could not be downloaded',
+  botSubmittedWrongData: 'Bot sent wrong data',
 };
 
-const KIND_ICONS: Record<EventKind, IconName> = {
-  success: icons.CHECK_CIRCLE,
+// Sonarr's LogsTableRow.tsx: info, warn, error and debug
+const LEVEL_ICONS = {
   info: icons.INFO,
-  warning: icons.WARNING,
-  danger: icons.DANGER,
-  default: icons.CIRCLE,
+  warning: icons.DANGER,
+  error: icons.BUG,
+  debug: icons.INFO,
 };
 
-function eventText(type: string): { text: string; kind: IconKind; icon: IconName } {
-  const known = EVENT_TEXT[type as NotificationType];
+function eventText(type: string) {
   // a type of a newer XG: its name in words
-  const [text, kind] = known ?? [
-    type.replace(/([A-Z])/g, ' $1').toLowerCase().replace(/^./, (c) => c.toUpperCase()),
-    'default',
-  ];
-
-  return { text, kind, icon: KIND_ICONS[kind] };
+  return (
+    EVENT_TEXT[type as NotificationType] ??
+    type.replace(/([A-Z])/g, ' $1').toLowerCase().replace(/^./, (c) => c.toUpperCase())
+  );
 }
 
 // A packet of its bot, a channel of its server: "name (parent)"
@@ -86,14 +93,46 @@ function objectNames(notification: XgNotification) {
 }
 
 function EventsPage() {
-  const [page, setPage] = useState(1);
-  const { data, isLoading, error, isFetching, refetch } = useNotifications(page, PAGE_SIZE);
+  const { columns, pageSize, sortKey, sortDirection, selectedFilterKey } = useEventOptions();
+  const { page, goToPage } = usePage('events');
+  const [isTableOptionsModalOpen, setIsTableOptionsModalOpen] = useState(false);
+  const [isClearModalOpen, setIsClearModalOpen] = useState(false);
+  const clear = useClearNotifications();
+  const { data, isLoading, error, isFetching, refetch } = useNotifications({
+    page,
+    pageSize,
+    sortDirection,
+    level: String(selectedFilterKey),
+  });
 
-  const totalPages = data ? Math.max(1, Math.ceil(data.totalRecords / PAGE_SIZE)) : 1;
-  const goTo = (target: number) => setPage(Math.min(Math.max(target, 1), totalPages));
+  const totalPages = data ? Math.max(1, Math.ceil(data.totalRecords / pageSize)) : 1;
+  const goTo = (target: number) => goToPage(Math.min(Math.max(target, 1), totalPages));
 
   // as Sonarr: back to the first page, where the newest events are
-  const handleRefreshPress = () => (page === 1 ? refetch() : setPage(1));
+  const handleRefreshPress = () => (page === 1 ? refetch() : goToPage(1));
+
+  const handleClearConfirmed = () => {
+    setIsClearModalOpen(false);
+    clear.mutate(undefined, { onSuccess: () => goToPage(1) });
+  };
+
+  // a filter leaves fewer pages: from the first one
+  const handleFilterSelect = (key: string | number) => {
+    setEventOption('selectedFilterKey', key);
+    goToPage(1);
+  };
+
+  const handleSortPress = useCallback((name: string, direction?: SortDirection) => {
+    setEventSort({ sortKey: name, sortDirection: direction });
+  }, []);
+
+  const handleTableOptionChange = (payload: TableOptionsChangePayload) => {
+    setEventOptions(payload);
+
+    if (payload.pageSize) {
+      goToPage(1);
+    }
+  };
 
   return (
     <PageContent title="Events">
@@ -108,6 +147,37 @@ function EventsPage() {
           isSpinning={isFetching}
           onPress={handleRefreshPress}
         />
+
+        <ToolbarItem
+          id="clear"
+          priority={1}
+          groupId="left"
+          label="Clear"
+          iconName={icons.CLEAR}
+          isSpinning={clear.isPending}
+          onPress={() => setIsClearModalOpen(true)}
+        />
+
+        <PageToolbarSpacer />
+
+        <ToolbarItem
+          id="options"
+          priority={2}
+          groupId="right"
+          label="Options"
+          iconName={icons.TABLE}
+          onPress={() => setIsTableOptionsModalOpen(true)}
+        />
+
+        <ToolbarItem id="filter" pinned={true}>
+          <FilterMenu
+            alignMenu={align.RIGHT}
+            selectedFilterKey={selectedFilterKey}
+            filters={FILTERS}
+            customFilters={[]}
+            onFilterSelect={handleFilterSelect}
+          />
+        </ToolbarItem>
       </PageToolbar>
 
       <PageContentBody>
@@ -115,23 +185,36 @@ function EventsPage() {
 
         {isLoading ? <LoadingIndicator /> : null}
         {error ? <Alert kind={kinds.DANGER}>Could not load the events: {error.message}</Alert> : null}
+        {clear.error ? (
+          <Alert kind={kinds.DANGER}>Could not clear the events: {clear.error.message}</Alert>
+        ) : null}
         {!error && data && data.totalRecords === 0 ? (
           <Alert kind={kinds.INFO}>No events found</Alert>
         ) : null}
-        {data && data.totalRecords > 0 ? (
-          <>
-            <Table columns={columns}>
+        {!error && data && data.totalRecords > 0 ? (
+          <div>
+            <Table
+              columns={columns}
+              pageSize={pageSize}
+              sortKey={sortKey}
+              sortDirection={sortDirection}
+              onSortPress={handleSortPress}
+            >
               <TableBody>
                 {data.records.map((notification) => {
-                  const event = eventText(notification.type);
+                  const level = notification.level ?? 'debug';
 
                   return (
                     <TableRow key={notification.guid}>
-                      <TableRowCell>
-                        <Icon name={event.icon} kind={event.kind} />
+                      <TableRowCell className={styles.level}>
+                        <Icon
+                          className={styles[level]}
+                          name={LEVEL_ICONS[level] ?? icons.INFO}
+                          title={level}
+                        />
                       </TableRowCell>
                       <RelativeDateCell date={notification.time} data-label="Time" />
-                      <TableRowCell data-cell="name">{event.text}</TableRowCell>
+                      <TableRowCell data-cell="name">{eventText(notification.type)}</TableRowCell>
                       <TableRowCell className={styles.objects} data-cell="wide">
                         {breakableName(objectNames(notification))}
                       </TableRowCell>
@@ -140,6 +223,7 @@ function EventsPage() {
                 })}
               </TableBody>
             </Table>
+
             <TablePager
               page={page}
               totalPages={totalPages}
@@ -147,9 +231,28 @@ function EventsPage() {
               isFetching={isFetching}
               onPageSelect={goTo}
             />
-          </>
+          </div>
         ) : null}
       </PageContentBody>
+
+      <ConfirmModal
+        isOpen={isClearModalOpen}
+        kind={kinds.DANGER}
+        title="Clear Events"
+        message="Are you sure you want to clear all events?"
+        confirmLabel="Clear"
+        onConfirm={handleClearConfirmed}
+        onCancel={() => setIsClearModalOpen(false)}
+      />
+
+      <TableOptionsModal
+        isOpen={isTableOptionsModalOpen}
+        canModifyColumns={false}
+        columns={columns}
+        pageSize={pageSize}
+        onTableOptionChange={handleTableOptionChange}
+        onModalClose={() => setIsTableOptionsModalOpen(false)}
+      />
     </PageContent>
   );
 }

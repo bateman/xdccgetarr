@@ -1,3 +1,26 @@
+/* The level cell and colours as Sonarr's System/Events/LogsTableRow.module.css (warning: its warn) */
+.level {
+  composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
+
+  width: 20px;
+}
+
+.info {
+  color: var(--infoColor);
+}
+
+.debug {
+  color: var(--inkMuted);
+}
+
+.warning {
+  color: var(--warningColor);
+}
+
+.error {
+  color: var(--dangerColor);
+}
+
 /* packet and file names have no spaces */
 .objects {
   composes: cell from 'Components/Table/Cells/TableRowCell.module.css';

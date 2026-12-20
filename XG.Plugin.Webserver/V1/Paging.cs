@@ -84,6 +84,17 @@ namespace XG.Plugin.Webserver.V1
 		}
 
 		/// <summary>
+		/// Reads an optional parameter that takes one of a few words (a sortKey, a sortDirection, a filter);
+		/// without it the default.
+		/// </summary>
+		/// <returns>the error, null if the value is fine</returns>
+		public static string ParseChoice(string aName, string aValue, string aDefault, string[] aChoices, out string aChoice)
+		{
+			aChoice = string.IsNullOrWhiteSpace(aValue) ? aDefault : aValue.Trim();
+			return aChoices.Contains(aChoice) ? null : aName + " must be one of " + string.Join(", ", aChoices);
+		}
+
+		/// <summary>
 		/// The page of a list that is already sorted.
 		/// </summary>
 		public static PagedResult<T> Create<T>(IEnumerable<T> aSorted, int aPage, int aPageSize, string aSortKey, string aSortDirection)

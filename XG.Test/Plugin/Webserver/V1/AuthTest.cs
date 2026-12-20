@@ -75,6 +75,10 @@ namespace XG.Test.Plugin.Webserver.V1
 				Assert.AreEqual(Access.Allowed, Auth.Decide(method, "/servers", Hash, Hash, "XMLHttpRequest"), method);
 			}
 			Assert.AreEqual(Access.NoCsrfHeader, Auth.Decide("GET", "/release", Hash, Hash, null));
+			// clearing the events, as every other change
+			Assert.AreEqual(Access.NoCsrfHeader, Auth.Decide("DELETE", "/notifications", Hash, Hash, null));
+			Assert.AreEqual(Access.NotLoggedIn, Auth.Decide("DELETE", "/notifications", null, Hash, "XMLHttpRequest"));
+			Assert.AreEqual(Access.Allowed, Auth.Decide("DELETE", "/notifications", Hash, Hash, "XMLHttpRequest"));
 			// the login and /auth are the only routes without it
 			Assert.AreEqual(Access.Allowed, Auth.Decide("POST", "/login", null, Hash, null));
 			Assert.AreEqual(Access.Allowed, Auth.Decide("GET", "/auth", Hash, Hash, null));

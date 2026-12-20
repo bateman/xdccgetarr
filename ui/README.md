@@ -18,9 +18,12 @@ The `UI` workflow runs the same checks and keeps screenshots of every page
 ## Code from Sonarr
 
 The components, styles and helpers under `src/Components`, `src/Content`,
-`src/Helpers`, `src/Styles` and `src/Utilities` come from the frontend of
-[Sonarr](https://github.com/Sonarr/Sonarr) (`frontend/src`, branch `develop`,
-commit `5c6c271fdabaf3f6dda17511672f1f2ad7596ec5`), as does
+`src/Filters`, `src/Helpers`, `src/Styles`, `src/typings` and `src/Utilities`
+come from the frontend of [Sonarr](https://github.com/Sonarr/Sonarr)
+(`frontend/src`, branch `develop`, commit
+`5c6c271fdabaf3f6dda17511672f1f2ad7596ec5`), as do `src/App/ModelBase.ts`,
+the Activity files named as Sonarr's (`RemoveQueueItemModal`,
+`HistoryEventTypeCell`, `HistoryDetails`, `HistoryDetailsModal`) and
 `postcss.config.cjs`.
 
 > Copyright (C) 2014-2017 Mark McDowall, Keivan Beigi, Taloth Saldono and

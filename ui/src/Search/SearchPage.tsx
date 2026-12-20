@@ -26,7 +26,7 @@ import RelativeDateCell from 'Components/Table/Cells/RelativeDateCell';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import { icons, kinds } from 'Helpers/Props';
 import { SortDirection } from 'Helpers/Props/sortDirections';
-import { formatBytes } from 'Utilities/Number/format';
+import formatBytes from 'Utilities/Number/formatBytes';
 import breakableName from 'Utilities/String/breakableName';
 import styles from './SearchPage.module.css';
 

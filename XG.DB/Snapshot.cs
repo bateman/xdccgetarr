@@ -58,7 +58,8 @@ namespace XG.DB
 		public Guid Server { get; set; }
 
 		/// <summary>
-		/// The server's name then, for a server removed since.
+		/// The server's name in its latest sample, also for a server removed since: the store keeps it once
+		/// per server (snapshot_server), not per sample.
 		/// </summary>
 		public string Name { get; set; }
 

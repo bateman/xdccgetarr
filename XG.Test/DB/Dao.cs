@@ -24,6 +24,7 @@
 //  
 
 using NUnit.Framework;
+using XG.Config.Properties;
 using XG.Model.Domain;
 using System;
 using System.Linq;
@@ -39,7 +40,7 @@ namespace XG.Test.DB
 		[Test]
 		public void DaoLoadObjectsTest()
 		{
-			var dao = new XG.DB.Dao();
+			var dao = new XG.DB.Dao(Settings.Default.GetAppDataPath() + "xgobjects.db4o", false);
 			dao.Scheduler = new XG.Plugin.Scheduler();
 			dao.Start("Dao");
 		}
@@ -48,7 +49,7 @@ namespace XG.Test.DB
 		[Ignore]
 		public void DaoWriteObjectsTest()
 		{
-			var dao = new XG.DB.Dao();
+			var dao = new XG.DB.Dao(Settings.Default.GetAppDataPath() + "xgobjects.db4o", false);
 			dao.Scheduler = new XG.Plugin.Scheduler();
 			dao.Start("Dao");
 

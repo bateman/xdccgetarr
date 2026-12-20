@@ -145,13 +145,17 @@ CREATE TABLE snapshot (
 	packets INTEGER NOT NULL
 );
 CREATE INDEX snapshot_time ON snapshot (time);
+CREATE TABLE snapshot_server (
+	id INTEGER PRIMARY KEY,
+	server_guid TEXT NOT NULL UNIQUE,
+	name TEXT
+);
 CREATE TABLE snapshot_network (
 	snapshot_id INTEGER NOT NULL REFERENCES snapshot (id) ON DELETE CASCADE,
-	server_guid TEXT NOT NULL,
-	name TEXT,
+	server INTEGER NOT NULL REFERENCES snapshot_server (id),
 	connected INTEGER NOT NULL,
-	PRIMARY KEY (snapshot_id, server_guid)
-);
+	PRIMARY KEY (snapshot_id, server)
+) WITHOUT ROWID;
 ";
 
 		/// <summary>
@@ -223,11 +227,19 @@ CREATE TABLE snapshot_network (
 			/// </summary>
 			public object[] Values(AObject aObject)
 			{
+				return Values(aObject, ParentColumn != null ? aObject.Parent.Guid : Guid.Empty);
+			}
+
+			/// <summary>
+			/// The values of a row, with the parent's GUID given rather than read from the object.
+			/// </summary>
+			public object[] Values(AObject aObject, Guid aParentGuid)
+			{
 				var values = new List<object>();
 				values.Add(ToDb(Fields[0].GetValue(aObject)));
 				if (ParentColumn != null)
 				{
-					values.Add(ToDb(aObject.Parent.Guid));
+					values.Add(ToDb(aParentGuid));
 				}
 				for (int a = 1; a < Fields.Length; a++)
 				{
@@ -354,6 +366,9 @@ CREATE TABLE snapshot_network (
 
 		// failed writes in a row; guarded by _dbLock
 		int _failedWrites;
+
+		// the connection is closed; guarded by _dbLock
+		bool _disposed;
 
 		enum Kind
 		{
@@ -824,6 +839,86 @@ CREATE TABLE snapshot_network (
 
 		#endregion
 
+		#region IMPORT
+
+		/// <summary>
+		/// Writes another tree into this new, empty store in one transaction, for the import of
+		/// xgobjects.db4o (Db4oImport): every object below the four roots in the order they are listed,
+		/// and the roots' GUIDs. A child is written where it is listed, whatever its parent field says;
+		/// an object listed twice gets one row, where it is listed last. The values are read from the
+		/// fields, so db4o must have activated every object. The objects are only read: they stay where
+		/// they are, and this store's own tree stays empty. Open the file again to use them.
+		/// </summary>
+		public void WriteTree(Servers aServers, Files aFiles, Searches aSearches, ApiKeys aApiKeys)
+		{
+			if (_roots.Any(root => root.ChildCount > 0))
+			{
+				throw new InvalidOperationException("WriteTree() needs an empty store");
+			}
+			lock (_dbLock)
+			{
+				using (var transaction = _connection.BeginTransaction())
+				{
+					SetMeta("servers_guid", aServers.Guid.ToString(), transaction);
+					SetMeta("files_guid", aFiles.Guid.ToString(), transaction);
+					SetMeta("searches_guid", aSearches.Guid.ToString(), transaction);
+					SetMeta("api_keys_guid", aApiKeys.Guid.ToString(), transaction);
+					foreach (AObjects root in new AObjects[] { aServers, aFiles, aSearches, aApiKeys })
+					{
+						WriteChildren(root, transaction);
+					}
+					transaction.Commit();
+				}
+			}
+		}
+
+		void WriteChildren(AObjects aParent, SqliteTransaction aTransaction)
+		{
+			foreach (var child in aParent.Children)
+			{
+				// db4o's lists can hold empty entries
+				if (child == null)
+				{
+					continue;
+				}
+				// a parent before its children: the foreign keys
+				Table table = TableOfType[child.GetType()];
+				Run(_commands[table].Upsert, aTransaction, table.Values(child, aParent.Guid));
+				var children = child as AObjects;
+				if (children != null)
+				{
+					WriteChildren(children, aTransaction);
+				}
+			}
+		}
+
+		/// <summary>
+		/// The meta table of a store file, without opening it as a store.
+		/// </summary>
+		public static Dictionary<string, string> ReadMeta(string aPath)
+		{
+			var meta = new Dictionary<string, string>();
+			var builder = new SqliteConnectionStringBuilder { DataSource = aPath, Mode = SqliteOpenMode.ReadWrite, Pooling = false };
+			using (var connection = new SqliteConnection(builder.ToString()))
+			{
+				connection.Open();
+				using (var command = connection.CreateCommand())
+				{
+					command.CommandText = "SELECT name, value FROM meta";
+					using (var reader = command.ExecuteReader())
+					{
+						while (reader.Read())
+						{
+							meta[reader.GetString(0)] = reader.IsDBNull(1) ? null : reader.GetString(1);
+						}
+					}
+				}
+			}
+			return meta;
+		}
+
+		#endregion
+
 		#region SNAPSHOTS
 
 		/// <summary>
@@ -833,22 +928,30 @@ CREATE TABLE snapshot_network (
 		{
 			lock (_dbLock)
 			{
+				ThrowIfDisposed();
 				using (var transaction = _connection.BeginTransaction())
 				using (var command = _connection.CreateCommand())
 				{
 					command.Transaction = transaction;
-					command.CommandText = "INSERT INTO snapshot (time, bytes_received, bots_online, packets) VALUES ($0, $1, $2, $3); SELECT last_insert_rowid()";
+					command.CommandText = "INSERT INTO snapshot (time, bytes_received, bots_online, packets) VALUES ($0, $1, $2, $3) RETURNING id";
 					command.Parameters.AddWithValue("$0", ToUnixSeconds(aSnapshot.Time));
 					command.Parameters.AddWithValue("$1", aSnapshot.BytesReceived);
 					command.Parameters.AddWithValue("$2", aSnapshot.BotsOnline);
 					command.Parameters.AddWithValue("$3", aSnapshot.Packets);
 					long id = (long) command.ExecuteScalar();
 
-					using (var insert = Command("INSERT INTO snapshot_network (snapshot_id, server_guid, name, connected) VALUES ($0, $1, $2, $3)", 4))
+					// a network's GUID and name are kept once, in snapshot_server, with the name it had last;
+					// a sample's row per network is three integers
+					using (var server = Command("INSERT INTO snapshot_server (server_guid, name) VALUES ($0, $1) ON CONFLICT (server_guid) DO UPDATE SET name = excluded.name RETURNING id", 2))
+					using (var insert = Command("INSERT INTO snapshot_network (snapshot_id, server, connected) VALUES ($0, $1, $2)", 3))
 					{
 						foreach (var network in aSnapshot.Networks)
 						{
-							Run(insert, transaction, id, network.Server.ToString(), (object) network.Name ?? DBNull.Value, network.Connected ? 1L : 0L);
+							server.Transaction = transaction;
+							server.Parameters[0].Value = network.Server.ToString();
+							server.Parameters[1].Value = (object) network.Name ?? DBNull.Value;
+							long serverId = (long) server.ExecuteScalar();
+							Run(insert, transaction, id, serverId, network.Connected ? 1L : 0L);
 						}
 					}
 					transaction.Commit();
@@ -868,6 +971,7 @@ CREATE TABLE snapshot_network (
 
 			lock (_dbLock)
 			{
+				ThrowIfDisposed();
 				using (var command = _connection.CreateCommand())
 				{
 					command.CommandText = "SELECT id, time, bytes_received, bots_online, packets FROM snapshot WHERE time BETWEEN $0 AND $1 ORDER BY time, id";
@@ -892,7 +996,9 @@ CREATE TABLE snapshot_network (
 
 				using (var command = _connection.CreateCommand())
 				{
-					command.CommandText = "SELECT n.snapshot_id, n.server_guid, n.name, n.connected FROM snapshot_network n JOIN snapshot s ON s.id = n.snapshot_id WHERE s.time BETWEEN $0 AND $1 ORDER BY n.rowid";
+					// the networks of a sample in the order they were first sampled
+					command.CommandText = "SELECT n.snapshot_id, v.server_guid, v.name, n.connected FROM snapshot_network n JOIN snapshot s ON s.id = n.snapshot_id JOIN snapshot_server v ON v.id = n.server" +
+						" WHERE s.time BETWEEN $0 AND $1 ORDER BY n.snapshot_id, n.server";
 					command.Parameters.AddWithValue("$0", from);
 					command.Parameters.AddWithValue("$1", to);
 					using (var reader = command.ExecuteReader())
@@ -1024,6 +1130,7 @@ CREATE TABLE snapshot_network (
 
 			lock (_dbLock)
 			{
+				_disposed = true;
 				foreach (var commands in _commands.Values)
 				{
 					commands.Upsert.Dispose();
@@ -1034,6 +1141,15 @@ CREATE TABLE snapshot_network (
 			}
 			_wake.Dispose();
 			_stop.Dispose();
+		}
+
+		// under _dbLock: a sample taken while XG stops comes after the file is closed
+		void ThrowIfDisposed()
+		{
+			if (_disposed)
+			{
+				throw new ObjectDisposedException(GetType().Name);
+			}
 		}
 
 		#endregion

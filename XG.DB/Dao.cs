@@ -24,14 +24,15 @@
 //  
 
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using System.Threading;
 using Db4objects.Db4o;
+using Db4objects.Db4o.Activation;
 using Db4objects.Db4o.Config;
 using Db4objects.Db4o.Config.Encoding;
 using Db4objects.Db4o.Ext;
 using Db4objects.Db4o.TA;
-using XG.Config.Properties;
 using XG.Extensions;
 using XG.Model.Domain;
 using XG.Plugin;
@@ -39,6 +40,11 @@ using log4net;
 
 namespace XG.DB
 {
+	/// <summary>
+	/// XG 3.3's store, xgobjects.db4o. XG 3.4 keeps its objects in SQLite (SqliteStore) and opens a
+	/// copy of this file to import it (Db4oImport), or the file itself as 3.3 did while
+	/// XG_DB_IMPORT=dry-run keeps it there (Storage).
+	/// </summary>
 	public class Dao : APlugin
 	{
 		#region VARIABLES
@@ -49,6 +55,10 @@ namespace XG.DB
 
 		readonly object _lock = new object();
 
+		readonly string _path;
+
+		readonly bool _readOnly;
+
 		// every change used to commit right away; a commit stores every modified list completely,
 		// so a bot with 100,000 packets cost a whole list write for each packet it announced
 		const int CommitDelayMilliseconds = 2000;
@@ -57,26 +67,37 @@ namespace XG.DB
 
 		#endregion
 
+		/// <param name="aPath">the db4o file</param>
+		/// <param name="aReadOnly">only read it: nothing is written, not even the roots of a file without them</param>
+		public Dao(string aPath, bool aReadOnly)
+		{
+			_path = aPath;
+			_readOnly = aReadOnly;
+		}
+
 		#region AWorker
 
 		protected override void StartRun()
 		{
-			string dbPath = Settings.Default.GetAppDataPath() + "xgobjects.db4o";
+			Open();
+		}
 
+		/// <summary>
+		/// Opens the file and loads the roots. Start() logs what goes wrong, this throws it.
+		/// </summary>
+		public void Open()
+		{
 			IEmbeddedConfiguration config = Db4oEmbedded.NewConfiguration();
 			config.Common.StringEncoding = StringEncodings.Utf8();
 			config.Common.Add(new TransparentActivationSupport());
 			config.Common.Add(new TransparentPersistenceSupport());
+			config.File.ReadOnly = _readOnly;
 
-			/*if (System.IO.File.Exists(dbPath))
+			_db = Db4oEmbedded.OpenFile(config, _path);
+			if (!_readOnly)
 			{
-				DefragmentConfig defragmentConfig = new DefragmentConfig(dbPath);
-				defragmentConfig.Db4oConfig(config);
-				Defragment.Defrag(defragmentConfig);
-			}*/
-
-			_db = Db4oEmbedded.OpenFile(config, dbPath);
-			_commitTimer = new Timer(CommitPending, null, Timeout.Infinite, Timeout.Infinite);
+				_commitTimer = new Timer(CommitPending, null, Timeout.Infinite, Timeout.Infinite);
+			}
 
 			Load();
 		}
@@ -95,7 +116,14 @@ namespace XG.DB
 					_commitTimer.Dispose();
 				}
 				_commitPending = false;
-				_db.Commit();
+				if (_db == null)
+				{
+					return;
+				}
+				if (!_readOnly)
+				{
+					_db.Commit();
+				}
 				_db.Close();
 			}
 		}
@@ -175,55 +203,53 @@ namespace XG.DB
 
 		void Load()
 		{
-			try
-			{
-				Servers = _db.Query<Servers>(typeof(Servers))[0];
-			}
-			catch (InvalidOperationException) {}
-			catch (Db4oRecoverableException) {}
-			if (Servers == null)
-			{
-				Servers = new Servers();
-				_db.Store(Servers);
-			}
-
-			try
-			{
-				Files = _db.Query<Files>(typeof(Files))[0];
-			}
-			catch (InvalidOperationException) {}
-			catch (Db4oRecoverableException) {}
-			if (Files == null)
-			{
-				Files = new Files();
-				_db.Store(Files);
-			}
-
-			try
-			{
-				Searches = _db.Query<Searches>(typeof(Searches))[0];
-			}
-			catch (InvalidOperationException) {}
-			catch (Db4oRecoverableException) {}
-			if (Searches == null)
-			{
-				Searches = new Searches();
-				_db.Store(Searches);
-			}
-
-			try
-			{
-				ApiKeys = _db.Query<ApiKeys>(typeof(ApiKeys))[0];
-			}
-			catch (InvalidOperationException) {}
-			catch (Db4oRecoverableException) {}
-			if (ApiKeys == null)
-			{
-				ApiKeys = new ApiKeys();
-				_db.Store(ApiKeys);
-			}
+			Servers = LoadRoot<Servers>();
+			Files = LoadRoot<Files>();
+			Searches = LoadRoot<Searches>();
+			ApiKeys = LoadRoot<ApiKeys>();
 
 			TryCommit();
+		}
+
+		/// <summary>
+		/// The first stored object of a root type, as 3.3 took it, or a new one, stored unless the file is
+		/// only read, if the file has none.
+		/// </summary>
+		T LoadRoot<T>() where T : AObjects, new()
+		{
+			T root = FirstRoot(_db.Query<T>(typeof(T)), _path);
+			if (root == null)
+			{
+				root = new T();
+				if (!_readOnly)
+				{
+					_db.Store(root);
+				}
+			}
+			// a root db4o loads is not activated: its list of children stays null until a getter
+			// activates it, and Add() locks that list first (3.3 got away with it because App and the
+			// web interface read every root at start)
+			root.Activate(ActivationPurpose.Read);
+			return root;
+		}
+
+		/// <summary>
+		/// The first object a root query found, or null if the file has none. A root that is there but
+		/// can not be read throws: 3.3 replaced it with an empty one (it caught db4o's errors, which also
+		/// say "no object"), and the import would keep that empty list as XG's data.
+		/// </summary>
+		internal static T FirstRoot<T>(IList<T> aFound, string aPath) where T : class
+		{
+			if (aFound.Count == 0)
+			{
+				return null;
+			}
+			T root = aFound[0];
+			if (root == null)
+			{
+				throw new InvalidOperationException(aPath + " has a " + typeof(T).Name + " that db4o can not read");
+			}
+			return root;
 		}
 
 		/// <summary>
@@ -233,6 +259,10 @@ namespace XG.DB
 		{
 			lock (_lock)
 			{
+				if (_readOnly)
+				{
+					return;
+				}
 				if (!_commitPending)
 				{
 					_commitPending = true;
@@ -266,4 +296,4 @@ namespace XG.DB
 
 		#endregion
 	}
-}	
+}

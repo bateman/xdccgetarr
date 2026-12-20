@@ -119,6 +119,14 @@ namespace XG.Plugin
 			AddJob(aType, aName, aGroup, TimeSpan.Zero, TimeSpan.FromSeconds(aSecondsToSleep), aItems);
 		}
 
+		/// <summary>
+		/// A job that runs first after aFirstRun, then every aInterval.
+		/// </summary>
+		public void AddRepeatingJob(Type aType, string aName, string aGroup, TimeSpan aFirstRun, TimeSpan aInterval, params JobItem[] aItems)
+		{
+			AddJob(aType, aName, aGroup, aFirstRun, aInterval, aItems);
+		}
+
 		public void AddFutureJob(Type aType, string aName, string aGroup, int aRunInSeconds, params JobItem[] aItems)
 		{
 			AddJob(aType, aName, aGroup, TimeSpan.FromSeconds(aRunInSeconds), null, aItems);

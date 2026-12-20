@@ -172,8 +172,8 @@ namespace XG.Test.DB.Sqlite
 			Assert.AreEqual("3.4.0.0-test", Sql(_path, "SELECT value FROM meta WHERE name = 'xg_version'"));
 			Assert.AreEqual("3.4.0.0-test", Sql(_path, "SELECT value FROM meta WHERE name = 'created_by'"));
 			Assert.AreEqual(version, Sql(_path, "SELECT value FROM meta WHERE name = 'servers_guid'"));
-			Assert.AreEqual("server,channel,bot,packet,file,search,api_key,meta,snapshot,snapshot_network",
-				string.Join(",", new[] { "server", "channel", "bot", "packet", "file", "search", "api_key", "meta", "snapshot", "snapshot_network" }
+			Assert.AreEqual("server,channel,bot,packet,file,search,api_key,meta,snapshot,snapshot_server,snapshot_network",
+				string.Join(",", new[] { "server", "channel", "bot", "packet", "file", "search", "api_key", "meta", "snapshot", "snapshot_server", "snapshot_network" }
 					.Where(table => (long) Sql(_path, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = '" + table + "'") == 1)));
 			Assert.AreEqual(1L, Sql(_path, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'packet_bot'"));
 			Assert.AreEqual("CASCADE", Sql(_path, "SELECT on_delete FROM pragma_foreign_key_list('packet')"));

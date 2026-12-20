@@ -44,7 +44,7 @@ namespace XG.Business
 
 		static readonly ILog Log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
 
-		readonly Dao _dao;
+		readonly Storage _storage;
 
 		readonly Plugins _plugins;
 
@@ -79,8 +79,8 @@ namespace XG.Business
 		{
 			Scheduler = new Scheduler();
 
-			_dao = new Dao();
-			_dao.Scheduler = Scheduler;
+			// imports xgobjects.db4o the first time; throws a StorageException (logged) if XG must stop
+			_storage = Storage.Open(Settings.Default.GetAppDataPath(), Settings.Default.XgVersion, Environment.GetEnvironmentVariable(Storage.ImportVariable));
 			LoadObjects();
 
 			FileActions.OnNotificationAdded += NotificationAdded;
@@ -140,8 +140,15 @@ namespace XG.Business
 			AddRepeatingJob(typeof(Job.Rrd), "RrdDbCollector", "Core", Settings.Default.TakeSnapshotTimeInMinutes * 60, 
 				new JobItem("RrdDB", _rrdDb));
 
-			AddRepeatingJob(typeof(Job.BotWatchdog), "BotWatchdog", "Core", Settings.Default.BotOfflineCheckTime, 
+			AddRepeatingJob(typeof(Job.BotWatchdog), "BotWatchdog", "Core", Settings.Default.BotOfflineCheckTime,
 				new JobItem("Servers", Servers));
+
+			// the Stats page's samples, kept in the store: none while XG_DB_IMPORT=dry-run keeps XG on db4o
+			if (_storage.Store != null)
+			{
+				AddRepeatingJob(typeof(Job.StatsSampler), "StatsSampler", "Core", Job.StatsSampler.Interval, Job.StatsSampler.Interval,
+					new JobItem("Store", _storage.Store), new JobItem("Servers", Servers));
+			}
 		}
 
 		void ClearOldDownloads()
@@ -170,12 +177,10 @@ namespace XG.Business
 
 		void LoadObjects()
 		{
-			_dao.Start(typeof(Dao).ToString(), false);
-
-			Servers = _dao.Servers;
-			Files = _dao.Files;
-			Searches = _dao.Searches;
-			ApiKeys = _dao.ApiKeys;
+			Servers = _storage.Servers;
+			Files = _storage.Files;
+			Searches = _storage.Searches;
+			ApiKeys = _storage.ApiKeys;
 
 			FileActions.Files = Files;
 			FileActions.Servers = Servers;
@@ -212,8 +217,10 @@ namespace XG.Business
 		protected override void StopRun()
 		{
 			Scheduler.Shutdown();
-			_dao.Stop();
 			_plugins.StopAll();
+			// after the plugins: what they change while they stop (connections closed, downloads
+			// stopped) goes into the store's last batch
+			_storage.Dispose();
 
 			FileActions.OnNotificationAdded -= NotificationAdded;
 		}

@@ -20,6 +20,7 @@
 
 using System;
 using System.Linq;
+using Microsoft.Data.Sqlite;
 using NUnit.Framework;
 using XG.DB;
 
@@ -104,6 +105,81 @@ namespace XG.Test.DB.Sqlite
 				Assert.AreEqual(2, some[0].Networks.Count);
 				Assert.AreEqual(0, store.Snapshots(start.AddMinutes(10), start.AddMinutes(60)).Count);
 			}
+		}
+
+		static object Sql(string aPath, string aSql)
+		{
+			using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = aPath, Pooling = false }.ToString()))
+			{
+				connection.Open();
+				using (var command = connection.CreateCommand())
+				{
+					command.CommandText = aSql;
+					return command.ExecuteScalar();
+				}
+			}
+		}
+
+		[Test]
+		public void NetworkKeptOnceTest()
+		{
+			var start = new DateTime(2026, 12, 20, 10, 0, 0, DateTimeKind.Utc);
+			using (var store = new SqliteStore(_path, "test", TimeSpan.FromHours(1)))
+			{
+				store.AddSnapshot(Sample(start, 1, true, false));
+				store.AddSnapshot(Sample(start.AddMinutes(5), 2, true, true));
+
+				// renamed: every sample shows the name it has now
+				var renamed = Sample(start.AddMinutes(10), 3, false);
+				renamed.Networks[0].Name = "irc.renamed";
+				store.AddSnapshot(renamed);
+
+				var all = store.Snapshots(start, start.AddMinutes(10));
+				CollectionAssert.AreEqual(new[] { "irc.renamed:True", "irc.net1:False" }, all[0].Networks.Select(n => n.Name + ":" + n.Connected).ToArray());
+				CollectionAssert.AreEqual(new[] { "irc.renamed:False" }, all[2].Networks.Select(n => n.Name + ":" + n.Connected).ToArray());
+			}
+
+			// a GUID and a name per network, three integers per network and sample, no rowid
+			Assert.AreEqual(2L, Sql(_path, "SELECT COUNT(*) FROM snapshot_server"));
+			Assert.AreEqual(5L, Sql(_path, "SELECT COUNT(*) FROM snapshot_network"));
+			StringAssert.Contains("WITHOUT ROWID", (string) Sql(_path, "SELECT sql FROM sqlite_master WHERE name = 'snapshot_network'"));
+			Assert.IsNull(Sql(_path, "PRAGMA foreign_key_check"));
+		}
+
+		[Test]
+		public void SizeTest()
+		{
+			// a month of samples, one every 5 minutes, with 5 networks
+			var start = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+			const int samples = 30 * 24 * 12;
+			var networks = Enumerable.Range(0, 5).Select(a => Guid.NewGuid()).ToArray();
+			var random = new Random(1);
+			using (var store = new SqliteStore(_path, "test", TimeSpan.FromHours(1)))
+			{
+				long empty = new System.IO.FileInfo(_path).Length;
+				for (int a = 0; a < samples; a++)
+				{
+					var snapshot = new Snapshot
+					{
+						Time = start.AddMinutes(5 * a),
+						BytesReceived = random.Next(0, 2000000000),
+						BotsOnline = random.Next(0, 500),
+						Packets = random.Next(50000, 200000)
+					};
+					for (int n = 0; n < networks.Length; n++)
+					{
+						snapshot.Networks.Add(new NetworkSnapshot { Server = networks[n], Name = "irc.network" + n + ".example", Connected = random.Next(10) > 0 });
+					}
+					store.AddSnapshot(snapshot);
+				}
+				Assert.AreEqual(samples, store.Snapshots(start, start.AddDays(31)).Count);
+			}
+			// the log folded into the file
+			Sql(_path, "PRAGMA wal_checkpoint(TRUNCATE)");
+			Sql(_path, "VACUUM");
+			double year = new System.IO.FileInfo(_path).Length * 365.0 / 30 / 1048576;
+			Console.WriteLine("statistics samples, 5 networks: {0:0.0} MB a year", year);
+			Assert.Less(year, 15);
 		}
 	}
 }

@@ -29,11 +29,15 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Lucene.Net.Analysis;
+using Lucene.Net.Analysis.Core;
+using Lucene.Net.Analysis.Miscellaneous;
 using Lucene.Net.Analysis.Standard;
+using Lucene.Net.Analysis.TokenAttributes;
 using Lucene.Net.Documents;
 using Lucene.Net.Index;
 using Lucene.Net.Search;
 using Lucene.Net.Store;
+using Lucene.Net.Util;
 using XG.Extensions;
 using XG.Model.Domain;
 
@@ -72,7 +76,7 @@ namespace XG.Plugin.Webserver.Search
 
 		static IndexWriter _writer;
 		static Directory _dir;
-		static Analyzer _analyzer;
+		static readonly Analyzer _analyzer = new FoldingAnalyzer();
 
 		const int MAX_REPLACEMENTS_ONE_WILDCARD = 99;
 		const int MAX_REPLACEMENTS_TWO_WILDCARDS_FIRST = 10;
@@ -171,8 +175,13 @@ namespace XG.Plugin.Webserver.Search
 		public static void Initialize()
 		{
 			_dir = new RAMDirectory(); //FSDirectory.Open(new DirectoryInfo(@"C:/test_lucene"));
-			_analyzer = CreateAnalyzer();
-			_writer = new IndexWriter(_dir, _analyzer, IndexWriter.MaxFieldLength.LIMITED);
+			_writer = new IndexWriter(_dir, new IndexWriterConfig(LuceneVersion.LUCENE_48, _analyzer)
+			{
+				// results with the same sort value come in the order their packets were indexed, as with Lucene 3.0:
+				// one indexing thread state numbers the documents as they arrive, and only neighbouring segments are merged
+				MaxThreadStates = 1,
+				MergePolicy = new LogByteSizeMergePolicy()
+			});
 			_packets = new Hashtable();
 
 			Packet[] packets = (from server in Servers.All from channel in server.Channels from bot in channel.Bots from packet in bot.Packets select packet).ToArray();
@@ -187,7 +196,7 @@ namespace XG.Plugin.Webserver.Search
 		public static Results GetResults(Model.Domain.Search aSearch, bool aShowOfflineBots, int aStart, int aLimit, string aSort, bool aReverse)
 		{
 			// the near-real-time reader must be closed; every result is read before it is
-			using (var reader = _writer.GetReader())
+			using (var reader = DirectoryReader.Open(_writer, true))
 			{
 				return GetResults(new IndexSearcher(reader), aSearch, aShowOfflineBots, aStart, aLimit, aSort, aReverse);
 			}
@@ -265,14 +274,15 @@ namespace XG.Plugin.Webserver.Search
 			}
 
 			var tokens = new List<string>();
-			var analyzer = _analyzer ?? CreateAnalyzer();
-			using (var stream = analyzer.TokenStream("Name", new System.IO.StringReader(NormalizeName(aText))))
+			using (var stream = _analyzer.GetTokenStream("Name", NormalizeName(aText)))
 			{
-				var term = stream.AddAttribute<Lucene.Net.Analysis.Tokenattributes.ITermAttribute>();
+				var term = stream.AddAttribute<ICharTermAttribute>();
+				stream.Reset();
 				while (stream.IncrementToken())
 				{
-					tokens.Add(term.Term);
+					tokens.Add(term.ToString());
 				}
+				stream.End();
 			}
 			return tokens.ToArray();
 		}
@@ -329,7 +339,7 @@ namespace XG.Plugin.Webserver.Search
 			// left out here and not after the search, so that a page is full and the *Arr asks for the next one
 			query.Add(new TermQuery(new Term("SideFile", "1")), Occur.MUST_NOT);
 
-			using (var reader = _writer.GetReader())
+			using (var reader = DirectoryReader.Open(_writer, true))
 			{
 				return GetResult(new IndexSearcher(reader), query, BuildSort(aSort, aReverse), aStart, aLimit);
 			}
@@ -347,7 +357,9 @@ namespace XG.Plugin.Webserver.Search
 		static Result GetResult(IndexSearcher aSercher, Query aQuery, Sort aSort, int aStart, int aLimit)
 		{
 			int maxResults = aStart + aLimit;
-			TopDocs resultDocs = aSercher.Search(aQuery, null, maxResults, aSort);
+			// Lucene 4 refuses to collect no hits, so a limit of 0 reads just the total
+			// (Lucene 3 gave the total when nothing matched and failed otherwise)
+			TopDocs resultDocs = aSercher.Search(aQuery, null, Math.Max(maxResults, 1), aSort);
 			var packets = new List<Packet>();
 			for (int a = aStart; a < maxResults; a++)
 			{
@@ -497,7 +509,7 @@ namespace XG.Plugin.Webserver.Search
 					query.Add(new TermQuery(new Term("Name", token)), exclude ? Occur.MUST_NOT : Occur.MUST);
 				}
 			}
-			query.Add(new TermRangeQuery("Size", aSize.ToString(SIZE_STRING), null, false, true), Occur.MUST);
+			query.Add(TermRangeQuery.NewStringRange("Size", aSize.ToString(SIZE_STRING), null, false, true), Occur.MUST);
 			if (!aShowOfflineBots)
 			{
 				query.Add(new TermQuery(new Term("Online", "1")), Occur.MUST);
@@ -526,11 +538,12 @@ namespace XG.Plugin.Webserver.Search
 				case "TimeMissing":
 				case "LastMentioned":
 				case "LastUpdated":
-					return new Sort(new SortField(aSort, SortField.LONG, aReverse));
+					// the field cache reads the numbers from the indexed text, as Lucene 3 did
+					return new Sort(new SortField(aSort, SortFieldType.INT64, aReverse));
 
 				default:
 					// Name is tokenized: Lucene would sort by one of its words, not by the name
-					return new Sort(new SortField("SortName", SortField.STRING, aReverse));
+					return new Sort(new SortField("SortName", SortFieldType.STRING, aReverse));
 			}
 		}
 
@@ -568,28 +581,24 @@ namespace XG.Plugin.Webserver.Search
 		{
 			if (_saveNeeded)
 			{
-				_writer.Optimize();
+				_writer.ForceMerge(1);
 				_writer.Commit();
 				_saveNeeded = false;
 			}
 		}
 
-		static Analyzer CreateAnalyzer()
-		{
-			return new FoldingAnalyzer();
-		}
-
 		/// <summary>
-		/// The standard analyzer without stop words, which also folds accents: Café, Cafe and cafe are the same word.
+		/// The standard analyzer of Lucene 3.0 without stop words, which also folds accents: Café, Cafe and cafe are the same word.
+		/// Lucene 3.0's StandardTokenizer and StandardFilter are ClassicTokenizer and ClassicFilter since 3.1.
 		/// </summary>
-		class FoldingAnalyzer : Analyzer
+		sealed class FoldingAnalyzer : Analyzer
 		{
-			public override TokenStream TokenStream(string aFieldName, System.IO.TextReader aReader)
+			protected override TokenStreamComponents CreateComponents(string aFieldName, System.IO.TextReader aReader)
 			{
-				TokenStream stream = new StandardTokenizer(Lucene.Net.Util.Version.LUCENE_30, aReader);
-				stream = new StandardFilter(stream);
-				stream = new LowerCaseFilter(stream);
-				return new ASCIIFoldingFilter(stream);
+				var tokenizer = new ClassicTokenizer(LuceneVersion.LUCENE_48, aReader);
+				TokenStream stream = new ClassicFilter(tokenizer);
+				stream = new LowerCaseFilter(LuceneVersion.LUCENE_48, stream);
+				return new TokenStreamComponents(tokenizer, new ASCIIFoldingFilter(stream));
 			}
 		}
 
@@ -599,25 +608,30 @@ namespace XG.Plugin.Webserver.Search
 			return aName.Replace("_", " ").Replace("-", " ").Replace(".", " ").Replace("'", "").Replace("\u2019", "");
 		}
 
+		// SortName holds the whole name as one word, and Lucene 4 refuses a word over 32,766 UTF-8 bytes:
+		// 4,096 characters are at most 12,288 bytes, far beyond any real name, and keep the tokenizer's buffers small
+		const int MAX_INDEXED_NAME = 4096;
+
 		static Document PacketToDocument(Packet aPacket)
 		{
 			var name = aPacket.RealName != null && aPacket.RealName != "" ? aPacket.RealName : aPacket.Name;
+			var indexed = name.Length > MAX_INDEXED_NAME ? name.Substring(0, MAX_INDEXED_NAME) : name;
 
 			var doc = new Document();
-			doc.Add(new Field("Guid", aPacket.Guid.ToString(), Field.Store.YES, Field.Index.NOT_ANALYZED));
-			doc.Add(new Field("Id", "" + aPacket.Id, Field.Store.YES, Field.Index.NOT_ANALYZED));
-			doc.Add(new Field("Name", NormalizeName(name), Field.Store.YES, Field.Index.ANALYZED));
-			doc.Add(new Field("SortName", name.ToLowerInvariant(), Field.Store.NO, Field.Index.NOT_ANALYZED));
-			doc.Add(new Field("Size", aPacket.Size.ToString(SIZE_STRING), Field.Store.YES, Field.Index.NOT_ANALYZED ));
-			doc.Add(new Field("Speed", "" + (aPacket.File != null ? aPacket.File.Speed : 0), Field.Store.YES, Field.Index.NOT_ANALYZED));
-			doc.Add(new Field("TimeMissing", "" + (aPacket.File != null ? aPacket.File.TimeMissing : 0), Field.Store.YES, Field.Index.NOT_ANALYZED));
-			doc.Add(new Field("LastMentioned", "" + aPacket.LastMentioned.ToTimestamp(), Field.Store.YES, Field.Index.NOT_ANALYZED));
-			doc.Add(new Field("LastUpdated", "" + aPacket.LastUpdated.ToTimestamp(), Field.Store.YES, Field.Index.NOT_ANALYZED));
-			doc.Add(new Field("Online", aPacket.Parent.Connected ? "1" : "0", Field.Store.YES, Field.Index.NOT_ANALYZED));
-			doc.Add(new Field("PassiveOnly", aPacket.Parent.OffersPassiveDccOnly ? "1" : "0", Field.Store.YES, Field.Index.NOT_ANALYZED));
-			doc.Add(new Field("SideFile", IsSideFile(name) ? "1" : "0", Field.Store.NO, Field.Index.NOT_ANALYZED));
-			doc.Add(new Field("Enabled", aPacket.Enabled ? "1" : "0", Field.Store.YES, Field.Index.NOT_ANALYZED));
-			doc.Add(new Field("Connected", aPacket.Connected ? "1" : "0", Field.Store.YES, Field.Index.NOT_ANALYZED));
+			doc.Add(new StringField("Guid", aPacket.Guid.ToString(), Field.Store.YES));
+			doc.Add(new StringField("Id", "" + aPacket.Id, Field.Store.YES));
+			doc.Add(new TextField("Name", NormalizeName(indexed), Field.Store.YES));
+			doc.Add(new StringField("SortName", indexed.ToLowerInvariant(), Field.Store.NO));
+			doc.Add(new StringField("Size", aPacket.Size.ToString(SIZE_STRING), Field.Store.YES));
+			doc.Add(new StringField("Speed", "" + (aPacket.File != null ? aPacket.File.Speed : 0), Field.Store.YES));
+			doc.Add(new StringField("TimeMissing", "" + (aPacket.File != null ? aPacket.File.TimeMissing : 0), Field.Store.YES));
+			doc.Add(new StringField("LastMentioned", "" + aPacket.LastMentioned.ToTimestamp(), Field.Store.YES));
+			doc.Add(new StringField("LastUpdated", "" + aPacket.LastUpdated.ToTimestamp(), Field.Store.YES));
+			doc.Add(new StringField("Online", aPacket.Parent.Connected ? "1" : "0", Field.Store.YES));
+			doc.Add(new StringField("PassiveOnly", aPacket.Parent.OffersPassiveDccOnly ? "1" : "0", Field.Store.YES));
+			doc.Add(new StringField("SideFile", IsSideFile(name) ? "1" : "0", Field.Store.NO));
+			doc.Add(new StringField("Enabled", aPacket.Enabled ? "1" : "0", Field.Store.YES));
+			doc.Add(new StringField("Connected", aPacket.Connected ? "1" : "0", Field.Store.YES));
 			return doc;
 		}
 

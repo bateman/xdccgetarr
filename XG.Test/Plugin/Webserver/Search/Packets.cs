@@ -136,6 +136,15 @@ namespace XG.Test.Plugin.Webserver.Search
 		}
 
 		[Test]
+		public void SearchOnlyTheTotalTest()
+		{
+			// Lucene 4 collects at least one hit, a limit of 0 must still give no packets
+			var result = GetResults("under", 0, true, 0, 0);
+			Assert.AreEqual(8, result.Total);
+			CollectionAssert.IsEmpty(result.Packets.First().Value);
+		}
+
+		[Test]
 		public void SearchMultipleStringTest()
 		{
 			var result = GetResults("under s01e04", 0, true, 0, 4);

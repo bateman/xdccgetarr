@@ -28,8 +28,4 @@
     <ProjectReference Include="..\XG.Plugin\XG.Plugin.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <None Update="start.sh" CopyToOutputDirectory="Always" />
-  </ItemGroup>
-
 </Project>

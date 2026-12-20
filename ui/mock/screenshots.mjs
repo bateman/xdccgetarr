@@ -180,6 +180,13 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
   await page.waitForSelector('[role=dialog]');
   await shot('channels-add');
   await page.click('[role=dialog] >> text=Cancel');
+  await page.waitForSelector('[role=dialog]', { state: 'detached' });
+
+  // the bots of a channel, from its bot count
+  await page.getByLabel('Bots of #example', { exact: true }).click();
+  await page.getByText('EX|01|Film').waitFor();
+  await shot('channels-bots');
+  await page.click('[role=dialog] >> text=Close');
 
   if (phone) {
     await page.click('#sidebar-toggle-button');

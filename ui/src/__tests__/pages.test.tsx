@@ -1353,10 +1353,22 @@ describe('ChannelsPage', () => {
     { guid: 'c1', serverGuid: 's1', name: '#example', enabled: true, connected: true, userCount: 214, topic: 'Welcome to #example', errorCode: null, botCount: 31, askForVersion: false },
     { guid: 'c2', serverGuid: 's1', name: '#example-vip', enabled: true, connected: false, userCount: 0, topic: null, errorCode: 474, botCount: 0, askForVersion: false },
   ];
+  const bot = {
+    guid: 'b1', channelGuid: 'c1', name: 'EX|Film|01', enabled: true, connected: true, state: 'active', queuePosition: 0, queueTime: 0,
+    speed: 2400000, packetCount: 42, lastMessage: null, lastMessageTime: null, lastContact: new Date().toISOString(),
+    infoSpeedCurrent: 0, infoSpeedMax: 3145728, infoSlotCurrent: 2, infoSlotTotal: 5, infoQueueCurrent: 3, infoQueueTotal: 20,
+    hasNetworkProblems: false, offersPassiveDccOnly: false,
+  };
+  const bots = [
+    bot,
+    { ...bot, guid: 'b2', name: 'EX|Serie|01', state: 'waiting', speed: 0, queuePosition: 3, queueTime: 1260, lastMessage: 'Queued 21m, in position 3 of 20' },
+    { ...bot, guid: 'b3', name: 'EX|Doc|01', connected: false, state: 'idle', speed: 0, lastContact: null, infoSlotTotal: 0, infoQueueTotal: 0, offersPassiveDccOnly: true },
+  ];
   const channelsApi = (method: string, path: string, body?: unknown) => {
     if (path === '/servers') return [server];
     if (path === '/servers/s1' && method === 'PUT') return { ...server, ...(body as object) };
     if (path === '/channels?server=s1') return channels;
+    if (path === '/bots?channel=c1') return bots;
     if (path.startsWith('/channels/') && method === 'PUT') return { ...channels[0], ...(body as object) };
     if (method === 'POST' || method === 'DELETE') return {};
     if (path === '/networks') return [];
@@ -1377,6 +1389,32 @@ describe('ChannelsPage', () => {
 
     fireEvent.click(screen.getAllByTitle('Enabled: click to disable')[0]);
     await vi.waitFor(() => expect(bodies(fetchMock, '/channels/c1', 'PUT')).toEqual([{ enabled: false }]));
+  });
+
+  it('shows the bots of a channel in a modal, from its bot count', async () => {
+    const fetchMock = mockApi(channelsApi);
+    renderAt('/networks/s1');
+    fireEvent.click(await screen.findByLabelText('Bots of #example'));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Bots')).toBeTruthy();
+    expect(within(dialog).getByText('#example')).toBeTruthy();
+    const row = (name: string) => within(dialog).getByText(name).closest('tr') as HTMLElement;
+    expect(await within(dialog).findByText('EX|Film|01')).toBeTruthy();
+    expect(requests(fetchMock, '/bots')[0].searchParams.get('channel')).toBe('c1');
+
+    // what XG does with it, and what the bot announced
+    expect(within(row('EX|Film|01')).getByText('Downloading 2.3 MiB/s')).toBeTruthy();
+    expect(within(row('EX|Film|01')).getByText('42')).toBeTruthy();
+    expect(within(row('EX|Film|01')).getByText('2 of 5 free')).toBeTruthy();
+    expect(within(row('EX|Film|01')).getByText('3 of 20')).toBeTruthy();
+    expect(within(row('EX|Film|01')).getByText('record 3 MiB/s')).toBeTruthy();
+    expect(within(row('EX|Serie|01')).getByText('Queued #3 · 00:21:00')).toBeTruthy();
+    expect(within(row('EX|Serie|01')).getByText('Queued 21m, in position 3 of 20')).toBeTruthy();
+    expect(within(row('EX|Doc|01')).getByText('Offline')).toBeTruthy();
+    expect(within(row('EX|Doc|01')).getByText('Passive DCC only')).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByText('Close'));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('adds a channel from the dashed row', async () => {

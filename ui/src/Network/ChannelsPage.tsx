@@ -28,6 +28,7 @@ import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import { icons, kinds } from 'Helpers/Props';
 import settingsStyles from 'Settings/Settings.module.css';
 import AddChannelModal from './AddChannelModal';
+import ChannelBotsModal from './ChannelBotsModal';
 import { serverStatus } from './NetworksPage';
 import styles from './NetworksPage.module.css';
 
@@ -87,6 +88,7 @@ function ChannelsPage() {
   const removeServer = useDeleteServer();
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [toDelete, setToDelete] = useState<Channel | null>(null);
+  const [botsOf, setBotsOf] = useState<Channel | null>(null);
   const [isDeleteServerModalOpen, setIsDeleteServerModalOpen] = useState(false);
 
   const server = servers.data?.find((s) => s.guid === serverGuid);
@@ -162,7 +164,17 @@ function ChannelsPage() {
                       </TableRowCell>
                       <TableRowCell data-cell="name">{channel.name}</TableRowCell>
                       <TableRowCell data-label="Users">{channel.userCount}</TableRowCell>
-                      <TableRowCell data-label="Bots">{channel.botCount}</TableRowCell>
+                      <TableRowCell data-label="Bots">
+                        {/* the count opens the list of the bots */}
+                        <Link
+                          className={styles.botCount}
+                          aria-label={`Bots of ${channel.name}`}
+                          title={`Bots of ${channel.name}`}
+                          onPress={() => setBotsOf(channel)}
+                        >
+                          {channel.botCount}
+                        </Link>
+                      </TableRowCell>
                       <TableRowCell className={styles.topic} data-cell="wide">
                         {channel.topic}
                       </TableRowCell>
@@ -207,6 +219,8 @@ function ChannelsPage() {
           ) : null}
         </div>
       </PageContentBody>
+
+      {botsOf ? <ChannelBotsModal isOpen={true} channel={botsOf} onModalClose={() => setBotsOf(null)} /> : null}
 
       <AddChannelModal
         isOpen={isAddModalOpen}

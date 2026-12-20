@@ -10,6 +10,7 @@ import {
 import { api, query } from './client';
 import {
   ApiKey,
+  Bot,
   Channel,
   ConfigUpdate,
   DiskSpace,
@@ -449,5 +450,15 @@ export function useSaveFileHandlers() {
     mutationFn: (fileHandlers: FileHandler[]) =>
       api<XgConfig>('PUT', '/config/filehandlers', { fileHandlers }),
     onSuccess: (config) => queryClient.setQueryData(['config'], config),
+  });
+}
+
+// The bots of a channel, while its modal is open: their state changes, as the queue's
+export function useBots(channelGuid: string, isOpen: boolean) {
+  return useQuery({
+    queryKey: ['bots', channelGuid],
+    queryFn: () => api<Bot[]>('GET', `/bots${query({ channel: channelGuid })}`),
+    enabled: isOpen,
+    refetchInterval: isOpen ? 5000 : false,
   });
 }

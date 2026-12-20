@@ -20,6 +20,35 @@ const channels = [
 }));
 const withCount = (server) => ({ ...server, channelCount: channels.filter((c) => c.serverGuid === server.guid).length });
 
+// the bots of a channel, as many as its botCount: one XG downloads from, one it waits
+// for, some offline, one with free slots and one without
+function botsOf(channel) {
+  const kinds = ['Film', 'Serie', 'Doc'];
+  return Array.from({ length: channel.botCount }, (_, i) => ({
+    guid: `${channel.guid}b${i}`,
+    channelGuid: channel.guid,
+    name: `EX|${String(i + 1).padStart(2, '0')}|${kinds[i % 3]}`,
+    enabled: true,
+    connected: i % 7 !== 3,
+    state: i === 0 ? 'active' : i === 1 ? 'waiting' : 'idle',
+    queuePosition: i === 1 ? 3 : 0,
+    queueTime: i === 1 ? 1260 : 0,
+    speed: i === 0 ? 2_400_000 : 0,
+    packetCount: 12 + ((i * 37) % 180),
+    lastMessage: i === 1 ? 'Queued 3h0m for "Example.Show.1x05", in position 3 of 20. 21m remaining.' : i === 2 ? '** All Slots Full, Added you to the main queue in position 1' : null,
+    lastMessageTime: i < 3 ? new Date(Date.now() - (i + 1) * 120_000).toISOString() : null,
+    lastContact: i % 7 === 3 && i > 10 ? null : new Date(Date.now() - (i * i + 1) * 300_000).toISOString(),
+    infoSpeedCurrent: i % 4 === 2 ? 0 : 180_000 + i * 41_000,
+    infoSpeedMax: 3_200_000 + i * 97_000,
+    infoSlotCurrent: i === 2 ? 0 : (i % 3) + 1,
+    infoSlotTotal: i % 5 === 4 ? 0 : 5,
+    infoQueueCurrent: i % 4,
+    infoQueueTotal: i % 5 === 4 ? 0 : 20,
+    hasNetworkProblems: i === 10,
+    offersPassiveDccOnly: i === 5,
+  }));
+}
+
 // the network definitions XG read at start
 const networks = [
   { id: 'examplefiles', file: 'examplefiles.json', name: 'ExampleFiles', host: 'irc.example-files.org', port: 6667, tls: false, channels: ['#example', '#example-film', '#example-serie'], xdccEu: true, search: false, hasNickServPassword: true },
@@ -233,6 +262,10 @@ export function fixtures(method, route, body) {
       return { status: 204 };
     }
     return found;
+  }
+  if (method === 'GET' && path === '/bots') {
+    const found = channels.find((c) => c.guid === params.get('channel'));
+    return found ? botsOf(found).sort((a, b) => a.name.localeCompare(b.name)) : undefined;
   }
   if (method === 'GET' && path === '/networks') return networks;
   if (method === 'GET' && path === '/packets') {

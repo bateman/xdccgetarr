@@ -231,3 +231,36 @@ export interface SavedSearch {
   name: string;
   size: number;
 }
+
+// A bot of a channel (GET /bots?channel=): what XG knows of it, and what the bot
+// itself announced (the info* fields, 0 while it said nothing)
+export interface Bot {
+  guid: string;
+  channelGuid: string;
+  name: string;
+  enabled: boolean;
+  // in the channel now
+  connected: boolean;
+  // XG downloads from it (active), or waits in its queue (waiting)
+  state: 'idle' | 'active' | 'waiting';
+  // XG's place in the bot's queue, and the seconds the bot said it would take
+  queuePosition: number;
+  queueTime: number;
+  // bytes per second of XG's downloads from it
+  speed: number;
+  packetCount: number;
+  lastMessage?: string | null;
+  lastMessageTime?: string | null;
+  lastContact?: string | null;
+  // bytes per second the bot sends to everybody, and its record
+  infoSpeedCurrent: number;
+  infoSpeedMax: number;
+  // free slots of all, queued downloads of the queue's length
+  infoSlotCurrent: number;
+  infoSlotTotal: number;
+  infoQueueCurrent: number;
+  infoQueueTotal: number;
+  hasNetworkProblems: boolean;
+  // XG cannot take a passive DCC transfer
+  offersPassiveDccOnly: boolean;
+}

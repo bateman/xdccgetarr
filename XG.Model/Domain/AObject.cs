@@ -25,19 +25,14 @@
 
 using System;
 using System.Collections.Generic;
-using Db4objects.Db4o;
-using Db4objects.Db4o.Activation;
-using Db4objects.Db4o.Ext;
-using Db4objects.Db4o.TA;
 using XG.Extensions;
 
 namespace XG.Model.Domain
 {
-	public abstract class AObject : IActivatable, IObjectCallbacks
+	public abstract class AObject
 	{
 		#region EVENTS
 
-		[Transient]
 		public event EventHandler<EventArgs<AObject>> OnEnabledChanged = delegate {};
 
 		protected void FireEnabledChanged(object aSender, EventArgs<AObject> aEventArgs)
@@ -45,7 +40,6 @@ namespace XG.Model.Domain
 			OnEnabledChanged(aSender, aEventArgs);
 		}
 
-		[Transient]
 		public event EventHandler<EventArgs<AObject, string[]>> OnChanged = delegate {};
 
 		protected void FireChanged(object aSender, EventArgs<AObject, string[]> aEventArgs)
@@ -59,7 +53,6 @@ namespace XG.Model.Domain
 
 		protected T GetProperty<T>(ref T field)
 		{
-			Activate(ActivationPurpose.Read);
 			return field;
 		}
 
@@ -67,7 +60,6 @@ namespace XG.Model.Domain
 		{
 			if (!EqualityComparer<T>.Default.Equals(field, value))
 			{
-				Activate(ActivationPurpose.Write);
 				if (_modifiedFields == null)
 				{
 					_modifiedFields = new List<string>();
@@ -96,7 +88,6 @@ namespace XG.Model.Domain
 			{
 				if (_parent != value)
 				{
-					Activate(ActivationPurpose.Write);
 					_parent = value;
 					_parentGuid = _parent != null ? _parent.Guid : Guid.Empty;
 				}
@@ -109,12 +100,10 @@ namespace XG.Model.Domain
 		{
 			get
 			{
-				Activate(ActivationPurpose.Read);
 				return _guid;
 			}
 			set
 			{
-				Activate(ActivationPurpose.Write);
 				_guid = value;
 			}
 		}
@@ -160,7 +149,6 @@ namespace XG.Model.Domain
 
 				if (_connected)
 				{
-					Activate(ActivationPurpose.Write);
 					_connectedTime = DateTime.Now;
 					MarkDirty();
 				}
@@ -183,7 +171,6 @@ namespace XG.Model.Domain
 			{
 				if (_enabled != value)
 				{
-					Activate(ActivationPurpose.Write);
 					_enabled = value;
 
 					if (_enabled)
@@ -236,8 +223,8 @@ namespace XG.Model.Domain
 
 		/// <summary>
 		/// Tells the root of the tree (Servers, Files, Searches, ApiKeys) that a field of this object was
-		/// written, Commit() or not: db4o stores such a change at its next commit by itself, the SQLite
-		/// store (XG.DB.SqliteStore) has to be told. Called after the write, never before it.
+		/// written, Commit() or not, for the SQLite store (XG.DB.SqliteStore) to write it. Called after
+		/// the write, never before it.
 		/// </summary>
 		protected void MarkDirty()
 		{
@@ -252,73 +239,6 @@ namespace XG.Model.Domain
 				objects.FireWritten(this);
 			}
 		}
-
-		#endregion
-
-		#region DB4O
-
-		[Transient]
-		IActivator _activator;
-
-		public void Activate(ActivationPurpose purpose)
-		{
-			if (_activator != null)
-			{
-				_activator.Activate(purpose);
-			}
-		}
-
-		public void Bind(IActivator activator)
-		{
-			if (_activator == activator)
-			{
-				return;
-			}
-			if (activator != null && null != _activator)
-			{
-				throw new InvalidOperationException();
-			}
-			_activator = activator;
-		}
-
-		public bool ObjectCanActivate(IObjectContainer container)
-		{
-			return true;
-		}
-
-		public bool ObjectCanDeactivate(IObjectContainer container)
-		{
-			return true;
-		}
-
-		public bool ObjectCanDelete(IObjectContainer container)
-		{
-			return true;
-		}
-
-		public bool ObjectCanNew(IObjectContainer container)
-		{
-			return true;
-		}
-
-		public bool ObjectCanUpdate(IObjectContainer container)
-		{
-			return true;
-		}
-
-		public void ObjectOnActivate(IObjectContainer container)
-		{
-			OnChanged = delegate {};
-			OnEnabledChanged = delegate {};
-		}
-
-		public void ObjectOnDeactivate(IObjectContainer container) {}
-
-		public void ObjectOnDelete(IObjectContainer container) {}
-
-		public void ObjectOnNew(IObjectContainer container) {}
-
-		public void ObjectOnUpdate(IObjectContainer container) {}
 
 		#endregion
 	}

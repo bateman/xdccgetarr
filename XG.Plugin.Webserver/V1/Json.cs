@@ -97,7 +97,7 @@ namespace XG.Plugin.Webserver.V1
 				case DateTimeKind.Local:
 					return aDate.ToUniversalTime();
 				default:
-					// db4o gives the stored local times back without their kind
+					// local times without their kind: those of XG 3.3, which 3.4 imported as they were
 					return DateTime.SpecifyKind(aDate, DateTimeKind.Local).ToUniversalTime();
 			}
 		}

@@ -26,7 +26,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Db4objects.Db4o;
 
 namespace XG.Model.Domain
 {

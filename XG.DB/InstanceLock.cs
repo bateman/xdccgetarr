@@ -24,13 +24,12 @@ using Microsoft.Data.Sqlite;
 namespace XG.DB
 {
 	/// <summary>
-	/// Keeps a second XG off the same data folder while this one runs. db4o locked xgobjects.db4o;
-	/// SQLite lets several processes write to one file in turn, and two XGs would each write their
-	/// own copy of the objects over the other's. The lock is an empty SQLite file of its own with an
-	/// exclusive transaction open on it (BEGIN EXCLUSIVE) for as long as XG runs: nothing is ever
-	/// written to it, so it can not be left damaged, and the system drops the lock with the process,
-	/// however it ends. xgobjects.sqlite itself stays readable by other programs (sqlite3) while XG
-	/// runs.
+	/// Keeps a second XG off the same data folder while this one runs. SQLite lets several processes
+	/// write to one file in turn, and two XGs would each write their own copy of the objects over the
+	/// other's. The lock is an empty SQLite file of its own with an exclusive transaction open on it
+	/// (BEGIN EXCLUSIVE) for as long as XG runs: nothing is ever written to it, so it can not be left
+	/// damaged, and the system drops the lock with the process, however it ends. xgobjects.sqlite
+	/// itself stays readable by other programs (sqlite3) while XG runs.
 	/// </summary>
 	public sealed class InstanceLock : IDisposable
 	{

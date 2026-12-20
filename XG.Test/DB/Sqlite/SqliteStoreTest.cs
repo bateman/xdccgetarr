@@ -31,9 +31,8 @@ using XG.Model.Domain;
 namespace XG.Test.DB.Sqlite
 {
 	/// <summary>
-	/// The SQLite store that replaces db4o: what it writes comes back as it was, every change the
-	/// model makes reaches the file (also without Commit(), as with db4o), and a crash costs the last
-	/// batch at most.
+	/// The SQLite store: what it writes comes back as it was, every change the model makes reaches
+	/// the file (also without Commit()), and a crash costs the last batch at most.
 	/// </summary>
 	[TestFixture]
 	// a test that hangs (a lock that never comes free) fails instead of stopping the CI job
@@ -296,7 +295,7 @@ namespace XG.Test.DB.Sqlite
 				store.ApiKeys.Add(new ApiKey { Name = "sonarr", Enabled = true });
 				store.Flush();
 
-				// db4o stores these at its next commit without anybody calling Commit(): so must the store
+				// changes nobody calls Commit() for: the store writes them too
 				Bot bot = store.Servers.All.First().Channels.First().Bots.First();
 				Packet packet = bot.Packets.First();
 				packet.Size = 42;

@@ -23,23 +23,22 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Reflection;
-using Db4objects.Db4o;
 using XG.Model.Domain;
 
 namespace XG.Test.DB.Sqlite
 {
 	/// <summary>
-	/// Reads and writes the model's fields by reflection, independently of the store: the fields db4o
-	/// stores are the ones without [Transient] (events and the tree itself aside), so a field added to
-	/// the model later is checked without anybody adding it here.
+	/// Reads and writes the model's fields by reflection, independently of the store: the stored fields
+	/// are the ones without [Transient] (events and the tree itself aside), so a field added to the
+	/// model later is checked without anybody adding it here.
 	/// </summary>
 	static class ModelDump
 	{
 		// the tree: the store keeps it as the parent GUID of a row
 		static readonly string[] Structure = { "_parent", "_parentGuid", "_children" };
 
-		// plumbing of db4o and of Commit(), neither state nor stored
-		static readonly string[] Plumbing = { "_activator", "_modifiedFields" };
+		// plumbing of Commit(), neither state nor stored
+		static readonly string[] Plumbing = { "_modifiedFields" };
 
 		static IEnumerable<FieldInfo> Fields(Type aType)
 		{

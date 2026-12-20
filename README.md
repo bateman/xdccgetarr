@@ -7,7 +7,7 @@
 
 It still reports itself as **XG 3.3.3.2**.
 
-**License:** GNU General Public License, version 3 or later ([LICENSE](LICENSE)). XG's files are licensed "version 2 or any later version", which allows it. The bundled third-party libraries (`packages/`, `XG.Plugin.Webserver/Resources/js/libs/`, `Resources/css/`) keep their own licenses. The new web interface (`ui/`) includes code from Sonarr, also GPL-3.0-or-later ([ui/README.md](ui/README.md)).
+**License:** GNU General Public License, version 3 or later ([LICENSE](LICENSE)). XG's files are licensed "version 2 or any later version", which allows it. The bundled third-party libraries (`packages/`, `XG.Plugin.Webserver/Resources/js/libs/`, `Resources/css/`, and the IRC library SmartIrc4net in `Meebey.SmartIrc4net/`, LGPL-2.1 or later, see [its README](Meebey.SmartIrc4net/README.md)) keep their own licenses. The new web interface (`ui/`) includes code from Sonarr, also GPL-3.0-or-later ([ui/README.md](ui/README.md)).
 
 ## What's changed
 

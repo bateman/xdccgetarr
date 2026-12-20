@@ -21,6 +21,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "XG.Plugin.Irc", "XG.Plugin.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "XG.Extensions", "XG.Extensions\XG.Extensions.csproj", "{846CAB27-130D-4B2D-8823-93A3E8B34AEE}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Meebey.SmartIrc4net", "Meebey.SmartIrc4net\Meebey.SmartIrc4net.csproj", "{213E0EDE-6210-4353-BA21-D14417CF5905}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Build.Mono|Any CPU = Build.Mono|Any CPU
@@ -87,6 +89,12 @@ Global
 		{FBBA96E7-9285-4B6B-9069-C8BF7896EFF3}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{FBBA96E7-9285-4B6B-9069-C8BF7896EFF3}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{FBBA96E7-9285-4B6B-9069-C8BF7896EFF3}.Release|Any CPU.Build.0 = Release|Any CPU
+		{213E0EDE-6210-4353-BA21-D14417CF5905}.Build.Mono|Any CPU.ActiveCfg = Build.Mono|Any CPU
+		{213E0EDE-6210-4353-BA21-D14417CF5905}.Build.Mono|Any CPU.Build.0 = Build.Mono|Any CPU
+		{213E0EDE-6210-4353-BA21-D14417CF5905}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{213E0EDE-6210-4353-BA21-D14417CF5905}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{213E0EDE-6210-4353-BA21-D14417CF5905}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{213E0EDE-6210-4353-BA21-D14417CF5905}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(MonoDevelopProperties) = preSolution
 		StartupItem = XG.Application\XG.Application.csproj

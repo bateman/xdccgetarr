@@ -9,13 +9,13 @@ also for passive transfers, and the server can drop XG's IRC connection. Lab
 builds run with passive DCC on ports 15600-15604 (`XG_PASSIVE_DCC_PORTS=` turns
 it off).
 
-Requirements: Mono (`mono-devel`), the dotnet SDK (`mono-xbuild` instead for
-refs from before the SDK-style projects), `gcc`, Python 3 and access to
-`api.nuget.org`. No Docker needed.
+Requirements: Mono (`mono-devel`), the dotnet SDK, Python 3 and access to
+`api.nuget.org`. No Docker needed. `build.sh` builds refs with the SDK-style
+projects (3.4 and later).
 
 ```bash
 # build any git ref into a runnable directory
-tools/lab/build.sh v3.3.2.0-mono2026 /tmp/xg-332
+tools/lab/build.sh 63343bb /tmp/xg-3.4
 tools/lab/build.sh HEAD /tmp/xg-head
 
 # start the fake network and XG (web UI and APIs on http://127.0.0.1:15556)
@@ -99,16 +99,18 @@ The lab API key is `0b1f5e2a-6c3d-4e7f-9a8b-1c2d3e4f5a6b` (override with
 `XG_LAB_API_KEY`), so the Newznab and SABnzbd APIs can be driven with curl
 exactly like Prowlarr, Sonarr and Radarr do.
 
+`tools/lab/check-upgrade.sh <3.4 build dir> <build dir>` checks the upgrade from
+3.4, the release that imports 3.3's `xgobjects.db4o`: the build stops with a
+FATAL naming 3.4 on a folder with only `xgobjects.db4o`, starts on what 3.4
+wrote and answers the same, and 3.4 starts again on what the build wrote (see
+the script's header). The Lab workflow builds 3.4 from the commit of the image
+the FATAL names.
+
 Files:
 
 - `fakeirc.py` – IRC server and iroffer-like bots; see the header for bot modes
 - `scenarios/*.json` – bot setups
 - `XgLab.cs` – starts XG like XG.Application, seeds the lab server and API key
-- `kernel32shim.c` – lets the NuGet db4o build run on Linux Mono
 - `build.sh`, `run.sh`, `stop.sh`, `check.sh`, `check-resume.sh`, `check-search.sh`,
   `check-index.sh`, `check-compat.sh`, `check-drop.sh`, `torture.py`
 - `compat/` – the answers `check-compat.sh` expects
-
-The db4o release that `check-upgrade.sh` builds may crash once while creating
-`xgsnapshots.db` (its RRD statistics, which XG no longer has); starting it again
-works.

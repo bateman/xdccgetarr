@@ -80,15 +80,15 @@ namespace XG.Plugin.Webserver
 			string salt = Hash();
 			string passwortHash = Hash(salt + Settings.Default.Password + salt);
 
-			Nancy.Helper.Servers = Servers;
-			Nancy.Helper.Files = Files;
-			Nancy.Helper.Searches = Searches;
-			Nancy.Helper.ApiKeys = ApiKeys;
-			Nancy.Helper.Salt = salt;
-			Nancy.Helper.PasswortHash = passwortHash;
-			Nancy.Helper.Notifications = Notifications;
-			Nancy.Helper.StartTime = DateTime.UtcNow;
-			Nancy.Helper.StatsSamples = StatsSamples;
+			WebState.Current.Servers = Servers;
+			WebState.Current.Files = Files;
+			WebState.Current.Searches = Searches;
+			WebState.Current.ApiKeys = ApiKeys;
+			WebState.Current.Salt = salt;
+			WebState.Current.PasswortHash = passwortHash;
+			WebState.Current.Notifications = Notifications;
+			WebState.Current.StartTime = DateTime.UtcNow;
+			WebState.Current.StatsSamples = StatsSamples;
 
 			var options = new StartOptions("http://*:" + Settings.Default.WebserverPort)
 			{
@@ -142,7 +142,7 @@ namespace XG.Plugin.Webserver
 			// XG_CATEGORY_FOLDERS: "all" or a list of categories whose downloads get their own folder
 			_compatJobTracker.ConfigureCategoryFolders(Environment.GetEnvironmentVariable("XG_CATEGORY_FOLDERS"));
 			FileActions.ReadyFolderResolver = _compatJobTracker.ReadyFolder;
-			Nancy.Helper.CompatJobTracker = _compatJobTracker;
+			WebState.Current.CompatJobTracker = _compatJobTracker;
 
 			FileActions.OnFileFinishing += FileFinishing;
 			FileActions.OnFileFinished += FileFinished;
@@ -157,7 +157,7 @@ namespace XG.Plugin.Webserver
 		void StopCompat()
 		{
 			Nancy.Compat.SabnzbdModule.Handler = null;
-			Nancy.Helper.CompatJobTracker = null;
+			WebState.Current.CompatJobTracker = null;
 			if (_silentBotTimer != null)
 			{
 				_silentBotTimer.Dispose();

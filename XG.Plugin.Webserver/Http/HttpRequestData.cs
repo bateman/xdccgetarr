@@ -37,7 +37,7 @@ namespace XG.Plugin.Webserver.Http
 			QueryString = "";
 			Query = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 			Headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-			Cookies = new Dictionary<string, string>(StringComparer.Ordinal);
+			Cookies = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 			RouteValues = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 		}
 

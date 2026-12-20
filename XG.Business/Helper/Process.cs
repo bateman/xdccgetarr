@@ -76,6 +76,12 @@ namespace XG.Business.Helper
 
 				p.StandardInput.Close();
 				p.WaitForExit();
+				// tools write progress and warnings to the error output too: only the exit code tells
+				result = p.ExitCode == 0;
+				if (!result)
+				{
+					Log.Error("Run(" + Command + ", " + Arguments + ") exit code " + p.ExitCode);
+				}
 
 				p.OutputDataReceived -= OutputDataReceived;
 				p.ErrorDataReceived -= ErrorDataReceived;
@@ -96,7 +102,6 @@ namespace XG.Business.Helper
 				if (!String.IsNullOrWhiteSpace(Error))
 				{
 					Log.Error("Run(" + Command + ", " + Arguments + ") Error: " + Error);
-					result = false;
 				}
 			}
 

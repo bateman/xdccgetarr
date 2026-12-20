@@ -63,6 +63,7 @@ namespace XG.Plugin.Webserver.V1
 			Get["/system/status"] = _ => Run(Status);
 			Get["/health"] = _ => Run(() => Ok(Health.Check(WebHelper.Servers.All, WebHelper.ApiKeys.All, Folders())));
 			Get["/diskspace"] = _ => Run(() => Ok(Folders().Select(f => DiskSpace.Measure(f.Value, f.Key)).ToList()));
+			Get["/stats"] = _ => Run(ListStats);
 
 			Get["/servers"] = _ => Run(() => Ok(WebHelper.Servers.All.OrderBy(s => s.Name).Select(Map.Server).ToList()));
 			Post["/servers"] = _ => Run(AddServer);
@@ -178,6 +179,20 @@ namespace XG.Plugin.Webserver.V1
 				UptimeSeconds = (Int64)Math.Max(0, (DateTime.UtcNow - start).TotalSeconds),
 				Runtime = RuntimeName()
 			});
+		}
+
+		Response ListStats()
+		{
+			var query = Query();
+			DateTime from, to;
+			string error = Stats.ParseRange(Param(query, "from"), Param(query, "to"), DateTime.UtcNow, out from, out to);
+			if (error != null)
+			{
+				return Error(HttpStatusCode.BadRequest, error);
+			}
+			// none while XG_DB_IMPORT=dry-run keeps XG on db4o: no samples then
+			var samples = WebHelper.StatsSamples;
+			return Ok(Stats.Create(samples != null ? samples(from, to) : new List<global::XG.DB.Snapshot>(), from, to));
 		}
 
 		// the folders XG writes to, named as in the general settings: the parts of the downloads, the finished files

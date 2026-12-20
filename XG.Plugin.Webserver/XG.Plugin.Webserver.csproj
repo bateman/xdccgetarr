@@ -35,6 +35,7 @@
   <ItemGroup>
     <ProjectReference Include="..\XG.Business\XG.Business.csproj" />
     <ProjectReference Include="..\XG.Config\XG.Config.csproj" />
+    <ProjectReference Include="..\XG.DB\XG.DB.csproj" />
     <ProjectReference Include="..\XG.Extensions\XG.Extensions.csproj" />
     <ProjectReference Include="..\XG.Model\XG.Model.csproj" />
     <ProjectReference Include="..\XG.Plugin\XG.Plugin.csproj" />

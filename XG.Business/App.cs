@@ -49,6 +49,15 @@ namespace XG.Business
 
 		public bool ShutdownInProgress { get; private set; }
 
+		/// <summary>
+		/// The samples of the Stats page from aFrom to aTo (Job.StatsSampler); none while XG_DB_IMPORT=dry-run
+		/// keeps XG on db4o.
+		/// </summary>
+		public IList<Snapshot> StatsSamples(DateTime aFrom, DateTime aTo)
+		{
+			return _storage.Store != null ? _storage.Store.Snapshots(aFrom, aTo) : new List<Snapshot>();
+		}
+
 		#endregion
 
 		#region EVENTS

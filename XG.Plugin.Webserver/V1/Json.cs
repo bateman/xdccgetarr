@@ -45,7 +45,7 @@ namespace XG.Plugin.Webserver.V1
 				DateParseHandling = DateParseHandling.None,
 				NullValueHandling = NullValueHandling.Include
 			};
-			settings.Converters.Add(new StringEnumConverter { CamelCaseText = true });
+			settings.Converters.Add(new StringEnumConverter(new CamelCaseNamingStrategy()));
 			return settings;
 		}
 

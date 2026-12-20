@@ -225,10 +225,15 @@ RUNTIME = {"connected", "errorCode", "state", "queuePosition", "queueTime", "spe
 def rows(d, name):
     data = json.load(open(os.path.join(d, name + ".json"), encoding="utf-8"))
     records = data["records"] if isinstance(data, dict) else data
-    return [json.dumps({k: v for k, v in r.items() if k not in RUNTIME}, sort_keys=True) for r in records]
+    return [{k: v for k, v in r.items() if k not in RUNTIME} for r in records]
+def same_fields(before, after):
+    # fields the db4o build does not have yet (added to the API since, e.g. messageAfterConnect) are left out
+    return [json.dumps({k: v for k, v in a.items() if k in b}, sort_keys=True) for b, a in zip(before, after)]
 bad = False
 for name in ("servers", "channels", "bots", "packets", "files", "searches", "apikeys", "history"):
     before, after = rows(sys.argv[1], name), rows(sys.argv[2], name)
+    after = same_fields(before, after) if len(before) == len(after) else [json.dumps(a, sort_keys=True) for a in after]
+    before = [json.dumps(b, sort_keys=True) for b in before]
     if before != after:
         bad = True
         print("%s before:\n  %s\nafter:\n  %s" % (name, "\n  ".join(before), "\n  ".join(after)))

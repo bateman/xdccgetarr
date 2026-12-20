@@ -23,16 +23,11 @@
 //  Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 //  
 
-#if __MonoCS__
-using System.Threading;
-using Mono.Unix;
-using Mono.Unix.Native;
-#else
-using System.Runtime.InteropServices;
-#endif
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
 using log4net;
 using log4net.Appender;
 using log4net.Config;
@@ -46,75 +41,47 @@ namespace XG.Application
 {
 	class Programm
 	{
-#if !__MonoCS__
-		//http://stackoverflow.com/questions/4646827/on-exit-for-a-console-application
-		static bool ConsoleEventCallback(int eventType)
-		{
-			// http://msdn.microsoft.com/en-us/library/ms683242%28v=vs.85%29.aspx
-			// CTRL_C_EVENT = 0
-			// CTRL_BREAK_EVENT = 1
-			// CTRL_CLOSE_EVENT = 2
-			// CTRL_LOGOFF_EVENT = 5
-			// CTRL_SHUTDOWN_EVENT = 6
-			if (eventType == 0 || eventType == 2 || eventType == 6)
-			{
-				app.Shutdown(handler);
-			}
-			return false;
-		}
-		static ConsoleEventDelegate handler;
-		delegate bool ConsoleEventDelegate(int eventType);
-
-		[DllImport("kernel32.dll", SetLastError = true)]
-		static extern bool SetConsoleCtrlHandler(ConsoleEventDelegate callback, bool add);
-#endif
-
 		static App app;
+
+		// kept for the life of XG: a registration that is collected stops handling its signal
+		static readonly List<PosixSignalRegistration> Signals = new List<PosixSignalRegistration>();
+		static int _signalled;
+
+		[DllImport("libc", SetLastError = true)]
+		static extern uint geteuid();
+
+		/// <summary>
+		/// A stop (docker stop sends SIGTERM, Ctrl+C SIGINT; on Windows the console's close and
+		/// shutdown events): App.Shutdown, which stops the plugins, writes the store and exits with 0.
+		/// While XG is still opening its data, or waits after a FATAL, there is nothing to stop yet:
+		/// it exits with 1 at once. A second signal while XG stops is left to the runtime, which ends
+		/// the process.
+		/// </summary>
+		static void Stop(PosixSignalContext aContext)
+		{
+			if (Interlocked.Exchange(ref _signalled, 1) == 1)
+			{
+				return;
+			}
+			// XG ends the process itself, once it has stopped
+			aContext.Cancel = true;
+			string signal = aContext.Signal.ToString();
+			new Thread(() =>
+			{
+				if (app == null)
+				{
+					Environment.Exit(1);
+				}
+				app.Shutdown(signal);
+			}) { Name = "Shutdown" }.Start();
+		}
 
 		public static void Main(string[] args)
 		{
-#if !__MonoCS__
-			handler = new ConsoleEventDelegate(ConsoleEventCallback);
-			SetConsoleCtrlHandler(handler, true);
-#else
-			// http://stackoverflow.com/questions/6546509/detect-when-console-application-is-closing-killed
-			var signums = new[]
+			foreach (var signal in new[] { PosixSignal.SIGTERM, PosixSignal.SIGINT, PosixSignal.SIGQUIT })
 			{
-				Signum.SIGABRT,
-				Signum.SIGINT,
-				Signum.SIGKILL,
-				Signum.SIGQUIT,
-				Signum.SIGTERM,
-				Signum.SIGSTOP,
-				Signum.SIGTSTP
-			};
-
-			var signals = new List<UnixSignal>();
-			foreach (var signum in signums)
-			{
-				try
-				{
-					signals.Add(new UnixSignal(signum));
-				}
-				catch(Exception)
-				{
-					// ...
-				}
+				Signals.Add(PosixSignalRegistration.Create(signal, Stop));
 			}
-#if !DEBUG
-			new Thread (delegate ()
-			{
-				// Wait for a signal to be delivered
-				UnixSignal.WaitAny(signals.ToArray(), -1);
-				if (app == null)
-				{
-					// still opening its data, or waiting after a FATAL: nothing to stop yet
-					Environment.Exit(1);
-				}
-				app.Shutdown("UnixSignal");
-			}).Start();
-#endif
-#endif
 
 			// before anything is written to the data folder (xg.config below): a second XG on it would
 			// write its settings over those of the one that runs, then stop at the lock. App hands the
@@ -190,23 +157,12 @@ namespace XG.Application
 				root.Repository.Configured = true;
 			}
 
-#if __MonoCS__
-			PlatformID id = Environment.OSVersion.Platform;
 			// Don't allow running as root on Linux or Mac
-			try
+			if ((OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()) && geteuid() == 0)
 			{
-				if ((id == PlatformID.Unix || id == PlatformID.MacOSX) && new UnixUserInfo(UnixEnvironment.UserName).UserId == 0)
-				{
-					LogManager.GetLogger(typeof(Programm)).Fatal("Sorry, you can't run XG with these permissions. Safety first!");
-					Environment.Exit(-1);
-				}
+				LogManager.GetLogger(typeof(Programm)).Fatal("Sorry, you can't run XG with these permissions. Safety first!");
+				Environment.Exit(-1);
 			}
-			catch (ArgumentException)
-			{
-				// arch linux fix
-				// https://github.com/lformella/xdcc-grabscher/issues/36
-			}
-#endif
 
 			if (lockFailure != null)
 			{
@@ -237,7 +193,7 @@ namespace XG.Application
 		/// After a FATAL about its data: XG must not run without it, nor start empty over it. Docker
 		/// starts it again at once (restart: unless-stopped), so a cause that lasts would be a loop that
 		/// logs and exits every few seconds: wait first. A stop (SIGTERM) still ends it at once, through
-		/// the signal thread (app is null).
+		/// Stop (app is null).
 		/// </summary>
 		static void WaitAndExit()
 		{

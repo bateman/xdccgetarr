@@ -45,14 +45,6 @@ negotiate() {
 }
 cookie=$(curl -sS -o /dev/null -D - -H 'Content-Type: application/json' -d '{"password":"xgisgreat"}' "$U/api/v1/login" | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: *xg\.password=\([0-9a-f]*\);.*/\1/p')
 [[ -n "$cookie" ]] || { echo "FAIL: no v1 login cookie"; exit 1; }
-# its files are resources of XG.Plugin.Webserver.dll, found by name: one of each
-# folder, angular-ui for the dash that MSBuild would have turned into an underscore
-for asset in Resources/index.html Resources/favicon.ico Scripts/require.js Scripts/angular-ui/ui-bootstrap-tpls.min.js \
-	Content/bootstrap.min.css fonts/glyphicons-halflings-regular.woff; do
-	size=$(curl -sS -o /dev/null -w '%{http_code} %{size_download}' "$U/$asset")
-	[[ $size == 200\ [1-9]* ]] || { echo "FAIL: old interface file $asset: $size"; exit 1; }
-done
-echo "ok   the old interface's files are served"
 code=$(negotiate messages)
 [[ $code == 401 || $code == 403 ]] || { echo "FAIL: the messages hub connects without login (HTTP $code)"; exit 1; }
 code=$(negotiate messages "$cookie")

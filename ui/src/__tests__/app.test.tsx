@@ -1,10 +1,9 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes, createQueryClient } from 'App/App';
-import { formatUptime } from 'System/StatusPage';
 
 function mockApi(routes: Record<string, unknown>) {
   vi.stubGlobal(
@@ -49,7 +48,7 @@ describe('AppRoutes', () => {
     });
     renderAt('/system/status');
     expect(await screen.findByText('3.3.3.2')).toBeTruthy();
-    expect(screen.getByText('1d 2h 3m')).toBeTruthy();
+    expect(screen.getByText('1d 02:03:00')).toBeTruthy();
     expect(screen.getByText('Networks')).toBeTruthy();
   });
 
@@ -66,10 +65,37 @@ describe('AppRoutes', () => {
   });
 });
 
-describe('formatUptime', () => {
-  it('formats hours and days', () => {
-    expect(formatUptime(3660)).toBe('1h 1m');
-    expect(formatUptime(86400)).toBe('1d 0h 0m');
+describe('sidebar', () => {
+  const resizeTo = (width: number) =>
+    act(() => {
+      Object.defineProperty(window, 'innerWidth', { value: width, configurable: true, writable: true });
+      window.dispatchEvent(new Event('resize'));
+    });
+  const nav = () => screen.getByRole('navigation', { name: 'Main navigation' });
+
+  afterEach(() => resizeTo(1024));
+
+  it('opens over the page on a phone, closes again, and comes back on a wide window', async () => {
+    resizeTo(390);
+    mockApi({ '/auth': { loggedIn: true }, '/system/status': { version: '1', startTime: '2026-12-19T18:00:00Z', uptimeSeconds: 1 } });
+    renderAt('/system/status');
+    await screen.findByText('Uptime');
+    expect(nav().style.transform).toBe('translateX(-220px)');
+
+    fireEvent.click(screen.getByLabelText('Menu'));
+    expect(nav().style.transform).toBe('translateX(0px)');
+    fireEvent.click(screen.getByLabelText('Close'));
+    expect(nav().style.transform).toBe('translateX(-220px)');
+
+    // a click anywhere else closes it too
+    fireEvent.click(screen.getByLabelText('Menu'));
+    fireEvent.click(screen.getByText('Uptime'));
+    expect(nav().style.transform).toBe('translateX(-220px)');
+
+    // wider than a phone: beside the page again, without reloading
+    resizeTo(1440);
+    expect(nav().style.transform).toBe('');
+    expect(screen.queryByLabelText('Close')).toBeNull();
   });
 });
 

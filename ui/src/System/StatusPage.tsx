@@ -4,15 +4,9 @@ import FieldSet from 'Components/FieldSet';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
+import PageHeading from 'Components/Page/PageHeading';
+import formatTimeSpan from 'Utilities/Date/formatTimeSpan';
 import styles from './StatusPage.module.css';
-
-export function formatUptime(seconds: number) {
-  const days = Math.floor(seconds / 86400);
-  const hours = Math.floor((seconds % 86400) / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-
-  return days > 0 ? `${days}d ${hours}h ${minutes}m` : `${hours}h ${minutes}m`;
-}
 
 function StatusPage() {
   const { data, isLoading, error } = useSystemStatus();
@@ -20,6 +14,8 @@ function StatusPage() {
   return (
     <PageContent title="Status">
       <PageContentBody>
+        <PageHeading scope="System" title="Status" />
+
         {isLoading ? <LoadingIndicator /> : null}
         {error ? <div>Could not load the status: {error.message}</div> : null}
         {data ? (
@@ -36,7 +32,7 @@ function StatusPage() {
               <dt>Started</dt>
               <dd>{new Date(data.startTime).toLocaleString()}</dd>
               <dt>Uptime</dt>
-              <dd>{formatUptime(data.uptimeSeconds)}</dd>
+              <dd>{formatTimeSpan(data.uptimeSeconds)}</dd>
             </dl>
           </FieldSet>
         ) : null}

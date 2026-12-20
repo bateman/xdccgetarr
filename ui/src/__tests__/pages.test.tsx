@@ -1,12 +1,15 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes, createQueryClient } from 'App/App';
-import { formatBytes, formatDuration, formatSpeed, percent } from 'Utilities/Number/format';
+import { formatBytes, formatSpeed, percent } from 'Utilities/Number/format';
 
 type Handler = (method: string, path: string, body?: unknown) => unknown;
+
+// an answer that never comes: the change stays pending
+const NEVER = Symbol('never');
 
 function mockApi(handler: Handler) {
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
@@ -14,6 +17,7 @@ function mockApi(handler: Handler) {
     const method = init?.method ?? 'GET';
     if (path === '/auth') return new Response(JSON.stringify({ loggedIn: true }), { status: 200 });
     const result = handler(method, path, init?.body ? JSON.parse(String(init.body)) : undefined);
+    if (result === NEVER) return new Promise<Response>(() => {});
     return result === undefined
       ? new Response(JSON.stringify({ message: 'not found' }), { status: 404 })
       : new Response(JSON.stringify(result), { status: 200 });
@@ -57,10 +61,35 @@ describe('SearchPage', () => {
     const call = fetchMock.mock.calls.find(([url]) => String(url).startsWith('/api/v1/packets?'));
     expect(String(call?.[0])).toContain('term=example+2026');
 
+    const searches = () => fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/v1/packets?')).length;
+    const before = searches();
     fireEvent.click(screen.getByTitle('Download'));
     await vi.waitFor(() =>
       expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/v1/packets/p1' && init?.method === 'PUT')).toBe(true)
     );
+    // the packets again, for the icon of the one now queued
+    await vi.waitFor(() => expect(searches()).toBeGreaterThan(before));
+  });
+
+  it('spins only the row whose download is starting', async () => {
+    const other = { ...packet, guid: 'p2', id: 8, name: 'Example.2025.mkv' };
+    mockApi((method, path) => {
+      if (method === 'GET' && path.startsWith('/packets?')) {
+        return { page: 1, pageSize: 50, totalRecords: 2, records: [packet, other] };
+      }
+      if (method === 'PUT' && path === '/packets/p1') return NEVER;
+      return undefined;
+    });
+    renderAt('/');
+    fireEvent.change(await screen.findByLabelText('Search term'), { target: { value: 'example' } });
+    fireEvent.click(screen.getByText('Search known packets'));
+    const row = (name: string) => screen.getByText(name).closest('tr') as HTMLElement;
+    const button = (name: string) => within(row(name)).getByTitle('Download') as HTMLButtonElement;
+    await screen.findByText('Example.2026.mkv');
+
+    fireEvent.click(button('Example.2026.mkv'));
+    await vi.waitFor(() => expect(button('Example.2026.mkv').disabled).toBe(true));
+    expect(button('Example.2025.mkv').disabled).toBe(false);
   });
 
   it('asks the networks only when told to', async () => {
@@ -92,18 +121,67 @@ describe('QueuePage', () => {
     expect(await screen.findByText('Example.2026.mkv')).toBeTruthy();
     expect(screen.getByText('radarr')).toBeTruthy();
     expect(screen.getByText('2.0 KB/s')).toBeTruthy();
-    expect(screen.getByText('1m 30s')).toBeTruthy();
+    expect(screen.getByText('00:01:30')).toBeTruthy();
+  });
+
+  const files = [
+    { guid: 'f1', name: 'Example.2026.mkv', size: 1000, currentSize: 250, speed: 2048, timeMissing: 90, botName: 'EX|Film|01', state: 'downloading' },
+    { guid: 'f2', name: 'Example.Show.1x05.mkv', size: 1000, currentSize: 0, speed: 0, timeMissing: 0, botName: 'EX|Serie|01', state: 'incomplete' },
+  ];
+
+  it('removes a download only after the modal confirms it', async () => {
+    const fetchMock = mockApi((method, path) => {
+      if (method === 'GET' && path === '/files') return files;
+      if (method === 'DELETE' && path === '/files/f1') return {};
+      return undefined;
+    });
+    const deletes = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE');
+    renderAt('/activity/queue');
+    // a time not known yet
+    expect(await screen.findByText('-')).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText('Remove Example.2026.mkv from queue'));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Remove - Example.2026.mkv')).toBeTruthy();
+    expect(within(dialog).getByText("Are you sure you want to remove 'Example.2026.mkv' from the queue?")).toBeTruthy();
+    fireEvent.click(within(dialog).getByText('Cancel'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(deletes()).toHaveLength(0);
+
+    fireEvent.click(screen.getByLabelText('Remove Example.2026.mkv from queue'));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove' }));
+    await vi.waitFor(() => expect(deletes().map(([url]) => url)).toEqual(['/api/v1/files/f1']));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('spins only the row being removed', async () => {
+    mockApi((method, path) => {
+      if (method === 'GET' && path === '/files') return files;
+      if (method === 'DELETE' && path === '/files/f1') return NEVER;
+      return undefined;
+    });
+    renderAt('/activity/queue');
+    const button = (name: string) => screen.getByLabelText(`Remove ${name} from queue`) as HTMLButtonElement;
+    fireEvent.click(await screen.findByLabelText('Remove Example.2026.mkv from queue'));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove' }));
+    await vi.waitFor(() => expect(button('Example.2026.mkv').disabled).toBe(true));
+    expect(button('Example.Show.1x05.mkv').disabled).toBe(false);
+  });
+
+  it('says so when the queue is empty', async () => {
+    mockApi((method, path) => (method === 'GET' && path === '/files' ? [] : undefined));
+    renderAt('/activity/queue');
+    expect(await screen.findByText('Queue is empty')).toBeTruthy();
+    expect(screen.getByText('Activity ·')).toBeTruthy();
   });
 });
 
 describe('format', () => {
-  it('formats sizes, speeds, durations and percentages', () => {
+  it('formats sizes, speeds and percentages', () => {
     expect(formatBytes(512)).toBe('512 B');
     expect(formatBytes(1536)).toBe('1.5 KB');
     expect(formatBytes(undefined)).toBe('');
     expect(formatSpeed(0)).toBe('');
-    expect(formatDuration(3700)).toBe('1h 1m');
-    expect(formatDuration(0)).toBe('');
     expect(percent(5, 0)).toBe(0);
     expect(percent(50, 40)).toBe(100);
   });
@@ -120,11 +198,12 @@ describe('packet columns', () => {
 
 describe('HistoryPage', () => {
   it('shows finished jobs, with the reason of a failed one', async () => {
+    const now = new Date();
     const fetchMock = mockApi((method, path) =>
       method === 'GET' && path.startsWith('/history?')
         ? {
             page: 1, pageSize: 50, totalRecords: 2, records: [
-              { nzoId: 'a', name: 'Example.Show.1x01.mkv', category: 'sonarr', client: 'Sonarr', status: 'completed', size: 1073741824, completed: '2026-12-19T20:00:00Z' },
+              { nzoId: 'a', name: 'Example.Show.1x01.mkv', category: 'sonarr', client: 'Sonarr', status: 'completed', size: 1073741824, completed: now.toISOString() },
               { nzoId: 'b', name: 'Example.2026.mkv', category: 'radarr', client: null, status: 'failed', size: 0, completed: '2026-12-19T19:00:00Z', failMessage: 'The bot only offers passive DCC transfers' },
             ],
           }
@@ -138,6 +217,22 @@ describe('HistoryPage', () => {
     expect(screen.getByTitle('Failed')).toBeTruthy();
     expect(screen.getByText('The bot only offers passive DCC transfers')).toBeTruthy();
     expect(String(fetchMock.mock.calls.find(([url]) => String(url).startsWith('/api/v1/history'))?.[0])).toContain('page=1');
+    // finished today: the time only, the whole date in the tooltip
+    expect(screen.getByText('Date')).toBeTruthy();
+    const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    expect(screen.getByText(time).getAttribute('title')).toContain(String(now.getFullYear()));
+  });
+
+  it('reads the history again on Refresh', async () => {
+    const fetchMock = mockApi((method, path) =>
+      method === 'GET' && path.startsWith('/history?') ? { page: 1, pageSize: 50, totalRecords: 0, records: [] } : undefined
+    );
+    const reads = () => fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/v1/history')).length;
+    renderAt('/activity/history');
+    expect(await screen.findByText('No history found')).toBeTruthy();
+    const before = reads();
+    fireEvent.click(screen.getByTitle('Refresh'));
+    await vi.waitFor(() => expect(reads()).toBe(before + 1));
   });
 });
 
@@ -160,6 +255,21 @@ describe('EventsPage', () => {
     expect(screen.getByText('Packet is complete')).toBeTruthy();
     expect(screen.getByText('Example.2026.mkv (EX|Film|01)')).toBeTruthy();
     expect(screen.getByText('Something new')).toBeTruthy();
+    // the time right after the level icon, as Sonarr's events
+    const cells = screen.getByText('Packet is complete').closest('tr')?.querySelectorAll('td');
+    expect(cells?.[1].getAttribute('title')).toMatch(/2026 \d\d:\d\d$/);
+  });
+
+  it('says so when nothing happened, and reads again on Refresh', async () => {
+    const fetchMock = mockApi((method, path) =>
+      method === 'GET' && path.startsWith('/notifications?') ? { page: 1, pageSize: 50, totalRecords: 0, records: [] } : undefined
+    );
+    const reads = () => fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/v1/notifications')).length;
+    renderAt('/system/events');
+    expect(await screen.findByText('No events found')).toBeTruthy();
+    const before = reads();
+    fireEvent.click(screen.getByTitle('Refresh'));
+    await vi.waitFor(() => expect(reads()).toBe(before + 1));
   });
 });
 
@@ -241,6 +351,24 @@ describe('ApiKeysPage', () => {
       expect(JSON.parse(String(post?.[1]?.body))).toEqual({ name: 'Radarr' });
     });
   });
+
+  it('deletes a key after the modal warns what stops working', async () => {
+    const fetchMock = mockApi((method, path) => {
+      if (path === '/apikeys' && method === 'GET') return apiKeys;
+      if (path === '/apikeys/k1' && method === 'DELETE') return {};
+      return undefined;
+    });
+    renderAt('/settings/apikeys');
+    fireEvent.click((await screen.findAllByTitle('Delete'))[0]);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Delete API Key')).toBeTruthy();
+    expect(within(dialog).getByText(/'Prowlarr'\? What uses it can no longer log in\./)).toBeTruthy();
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await vi.waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/v1/apikeys/k1' && init?.method === 'DELETE')).toBe(true)
+    );
+  });
 });
 
 const server = { guid: 's1', name: 'irc.example.org', port: 6667, enabled: true, connected: true, channelCount: 2 };
@@ -303,15 +431,18 @@ describe('ChannelsPage', () => {
       if (path === '/channels/c2' && method === 'DELETE') return {};
       return undefined;
     });
-    const confirm = vi.fn(() => false);
-    vi.stubGlobal('confirm', confirm);
     renderAt('/networks/s1');
+    // the server in the heading, as Sonarr's pages name what they show
+    expect(await screen.findByText('irc.example.org:6667', { exact: false })).toBeTruthy();
     fireEvent.click((await screen.findAllByTitle('Delete'))[1]);
-    expect(confirm).toHaveBeenCalledWith('Leave and delete the channel #example-vip?');
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Delete Channel')).toBeTruthy();
+    expect(within(dialog).getByText("Are you sure you want to leave and delete the channel '#example-vip'?")).toBeTruthy();
+    fireEvent.click(within(dialog).getByText('Cancel'));
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
 
-    confirm.mockReturnValue(true);
     fireEvent.click(screen.getAllByTitle('Delete')[1]);
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
     await vi.waitFor(() =>
       expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/v1/channels/c2' && init?.method === 'DELETE')).toBe(true)
     );

@@ -51,6 +51,13 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
     await shot(route.slice(1).replaceAll('/', '-'));
   }
 
+  // a confirmation, as every removal and deletion asks for one
+  await page.goto(base + '/activity/queue');
+  await page.click('button[aria-label^="Remove "]');
+  await page.waitForSelector('[role=dialog]');
+  await shot('queue-remove');
+  await page.click('[role=dialog] >> text=Cancel');
+
   if (phone) {
     await page.click('#sidebar-toggle-button');
     await page.waitForTimeout(300);

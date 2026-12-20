@@ -1,7 +1,9 @@
 // English strings of the components taken from Sonarr (its Localization/Core/en.json, GPL-3.0-or-later)
 const strings: Record<string, string> = {
   "Close": "Close",
+  "Error": "Error",
   "ErrorLoadingContent": "There was an error loading this content",
+  "ErrorLoadingItem": "There was an error loading this item",
   "ErrorLoadingPage": "There was an error loading this page",
   "FilterContains": "contains",
   "FilterDoesNotContain": "does not contain",
@@ -23,6 +25,7 @@ const strings: Record<string, string> = {
   "FilterNotInLast": "not in the last",
   "FilterNotInNext": "not in the next",
   "FilterStartsWith": "starts with",
+  "More": "More",
   "PagerGoToFirstPage": "Go to first page",
   "PagerGoToLastPage": "Go to last page",
   "PagerGoToNextPage": "Go to next page",

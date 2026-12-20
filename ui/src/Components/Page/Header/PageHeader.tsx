@@ -1,5 +1,6 @@
 // Based on Sonarr's Components/Page/Header/PageHeader.tsx (GPL-3.0-or-later),
 // modified for XDCCGetarr on 2026-12-19: no search box, no tools menu, a logout button.
+// modified for XDCCGetarr on 2026-12-20: the logout button is a chip like Sonarr's menu buttons.
 import React from 'react';
 import { useLogout } from 'Api/hooks';
 import IconButton from 'Components/Link/IconButton';
@@ -34,6 +35,7 @@ function PageHeader({ onSidebarToggle }: PageHeaderProps) {
 
       <div className={styles.right}>
         <IconButton
+          className={styles.menuButton}
           name={icons.LOGOUT}
           aria-label="Log out"
           title="Log out"

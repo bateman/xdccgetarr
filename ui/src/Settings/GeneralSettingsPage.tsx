@@ -13,6 +13,7 @@ import Button from 'Components/Link/Button';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
+import PageHeading from 'Components/Page/PageHeading';
 import { kinds } from 'Helpers/Props';
 import styles from './Settings.module.css';
 
@@ -290,8 +291,10 @@ function GeneralSettingsPage() {
   return (
     <PageContent title="General Settings">
       <PageContentBody>
+        <PageHeading scope="Settings" title="General" />
+
         {isLoading ? <LoadingIndicator /> : null}
-        {error ? <Alert kind={kinds.DANGER}>Could not load the settings: {error.message}</Alert> : null}
+        {error ? <Alert kind={kinds.DANGER}>Unable to load General settings</Alert> : null}
         {data ? <ConfigForm config={data} /> : null}
       </PageContentBody>
     </PageContent>

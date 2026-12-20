@@ -13,8 +13,10 @@ import Button from 'Components/Link/Button';
 import IconButton from 'Components/Link/IconButton';
 import Link from 'Components/Link/Link';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
+import ConfirmModal from 'Components/Modal/ConfirmModal';
 import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
+import PageHeading from 'Components/Page/PageHeading';
 import SectionHeading from 'Components/SectionHeading';
 import Column from 'Components/Table/Column';
 import Table from 'Components/Table/Table';
@@ -158,14 +160,17 @@ function NetworksPage() {
   const remove = useDeleteServer();
   const [name, setName] = useState('');
   const [port, setPort] = useState('');
+  const [toDelete, setToDelete] = useState<Server | null>(null);
 
   const handleToggle = (server: Server) =>
     setEnabled.mutate({ guid: server.guid, enabled: !server.enabled });
 
-  const handleDelete = (server: Server) => {
-    if (window.confirm(`Delete the server ${server.name} and its channels?`)) {
-      remove.mutate(server.guid);
+  const handleDeleteConfirmed = () => {
+    if (toDelete) {
+      remove.mutate(toDelete.guid);
     }
+
+    setToDelete(null);
   };
 
   const handleAdd = (event: FormEvent) => {
@@ -187,6 +192,8 @@ function NetworksPage() {
   return (
     <PageContent title="Networks">
       <PageContentBody>
+        <PageHeading scope="XDCC" title="Networks" />
+
         <form className={styles.addForm} onSubmit={handleAdd}>
           <input
             className={styles.nameInput}
@@ -239,7 +246,7 @@ function NetworksPage() {
                   server={server}
                   isSaving={setEnabled.isPending || remove.isPending}
                   onToggle={handleToggle}
-                  onDelete={handleDelete}
+                  onDelete={setToDelete}
                 />
               ))}
             </TableBody>
@@ -248,6 +255,16 @@ function NetworksPage() {
 
         <NetworkDefinitions />
       </PageContentBody>
+
+      <ConfirmModal
+        isOpen={!!toDelete}
+        kind={kinds.DANGER}
+        title="Delete Server"
+        message={`Are you sure you want to delete the server '${toDelete?.name ?? ''}' and its channels?`}
+        confirmLabel="Delete"
+        onConfirm={handleDeleteConfirmed}
+        onCancel={() => setToDelete(null)}
+      />
     </PageContent>
   );
 }

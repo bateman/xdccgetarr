@@ -17,8 +17,8 @@ The `UI` workflow runs the same checks and keeps screenshots of every page
 
 ## Code from Sonarr
 
-The components, styles and helpers under `src/Components`, `src/Helpers`,
-`src/Styles` and `src/Utilities` come from the frontend of
+The components, styles and helpers under `src/Components`, `src/Content`,
+`src/Helpers`, `src/Styles` and `src/Utilities` come from the frontend of
 [Sonarr](https://github.com/Sonarr/Sonarr) (`frontend/src`, branch `develop`,
 commit `5c6c271fdabaf3f6dda17511672f1f2ad7596ec5`), as does
 `postcss.config.cjs`.
@@ -31,3 +31,8 @@ Files changed for XDCCGetarr say so in a comment at their top, with the date.
 The rest is XDCCGetarr's own code. All of it is distributed under the
 GNU General Public License, version 3 or later (`../LICENSE`). The Sonarr name
 and logo are not used.
+
+The fonts Sonarr uses, Inter, Fraunces and JetBrains Mono, are the woff2 files of
+the `@fontsource` packages (`src/Content/Fonts/fonts.css`), under the SIL Open
+Font License 1.1. XG serves them itself: the interface fetches nothing from
+elsewhere.

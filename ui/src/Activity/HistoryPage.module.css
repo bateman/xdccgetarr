@@ -11,10 +11,6 @@
   white-space: normal;
 }
 
-.empty {
-  color: var(--inkMuted);
-}
-
 @media (--breakpointSmall) {
   .message {
     min-width: 0;

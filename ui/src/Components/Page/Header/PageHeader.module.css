@@ -1,4 +1,5 @@
-/* modified for XDCCGetarr on 2026-12-19: on phones the menu button comes first, the name stays and the logout button goes right (there is no search box). */
+/* modified for XDCCGetarr on 2026-12-19: the name stays on phones and the logout button goes right (there is no search box). */
+/* modified for XDCCGetarr on 2026-12-20: the menu button after the name again, as in Sonarr; the logout button is the 34px chip of Sonarr's PageHeaderActionsMenu (.menuButton). */
 .header {
   display: flex;
   align-items: center;
@@ -100,6 +101,25 @@
   fill: currentColor;
 }
 
+/* Sonarr's PageHeaderActionsMenu.module.css */
+.menuButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--chipSize);
+  height: var(--chipSize);
+  border-radius: 6px;
+  color: var(--pageHeaderMutedColor);
+  transition:
+    color var(--transitionSmooth),
+    background-color var(--transitionSmooth);
+
+  &:hover {
+    background-color: var(--pageHeaderHoverBackgroundColor);
+    color: var(--pageHeaderColor);
+  }
+}
+
 @media (--sidebarCollapsible) {
   .logoContainer {
     flex: 0 0 auto;
@@ -107,7 +127,6 @@
 
   .sidebarToggleContainer {
     display: flex;
-    order: -1;
   }
 }
 
@@ -119,7 +138,7 @@
   }
 
   .logoContainer {
-    padding-left: 0;
+    padding-left: 16px;
   }
 
   .donate {

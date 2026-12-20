@@ -24,6 +24,7 @@
 //  
 
 using System;
+using System.Collections.Generic;
 using XG.Model.Domain;
 
 namespace XG.Plugin.Webserver.Nancy
@@ -39,5 +40,7 @@ namespace XG.Plugin.Webserver.Nancy
 		public static Notifications Notifications { get; set; }
 		public static global::XG.Plugin.Webserver.Compat.Sabnzbd.CompatJobTracker CompatJobTracker { get; set; }
 		public static DateTime StartTime { get; set; }
+		/// <summary>the samples of the Stats page from, to; null without the store</summary>
+		public static Func<DateTime, DateTime, IList<global::XG.DB.Snapshot>> StatsSamples { get; set; }
 	}
 }

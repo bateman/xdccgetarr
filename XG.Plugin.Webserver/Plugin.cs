@@ -50,6 +50,11 @@ namespace XG.Plugin.Webserver
 
 		static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(Plugin));
 
+		/// <summary>
+		/// The samples of the Stats page from, to (App.StatsSamples).
+		/// </summary>
+		public Func<DateTime, DateTime, IList<global::XG.DB.Snapshot>> StatsSamples { get; set; }
+
 		SHA256Managed _sha256 = new SHA256Managed();
 
 		#endregion
@@ -83,6 +88,7 @@ namespace XG.Plugin.Webserver
 			Nancy.Helper.PasswortHash = passwortHash;
 			Nancy.Helper.Notifications = Notifications;
 			Nancy.Helper.StartTime = DateTime.UtcNow;
+			Nancy.Helper.StatsSamples = StatsSamples;
 
 			var options = new StartOptions("http://*:" + Settings.Default.WebserverPort)
 			{

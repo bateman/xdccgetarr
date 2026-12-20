@@ -177,6 +177,49 @@ function channelMessage(body) {
   return { value: message.trim() ? message : null };
 }
 
+// The Stats page's samples (GET /stats), every 5 minutes for the last 35 days: XG was
+// off for 3 hours last night and for 2 days two weeks ago; irc.example-net.it was down
+// for 2.5 hours this morning and is down again now (as /health says); irc.example-old.net
+// was enabled until 10 days ago
+const STATS_INTERVAL = 300;
+const stats = (() => {
+  const step = STATS_INTERVAL * 1000;
+  const now = Math.floor(Date.now() / step) * step;
+  const hours = (h) => h * 3600 * 1000;
+  const off = [[now - hours(15), now - hours(12)], [now - hours(24 * 15), now - hours(24 * 13)]];
+  let seed = 7;
+  const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const samples = [];
+  for (let time = now - hours(24 * 35); time <= now; time += step) {
+    if (off.some(([start, end]) => time > start && time < end)) continue;
+    const ago = now - time;
+    const hour = new Date(time).getHours();
+    // downloads come in bursts, more in the evening: a few MB/s while one runs
+    const busy = random() < (hour >= 18 || hour < 1 ? 0.55 : 0.25);
+    const bytesReceived = busy ? Math.round((0.8 + random() * 3.2) * 1_000_000 * STATS_INTERVAL) : random() < 0.3 ? Math.round(random() * 40_000_000) : 0;
+    const networks = [
+      { guid: 's1', name: 'irc.example-files.org', connected: !(ago > hours(30) && ago < hours(30.4)) },
+      { guid: 's2', name: 'irc.example-net.it', connected: !((ago > hours(4.5) && ago < hours(7)) || ago < hours(0.8)) },
+    ];
+    if (ago > hours(24 * 10)) networks.push({ guid: 's3', name: 'irc.example-old.net', connected: true });
+    const days = (hours(24 * 35) - ago) / hours(24);
+    samples.push({
+      time: new Date(time).toISOString().replace('.000Z', 'Z'),
+      bytesReceived,
+      botsOnline: Math.round(46 + 6 * Math.sin(time / hours(5)) + random() * 4) - (networks[1].connected ? 0 : 9),
+      packets: Math.round(3800 + days * 14 + 60 * Math.sin(time / hours(9))),
+      networks,
+    });
+  }
+  return samples;
+})();
+
+// unix seconds or an ISO date, as XG reads them (V1/Stats.cs)
+function statsTime(value) {
+  if (/^\d+$/.test(value)) return Number(value) * 1000;
+  return value.length >= 10 && /^\d/.test(value) ? Date.parse(/[zZ]|[+-]\d\d:\d\d$/.test(value) ? value : `${value}Z`) : NaN;
+}
+
 function paged(records, params, sortKey, sortDirection = 'descending') {
   const page = Number(params.get('page') ?? 1);
   const pageSize = Number(params.get('pageSize') ?? 50);
@@ -224,6 +267,16 @@ export function fixtures(method, route, body) {
       { path: config.tempPath, label: 'Temporary Folder', freeSpace: 14_200_000_000, totalSpace: 250_000_000_000 },
       { path: config.readyPath, label: 'Download Folder', freeSpace: 1_610_000_000_000, totalSpace: 11_900_000_000_000 },
     ];
+  }
+  if (method === 'GET' && path === '/stats') {
+    const to = params.get('to') ? statsTime(params.get('to')) : Date.now();
+    const from = params.get('from') ? statsTime(params.get('from')) : to - 24 * 3600 * 1000;
+    if (Number.isNaN(to)) return { status: 400, message: 'to must be unix seconds or an ISO 8601 date' };
+    if (Number.isNaN(from)) return { status: 400, message: 'from must be unix seconds or an ISO 8601 date' };
+    if (from > to) return { status: 400, message: 'from must not be after to' };
+    if (to - from > 35 * 24 * 3600 * 1000) return { status: 400, message: 'the range must not be longer than 35 days' };
+    const samples = stats.filter((s) => Date.parse(s.time) >= from && Date.parse(s.time) <= to);
+    return { from: new Date(from).toISOString(), to: new Date(to).toISOString(), intervalSeconds: STATS_INTERVAL, samples };
   }
   if (method === 'GET' && path === '/servers') return servers.map(withCount);
   if (method === 'POST' && path === '/servers') {

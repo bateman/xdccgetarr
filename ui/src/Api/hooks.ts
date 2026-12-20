@@ -8,6 +8,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { api, query } from './client';
+import { rangeBounds, StatsRange } from 'System/Stats/statsData';
 import {
   ApiKey,
   Bot,
@@ -23,6 +24,7 @@ import {
   Release,
   SavedSearch,
   Server,
+  Stats,
   SystemStatus,
   XgConfig,
   XgFile,
@@ -80,6 +82,24 @@ export function useDiskSpace() {
   return useQuery({
     queryKey: ['diskspace'],
     queryFn: () => api<DiskSpace[]>('GET', '/diskspace'),
+  });
+}
+
+// The samples of a range up to now, with the bounds they were asked for; a new one
+// comes every 5 minutes
+export function useStats(range: StatsRange) {
+  return useQuery({
+    queryKey: ['stats', range],
+    queryFn: async () => {
+      const bounds = rangeBounds(range, Date.now());
+      const search = query({ from: Math.floor(bounds.from / 1000), to: Math.floor(bounds.to / 1000) });
+      const stats = await api<Stats>('GET', `/stats${search}`);
+
+      return { bounds, stats };
+    },
+    placeholderData: (previous) => previous,
+    // a new sample every 5 minutes; week and month (a few MB) are asked again only hourly
+    refetchInterval: range === 'day' ? 5 * 60 * 1000 : 60 * 60 * 1000,
   });
 }
 

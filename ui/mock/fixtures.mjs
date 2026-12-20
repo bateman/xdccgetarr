@@ -152,6 +152,7 @@ const config = {
   bindAddress: '*', urlBase: '', instanceName: 'XDCCGetarr',
   authenticationMethod: 'forms', authenticationRequired: 'enabled',
   trustedNetworks: ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.0/8', '::1/128', 'fc00::/7', 'fe80::/10'],
+  trustedHostNames: [],
   allowedNetworks: [],
   // the browser as XG sees it, behind no proxy
   clientAddress: '192.168.1.20', proxyAddress: null,
@@ -168,6 +169,23 @@ function inNetworks(address, networks) {
   });
 }
 
+const hostNamesWarning = (names) =>
+  `The login is no longer asked from the Trusted Networks under ${names.join(', ')} either: a page of any site that gets such a name pointed at XG gets in without a password from there. List only names whose DNS you control.`;
+
+// as XG (HostName): exact names with a dot, no address, port or wildcard; at most 20
+function trustedHostNames(body) {
+  const names = body?.trustedHostNames;
+  if (names === undefined || names === null) return {};
+  if (!Array.isArray(names) || names.length > 20 || names.some((n) => typeof n !== 'string')) {
+    return { status: 400, message: 'trustedHostNames must be a list of at most 20 strings' };
+  }
+  const normalized = [...new Set(names.map((n) => n.trim().replace(/\.$/, '').toLowerCase()).filter(Boolean))];
+  const label = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+  const wrong = normalized.find((n) => n.length > 253 || !n.includes('.') || !n.split('.').every((l) => label.test(l)) || /^\d+$/.test(n.split('.').pop()) || n.endsWith('.localhost'));
+  if (wrong !== undefined) return { status: 400, message: `trustedHostNames: '${wrong}' is not a host name like xg.home.lan` };
+  return { value: normalized };
+}
+
 // as XG (SecurityChange): what must be confirmed before a security change is saved
 function securityWarnings(next) {
   const warnings = [];
@@ -182,6 +200,10 @@ function securityWarnings(next) {
   }
   if (next.authenticationMethod !== 'external' && next.authenticationRequired === 'disabledForTrustedNetworks' && config.authenticationRequired !== 'disabledForTrustedNetworks') {
     warnings.push(`Authentication is no longer required from the Trusted Networks: anyone in ${next.trustedNetworks.join(', ')} uses XG without a password.`);
+    if (next.trustedHostNames.length > 0) warnings.push(hostNamesWarning(next.trustedHostNames));
+  } else if (next.authenticationMethod !== 'external' && next.authenticationRequired === 'disabledForTrustedNetworks') {
+    const added = next.trustedHostNames.filter((name) => !config.trustedHostNames.includes(name));
+    if (added.length > 0) warnings.push(hostNamesWarning(added));
   }
   return warnings;
 }
@@ -430,6 +452,9 @@ export function fixtures(method, route, body) {
   if (method === 'PUT' && path === '/config') {
     // as XG: the file handlers and the flags are not changed, an empty password keeps the old one
     const { fileHandlers, ircPasswordSet, ircPassword, clientAddress, proxyAddress, confirm, ...rest } = body ?? {};
+    const hostNames = trustedHostNames(body);
+    if (hostNames.status) return hostNames;
+    if (hostNames.value) rest.trustedHostNames = hostNames.value;
     const warnings = securityWarnings({ ...config, ...rest });
     if (warnings.length > 0 && !confirm) {
       return { status: 400, body: { message: 'Confirm these changes with confirm: true: ' + warnings.join(' '), confirmationRequired: true, changes: warnings } };

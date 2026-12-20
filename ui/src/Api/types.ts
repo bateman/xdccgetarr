@@ -211,6 +211,8 @@ export interface XgConfig {
   authenticationMethod: AuthenticationMethod;
   authenticationRequired: AuthenticationRequired;
   trustedNetworks: string[];
+  // names besides addresses, localhost and names without dots under which the trusted networks skip the login
+  trustedHostNames: string[];
   // empty: every network
   allowedNetworks: string[];
   // this browser as XG sees it, and the trusted proxy that named it

@@ -928,7 +928,7 @@ const config = {
   useWebserver: true, webserverPort: 5556, maxDownloads: 3,
   bindAddress: '*', urlBase: '', instanceName: 'XDCCGetarr',
   authenticationMethod: 'forms', authenticationRequired: 'enabled',
-  trustedNetworks: ['10.0.0.0/8', '192.168.0.0/16', '127.0.0.0/8'], allowedNetworks: [],
+  trustedNetworks: ['10.0.0.0/8', '192.168.0.0/16', '127.0.0.0/8'], trustedHostNames: [] as string[], allowedNetworks: [],
   clientAddress: '203.0.113.5', proxyAddress: '127.0.0.1',
 };
 
@@ -1148,6 +1148,50 @@ describe('GeneralSettingsPage', () => {
     fireEvent.change(screen.getByLabelText('Trusted Networks'), { target: { value: '10.0.0.0/8 192.168.0.0/16,127.0.0.0/8' } });
     fireEvent.change(allowed, { target: { value: '' } });
     expect(save().textContent).toBe('No Changes');
+  });
+
+  it('shows the Trusted Host Names only while the trusted networks skip the login', async () => {
+    const fetchMock = mockApi(configApi);
+    renderAt('/settings/general');
+    const required = (await screen.findByLabelText('Authentication Required')) as HTMLSelectElement;
+    expect(screen.queryByLabelText('Trusted Host Names')).toBeNull();
+
+    fireEvent.change(required, { target: { value: 'disabledForTrustedNetworks' } });
+    const names = screen.getByLabelText('Trusted Host Names') as HTMLInputElement;
+    expect(names.value).toBe('');
+    expect(screen.getByText(/List only names whose DNS you control/)).toBeTruthy();
+
+    // a port, a wildcard, an address: named under the field, nothing saved
+    for (const [value, error] of [
+      ['xg.home.lan:8080', 'Not a host name like xg.home.lan: xg.home.lan:8080'],
+      ['*.home.lan', 'Not a host name like xg.home.lan: *.home.lan'],
+      ['xg.home.lan, 192.168.1.10', 'An address skips the login already: 192.168.1.10'],
+      ['nas', 'A name without dots or localhost skips the login already: nas'],
+    ]) {
+      fireEvent.change(names, { target: { value } });
+      expect(screen.getByText(error)).toBeTruthy();
+      expect(save().disabled).toBe(true);
+    }
+    fireEvent.change(names, { target: { value: Array.from({ length: 21 }, (_, i) => `h${i}.lan`).join(', ') } });
+    expect(screen.getByText('At most 20 names')).toBeTruthy();
+
+    // hidden again: its error no longer keeps Save disabled, and it is not sent
+    fireEvent.change(required, { target: { value: 'enabled' } });
+    expect(screen.queryByLabelText('Trusted Host Names')).toBeNull();
+    expect(save().textContent).toBe('No Changes');
+    fireEvent.change(screen.getByLabelText('Authentication'), { target: { value: 'external' } });
+    expect(screen.queryByLabelText('Trusted Host Names')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Authentication'), { target: { value: 'forms' } });
+
+    // its select is a new one after External
+    fireEvent.change(screen.getByLabelText('Authentication Required'), { target: { value: 'disabledForTrustedNetworks' } });
+    fireEvent.change(screen.getByLabelText('Trusted Host Names'), { target: { value: 'XG.Home.Lan., nas.local' } });
+    fireEvent.click(save());
+    await vi.waitFor(() =>
+      expect(bodies(fetchMock, '/config', 'PUT')).toEqual([
+        { authenticationRequired: 'disabledForTrustedNetworks', trustedHostNames: ['xg.home.lan', 'nas.local'] },
+      ])
+    );
   });
 
   it('asks once, listing what XG says will change, before a security change that needs it', async () => {

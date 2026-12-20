@@ -15,10 +15,10 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
   page.on('pageerror', (error) => { console.error(error); process.exitCode = 1; });
   const shot = async (name) => {
     // two frames after the last change: taken right after a click, a screenshot can
-    // still show the page as it was before it
+    // still show the page as it was before it; transitions shown at their end
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     // a phone shows one screen at a time; the check below still covers the whole page
-    await page.screenshot({ path: `${out}/${scheme}-${name}.png`, fullPage: !phone });
+    await page.screenshot({ path: `${out}/${scheme}-${name}.png`, fullPage: !phone, animations: 'disabled' });
     if (!phone) {
       return;
     }

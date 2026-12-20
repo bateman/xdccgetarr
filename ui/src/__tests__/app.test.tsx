@@ -140,8 +140,8 @@ describe('changes', () => {
       vi.fn(async (url: string, init?: RequestInit) => {
         const path = url.replace('/api/v1', '');
         if (path === '/auth') return new Response(JSON.stringify({ loggedIn: true }), { status: 200 });
-        // only the change finds the cookie expired, not the other reads of the page
-        if (path === '/networks' || path === '/channels?server=a') return new Response('[]', { status: 200 });
+        // only the change finds the cookie expired, not the other reads of the page (the sidebar's health too)
+        if (path === '/networks' || path === '/channels?server=a' || path === '/health') return new Response('[]', { status: 200 });
         if (path === '/servers' && init?.method !== 'PUT') {
           return new Response(
             JSON.stringify([{ guid: 'a', name: 'irc.example.org', port: 6667, enabled: true, connected: true, channelCount: 1 }]),

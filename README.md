@@ -491,12 +491,6 @@ XG is an old application. Since 4.0 its web stack is ASP.NET Core (Kestrel, Sign
 
 For normal use, keep it accessible only on a trusted LAN. If remote access is required, place it behind an appropriately secured reverse proxy with authentication and TLS.
 
-## Known issues
-
-### WebSockets
-
-Before 4.0, the SignalR 2 stack on Mono had no working WebSockets and XG used long polling. ASP.NET Core SignalR offers WebSockets, Server-Sent Events and long polling; the client picks.
-
 ## Release naming
 
 Application version:
@@ -505,11 +499,7 @@ Application version:
 4.0.0.0
 ```
 
-Compatibility release/tag:
-
-```text
-v3.3.3.2-mono2026
-```
+Image tags are `<version>-<commit>`, for example `4.0.0.0-45e1fe3`; `latest` follows `mono-2026`. The last upstream release, `v3.3.3.2-mono2026`, is where this fork started.
 
 ## Original project
 
@@ -525,7 +515,7 @@ XG, called __X__dcc __G__rabscher, is a XDCC download manager. Grabscher is the 
 # What makes it special?
 XG is just a command line app which connects to one or multiple IRC networks and handles the whole network communication. The IRC servers, channels, bots and packets are presented within a nice and stylish web frontend. There you can search and download packets.
 
-You can run XG on every machine that supports C# / Mono - even root servers without x(org), or an old weak pc running linux without a monitor - and control your downloads with your browser from everywhere. You don't have to keep a big PC running, but just a small download box which handles all the IRC stuff.
+You can run XG on every machine that runs .NET 10 (Linux, Windows, macOS; the image is for amd64 and arm64) - even root servers without x(org), or an old weak pc running linux without a monitor - and control your downloads with your browser from everywhere. You don't have to keep a big PC running, but just a small download box which handles all the IRC stuff.
 
 
 # How do i use it?
@@ -645,20 +635,11 @@ Because XG changed some internal routines you can safely delete the following fi
 
 # Running XG
 
-## On Windows
-You need at least .net 4.5.
+The [Docker image](#docker) is the supported way. Without Docker, XG needs the **ASP.NET Core 10 runtime** (`aspnet-runtime-10.0` on Debian and Ubuntu, or from Microsoft):
 
-## On Linux with Mono
-You need at least mono 3.x because some needed libs are running on .net 4.5 wich is not supported in earlier versions.
-
-If you are using Debian / Ubuntu, take a look here to get newer mono packages:
-
-> http://mono-project.com/DistroPackages/Debian
-
-### Needed packets / libs
-* mono-complete
-
-#### Install command for Debian / Ubuntu to copy paste:
 ```bash
-sudo apt-get install mono-complete
+dotnet publish XG.Application/XG.Application.csproj -c Release -o xg
+dotnet xg/XG.Application.dll
 ```
+
+XG refuses to run as root. Its data goes to `$XDG_CONFIG_HOME/XG/`, or `~/.config/XG/` when that is not set.

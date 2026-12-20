@@ -61,6 +61,13 @@ namespace XG.DB
 			try
 			{
 				connection.Open();
+				// the journal in memory: BEGIN EXCLUSIVE would otherwise leave an empty xg.lock-journal
+				// next to the lock while XG runs. One statement per command (see Storage).
+				using (var command = connection.CreateCommand())
+				{
+					command.CommandText = "PRAGMA journal_mode = MEMORY";
+					command.ExecuteNonQuery();
+				}
 				// takes the exclusive lock without writing anything, and keeps it until the connection
 				// closes (rolled back then)
 				using (var command = connection.CreateCommand())

@@ -54,6 +54,14 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
     await shot(route.slice(1).replaceAll('/', '-'));
   }
 
+  // a phone shows the top of the status page only: its disk space and about too
+  if (phone) {
+    await page.goto(base + '/system/status');
+    await page.waitForLoadState('networkidle');
+    await page.getByText('Disk Space', { exact: true }).evaluate((legend) => legend.scrollIntoView({ block: 'start' }));
+    await shot('system-status-more');
+  }
+
   // a confirmation, as every removal and deletion asks for one
   await page.goto(base + '/activity/queue');
   await page.click('button[aria-label^="Remove "]');

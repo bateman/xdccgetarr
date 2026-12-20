@@ -154,6 +154,20 @@ export function fixtures(method, route, body) {
   if (method === 'GET' && path === '/system/status') {
     return { version: '3.3.3.2', startTime: '2026-12-19T18:49:45Z', uptimeSeconds: 93780, runtime: 'Mono 6.12.0.200' };
   }
+  // what XG's checks find in the servers and channels above
+  if (method === 'GET' && path === '/health') {
+    return [
+      { source: 'ServerCheck', type: 'warning', message: 'Servers not connected: irc.example-net.it (connectionRefused)' },
+      { source: 'ChannelCheck', type: 'warning', message: 'Channels that refused the join: #example-vip on irc.example-files.org (invite only), #example-ita on irc.example-net.it (banned)' },
+    ];
+  }
+  // the folders of config above: one more than 90% full, the other more than 80%
+  if (method === 'GET' && path === '/diskspace') {
+    return [
+      { path: config.tempPath, label: 'Temporary Folder', freeSpace: 14_200_000_000, totalSpace: 250_000_000_000 },
+      { path: config.readyPath, label: 'Download Folder', freeSpace: 1_610_000_000_000, totalSpace: 11_900_000_000_000 },
+    ];
+  }
   if (method === 'GET' && path === '/servers') return servers.map(withCount);
   if (method === 'POST' && path === '/servers') {
     const name = String(body?.name ?? '').trim();

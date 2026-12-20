@@ -15,6 +15,23 @@ export interface SystemStatus {
   runtime?: string;
 }
 
+// A problem of GET /health, as Sonarr's health checks
+export interface HealthItem {
+  // the check that found it: ServerCheck, ChannelCheck, ApiKeyCheck, FolderCheck
+  source: string;
+  type: 'warning' | 'error';
+  message: string;
+}
+
+// The space of a folder XG writes to (GET /diskspace); sizes are null with an error
+export interface DiskSpace {
+  path: string;
+  label: string;
+  freeSpace: number | null;
+  totalSpace: number | null;
+  error?: string | null;
+}
+
 export interface Server {
   guid: string;
   name: string;

@@ -61,6 +61,8 @@ namespace XG.Plugin.Webserver.V1
 			Get["/auth"] = _ => Run(() => Ok(new JObject { { "loggedIn", Auth.IsLoggedIn(Cookie(Request), WebHelper.PasswortHash) } }));
 
 			Get["/system/status"] = _ => Run(Status);
+			Get["/health"] = _ => Run(() => Ok(Health.Check(WebHelper.Servers.All, WebHelper.ApiKeys.All, Folders())));
+			Get["/diskspace"] = _ => Run(() => Ok(Folders().Select(f => DiskSpace.Measure(f.Value, f.Key)).ToList()));
 
 			Get["/servers"] = _ => Run(() => Ok(WebHelper.Servers.All.OrderBy(s => s.Name).Select(Map.Server).ToList()));
 			Post["/servers"] = _ => Run(AddServer);
@@ -172,6 +174,16 @@ namespace XG.Plugin.Webserver.V1
 				UptimeSeconds = (Int64)Math.Max(0, (DateTime.UtcNow - start).TotalSeconds),
 				Runtime = RuntimeName()
 			});
+		}
+
+		// the folders XG writes to, named as in the general settings: the parts of the downloads, the finished files
+		static KeyValuePair<string, string>[] Folders()
+		{
+			return new[]
+			{
+				new KeyValuePair<string, string>("Temporary Folder", Settings.Default.TempPath),
+				new KeyValuePair<string, string>("Download Folder", Settings.Default.ReadyPath)
+			};
 		}
 
 		static string RuntimeName()

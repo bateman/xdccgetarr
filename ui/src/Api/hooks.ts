@@ -10,6 +10,8 @@ import {
   ApiKey,
   Channel,
   ConfigUpdate,
+  DiskSpace,
+  HealthItem,
   HistoryItem,
   NetworkDefinition,
   Packet,
@@ -57,6 +59,22 @@ export function useSystemStatus() {
   return useQuery({
     queryKey: ['system', 'status'],
     queryFn: () => api<SystemStatus>('GET', '/system/status'),
+  });
+}
+
+// Asked by the sidebar's badge on every page: slowly, as Sonarr's comes over SignalR
+export function useHealth() {
+  return useQuery({
+    queryKey: ['health'],
+    queryFn: () => api<HealthItem[]>('GET', '/health'),
+    refetchInterval: 60 * 1000,
+  });
+}
+
+export function useDiskSpace() {
+  return useQuery({
+    queryKey: ['diskspace'],
+    queryFn: () => api<DiskSpace[]>('GET', '/diskspace'),
   });
 }
 

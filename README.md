@@ -169,10 +169,10 @@ In the data folder, `/config/.config/XG/`:
 
 ### Upgrading from 3.3 (db4o)
 
-The first start of 3.4 finds `xgobjects.db4o` and no `xgobjects.sqlite`: it reads the db4o file without changing it, writes everything into `xgobjects.sqlite.importing` in one transaction, checks it (integrity, foreign keys, a row for every object, the GUIDs), and renames it to `xgobjects.sqlite`. Every GUID stays what it was: API keys, the packets of `arr-jobs.json` and of Prowlarr's cached results, and the packets' publish dates. The log says what it found and how long it took (these 100,000 packets took 5 s on a GitHub arm64 runner; a small NAS is slower):
+The first start of 3.4 finds `xgobjects.db4o` and no `xgobjects.sqlite`: it reads the db4o file without changing it, writes everything into `xgobjects.sqlite.importing` in one transaction, checks it (integrity, foreign keys, a row for every object, the GUIDs), and renames it to `xgobjects.sqlite`. Every GUID stays what it was: API keys, the packets of `arr-jobs.json` and of Prowlarr's cached results, and the packets' publish dates. The log says what it found and how long it took (these 100,000 packets took 8 s on a GitHub arm64 runner; a small NAS is slower):
 
 ```text
-INFO  Storage: Open() xgobjects.db4o (24003814 bytes, written 2026-12-20T14:34:49.9028267Z) imported into xgobjects.sqlite: 1 server, 10 channel, 100 bot, 100000 packet, 0 file, 0 search, 0 api_key in 5.1 s (read 2.9 s, written 2.1 s, checked 0.2 s); integrity, foreign keys, row counts and the roots' GUIDs ok
+INFO  Storage: Open() xgobjects.db4o (24005840 bytes, written 2026-12-20T15:01:58.4375036Z) imported into xgobjects.sqlite: 1 server, 10 channel, 100 bot, 100000 packet, 0 file, 0 search, 0 api_key in 7.9 s (read 3.5 s, written 4.2 s, checked 0.2 s); integrity, foreign keys, row counts and the roots' GUIDs ok
 INFO  Storage: Open() XG keeps its data in xgobjects.sqlite from now on and no longer writes xgobjects.db4o: ...
 ```
 

@@ -41,15 +41,15 @@ const columns: Column[] = [
   { name: 'actions', label: '', isVisible: true },
 ];
 
-// The IRC numerics a server refuses a join with
+// The IRC numerics a server refuses a join with, as XG keeps them (XdccClient)
 const JOIN_ERRORS: Record<number, string> = {
-  403: 'no such channel',
   405: 'too many channels',
+  451: 'not registered yet',
   471: 'the channel is full',
   473: 'invite only',
   474: 'banned',
-  475: 'needs a key',
   477: 'needs a registered nick',
+  485: 'needs special rights',
 };
 
 function channelStatus(channel: Channel): {

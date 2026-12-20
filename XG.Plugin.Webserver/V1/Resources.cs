@@ -206,6 +206,26 @@ namespace XG.Plugin.Webserver.V1
 		public string Runtime { get; set; }
 	}
 
+	public class HealthResource
+	{
+		/// <summary>the check that found it (Health.ServerCheck, ...)</summary>
+		public string Source { get; set; }
+		/// <summary>warning or error</summary>
+		public string Type { get; set; }
+		public string Message { get; set; }
+	}
+
+	public class DiskSpaceResource
+	{
+		public string Path { get; set; }
+		public string Label { get; set; }
+		/// <summary>bytes XG may still write; null with an error</summary>
+		public Int64? FreeSpace { get; set; }
+		public Int64? TotalSpace { get; set; }
+		/// <summary>why the space is not known, null while it is</summary>
+		public string Error { get; set; }
+	}
+
 	/// <summary>
 	/// Turns XG objects into resources. Names are sent as they are, the client escapes them.
 	/// </summary>

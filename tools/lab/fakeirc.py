@@ -38,6 +38,14 @@ name contains the words as typed, or "non ho trovato nulla".
 time of an announcement in whole seconds, so a gap over a second gives every
 packet a time of its own, and searches sorted by it a fixed order.
 
+The server can drop a client's IRC connection, like a network that loses it:
+"drop_after" closes it (FIN, like a server closing the link) that many seconds
+after the client joined the channel, for the first "drop_times" joins (default 1);
+a bot's "drop_irc_at" resets it (RST, like a broken route) once its transfer has
+sent that many bytes, for its first "drop_irc_times" transfers (default 1), and
+the transfer goes on. "announce_after_drops" makes a bot announce its packs only
+to connections made after that many drops.
+
 Usage: fakeirc.py lab.json
 All events are written as JSON lines to stdout so tests can assert on them.
 """
@@ -105,9 +113,12 @@ class Bot:
         self.cut_times = config.get("cut_times", 1 << 30)
         self.announce = config.get("announce", True)
         self.search = config.get("search", False)
+        self.drop_irc_at = config.get("drop_irc_at", 0)
+        self.drop_irc_times = config.get("drop_irc_times", 1)
+        self.announce_after_drops = config.get("announce_after_drops", 0)
 
-    def announce_lines(self):
-        if not self.announce:
+    def announce_lines(self, user):
+        if not self.announce or user.drops_before < self.announce_after_drops:
             return []
         lines = ["** %d packs **  1 of 1 slot open" % len(self.packs)]
         for pack in self.packs.values():
@@ -253,10 +264,17 @@ class Bot:
             self.cut_times -= 1
             data = data[:cut]
             log("bot_cutting", bot=self.nick, pack=offer.pack["id"], start=offer.start, bytes=len(data))
+        drop_at = None
+        if self.drop_irc_at and self.drop_irc_times > 0:
+            self.drop_irc_times -= 1
+            drop_at = self.drop_irc_at
         try:
             for i in range(0, len(data), 65536):
                 writer.write(data[i:i + 65536])
                 await writer.drain()
+                if drop_at is not None and i + 65536 >= drop_at:
+                    drop_at = None
+                    self.network.drop(user, "transfer of %s at %d bytes" % (self.nick, i + 65536), reset=True)
                 if self.speed:
                     await asyncio.sleep(65536 / self.speed)
             log("bot_sent", bot=self.nick, pack=offer.pack["id"], start=offer.start, bytes=len(data))
@@ -301,6 +319,9 @@ class User:
         self.reader = reader
         self.writer = writer
         self.nick = None
+        # how many connections the network had dropped when this one was made
+        self.drops_before = network.drops
+        self.drop_scheduled = False
 
     async def send(self, line):
         self.writer.write((line + "\r\n").encode("utf-8", "replace"))
@@ -320,6 +341,20 @@ class Network:
         self.announce_gap = config.get("announce_gap", 0)
         self.bots = {b["nick"].lower(): Bot(self, b) for b in config["bots"]}
         self.users = []
+        self.drop_after = config.get("drop_after", 0)
+        self.drop_times = config.get("drop_times", 1)
+        self.drops = 0
+
+    def drop(self, user, reason, reset=False):
+        """Drops a client's IRC connection: closes it (FIN), or resets it (RST)."""
+        if user not in self.users:
+            return
+        self.drops += 1
+        log("irc_dropped", nick=user.nick, reason=reason, how="reset" if reset else "close", drops=self.drops)
+        if reset:
+            user.writer.transport.abort()
+        else:
+            user.writer.close()
 
     async def handle(self, reader, writer):
         user = User(self, reader, writer)
@@ -362,6 +397,10 @@ class Network:
                 await user.send(":%s 366 %s %s :End of NAMES" % (SERVER, user.nick, channel))
                 log("user_joined", nick=user.nick, channel=channel)
                 asyncio.ensure_future(self.announce_to(user))
+                if self.drop_after and self.drop_times > 0 and not user.drop_scheduled:
+                    self.drop_times -= 1
+                    user.drop_scheduled = True
+                    asyncio.get_running_loop().call_later(self.drop_after, self.drop, user, "%ds after the join" % self.drop_after)
         elif command == "PRIVMSG":
             target, _, text = rest.partition(" :")
             bot = self.bots.get(target.lower())
@@ -385,7 +424,7 @@ class Network:
         await asyncio.sleep(1)
         while user in self.users:
             for bot in self.bots.values():
-                for text in bot.announce_lines():
+                for text in bot.announce_lines(user):
                     await user.send(":%s!bot@%s PRIVMSG %s :%s" % (bot.nick, SERVER, self.channel, text))
                     if self.announce_gap:
                         await asyncio.sleep(self.announce_gap)

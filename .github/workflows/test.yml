@@ -4,7 +4,8 @@ name: Tests
 # which runs XG, the tests of the parts a change to the *Arr integration
 # touches: packet search, the Newznab
 # indexer and the SABnzbd client, the network definitions and live bot search,
-# the announcement parsers that turn bot lines into packets, and the web API v1
+# the announcement parsers that turn bot lines into packets, the threads of an
+# IRC connection (XG.Test.SmartIrc4net), and the web API v1
 # of the new web interface (its tests are in XG.Test.Plugin.Webserver.V1).
 
 on:
@@ -47,5 +48,5 @@ jobs:
       - name: Test
         run: |
           docker run --rm -v "$PWD:/src" -v "$RUNNER_TEMP:/ci" -w /src mono:6.12 sh -euc '
-            mono /ci/NUnit.Runners.2.6.4/tools/nunit-console.exe XG.Test/bin/Build.Mono/XG.Test.dll -nologo -run=XG.Test.Plugin.Webserver,XG.Test.Plugin.Irc.Networks,XG.Test.Plugin.Irc.ChannelTextTest,XG.Test.Plugin.Irc.Parser.Types.Info,XG.Test.Business.Helper.ElisionTest,XG.Test.Plugin.SchedulerTest
+            mono /ci/NUnit.Runners.2.6.4/tools/nunit-console.exe XG.Test/bin/Build.Mono/XG.Test.dll -nologo -run=XG.Test.Plugin.Webserver,XG.Test.Plugin.Irc.Networks,XG.Test.Plugin.Irc.ChannelTextTest,XG.Test.Plugin.Irc.IrcConnection,XG.Test.Plugin.Irc.Parser.Types.Info,XG.Test.Business.Helper.ElisionTest,XG.Test.Plugin.SchedulerTest,XG.Test.SmartIrc4net
           '

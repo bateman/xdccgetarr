@@ -536,6 +536,13 @@ if (!String.IsNullOrEmpty(commandForLog) &&
 
 		public void TriggerTimerRun()
 		{
+			// the plugin lists a connection before its thread has created the client, and the timer
+			// starts at once: nothing is queued without a client, so there is nothing to do yet
+			if (_client == null)
+			{
+				return;
+			}
+
 			TriggerChannelMessageRun();
 			TriggerChannelRun();
 			TriggerBotRun();
@@ -586,7 +593,9 @@ if (!String.IsNullOrEmpty(commandForLog) &&
 
 		void TriggerXdccListRun()
 		{
-			if (!_client.IsConnected)
+			// StopRun on another thread drops the client
+			var client = _client;
+			if (client == null || !client.IsConnected)
 			{
 				return;
 			}
@@ -599,7 +608,7 @@ if (!String.IsNullOrEmpty(commandForLog) &&
 				{
 					string command = entry.Commands.Dequeue();
 					_log.Info("TriggerXdccListRun(" + entry.User + ", " + command + ")");
-					_client.SendMessage(entry.User, command);
+					client.SendMessage(entry.User, command);
 					_latestXdccListRequests.Add(entry.User + "@" + command, DateTime.Now.AddSeconds(Settings.Default.ChannelWaitTimeLong));
 
 					if (entry.Commands.Count == 0)

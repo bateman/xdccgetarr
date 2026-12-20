@@ -1,0 +1,200 @@
+//
+//  SecurityApiTest.cs
+//  This file is part of XDCCGetarr, a fork of XG - XDCC Grabscher
+//  https://github.com/bateman/xdccgetarr
+//
+//  This program is free software: you can redistribute it and/or modify
+//  it under the terms of the GNU General Public License as published by
+//  the Free Software Foundation, either version 3 of the License, or
+//  (at your option) any later version.
+//
+//  This program is distributed in the hope that it will be useful,
+//  but WITHOUT ANY WARRANTY; without even the implied warranty of
+//  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+//  GNU General Public License for more details.
+//
+//  You should have received a copy of the GNU General Public License
+//  along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+
+using System.Linq;
+using System.Net;
+using Newtonsoft.Json.Linq;
+using NUnit.Framework;
+using XG.Plugin.Webserver.Http;
+using XG.Plugin.Webserver.Security;
+using XG.Plugin.Webserver.V1;
+
+namespace XG.Test.Plugin.Webserver.V1
+{
+	/// <summary>
+	/// The host and security settings through the web API v1: what GET /config shows, what PUT
+	/// /config takes, and the confirmation a change that could lock the caller out needs.
+	/// </summary>
+	[TestFixture]
+	public class SecurityApiTest : V1RouterFixture
+	{
+		// the settings are saved to xg.config, which the next test reads again
+		[SetUp]
+		[TearDown]
+		public void ResetSettings()
+		{
+			var settings = new XG.Config.Properties.Settings();
+			foreach (string name in new[] { "BindAddress", "UrlBase", "InstanceName", "AuthenticationMethod", "AuthenticationRequired", "TrustedNetworks", "AllowedNetworks", "MaxDownloads", "WebserverPort" })
+			{
+				var property = settings.Properties[name];
+				settings[name] = System.ComponentModel.TypeDescriptor.GetConverter(property.PropertyType).ConvertFromInvariantString((string)property.DefaultValue);
+			}
+			settings.Save();
+			if (State != null)
+			{
+				State.Settings = new XG.Config.Properties.Settings();
+			}
+		}
+
+		HttpRequestData From(string aMethod, string aPath, string aBody, string aPeer, string aForwardedFor = null)
+		{
+			var request = Request(aMethod, aPath, aBody);
+			request.RemoteIp = IPAddress.Parse(aPeer);
+			request.ForwardedFor = aForwardedFor;
+			return request;
+		}
+
+		[Test]
+		public void TheConfigHasTheHostAndSecuritySettingsAndTheCallersAddress()
+		{
+			var config = Body(Send(From("GET", "/api/v1/config", null, "127.0.0.1", "203.0.113.5")));
+			Assert.AreEqual("*", (string)config["bindAddress"]);
+			Assert.AreEqual("", (string)config["urlBase"]);
+			Assert.AreEqual("XDCCGetarr", (string)config["instanceName"]);
+			Assert.AreEqual("forms", (string)config["authenticationMethod"]);
+			Assert.AreEqual("enabled", (string)config["authenticationRequired"]);
+			CollectionAssert.AreEqual(NetworkPolicy.DefaultTrustedNetworks, config["trustedNetworks"].Select(t => (string)t));
+			CollectionAssert.IsEmpty(config["allowedNetworks"]);
+			// behind the proxy on the host: the client it names
+			Assert.AreEqual("203.0.113.5", (string)config["clientAddress"]);
+			Assert.AreEqual("127.0.0.1", (string)config["proxyAddress"]);
+
+			config = Body(Send(From("GET", "/api/v1/config", null, "203.0.113.9", "10.0.0.1")));
+			Assert.AreEqual("203.0.113.9", (string)config["clientAddress"]);
+			Assert.AreEqual(JTokenType.Null, config["proxyAddress"].Type);
+		}
+
+		[Test]
+		public void AWrongNetworkIsNamed()
+		{
+			AssertError(Send(From("PUT", "/api/v1/config", "{\"allowedNetworks\":[\"10.0.0.0/8\",\"10.0.0/33\"]}", "10.0.0.1")),
+				HttpStatus.BadRequest, "allowedNetworks: '10.0.0/33' is not a network like 192.168.0.0/16, fd00::/8 or a single address");
+			AssertError(Send(From("PUT", "/api/v1/config", "{\"trustedNetworks\":\"10.0.0.0/8\"}", "10.0.0.1")),
+				HttpStatus.BadRequest, "trustedNetworks must be a list of at most 100 strings");
+			AssertError(Send(From("PUT", "/api/v1/config", "{\"authenticationMethod\":\"none\"}", "10.0.0.1")),
+				HttpStatus.BadRequest, "authenticationMethod must be one of forms, basic, external");
+			AssertError(Send(From("PUT", "/api/v1/config", "{\"authenticationRequired\":\"never\"}", "10.0.0.1")),
+				HttpStatus.BadRequest, "authenticationRequired must be one of enabled, disabledForTrustedNetworks");
+			AssertError(Send(From("PUT", "/api/v1/config", "{\"urlBase\":\"/x y\"}", "10.0.0.1")),
+				HttpStatus.BadRequest, "urlBase: '/x y' is not a path like /xg: letters, digits and - . _ ~ between its slashes");
+			AssertError(Send(From("PUT", "/api/v1/config", "{\"bindAddress\":\"example.org\"}", "10.0.0.1")),
+				HttpStatus.BadRequest, "bindAddress: 'example.org' is not an IP address, localhost or *");
+			// nothing of a refused change is applied
+			Assert.AreEqual("", State.Settings.AllowedNetworks);
+			Assert.AreSame(NetworkPolicy.Default, State.Security);
+		}
+
+		[Test]
+		public void AChangeThatLocksTheCallerOutNeedsAConfirmation()
+		{
+			var response = Send(From("PUT", "/api/v1/config", "{\"allowedNetworks\":[\"10.0.0.0/8\"],\"maxDownloads\":7}", "127.0.0.1"));
+			Assert.AreEqual(HttpStatus.BadRequest, response.StatusCode);
+			var body = Body(response);
+			Assert.IsTrue((bool)body["confirmationRequired"]);
+			StringAssert.Contains("127.0.0.1 is not in the new Allowed Networks", (string)body["changes"][0]);
+			StringAssert.StartsWith("Confirm these changes with confirm: true: ", (string)body["message"]);
+			// none of it saved, the other fields neither
+			Assert.AreEqual("", State.Settings.AllowedNetworks);
+			Assert.AreNotEqual(7, State.Settings.MaxDownloads);
+			Assert.AreSame(NetworkPolicy.Default, State.Security);
+
+			response = Send(From("PUT", "/api/v1/config", "{\"allowedNetworks\":[\"10.1.2.3/8\"],\"maxDownloads\":7,\"confirm\":true}", "127.0.0.1"));
+			Assert.AreEqual(HttpStatus.OK, response.StatusCode, response.BodyText());
+			// in effect at once, saved as xg.config keeps it
+			Assert.AreEqual("10.0.0.0/8", State.Settings.AllowedNetworks);
+			Assert.AreEqual(7, State.Settings.MaxDownloads);
+			CollectionAssert.AreEqual(new[] { "10.0.0.0/8" }, State.Security.AllowedNetworks.Select(n => n.ToString()));
+			CollectionAssert.AreEqual(new[] { "10.0.0.0/8" }, Body(response)["allowedNetworks"].Select(t => (string)t));
+		}
+
+		[Test]
+		public void TheCallerAllowedNeedsNoConfirmation()
+		{
+			var response = Send(From("PUT", "/api/v1/config", "{\"allowedNetworks\":[\"10.0.0.0/8\",\"127.0.0.0/8\"]}", "127.0.0.1"));
+			Assert.AreEqual(HttpStatus.OK, response.StatusCode, response.BodyText());
+			Assert.AreEqual("10.0.0.0/8,127.0.0.0/8", State.Settings.AllowedNetworks);
+			// every network again
+			Assert.AreEqual(HttpStatus.OK, Send(From("PUT", "/api/v1/config", "{\"allowedNetworks\":[]}", "127.0.0.1")).StatusCode);
+			Assert.AreEqual(0, State.Security.AllowedNetworks.Count);
+		}
+
+		[TestCase("{\"authenticationMethod\":\"basic\"}", "becomes Basic")]
+		[TestCase("{\"authenticationMethod\":\"external\"}", "becomes External")]
+		[TestCase("{\"authenticationRequired\":\"disabledForTrustedNetworks\"}", "no longer required from the Trusted Networks")]
+		public void LoginChangesNeedAConfirmation(string aBody, string aWarning)
+		{
+			var response = Send(From("PUT", "/api/v1/config", aBody, "192.168.1.5"));
+			Assert.AreEqual(HttpStatus.BadRequest, response.StatusCode);
+			StringAssert.Contains(aWarning, (string)Body(response)["changes"].Single());
+			Assert.AreSame(NetworkPolicy.Default, State.Security);
+
+			response = Send(From("PUT", "/api/v1/config", aBody.TrimEnd('}') + ",\"confirm\":true}", "192.168.1.5"));
+			Assert.AreEqual(HttpStatus.OK, response.StatusCode, response.BodyText());
+			Assert.AreNotSame(NetworkPolicy.Default, State.Security);
+		}
+
+		[Test]
+		public void HostChangesAreSavedForTheNextStart()
+		{
+			var response = Send(From("PUT", "/api/v1/config", "{\"bindAddress\":\"127.0.0.1\",\"urlBase\":\"xg/\",\"instanceName\":\" Den \",\"webserverPort\":5557}", "127.0.0.1"));
+			Assert.AreEqual(HttpStatus.OK, response.StatusCode, response.BodyText());
+			var config = Body(response);
+			Assert.AreEqual("127.0.0.1", (string)config["bindAddress"]);
+			Assert.AreEqual("/xg", (string)config["urlBase"]);
+			Assert.AreEqual("Den", (string)config["instanceName"]);
+			Assert.AreEqual("/xg", State.Settings.UrlBase);
+			// the running web server keeps what it started with
+			Assert.AreEqual("", State.Host.UrlBase);
+			Assert.AreEqual("XDCCGetarr", State.Host.InstanceName);
+		}
+
+		[Test]
+		public void LetInByTheSecuritySettingsNoCookieIsNeededButTheHeaderIs()
+		{
+			var request = Request("GET", "/api/v1/system/status", null, false, true);
+			AssertError(Send(request), HttpStatus.Unauthorized, "Not logged in");
+			request.Authenticated = true;
+			Assert.AreEqual(HttpStatus.OK, Send(request).StatusCode);
+
+			// the CSRF guard stays: a page of another site could make a trusted browser change XG
+			request = Request("POST", "/api/v1/servers", "{\"name\":\"irc.test\"}", false, false);
+			request.Authenticated = true;
+			AssertError(Send(request), HttpStatus.Forbidden, "Writes need the X-Requested-With header");
+			CollectionAssert.IsEmpty(State.Servers.All);
+		}
+
+		[Test]
+		public void AuthTellsHowTheBrowserLogsIn()
+		{
+			var auth = Body(Send(Request("GET", "/api/v1/auth", null, false, false)));
+			Assert.IsFalse((bool)auth["loggedIn"]);
+			Assert.AreEqual("forms", (string)auth["authenticationMethod"]);
+			Assert.IsTrue((bool)auth["loginRequired"]);
+
+			State.Security = new NetworkPolicy(AuthenticationMethod.Basic, AuthenticationRequired.Enabled, null, null);
+			var request = Request("GET", "/api/v1/auth", null, false, false);
+			request.Authenticated = true;
+			auth = Body(Send(request));
+			Assert.IsTrue((bool)auth["loggedIn"]);
+			Assert.AreEqual("basic", (string)auth["authenticationMethod"]);
+			// no login page, no logout
+			Assert.IsFalse((bool)auth["loginRequired"]);
+		}
+	}
+}

@@ -83,6 +83,27 @@
     <Setting Name="WebserverPort" Provider="XgSettingsProvider" Type="System.Int32" Scope="User">
       <Value Profile="(Default)">5556</Value>
     </Setting>
+    <Setting Name="BindAddress" Provider="XgSettingsProvider" Type="System.String" Scope="User">
+      <Value Profile="(Default)">*</Value>
+    </Setting>
+    <Setting Name="UrlBase" Provider="XgSettingsProvider" Type="System.String" Scope="User">
+      <Value Profile="(Default)" />
+    </Setting>
+    <Setting Name="InstanceName" Provider="XgSettingsProvider" Type="System.String" Scope="User">
+      <Value Profile="(Default)">XDCCGetarr</Value>
+    </Setting>
+    <Setting Name="AuthenticationMethod" Provider="XgSettingsProvider" Type="System.String" Scope="User">
+      <Value Profile="(Default)">Forms</Value>
+    </Setting>
+    <Setting Name="AuthenticationRequired" Provider="XgSettingsProvider" Type="System.String" Scope="User">
+      <Value Profile="(Default)">Enabled</Value>
+    </Setting>
+    <Setting Name="TrustedNetworks" Provider="XgSettingsProvider" Type="System.String" Scope="User">
+      <Value Profile="(Default)">10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,::1/128,fc00::/7,fe80::/10</Value>
+    </Setting>
+    <Setting Name="AllowedNetworks" Provider="XgSettingsProvider" Type="System.String" Scope="User">
+      <Value Profile="(Default)" />
+    </Setting>
     <Setting Name="FileHandlers" Provider="XgSettingsProvider" Type="System.String" Scope="User">
       <Value Profile="(Default)">[]</Value>
     </Setting>

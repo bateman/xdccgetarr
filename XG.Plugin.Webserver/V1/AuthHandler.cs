@@ -72,9 +72,19 @@ namespace XG.Plugin.Webserver.V1
 			return response;
 		}
 
+		/// <summary>
+		/// Whether the browser may use XG, how it logs in, and whether it needs the login page at all:
+		/// not when the security settings let it in (the interface shows no logout then).
+		/// </summary>
 		public HttpResponseData LoggedIn(HttpRequestData aRequest)
 		{
-			return Ok(new JObject { { "loggedIn", Auth.IsLoggedIn(aRequest.Cookie(Auth.CookieName), State.PasswortHash) } });
+			bool cookie = Auth.IsLoggedIn(aRequest.Cookie(Auth.CookieName), State.PasswortHash);
+			return Ok(new JObject
+			{
+				{ "loggedIn", cookie || aRequest.Authenticated },
+				{ "authenticationMethod", Security.SecuritySettings.ApiName(State.Security.Method) },
+				{ "loginRequired", !aRequest.Authenticated }
+			});
 		}
 
 		/// <summary>

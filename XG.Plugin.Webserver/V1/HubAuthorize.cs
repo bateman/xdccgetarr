@@ -24,6 +24,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.SignalR;
+using XG.Plugin.Webserver.Security;
 
 namespace XG.Plugin.Webserver.V1
 {
@@ -43,9 +44,10 @@ namespace XG.Plugin.Webserver.V1
 			_state = aState;
 		}
 
+		// let in by SecurityGate (a trusted network, External, the Basic password), or the login cookie
 		bool LoggedIn(HttpContext aContext)
 		{
-			return Auth.IsLoggedIn(HubAudience.CookieOf(aContext), _state.PasswortHash);
+			return Kestrel.SecurityGate.IsAuthenticated(aContext) || Auth.IsLoggedIn(HubAudience.CookieOf(aContext), _state.PasswortHash);
 		}
 
 		/// <summary>
@@ -113,8 +115,32 @@ namespace XG.Plugin.Webserver.V1
 	}
 
 	/// <summary>
+	/// How a connection of the hub logged in: the cookie it connected with (for Basic, the hash of
+	/// the password it was let in with) and who it is.
+	/// </summary>
+	public sealed class HubLogin
+	{
+		public HubLogin(string aCookie, Caller aCaller)
+		{
+			Cookie = aCookie;
+			Caller = aCaller;
+		}
+
+		public string Cookie { get; private set; }
+
+		/// <summary>null for a connection the host made no decision for</summary>
+		public Caller Caller { get; private set; }
+
+		public static HubLogin Of(HttpContext aContext)
+		{
+			return new HubLogin(Kestrel.SecurityGate.CredentialOf(aContext) ?? HubAudience.CookieOf(aContext), Kestrel.SecurityGate.CallerOf(aContext));
+		}
+	}
+
+	/// <summary>
 	/// Who gets what the hub pushes. A WebSocket stays open after its login was checked, so a connection
-	/// keeps the cookie it connected with and gets nothing once the password changed.
+	/// keeps the login it connected with: it gets nothing once the password changed, or once the
+	/// security settings no longer let it in.
 	/// </summary>
 	public static class HubAudience
 	{
@@ -124,10 +150,19 @@ namespace XG.Plugin.Webserver.V1
 			return aContext != null ? aContext.Request.Cookies[Auth.CookieName] : null;
 		}
 
-		/// <summary>the ids of the connections, by the cookie they connected with, of the password XG has now</summary>
-		public static List<string> Current(IEnumerable<KeyValuePair<string, string>> aCookiesById, string aPasswordHash)
+		/// <summary>
+		/// The ids of the connections the policy XG has now lets in: from an allowed network, with
+		/// the cookie of the password XG has now or without the need for one.
+		/// </summary>
+		public static List<string> Current(IEnumerable<KeyValuePair<string, HubLogin>> aLoginsById, string aPasswordHash, NetworkPolicy aPolicy)
 		{
-			return aCookiesById.Where(connection => Auth.IsLoggedIn(connection.Value, aPasswordHash)).Select(connection => connection.Key).ToList();
+			var policy = aPolicy ?? NetworkPolicy.Default;
+			return aLoginsById.Where(connection =>
+			{
+				var login = connection.Value;
+				var caller = login != null && login.Caller != null ? login.Caller : Caller.Direct(null);
+				return policy.IsAllowed(caller) && (policy.LoginBypassed(caller) || (login != null && Auth.IsLoggedIn(login.Cookie, aPasswordHash)));
+			}).Select(connection => connection.Key).ToList();
 		}
 	}
 }

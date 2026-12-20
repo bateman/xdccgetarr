@@ -1,3 +1,4 @@
+// modified for XDCCGetarr on 2026-12-20: an id, for the label of its settings row.
 import classNames from 'classnames';
 import React, {
   ChangeEvent,
@@ -15,6 +16,7 @@ export interface SelectInputOption
 }
 
 interface SelectInputProps {
+  id?: string;
   className?: string;
   disabledClassName?: string;
   name: string;
@@ -29,6 +31,7 @@ interface SelectInputProps {
 }
 
 function SelectInput({
+  id,
   className = styles.select,
   disabledClassName = styles.isDisabled,
   name,
@@ -53,6 +56,7 @@ function SelectInput({
 
   return (
     <select
+      id={id}
       className={classNames(
         className,
         hasError && styles.hasError,

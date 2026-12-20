@@ -57,8 +57,8 @@ namespace XG.Test.Plugin.Webserver
 		static void AssertIndex(HttpResponseData aResponse, string aFolder)
 		{
 			Assert.AreEqual(HttpStatus.OK, aResponse.StatusCode);
-			Assert.AreEqual("text/html", aResponse.ContentType);
-			Assert.AreEqual(Path.Combine(aFolder, "index.html"), aResponse.FilePath);
+			Assert.AreEqual("text/html; charset=utf-8", aResponse.ContentType);
+			Assert.AreEqual(File.ReadAllText(Path.Combine(aFolder, "index.html")), aResponse.BodyText());
 			// asked again each time: the files it links change with each build
 			Assert.AreEqual("no-cache", aResponse.Header("Cache-Control"));
 		}
@@ -94,6 +94,48 @@ namespace XG.Test.Plugin.Webserver
 			Assert.AreEqual("/networks?x=1", response.Header("Location"));
 			Assert.AreEqual("/", Page("/v2").Header("Location"));
 			Assert.AreEqual("/evil.example", Page("/v2//evil.example").Header("Location"));
+		}
+
+		const string Built = "<!DOCTYPE html>\n<html><head>\n<base href=\"/\" />\n<title>XDCCGetarr</title>\n" +
+			"<script type=\"module\" src=\"./assets/index.js\"></script></head><body></body></html>";
+
+		[Test]
+		public void TheIndexGetsTheUrlBaseAndTheInstanceName()
+		{
+			File.WriteAllText(Path.Combine(_folder, "index.html"), Built);
+			// the defaults leave it as built
+			Assert.AreEqual(Built, new UiHandler(_folder).Index().BodyText());
+
+			string html = new UiHandler(_folder, "/xg", "Living <Room> & co").Index().BodyText();
+			StringAssert.Contains("<base href=\"/xg/\" />", html);
+			StringAssert.DoesNotContain("<base href=\"/\"", html);
+			// HTML, not markup of its own
+			StringAssert.Contains("<title>Living &lt;Room&gt; &amp; co</title>", html);
+			// a $ is the name's own, not a substitution of the replacement ($' after HtmlEncode is $&#39;)
+			StringAssert.Contains("<title>a$&#39;b $&amp; $1</title>", new UiHandler(_folder, "", "a$'b $& $1").Index().BodyText());
+			// the files stay relative to the base
+			StringAssert.Contains("src=\"./assets/index.js\"", html);
+		}
+
+		[Test]
+		public void AnIndexWithoutABaseTagGetsOneForAUrlBase()
+		{
+			Assert.AreEqual("<html><head><base href=\"/xg/\" /><title>t</title></head></html>",
+				new UiHandler(_folder, "/xg", "XDCCGetarr").Rewrite("<html><head><title>t</title></head></html>"));
+			Assert.AreEqual("<!doctype html><base href=\"/a/b/\" /><title>lab-ui</title>",
+				new UiHandler(_folder, "/a/b", "XDCCGetarr").Rewrite("<!doctype html><title>lab-ui</title>"));
+			// none without a URL base
+			Assert.AreEqual("<!doctype html><title>lab-ui</title>", new UiHandler(_folder).Rewrite("<!doctype html><title>lab-ui</title>"));
+		}
+
+		[Test]
+		public void TheOldBasePathRedirectsBelowTheUrlBase()
+		{
+			var handler = new UiHandler(_folder, "/xg", "XDCCGetarr");
+			Assert.AreEqual("/xg/networks?x=1", handler.Page(new HttpRequestData { Path = "/v2/networks", QueryString = "?x=1" }).Header("Location"));
+			Assert.AreEqual("/xg/", handler.Page(new HttpRequestData { Path = "/v2" }).Header("Location"));
+			// still a page of this XG
+			Assert.AreEqual("/xg/evil.example", handler.Page(new HttpRequestData { Path = "/v2//evil.example" }).Header("Location"));
 		}
 
 		[Test]

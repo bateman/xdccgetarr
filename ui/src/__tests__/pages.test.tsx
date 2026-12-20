@@ -926,6 +926,10 @@ const config = {
   ircNick: 'xg-example', ircPasswordSet: true, ircRegisterEmail: '',
   maxDownloadSpeedInKB: 0, readyPath: '/downloads/', tempPath: '/config/temp/',
   useWebserver: true, webserverPort: 5556, maxDownloads: 3,
+  bindAddress: '*', urlBase: '', instanceName: 'XDCCGetarr',
+  authenticationMethod: 'forms', authenticationRequired: 'enabled',
+  trustedNetworks: ['10.0.0.0/8', '192.168.0.0/16', '127.0.0.0/8'], allowedNetworks: [],
+  clientAddress: '203.0.113.5', proxyAddress: '127.0.0.1',
 };
 
 const configApi = (method: string, path: string, body?: unknown) => {
@@ -952,8 +956,8 @@ describe('GeneralSettingsPage', () => {
     expect((screen.getByLabelText('NickServ Password') as HTMLInputElement).value).toBe('');
     expect(screen.getByText('/usr/bin/unrar x %FILE%')).toBeTruthy();
     expect(screen.queryByLabelText('Use Elasticsearch')).toBeNull();
-    // the download folder is read at start only
-    expect(screen.getAllByText('Requires restart to take effect')).toHaveLength(1);
+    // the download folder and the port are read at start only
+    expect(screen.getAllByText('Requires restart to take effect')).toHaveLength(2);
     expect(save().textContent).toBe('No Changes');
     expect(save().disabled).toBe(true);
 
@@ -978,15 +982,17 @@ describe('GeneralSettingsPage', () => {
     renderAt('/settings/general');
     await screen.findByLabelText('Nick');
     expect(screen.queryByLabelText('Temporary Folder')).toBeNull();
-    expect(screen.queryByLabelText('Port Number')).toBeNull();
-    // the section stays for the password
-    expect(screen.getByText('Web Server')).toBeTruthy();
+    expect(screen.queryByLabelText('Bind Address')).toBeNull();
+    expect(screen.queryByLabelText('URL Base')).toBeNull();
+    // as Sonarr's: the port is no advanced setting
+    expect((screen.getByLabelText('Port Number') as HTMLInputElement).value).toBe('5556');
 
     fireEvent.click(screen.getByTitle('Hidden, click to show'));
     expect((screen.getByLabelText('Temporary Folder') as HTMLInputElement).value).toBe('/config/temp/');
-    expect((screen.getByLabelText('Port Number') as HTMLInputElement).value).toBe('5556');
+    expect((screen.getByLabelText('Bind Address') as HTMLInputElement).value).toBe('*');
     expect(screen.getByLabelText('NickServ Email')).toBeTruthy();
-    expect(screen.getAllByText('Requires restart to take effect')).toHaveLength(3);
+    // the folders, and every setting of Host
+    expect(screen.getAllByText('Requires restart to take effect')).toHaveLength(6);
     expect(screen.getByText('Hide Advanced')).toBeTruthy();
     // and the choice is kept for the next visit
     expect(window.localStorage.getItem('xdccgetarr_advanced_settings')).toContain('"showAdvancedSettings":true');
@@ -1102,6 +1108,100 @@ describe('GeneralSettingsPage', () => {
     // nothing for the page's Save Changes, and no password in the settings
     expect(save().textContent).toBe('No Changes');
     expect(bodies(fetchMock, '/config', 'PUT')).toHaveLength(0);
+  });
+
+  it('shows the host and security settings, and the address XG sees', async () => {
+    mockApi(configApi);
+    renderAt('/settings/general');
+    expect(await screen.findByText('Host')).toBeTruthy();
+    expect(screen.getByText('Security')).toBeTruthy();
+    const notice = screen.getByText(/XG sees this browser as/).closest('div') as HTMLElement;
+    expect(notice.textContent).toContain('203.0.113.5 through the proxy 127.0.0.1');
+    const method = screen.getByLabelText('Authentication') as HTMLSelectElement;
+    expect(method.value).toBe('forms');
+    expect(Array.from(method.options).map((option) => option.textContent)).toEqual([
+      'Forms (Login Page)',
+      'Basic (Browser Popup)',
+      'External',
+    ]);
+    expect((screen.getByLabelText('Authentication Required') as HTMLSelectElement).value).toBe('enabled');
+    expect((screen.getByLabelText('Trusted Networks') as HTMLInputElement).value).toBe('10.0.0.0/8, 192.168.0.0/16, 127.0.0.0/8');
+    expect((screen.getByLabelText('Allowed Networks') as HTMLInputElement).value).toBe('');
+
+    // External: no login of XG to require, and a warning
+    fireEvent.change(method, { target: { value: 'external' } });
+    expect(screen.queryByLabelText('Authentication Required')).toBeNull();
+    expect(screen.getByText(/XG asks for no password at all/)).toBeTruthy();
+  });
+
+  it('shows a network that is none under its list and saves nothing', async () => {
+    const fetchMock = mockApi(configApi);
+    renderAt('/settings/general');
+    const allowed = await screen.findByLabelText('Allowed Networks');
+    fireEvent.change(allowed, { target: { value: '10.0.0.0/8, 10.0.0/33' } });
+    expect(screen.getByText('Not a network like 192.168.0.0/16 or fd00::/8: 10.0.0/33')).toBeTruthy();
+    expect(save().disabled).toBe(true);
+    fireEvent.keyDown(allowed, { key: 's', ctrlKey: true });
+    expect(bodies(fetchMock, '/config', 'PUT')).toHaveLength(0);
+
+    // the same networks written differently are no change
+    fireEvent.change(screen.getByLabelText('Trusted Networks'), { target: { value: '10.0.0.0/8 192.168.0.0/16,127.0.0.0/8' } });
+    fireEvent.change(allowed, { target: { value: '' } });
+    expect(save().textContent).toBe('No Changes');
+  });
+
+  it('asks once, listing what XG says will change, before a security change that needs it', async () => {
+    const warnings = [
+      'Your address 203.0.113.5 via 127.0.0.1 is not in the new Allowed Networks: XG will refuse everything it asks (403), this page included.',
+      'Authentication becomes Basic: the browser asks for the web password in a window of its own (any user name), and there is no logout.',
+    ];
+    const fetchMock = mockApi((method, path, body) => {
+      if (method === 'PUT' && path === '/config' && !(body as { confirm?: boolean }).confirm) {
+        return new Response(JSON.stringify({ message: 'Confirm these changes with confirm: true', confirmationRequired: true, changes: warnings }), { status: 400 });
+      }
+      return configApi(method, path, body);
+    });
+    renderAt('/settings/general');
+    fireEvent.change(await screen.findByLabelText('Allowed Networks'), { target: { value: '10.0.0.0/8' } });
+    fireEvent.change(screen.getByLabelText('Authentication'), { target: { value: 'basic' } });
+    fireEvent.click(save());
+
+    let dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Confirm Security Changes')).toBeTruthy();
+    expect(within(dialog).getAllByRole('listitem').map((item) => item.textContent)).toEqual(warnings);
+    // the 400 is the question, not an error of the page
+    expect(screen.queryByText(/Unable to save General settings/)).toBeNull();
+
+    // Cancel: nothing more is sent, the changes stay to review
+    fireEvent.click(within(dialog).getByText('Cancel'));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(bodies(fetchMock, '/config', 'PUT')).toHaveLength(1);
+    expect(save().textContent).toBe('Save Changes');
+
+    fireEvent.click(save());
+    dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByText('Save Anyway'));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(bodies(fetchMock, '/config', 'PUT')).toEqual([
+      { authenticationMethod: 'basic', allowedNetworks: ['10.0.0.0/8'] },
+      { authenticationMethod: 'basic', allowedNetworks: ['10.0.0.0/8'] },
+      { authenticationMethod: 'basic', allowedNetworks: ['10.0.0.0/8'], confirm: true },
+    ]);
+    await vi.waitFor(() => expect(save().textContent).toBe('No Changes'));
+  });
+
+  it('saves the host settings for the next start', async () => {
+    const fetchMock = mockApi(configApi);
+    renderAt('/settings/general');
+    await screen.findByLabelText('Nick');
+    fireEvent.click(screen.getByTitle('Hidden, click to show'));
+    fireEvent.change(screen.getByLabelText('URL Base'), { target: { value: '/xg' } });
+    fireEvent.change(screen.getByLabelText('Instance Name'), { target: { value: 'Den' } });
+    fireEvent.change(screen.getByLabelText('Bind Address'), { target: { value: '192.168.1.5' } });
+    fireEvent.click(save());
+    await vi.waitFor(() =>
+      expect(bodies(fetchMock, '/config', 'PUT')).toEqual([{ bindAddress: '192.168.1.5', urlBase: '/xg', instanceName: 'Den' }])
+    );
   });
 
   it('adds, edits and deletes file handlers, saved at once', async () => {

@@ -2,10 +2,12 @@
 // modified for XDCCGetarr on 2026-12-20: the password only (XG has no users), no
 // Remember Me, password reset or SSO, and the name instead of the logo.
 // modified for XDCCGetarr on 2026-12-20: XDCCGetarr's logo above the name.
+// modified for XDCCGetarr on 2026-12-20: the instance name.
 import React, { FormEvent, useState } from 'react';
 import { ApiError } from 'Api/client';
 import { useLogin } from 'Api/hooks';
 import Logo from 'Components/Page/Logo';
+import { INSTANCE_NAME } from 'Utilities/instance';
 import styles from './LoginPage.module.css';
 
 function LoginPage() {
@@ -28,7 +30,7 @@ function LoginPage() {
         <div className={styles.panel}>
           <div className={styles.panelHeader}>
             <Logo className={styles.logo} />
-            <div className={styles.brand}>XDCCGetarr</div>
+            <div className={styles.brand}>{INSTANCE_NAME}</div>
           </div>
 
           <div className={styles.panelBody}>

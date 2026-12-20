@@ -26,6 +26,7 @@ using System.Reflection;
 using log4net;
 using Newtonsoft.Json.Linq;
 using XG.Config.Properties;
+using XG.Plugin.Webserver.Security;
 
 namespace XG.Plugin.Webserver.V1
 {
@@ -48,7 +49,47 @@ namespace XG.Plugin.Webserver.V1
 		public int WebserverPort { get; set; }
 		public int MaxDownloads { get; set; }
 
+		// Host: saved at once, in effect from the next start
+		public string BindAddress { get; set; }
+		public string UrlBase { get; set; }
+		public string InstanceName { get; set; }
+
+		// Security: in effect at once
+		public AuthenticationMethod AuthenticationMethod { get; set; }
+		public AuthenticationRequired AuthenticationRequired { get; set; }
+		public IEnumerable<string> TrustedNetworks { get; set; }
+		/// <summary>empty: every network</summary>
+		public IEnumerable<string> AllowedNetworks { get; set; }
+
+		/// <summary>the client the request is decided for, as XG sees it; null when the host does not know it</summary>
+		public string ClientAddress { get; set; }
+
+		/// <summary>the trusted proxy that named the client in X-Forwarded-For, null without one</summary>
+		public string ProxyAddress { get; set; }
+
 		public static ConfigResource From(Settings aSettings)
+		{
+			return From(aSettings, SecuritySettings.PolicyFrom(aSettings), null);
+		}
+
+		/// <param name="aPolicy">the security settings in effect</param>
+		/// <param name="aCaller">who asks, null when the host does not know</param>
+		public static ConfigResource From(Settings aSettings, NetworkPolicy aPolicy, Caller aCaller)
+		{
+			var resource = FromSettings(aSettings);
+			resource.AuthenticationMethod = aPolicy.Method;
+			resource.AuthenticationRequired = aPolicy.Required;
+			resource.TrustedNetworks = aPolicy.TrustedNetworks.Select(n => n.ToString()).ToList();
+			resource.AllowedNetworks = aPolicy.AllowedNetworks.Select(n => n.ToString()).ToList();
+			if (aCaller != null)
+			{
+				resource.ClientAddress = aCaller.Client != null ? aCaller.Client.ToString() : (aCaller.Peer != null ? aCaller.ClientText : null);
+				resource.ProxyAddress = aCaller.Forwarded && aCaller.Peer != null ? aCaller.Peer.ToString() : null;
+			}
+			return resource;
+		}
+
+		static ConfigResource FromSettings(Settings aSettings)
 		{
 			IEnumerable<FileHandler> fileHandlers;
 			try
@@ -71,15 +112,18 @@ namespace XG.Plugin.Webserver.V1
 				TempPath = aSettings.TempPath,
 				UseWebserver = aSettings.UseWebserver,
 				WebserverPort = aSettings.WebserverPort,
-				MaxDownloads = aSettings.MaxDownloads
+				MaxDownloads = aSettings.MaxDownloads,
+				BindAddress = aSettings.BindAddress,
+				UrlBase = aSettings.UrlBase,
+				InstanceName = aSettings.InstanceName
 			};
 		}
 	}
 
 	/// <summary>
 	/// A PUT of the config: every field is optional, a missing one keeps its value, and so does an
-	/// empty ircPassword. Fields it does not know, the file handlers and the
-	/// *Set flags of GET are ignored, so the client can send back what it got.
+	/// empty ircPassword. Fields it does not know, the file handlers, the *Set flags and the
+	/// addresses of GET are ignored, so the client can send back what it got.
 	/// </summary>
 	public class ConfigUpdate
 	{
@@ -93,6 +137,23 @@ namespace XG.Plugin.Webserver.V1
 		public bool? UseWebserver { get; private set; }
 		public int? WebserverPort { get; private set; }
 		public int? MaxDownloads { get; private set; }
+
+		public string BindAddress { get; private set; }
+		public string UrlBase { get; private set; }
+		public string InstanceName { get; private set; }
+
+		public AuthenticationMethod? AuthenticationMethod { get; private set; }
+		public AuthenticationRequired? AuthenticationRequired { get; private set; }
+		public List<IpNetwork> TrustedNetworks { get; private set; }
+		public List<IpNetwork> AllowedNetworks { get; private set; }
+
+		/// <summary>a change of the security settings that needs a confirmation (SecurityChange) is saved with it only</summary>
+		public bool Confirm { get; private set; }
+
+		public bool ChangesSecurity
+		{
+			get { return AuthenticationMethod.HasValue || AuthenticationRequired.HasValue || TrustedNetworks != null || AllowedNetworks != null; }
+		}
 
 		ConfigUpdate() {}
 
@@ -118,7 +179,99 @@ namespace XG.Plugin.Webserver.V1
 			{
 				aErrors.Add("ircNick must not be empty or contain spaces");
 			}
+
+			string error;
+			string text = reader.String("bindAddress", 64);
+			if (text != null)
+			{
+				update.BindAddress = HostOptions.NormalizeBindAddress(text, out error);
+				AddError(aErrors, "bindAddress", error);
+			}
+			text = reader.String("urlBase", 256);
+			if (text != null)
+			{
+				update.UrlBase = HostOptions.NormalizeUrlBase(text, out error);
+				AddError(aErrors, "urlBase", error);
+			}
+			text = reader.String("instanceName", 256);
+			if (text != null)
+			{
+				update.InstanceName = HostOptions.NormalizeInstanceName(text, out error);
+				AddError(aErrors, "instanceName", error);
+			}
+
+			text = reader.String("authenticationMethod", 64);
+			if (text != null)
+			{
+				AuthenticationMethod method;
+				if (SecuritySettings.TryParseMethod(text, out method))
+				{
+					update.AuthenticationMethod = method;
+				}
+				else
+				{
+					aErrors.Add("authenticationMethod must be one of " + string.Join(", ", SecuritySettings.ApiNames<AuthenticationMethod>()));
+				}
+			}
+			text = reader.String("authenticationRequired", 64);
+			if (text != null)
+			{
+				AuthenticationRequired required;
+				if (SecuritySettings.TryParseRequired(text, out required))
+				{
+					update.AuthenticationRequired = required;
+				}
+				else
+				{
+					aErrors.Add("authenticationRequired must be one of " + string.Join(", ", SecuritySettings.ApiNames<AuthenticationRequired>()));
+				}
+			}
+			update.TrustedNetworks = Networks(reader, "trustedNetworks", aErrors);
+			update.AllowedNetworks = Networks(reader, "allowedNetworks", aErrors);
+			update.Confirm = reader.Bool("confirm") ?? false;
 			return update;
+		}
+
+		static void AddError(List<string> aErrors, string aName, string aError)
+		{
+			if (aError != null)
+			{
+				aErrors.Add(aName + ": " + aError);
+			}
+		}
+
+		const int MaxNetworks = 100;
+
+		static List<IpNetwork> Networks(BodyReader aReader, string aName, List<string> aErrors)
+		{
+			var entries = aReader.Strings(aName, MaxNetworks, 64);
+			if (entries == null)
+			{
+				return null;
+			}
+			var invalid = new List<string>();
+			var networks = IpNetwork.ParseList(entries, invalid);
+			foreach (string entry in invalid)
+			{
+				aErrors.Add(aName + ": '" + entry + "' is not a network like 192.168.0.0/16, fd00::/8 or a single address");
+			}
+			return networks;
+		}
+
+		/// <summary>
+		/// The security settings with this update; null when it changes none of them.
+		/// </summary>
+		public NetworkPolicy SecurityOf(NetworkPolicy aCurrent)
+		{
+			if (!ChangesSecurity)
+			{
+				return null;
+			}
+			return new NetworkPolicy(
+				AuthenticationMethod ?? aCurrent.Method,
+				AuthenticationRequired ?? aCurrent.Required,
+				TrustedNetworks ?? aCurrent.TrustedNetworks,
+				AllowedNetworks ?? aCurrent.AllowedNetworks);
 		}
 
 		/// <summary>
@@ -136,6 +289,9 @@ namespace XG.Plugin.Webserver.V1
 			if (UseWebserver.HasValue) aSettings.UseWebserver = UseWebserver.Value;
 			if (WebserverPort.HasValue) aSettings.WebserverPort = WebserverPort.Value;
 			if (MaxDownloads.HasValue) aSettings.MaxDownloads = MaxDownloads.Value;
+			if (BindAddress != null) aSettings.BindAddress = BindAddress;
+			if (UrlBase != null) aSettings.UrlBase = UrlBase;
+			if (InstanceName != null) aSettings.InstanceName = InstanceName;
 		}
 
 		static readonly ILog Log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
@@ -251,6 +407,30 @@ namespace XG.Plugin.Webserver.V1
 				return null;
 			}
 			return value;
+		}
+
+		/// <summary>
+		/// An array of at most aMaxCount strings (String's rules for each).
+		/// </summary>
+		public List<string> Strings(string aName, int aMaxCount, int aMaxLength)
+		{
+			var token = Token(aName);
+			if (token == null)
+			{
+				return null;
+			}
+			if (token.Type != JTokenType.Array || token.Count() > aMaxCount || token.Any(t => t.Type != JTokenType.String))
+			{
+				_errors.Add(aName + " must be a list of at most " + aMaxCount + " strings");
+				return null;
+			}
+			var values = token.Select(t => t.Value<string>()).ToList();
+			if (values.Any(v => v.Length > aMaxLength || v.Any(char.IsControl)))
+			{
+				_errors.Add(aName + " must have strings of at most " + aMaxLength + " characters, without control characters");
+				return null;
+			}
+			return values;
 		}
 
 		public int? Int(string aName, int aMin, int aMax)

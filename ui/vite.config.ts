@@ -15,8 +15,9 @@ const srcAliases = Object.fromEntries(
 
 export default defineConfig({
   plugins: [patchCssModules({ exportMode: 'default' }), react()],
-  // XG serves the UI at /
-  base: process.env.XG_UI_BASE ?? '/',
+  // relative: XG serves the UI below its URL base and writes it into the <base href>
+  // of index.html, which every file is linked relative to
+  base: './',
   resolve: { alias: srcAliases },
   css: { modules: { localsConvention: 'camelCaseOnly' } },
   build: {

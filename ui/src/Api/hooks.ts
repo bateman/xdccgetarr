@@ -11,6 +11,7 @@ import { api, query } from './client';
 import { rangeBounds, StatsRange } from 'System/Stats/statsData';
 import {
   ApiKey,
+  AuthState,
   Bot,
   Channel,
   ConfigUpdate,
@@ -34,7 +35,7 @@ import {
 export function useAuth() {
   return useQuery({
     queryKey: ['auth'],
-    queryFn: () => api<{ loggedIn: boolean }>('GET', '/auth'),
+    queryFn: () => api<AuthState>('GET', '/auth'),
     staleTime: Infinity,
   });
 }

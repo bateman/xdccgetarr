@@ -3,11 +3,8 @@
   <ItemGroup>
     <PackageReference Include="log4net" Version="3.6.0" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Reference Include="System.Configuration" />
-    <Reference Include="System.Xml" />
+    <!-- the settings (ApplicationSettingsBase, kept in xg.config by XgSettingsProvider) -->
+    <PackageReference Include="System.Configuration.ConfigurationManager" Version="10.0.16" />
   </ItemGroup>
 
 </Project>

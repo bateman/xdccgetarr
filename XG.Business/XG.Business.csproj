@@ -5,10 +5,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Reference Include="System.Xml" />
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\XG.Config\XG.Config.csproj" />
     <ProjectReference Include="..\XG.DB\XG.DB.csproj" />
     <ProjectReference Include="..\XG.Extensions\XG.Extensions.csproj" />

@@ -86,8 +86,9 @@ namespace XG.Test.Plugin.Webserver.Search
 			{ "R&D-Dept_Report", "r&d dept report" },
 			{ "v1,2,3 1/2 3:4", "v1,2,3 1/2 3 4" },
 			{ "\u2167 \u00BD \u2122 \u00A9 \u00AE", "" },
-			// Mono does not lower the title case letter U+01C5 (Dz with caron)
-			{ "\uFB01le \uFB02ow \u01C5ungla", "file flow Dzungla" },
+			// .NET lowers the title case letter U+01C5 (Dz with caron), Mono left it as it was;
+			// names and search terms go through the same analysis, so they still match
+			{ "\uFB01le \uFB02ow \u01C5ungla", "file flow dzungla" },
 			{ "İstanbul.Iğdır.ı.2020.mkv", "Istanbul igdir i 2020 mkv" },
 			{ "Der.Untergang.2004.German.DL.1080p.BluRay.x264-DETAiLS.mkv", "der untergang 2004 german dl 1080p bluray x264 details mkv" },
 			{ "  ", "" },

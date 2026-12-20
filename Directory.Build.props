@@ -1,22 +1,14 @@
 <Project>
 
-  <!-- Every XG project: .NET Framework 4.8, built with the dotnet SDK and run by Mono.
-       Build.Mono is the configuration the Dockerfile and CI build. -->
+  <!-- Every XG project: .NET 10, built and run by the dotnet SDK and runtime. -->
   <PropertyGroup>
-    <TargetFramework>net48</TargetFramework>
-    <Configurations>Debug;Release;Build.Mono</Configurations>
+    <TargetFramework>net10.0</TargetFramework>
+    <Configurations>Debug;Release</Configurations>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <!-- the code as it was on .NET Framework: no implicit usings, no nullable annotations -->
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
   </PropertyGroup>
-
-  <PropertyGroup Condition="'$(Configuration)' == 'Build.Mono'">
-    <Optimize>true</Optimize>
-    <DebugType>pdbonly</DebugType>
-  </PropertyGroup>
-
-  <ItemGroup>
-    <!-- the .NET Framework reference assemblies, so that it builds on Linux -->
-    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
-  </ItemGroup>
 
 </Project>

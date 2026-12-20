@@ -1,7 +1,7 @@
 name: Tests
 
-# Builds XG with the dotnet SDK, as the Dockerfile does, and runs with Mono 6.12,
-# which runs XG, the tests of the parts a change to the *Arr integration
+# Builds XG with the dotnet SDK and runs, on .NET 10 as the image does, the
+# tests of the parts a change to the *Arr integration
 # touches: packet search, the Newznab
 # indexer and the SABnzbd client, the network definitions and live bot search,
 # the announcement parsers that turn bot lines into packets, the threads of an
@@ -40,23 +40,17 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      - name: Build
-        run: dotnet build XG.Test/XG.Test.csproj -c Build.Mono -nologo -v minimal
-
-      - name: Download the NUnit 2.6.4 console
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/runners.zip" https://api.nuget.org/v3-flatcontainer/nunit.runners/2.6.4/nunit.runners.2.6.4.nupkg
-          unzip -q "$RUNNER_TEMP/runners.zip" -d "$RUNNER_TEMP/NUnit.Runners.2.6.4"
-
       - name: Test
-        # bash with pipefail: the exit code is NUnit's, through tee
+        # bash with pipefail: the exit code is dotnet test's, through tee. Every
+        # namespace or fixture of the scope ends with a dot, so that it only takes
+        # what is below it
         shell: bash
         run: |
-          docker run --rm -v "$PWD:/src" -v "$RUNNER_TEMP:/ci" -w /src mono:6.12 sh -euc '
-            mono /ci/NUnit.Runners.2.6.4/tools/nunit-console.exe XG.Test/bin/Build.Mono/XG.Test.dll -nologo -run=XG.Test.Plugin.Webserver,XG.Test.Config.XgSettingsProviderTest,XG.Test.Plugin.Irc.Networks,XG.Test.Plugin.Irc.ChannelTextTest,XG.Test.Plugin.Irc.IrcConnection,XG.Test.Plugin.Irc.Parser.Types.Info,XG.Test.Business.Helper.ElisionTest,XG.Test.Business.Helper.FileHandlerMatchTest,XG.Test.Business.Helper.FileHandlerArgumentsTest,XG.Test.Model.Domain.Helper,XG.Test.Plugin.SchedulerTest,XG.Test.SmartIrc4net,XG.Test.DB.Sqlite
-          ' | tee "$RUNNER_TEMP/nunit.log"
-          # NUnit 2.6 exits with 0 when -run= matches nothing
-          grep -q "Tests run: [1-9]" "$RUNNER_TEMP/nunit.log" || { echo "::error::no test ran"; exit 1; }
+          scope="XG.Test.Plugin.Webserver XG.Test.Config.XgSettingsProviderTest XG.Test.Plugin.Irc.Networks XG.Test.Plugin.Irc.ChannelTextTest XG.Test.Plugin.Irc.IrcConnection XG.Test.Plugin.Irc.Parser.Types.Info XG.Test.Business.Helper.ElisionTest XG.Test.Business.Helper.FileHandlerMatchTest XG.Test.Business.Helper.FileHandlerArgumentsTest XG.Test.Model.Domain.Helper XG.Test.Plugin.SchedulerTest XG.Test.SmartIrc4net XG.Test.DB.Sqlite"
+          filter=$(printf 'FullyQualifiedName~%s.|' $scope)
+          dotnet test XG.Test/XG.Test.csproj -c Release -nologo --filter "${filter%|}" | tee "$RUNNER_TEMP/test.log"
+          # a filter that matches nothing is no failure for dotnet test
+          grep -Eq "Total: +[1-9]" "$RUNNER_TEMP/test.log" || { echo "::error::no test ran"; exit 1; }
 
   sqlite-arm64:
     # The published arm64 image is built on amd64 and nothing runs in it there.

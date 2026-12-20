@@ -5,8 +5,10 @@ name: Tests
 # touches: packet search, the Newznab
 # indexer and the SABnzbd client, the network definitions and live bot search,
 # the announcement parsers that turn bot lines into packets, the threads of an
-# IRC connection (XG.Test.SmartIrc4net), and the web API v1
-# of the new web interface (its tests are in XG.Test.Plugin.Webserver.V1).
+# IRC connection (XG.Test.SmartIrc4net), the web API v1
+# of the new web interface (its tests are in XG.Test.Plugin.Webserver.V1), and the
+# SQLite store that is to replace db4o (XG.Test.DB.Sqlite). The SQLite tests run
+# a second time on arm64, the platform of the NAS, inside the image itself.
 
 on:
   pull_request:
@@ -48,5 +50,46 @@ jobs:
       - name: Test
         run: |
           docker run --rm -v "$PWD:/src" -v "$RUNNER_TEMP:/ci" -w /src mono:6.12 sh -euc '
-            mono /ci/NUnit.Runners.2.6.4/tools/nunit-console.exe XG.Test/bin/Build.Mono/XG.Test.dll -nologo -run=XG.Test.Plugin.Webserver,XG.Test.Plugin.Irc.Networks,XG.Test.Plugin.Irc.ChannelTextTest,XG.Test.Plugin.Irc.IrcConnection,XG.Test.Plugin.Irc.Parser.Types.Info,XG.Test.Business.Helper.ElisionTest,XG.Test.Plugin.SchedulerTest,XG.Test.SmartIrc4net
+            mono /ci/NUnit.Runners.2.6.4/tools/nunit-console.exe XG.Test/bin/Build.Mono/XG.Test.dll -nologo -run=XG.Test.Plugin.Webserver,XG.Test.Plugin.Irc.Networks,XG.Test.Plugin.Irc.ChannelTextTest,XG.Test.Plugin.Irc.IrcConnection,XG.Test.Plugin.Irc.Parser.Types.Info,XG.Test.Business.Helper.ElisionTest,XG.Test.Plugin.SchedulerTest,XG.Test.SmartIrc4net,XG.Test.DB.Sqlite
           '
+
+  sqlite-arm64:
+    # The published arm64 image is built on amd64 and nothing runs in it there.
+    # This job builds the image on an arm64 runner and runs the SQLite tests with
+    # the image's own XG (its XG.DB and SQLitePCLRaw's linux-arm64 libe_sqlite3.so)
+    # under the image's Mono 6.12; only XG.Test.dll and NUnit come from outside.
+    name: SQLite in the arm64 image
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@v6
+
+      - name: Build the image
+        run: docker build -t xdccgetarr:arm64-check .
+
+      - name: Set up the dotnet SDK
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build the tests
+        run: dotnet build XG.Test/XG.Test.csproj -c Build.Mono -nologo -v minimal
+
+      - name: Download the NUnit 2.6.4 console
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/runners.zip" https://api.nuget.org/v3-flatcontainer/nunit.runners/2.6.4/nunit.runners.2.6.4.nupkg
+          unzip -q "$RUNNER_TEMP/runners.zip" -d "$RUNNER_TEMP/NUnit.Runners.2.6.4"
+
+      - name: Test
+        run: |
+          # HOME: NUnit keeps its settings there, and /config is not writable here
+          docker run --rm -e HOME=/tmp -v "$PWD/XG.Test/bin/Build.Mono:/tests:ro" -v "$RUNNER_TEMP/NUnit.Runners.2.6.4:/nunit:ro" \
+            --entrypoint sh xdccgetarr:arm64-check -euc '
+              test "$(uname -m)" = aarch64
+              mkdir /tmp/xg
+              cp -R /app/. /tmp/xg/
+              cp /tests/XG.Test.dll /tests/XG.Test.dll.config /tests/nunit.framework.dll /tmp/xg/
+              cd /tmp/xg
+              mono /nunit/tools/nunit-console.exe XG.Test.dll -nologo -noresult -run=XG.Test.DB.Sqlite
+            '

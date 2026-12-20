@@ -10,7 +10,15 @@ name: Lab
 
 on:
   pull_request:
+    # neither builds nor checks the new web interface (ui/, see ui.yml)
+    paths-ignore:
+      - "ui/**"
   workflow_dispatch:
+
+# a new push to the same pull request replaces the run of the old one
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

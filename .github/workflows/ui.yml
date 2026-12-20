@@ -11,6 +11,11 @@ on:
       - ".github/workflows/ui.yml"
   workflow_dispatch:
 
+# a new push to the same pull request replaces the run of the old one
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

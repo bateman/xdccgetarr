@@ -162,6 +162,8 @@ namespace XG.Plugin.Webserver.V1
 	{
 		public Guid Guid { get; set; }
 		public Notification.Types Type { get; set; }
+		/// <summary>info, warning, error or debug (Lists.Level)</summary>
+		public string Level { get; set; }
 		public DateTime? Time { get; set; }
 		public string ObjectName1 { get; set; }
 		public string ParentName1 { get; set; }
@@ -393,6 +395,7 @@ namespace XG.Plugin.Webserver.V1
 			{
 				Guid = aNotification.Guid,
 				Type = aNotification.Type,
+				Level = Lists.Level(aNotification.Type),
 				Time = Json.Utc(aNotification.Time),
 				ObjectName1 = NameOf(aNotification.Object1),
 				ParentName1 = aNotification.Object1 != null ? NameOf(aNotification.Object1.Parent) : null,

@@ -94,6 +94,7 @@ namespace XG.Plugin.Webserver.V1
 			Get["/networks"] = _ => Run(() => Ok(LoadedNetworks.All.Select(n => Map.Network(n, !string.IsNullOrEmpty(Settings.Default.IrcPasswort))).ToList()));
 
 			Get["/notifications"] = _ => Run(ListNotifications);
+			Delete["/notifications"] = _ => Run(ClearNotifications);
 
 			Get["/config"] = _ => Run(() => Ok(ConfigResource.From(Settings.Default)));
 			Put["/config"] = _ => Run(UpdateConfig);
@@ -524,9 +525,18 @@ namespace XG.Plugin.Webserver.V1
 			{
 				return Error(HttpStatusCode.BadRequest, error);
 			}
+			string sortKey, sortDirection = null, filter = null;
+			error = Paging.ParseChoice("sortKey", Param(query, "sortKey"), "completed", Lists.HistorySortKeys, out sortKey)
+				?? Paging.ParseChoice("sortDirection", Param(query, "sortDirection"), Paging.Descending, Lists.SortDirections, out sortDirection)
+				?? Paging.ParseChoice("filter", Param(query, "filter"), Lists.All, Lists.HistoryFilters, out filter);
+			if (error != null)
+			{
+				return Error(HttpStatusCode.BadRequest, error);
+			}
 			var tracker = WebHelper.CompatJobTracker;
 			var jobs = tracker != null ? tracker.History(null) : new List<CompatJob>();
-			return Ok(Paging.Create(jobs, page, pageSize, "completed", Paging.Descending).Select(Map.History));
+			var sorted = Lists.History(jobs, sortKey, sortDirection == Paging.Descending, filter);
+			return Ok(Paging.Create(sorted, page, pageSize, sortKey, sortDirection).Select(Map.History));
 		}
 
 		#endregion
@@ -634,8 +644,23 @@ namespace XG.Plugin.Webserver.V1
 			{
 				return Error(HttpStatusCode.BadRequest, error);
 			}
+			string sortDirection, level = null;
+			error = Paging.ParseChoice("sortDirection", Param(query, "sortDirection"), Paging.Descending, Lists.SortDirections, out sortDirection)
+				?? Paging.ParseChoice("level", Param(query, "level"), Lists.All, Lists.NotificationLevels, out level);
+			if (error != null)
+			{
+				return Error(HttpStatusCode.BadRequest, error);
+			}
 			var notifications = WebHelper.Notifications != null ? WebHelper.Notifications.All : new Notification[0];
-			return Ok(Paging.Create(notifications.OrderByDescending(n => n.Time), page, pageSize, "time", Paging.Descending).Select(Map.Notification));
+			var sorted = Lists.Notifications(notifications, sortDirection == Paging.Descending, level);
+			return Ok(Paging.Create(sorted, page, pageSize, "time", sortDirection).Select(Map.Notification));
+		}
+
+		Response ClearNotifications()
+		{
+			int removed = Lists.Clear(WebHelper.Notifications);
+			Log.Info("ClearNotifications() removed " + removed + " events");
+			return NoContent();
 		}
 
 		#endregion

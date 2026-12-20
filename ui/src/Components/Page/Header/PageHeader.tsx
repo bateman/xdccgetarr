@@ -1,10 +1,12 @@
 // Based on Sonarr's Components/Page/Header/PageHeader.tsx (GPL-3.0-or-later),
 // modified for XDCCGetarr on 2026-12-19: no search box, no tools menu, a logout button.
 // modified for XDCCGetarr on 2026-12-20: the logout button is a chip like Sonarr's menu buttons.
+// modified for XDCCGetarr on 2026-12-20: the logo before the name, in one colour, the header's.
 import React from 'react';
 import { useLogout } from 'Api/hooks';
 import IconButton from 'Components/Link/IconButton';
 import Link from 'Components/Link/Link';
+import Logo from 'Components/Page/Logo';
 import { icons } from 'Helpers/Props';
 import styles from './PageHeader.module.css';
 
@@ -19,6 +21,7 @@ function PageHeader({ onSidebarToggle }: PageHeaderProps) {
     <div className={styles.header}>
       <div className={styles.logoContainer}>
         <Link className={styles.logoLink} to="/" aria-label="Home">
+          <Logo className={styles.logo} mono={true} />
           <span className={styles.brandName}>XDCCGetarr</span>
         </Link>
       </div>

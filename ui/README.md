@@ -15,6 +15,11 @@ npm run mock               # after a build: dist/ against a fake XG on :5558/v2/
 The `UI` workflow runs the same checks and keeps screenshots of every page
 (`mock/screenshots.mjs`) as an artifact of the run.
 
+The logo is `public/favicon.svg`, `public/mask-icon.svg` its one-colour
+version; `public/favicon-32.png` and `public/apple-touch-icon.png` (the X on a
+full lime square) are renders of it, and `src/Components/Page/Logo.tsx` draws
+the same for the header, the sidebar and the login page: change them together.
+
 ## Code from Sonarr
 
 The components, styles and helpers under `src/Components`, `src/Content`,

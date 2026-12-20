@@ -608,15 +608,20 @@ namespace XG.Plugin.Webserver.Search
 			return aName.Replace("_", " ").Replace("-", " ").Replace(".", " ").Replace("'", "").Replace("\u2019", "");
 		}
 
+		// SortName holds the whole name as one word, and Lucene 4 refuses a word over 32,766 UTF-8 bytes:
+		// 4,096 characters are at most 12,288 bytes, far beyond any real name, and keep the tokenizer's buffers small
+		const int MAX_INDEXED_NAME = 4096;
+
 		static Document PacketToDocument(Packet aPacket)
 		{
 			var name = aPacket.RealName != null && aPacket.RealName != "" ? aPacket.RealName : aPacket.Name;
+			var indexed = name.Length > MAX_INDEXED_NAME ? name.Substring(0, MAX_INDEXED_NAME) : name;
 
 			var doc = new Document();
 			doc.Add(new StringField("Guid", aPacket.Guid.ToString(), Field.Store.YES));
 			doc.Add(new StringField("Id", "" + aPacket.Id, Field.Store.YES));
-			doc.Add(new TextField("Name", NormalizeName(name), Field.Store.YES));
-			doc.Add(new StringField("SortName", name.ToLowerInvariant(), Field.Store.NO));
+			doc.Add(new TextField("Name", NormalizeName(indexed), Field.Store.YES));
+			doc.Add(new StringField("SortName", indexed.ToLowerInvariant(), Field.Store.NO));
 			doc.Add(new StringField("Size", aPacket.Size.ToString(SIZE_STRING), Field.Store.YES));
 			doc.Add(new StringField("Speed", "" + (aPacket.File != null ? aPacket.File.Speed : 0), Field.Store.YES));
 			doc.Add(new StringField("TimeMissing", "" + (aPacket.File != null ? aPacket.File.TimeMissing : 0), Field.Store.YES));

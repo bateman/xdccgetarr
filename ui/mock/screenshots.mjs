@@ -56,7 +56,26 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
   await page.click('button[aria-label^="Remove "]');
   await page.waitForSelector('[role=dialog]');
   await shot('queue-remove');
-  await page.click('[role=dialog] >> text=Cancel');
+  await page.click('[role=dialog] >> text=Close');
+  await page.waitForSelector('[role=dialog]', { state: 'detached' });
+
+  // a row selected: Remove Selected can be pressed
+  await page.locator('tbody tr label').first().click();
+  await shot('queue-selected');
+
+  // the details of a job, in a modal
+  await page.goto(base + '/activity/history');
+  await page.locator('button[aria-label^="Details for "]').first().click();
+  await page.waitForSelector('[role=dialog]');
+  await shot('history-details');
+  await page.click('[role=dialog] >> text=Close');
+
+  // the levels the events can be filtered by
+  await page.goto(base + '/system/events');
+  await page.getByRole('button', { name: 'Filter' }).click();
+  await page.waitForSelector('[role=menu]');
+  await shot('events-filter');
+  await page.keyboard.press('Escape');
 
   if (phone) {
     await page.click('#sidebar-toggle-button');

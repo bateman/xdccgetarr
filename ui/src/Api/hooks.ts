@@ -240,21 +240,51 @@ export function usePendingGuids(mutationKey: MutationKey) {
   });
 }
 
-// The finished SABnzbd jobs, newest first
-export function useHistory(page: number, pageSize: number) {
+export interface HistoryQuery {
+  page: number;
+  pageSize: number;
+  sortKey: string;
+  sortDirection: 'ascending' | 'descending';
+  // all, completed or failed
+  filter: string;
+}
+
+// The finished SABnzbd jobs; the filter only when it leaves some out
+export function useHistory({ filter, ...params }: HistoryQuery) {
+  const search = { ...params, filter: filter === 'all' ? undefined : filter };
+
   return useQuery({
-    queryKey: ['history', page, pageSize],
-    queryFn: () => api<Paged<HistoryItem>>('GET', `/history${query({ page, pageSize })}`),
+    queryKey: ['history', search],
+    queryFn: () => api<Paged<HistoryItem>>('GET', `/history${query(search)}`),
     placeholderData: (previous) => previous,
   });
 }
 
-// What happened on IRC and to the downloads, newest first
-export function useNotifications(page: number, pageSize: number) {
+export interface NotificationQuery {
+  page: number;
+  pageSize: number;
+  sortDirection: 'ascending' | 'descending';
+  // all, info, warning or error
+  level: string;
+}
+
+// What happened on IRC and to the downloads, by time
+export function useNotifications({ level, ...params }: NotificationQuery) {
+  const search = { ...params, level: level === 'all' ? undefined : level };
+
   return useQuery({
-    queryKey: ['notifications', page, pageSize],
-    queryFn: () => api<Paged<XgNotification>>('GET', `/notifications${query({ page, pageSize })}`),
+    queryKey: ['notifications', search],
+    queryFn: () => api<Paged<XgNotification>>('GET', `/notifications${query(search)}`),
     placeholderData: (previous) => previous,
+  });
+}
+
+export function useClearNotifications() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: () => api<void>('DELETE', '/notifications'),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
   });
 }
 

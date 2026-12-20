@@ -1,0 +1,8 @@
+/* modified for XDCCGetarr on 2026-12-20: file names have no spaces, the intro breaks them anywhere on a phone. */
+.intro {
+  margin-bottom: 16px;
+  max-width: 70ch;
+  color: var(--inkMuted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}

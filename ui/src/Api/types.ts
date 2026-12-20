@@ -134,6 +134,8 @@ export type NotificationType =
 export interface XgNotification {
   guid: string;
   type: NotificationType;
+  // how bad it was; debug for what nobody needs to see (a channel parted)
+  level: 'info' | 'warning' | 'error' | 'debug';
   time?: string | null;
   objectName1?: string | null;
   parentName1?: string | null;

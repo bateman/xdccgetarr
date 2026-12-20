@@ -1,0 +1,41 @@
+/* Sonarr's widths: QueueStatusCell, TimeLeftCell and QueueRow (progress, actions) */
+.status {
+  composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
+
+  width: 30px;
+}
+
+.name {
+  overflow-wrap: anywhere;
+}
+
+.timeLeft {
+  composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
+
+  width: 100px;
+}
+
+.progress {
+  composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
+
+  width: 150px;
+}
+
+.actions {
+  composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
+
+  width: 70px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+@media (--breakpointSmall) {
+  .progress {
+    width: auto;
+  }
+
+  /* a download not started has no bar: no empty line on its card */
+  .progress:empty {
+    display: none;
+  }
+}

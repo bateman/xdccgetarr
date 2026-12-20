@@ -4,7 +4,10 @@ import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes, createQueryClient } from 'App/App';
-import { formatBytes, formatSpeed, percent } from 'Utilities/Number/format';
+import { resetOptionsStores } from 'Helpers/Hooks/useOptionsStore';
+import { resetPage } from 'Helpers/Hooks/usePage';
+import { formatSpeed, percent } from 'Utilities/Number/format';
+import formatBytes from 'Utilities/Number/formatBytes';
 
 type Handler = (method: string, path: string, body?: unknown) => unknown;
 
@@ -41,7 +44,22 @@ const packet = {
   id: 7, name: 'Example.2026.mkv', size: 1073741824, enabled: false, connected: true, downloading: false,
 };
 
-afterEach(() => vi.unstubAllGlobals());
+// the table options and pages live as long as the app, and in localStorage
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.localStorage.clear();
+  resetOptionsStores();
+  resetPage('queue');
+  resetPage('history');
+  resetPage('events');
+});
+
+// the requests to a route, as a URL to read the parameters from
+function requests(fetchMock: ReturnType<typeof mockApi>, route: string, method = 'GET') {
+  return fetchMock.mock.calls
+    .filter(([url, init]) => String(url).startsWith(`/api/v1${route}`) && (init?.method ?? 'GET') === method)
+    .map(([url]) => new URL(String(url), 'http://localhost'));
+}
 
 describe('SearchPage', () => {
   it('searches the known packets and starts a download', async () => {
@@ -57,7 +75,7 @@ describe('SearchPage', () => {
     fireEvent.change(await screen.findByLabelText('Search term'), { target: { value: 'example 2026' } });
     fireEvent.click(screen.getByText('Search known packets'));
     expect(await screen.findByText('Example.2026.mkv')).toBeTruthy();
-    expect(screen.getByText('1.0 GB')).toBeTruthy();
+    expect(screen.getByText('1 GiB')).toBeTruthy();
     const call = fetchMock.mock.calls.find(([url]) => String(url).startsWith('/api/v1/packets?'));
     expect(String(call?.[0])).toContain('term=example+2026');
 
@@ -120,8 +138,15 @@ describe('QueuePage', () => {
     renderAt('/activity/queue');
     expect(await screen.findByText('Example.2026.mkv')).toBeTruthy();
     expect(screen.getByText('radarr')).toBeTruthy();
-    expect(screen.getByText('2.0 KB/s')).toBeTruthy();
-    expect(screen.getByText('00:01:30')).toBeTruthy();
+    expect(screen.getByText('2 KiB/s')).toBeTruthy();
+    // the total only; what is left in the time's tooltip, as Sonarr's
+    expect(screen.getByText('1000 B')).toBeTruthy();
+    expect(screen.getByText('00:01:30').getAttribute('title')).toBe('750 B / 1000 B');
+    expect(screen.getByTitle('Downloading')).toBeTruthy();
+    expect(screen.getByRole('meter').closest('[title]')?.getAttribute('title')).toBe('25.0%');
+    // Sonarr's column order: status, name, for, bot, size, speed, time left, progress
+    const headers = [...document.querySelectorAll('thead th')].map((th) => th.textContent);
+    expect(headers.slice(2, 9)).toEqual(['Name', 'For', 'Bot', 'Size', 'Speed', 'Time Left', 'Progress']);
   });
 
   const files = [
@@ -137,14 +162,15 @@ describe('QueuePage', () => {
     });
     const deletes = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE');
     renderAt('/activity/queue');
-    // a time not known yet
+    // a time not known yet, and a file that waits
     expect(await screen.findByText('-')).toBeTruthy();
+    expect(screen.getByTitle('Queued')).toBeTruthy();
 
     fireEvent.click(screen.getByLabelText('Remove Example.2026.mkv from queue'));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Remove - Example.2026.mkv')).toBeTruthy();
     expect(within(dialog).getByText("Are you sure you want to remove 'Example.2026.mkv' from the queue?")).toBeTruthy();
-    fireEvent.click(within(dialog).getByText('Cancel'));
+    fireEvent.click(within(dialog).getByText('Close'));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(deletes()).toHaveLength(0);
 
@@ -174,13 +200,112 @@ describe('QueuePage', () => {
     expect(await screen.findByText('Queue is empty')).toBeTruthy();
     expect(screen.getByText('Activity ·')).toBeTruthy();
   });
+
+  const three = [
+    ...files,
+    { guid: 'f3', name: 'Example.Show.1x06.mkv', size: 1000, currentSize: 500, speed: 0, timeMissing: 0, botName: 'EX|Serie|01', state: 'downloading' },
+  ];
+  const checkbox = (name: string) =>
+    within(screen.getByText(name).closest('tr') as HTMLElement).getByLabelText('Select row') as HTMLInputElement;
+
+  it('removes the selected downloads only after the modal confirms it', async () => {
+    const fetchMock = mockApi((method, path) => {
+      if (method === 'GET' && path === '/files') return three;
+      if (method === 'DELETE') return {};
+      return undefined;
+    });
+    renderAt('/activity/queue');
+    await screen.findByText('Example.2026.mkv');
+    const removeSelected = () => screen.getByTitle('Remove Selected') as HTMLButtonElement;
+    expect(removeSelected().disabled).toBe(true);
+
+    fireEvent.click(checkbox('Example.2026.mkv'));
+    fireEvent.click(checkbox('Example.Show.1x06.mkv'));
+    expect(removeSelected().disabled).toBe(false);
+    fireEvent.click(removeSelected());
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Remove Selected Items')).toBeTruthy();
+    expect(within(dialog).getByText('Are you sure you want to remove 2 items from the queue?')).toBeTruthy();
+    fireEvent.click(within(dialog).getByText('Close'));
+    expect(requests(fetchMock, '/files', 'DELETE')).toHaveLength(0);
+    // still selected after Close
+    expect(checkbox('Example.2026.mkv').checked).toBe(true);
+
+    fireEvent.click(removeSelected());
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove' }));
+    await vi.waitFor(() =>
+      expect(requests(fetchMock, '/files', 'DELETE').map((url) => url.pathname).sort()).toEqual(['/api/v1/files/f1', '/api/v1/files/f3'])
+    );
+    expect(checkbox('Example.Show.1x05.mkv').checked).toBe(false);
+  });
+
+  it('selects all rows, and a range with shift', async () => {
+    mockApi((method, path) => (method === 'GET' && path === '/files' ? three : undefined));
+    renderAt('/activity/queue');
+    await screen.findByText('Example.2026.mkv');
+    const selectAll = screen.getByLabelText('Select All') as HTMLInputElement;
+
+    fireEvent.click(selectAll);
+    expect(three.every((file) => checkbox(file.name).checked)).toBe(true);
+    fireEvent.click(screen.getByTitle('Remove Selected'));
+    expect(within(await screen.findByRole('dialog')).getByText('Are you sure you want to remove 3 items from the queue?')).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('dialog')).getByText('Close'));
+
+    fireEvent.click(selectAll);
+    expect(three.some((file) => checkbox(file.name).checked)).toBe(false);
+    // the first, then the last with shift: the one between too
+    fireEvent.click(checkbox('Example.2026.mkv'));
+    fireEvent.click(checkbox('Example.Show.1x06.mkv'), { shiftKey: true });
+    expect(three.every((file) => checkbox(file.name).checked)).toBe(true);
+  });
+
+  it('hides a column from the table options', async () => {
+    mockApi((method, path) => (method === 'GET' && path === '/files' ? files : undefined));
+    renderAt('/activity/queue');
+    expect(await screen.findByText('EX|Film|01')).toBeTruthy();
+
+    fireEvent.click(screen.getByTitle('Options'));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Table Options')).toBeTruthy();
+    expect((within(dialog).getByLabelText('Page Size') as HTMLInputElement).value).toBe('20');
+    fireEvent.click(within(dialog).getByText('Bot').closest('label')?.querySelector('input') as HTMLInputElement);
+    expect(screen.queryByText('EX|Film|01')).toBeNull();
+    expect([...document.querySelectorAll('thead th')].map((th) => th.textContent)).not.toContain('Bot');
+    // the status and actions columns stay
+    expect((within(dialog).getByText('Status').closest('label')?.querySelector('input') as HTMLInputElement).disabled).toBe(true);
+    // and the choice is kept for the next visit
+    expect(window.localStorage.getItem('xdccgetarr_queue_options')).toContain('"name":"botName","isVisible":false');
+  });
+
+  it('sorts the files and pages them', async () => {
+    const many = Array.from({ length: 25 }, (_, i) => ({
+      guid: `g${i}`, name: `File.${String(i).padStart(2, '0')}.mkv`, size: 1000 + i, currentSize: 0, speed: 0, timeMissing: 0, botName: 'EX|Film|01', state: 'incomplete',
+    }));
+    mockApi((method, path) => (method === 'GET' && path === '/files' ? many : undefined));
+    renderAt('/activity/queue');
+    // XG's order, 20 to a page
+    expect(await screen.findByText('File.00.mkv')).toBeTruthy();
+    expect(screen.queryByText('File.20.mkv')).toBeNull();
+    expect(screen.getByText('Total records: 25')).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Size'));
+    fireEvent.click(screen.getByText('Size'));
+    // the biggest first
+    expect(document.querySelector('tbody tr')?.textContent).toContain('File.24.mkv');
+    fireEvent.click(screen.getByLabelText('Go to next page'));
+    expect(screen.getByText('File.00.mkv')).toBeTruthy();
+    expect(screen.queryByText('File.24.mkv')).toBeNull();
+  });
 });
 
 describe('format', () => {
-  it('formats sizes, speeds and percentages', () => {
+  it('formats sizes as Sonarr, speeds and percentages', () => {
     expect(formatBytes(512)).toBe('512 B');
-    expect(formatBytes(1536)).toBe('1.5 KB');
-    expect(formatBytes(undefined)).toBe('');
+    expect(formatBytes(1536)).toBe('1.5 KiB');
+    expect(formatBytes(1574000000)).toBe('1.5 GiB');
+    expect(formatBytes(0)).toBe('0 B');
+    expect(formatBytes('x')).toBe('');
+    expect(formatSpeed(2048)).toBe('2 KiB/s');
     expect(formatSpeed(0)).toBe('');
     expect(percent(5, 0)).toBe(0);
     expect(percent(50, 40)).toBe(100);
@@ -197,30 +322,92 @@ describe('packet columns', () => {
 });
 
 describe('HistoryPage', () => {
-  it('shows finished jobs, with the reason of a failed one', async () => {
-    const now = new Date();
-    const fetchMock = mockApi((method, path) =>
-      method === 'GET' && path.startsWith('/history?')
-        ? {
-            page: 1, pageSize: 50, totalRecords: 2, records: [
-              { nzoId: 'a', name: 'Example.Show.1x01.mkv', category: 'sonarr', client: 'Sonarr', status: 'completed', size: 1073741824, completed: now.toISOString() },
-              { nzoId: 'b', name: 'Example.2026.mkv', category: 'radarr', client: null, status: 'failed', size: 0, completed: '2026-12-19T19:00:00Z', failMessage: 'The bot only offers passive DCC transfers' },
-            ],
-          }
-        : undefined
-    );
+  const now = new Date();
+  const jobs = [
+    { nzoId: 'a', name: 'Example.Show.1x01.mkv', category: 'sonarr', client: 'Sonarr', status: 'completed', size: 1073741824, added: '2026-12-19T12:00:00Z', completed: now.toISOString(), storage: '/downloads/sonarr/Example.Show.1x01.mkv' },
+    { nzoId: 'b', name: 'Example.2026.mkv', category: 'radarr', client: null, status: 'failed', size: 0, completed: '2026-12-19T19:00:00Z', failMessage: 'The bot only offers passive DCC transfers' },
+  ];
+  const history = (method: string, path: string) =>
+    method === 'GET' && path.startsWith('/history?') ? { page: 1, pageSize: 20, totalRecords: 2, records: jobs } : undefined;
+
+  it('shows finished jobs, newest first', async () => {
+    const fetchMock = mockApi(history);
     renderAt('/activity/history');
     expect(await screen.findByText('Example.Show.1x01.mkv')).toBeTruthy();
     expect(screen.getByText('sonarr')).toBeTruthy();
-    expect(screen.getByText('1.0 GB')).toBeTruthy();
-    expect(screen.getByTitle('Completed')).toBeTruthy();
-    expect(screen.getByTitle('Failed')).toBeTruthy();
-    expect(screen.getByText('The bot only offers passive DCC transfers')).toBeTruthy();
-    expect(String(fetchMock.mock.calls.find(([url]) => String(url).startsWith('/api/v1/history'))?.[0])).toContain('page=1');
+    expect(screen.getByText('1 GiB')).toBeTruthy();
+    expect(screen.getByTitle('Download completed')).toBeTruthy();
+    expect(screen.getByTitle('Download failed')).toBeTruthy();
+    // the reason is in the details now
+    expect(screen.queryByText('The bot only offers passive DCC transfers')).toBeNull();
+    const [url] = requests(fetchMock, '/history');
+    expect(Object.fromEntries(url.searchParams)).toEqual({ page: '1', pageSize: '20', sortKey: 'completed', sortDirection: 'descending' });
     // finished today: the time only, the whole date in the tooltip
     expect(screen.getByText('Date')).toBeTruthy();
     const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     expect(screen.getByText(time).getAttribute('title')).toContain(String(now.getFullYear()));
+  });
+
+  it('shows the details of a job', async () => {
+    mockApi(history);
+    renderAt('/activity/history');
+    fireEvent.click(await screen.findByLabelText('Details for Example.2026.mkv'));
+    let dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Download Failed')).toBeTruthy();
+    expect(within(dialog).getByText('Grab ID').nextSibling?.textContent).toBe('b');
+    expect(within(dialog).getByText('Message').nextSibling?.textContent).toBe('The bot only offers passive DCC transfers');
+    expect(within(dialog).queryByText('Imported To')).toBeNull();
+    fireEvent.click(within(dialog).getByText('Close'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(screen.getByLabelText('Details for Example.Show.1x01.mkv'));
+    dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Download Completed')).toBeTruthy();
+    const value = (title: string) => within(dialog).getByText(title).nextSibling?.textContent;
+    expect(value('Name')).toBe('Example.Show.1x01.mkv');
+    expect(value('Category')).toBe('sonarr');
+    expect(value('Client')).toBe('Sonarr');
+    expect(value('Size')).toBe('1 GiB');
+    expect(value('Added')).toMatch(/December 19 2026 \d\d:\d\d:\d\d$/);
+    expect(value('Imported To')).toBe('/downloads/sonarr/Example.Show.1x01.mkv');
+    expect(within(dialog).queryByText('Grab ID')).toBeNull();
+  });
+
+  it('asks XG for the filter and the sort', async () => {
+    const fetchMock = mockApi(history);
+    renderAt('/activity/history');
+    await screen.findByText('Example.2026.mkv');
+    const last = () => Object.fromEntries(requests(fetchMock, '/history').at(-1)!.searchParams);
+
+    fireEvent.click(screen.getByText('Filter'));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Failed' }));
+    await vi.waitFor(() => expect(last()).toMatchObject({ page: '1', filter: 'failed' }));
+
+    // a new key keeps the direction, the same key turns it
+    fireEvent.click(screen.getByText('Name'));
+    await vi.waitFor(() => expect(last()).toMatchObject({ sortKey: 'name', sortDirection: 'descending', filter: 'failed' }));
+    fireEvent.click(screen.getByText('Name'));
+    await vi.waitFor(() => expect(last()).toMatchObject({ sortKey: 'name', sortDirection: 'ascending' }));
+
+    fireEvent.click(screen.getByText('Filter'));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'All' }));
+    await vi.waitFor(() => expect(last().filter).toBeUndefined());
+  });
+
+  it('comes back to the page it showed', async () => {
+    const fetchMock = mockApi((method, path) =>
+      method === 'GET' && path.startsWith('/history?') ? { page: 1, pageSize: 20, totalRecords: 45, records: jobs } : undefined
+    );
+    const first = renderAt('/activity/history');
+    await screen.findByText('Example.2026.mkv');
+    fireEvent.click(screen.getByLabelText('Go to next page'));
+    await vi.waitFor(() => expect(requests(fetchMock, '/history').at(-1)?.searchParams.get('page')).toBe('2'));
+    first.unmount();
+
+    // as after Back: the same page again
+    renderAt('/activity/history');
+    await screen.findByText('Example.2026.mkv');
+    expect(requests(fetchMock, '/history').at(-1)?.searchParams.get('page')).toBe('2');
   });
 
   it('reads the history again on Refresh', async () => {
@@ -241,10 +428,11 @@ describe('EventsPage', () => {
     mockApi((method, path) =>
       method === 'GET' && path.startsWith('/notifications?')
         ? {
-            page: 1, pageSize: 50, totalRecords: 3, records: [
-              { guid: 'n1', type: 'channelBanned', time: '2026-12-19T20:00:00Z', objectName1: '#example', parentName1: 'irc.example.org' },
-              { guid: 'n2', type: 'packetCompleted', time: '2026-12-19T19:00:00Z', objectName1: 'Example.2026.mkv', parentName1: 'EX|Film|01' },
-              { guid: 'n3', type: 'somethingNew', time: null },
+            page: 1, pageSize: 50, totalRecords: 4, records: [
+              { guid: 'n1', type: 'channelBanned', level: 'error', time: '2026-12-19T20:00:00Z', objectName1: '#example', parentName1: 'irc.example.org' },
+              { guid: 'n2', type: 'packetCompleted', level: 'info', time: '2026-12-19T19:00:00Z', objectName1: 'Example.2026.mkv', parentName1: 'EX|Film|01' },
+              { guid: 'n3', type: 'somethingNew', level: 'debug', time: null },
+              { guid: 'n4', type: 'packetIncomplete', level: 'warning', time: '2026-12-19T18:00:00Z', objectName1: 'Example.2025.mkv', parentName1: 'EX|Film|01' },
             ],
           }
         : undefined
@@ -258,6 +446,13 @@ describe('EventsPage', () => {
     // the time right after the level icon, as Sonarr's events
     const cells = screen.getByText('Packet is complete').closest('tr')?.querySelectorAll('td');
     expect(cells?.[1].getAttribute('title')).toMatch(/2026 \d\d:\d\d$/);
+    // Sonarr's level icons, the level in the tooltip
+    const level = (text: string) => screen.getByText(text).closest('tr')?.querySelector('td [title]');
+    expect(level('Banned from the channel')?.getAttribute('title')).toBe('error');
+    expect(level('Banned from the channel')?.querySelector('svg')?.getAttribute('class')).toContain('lucide-bug');
+    expect(level('Packet is not complete')?.getAttribute('title')).toBe('warning');
+    expect(level('Packet is complete')?.getAttribute('title')).toBe('info');
+    expect(level('Something new')?.getAttribute('title')).toBe('debug');
   });
 
   it('says so when nothing happened, and reads again on Refresh', async () => {
@@ -270,6 +465,55 @@ describe('EventsPage', () => {
     const before = reads();
     fireEvent.click(screen.getByTitle('Refresh'));
     await vi.waitFor(() => expect(reads()).toBe(before + 1));
+  });
+
+  const events = (method: string, path: string) =>
+    method === 'GET' && path.startsWith('/notifications?')
+      ? { page: 1, pageSize: 50, totalRecords: 1, records: [{ guid: 'n1', type: 'channelBanned', level: 'error', time: '2026-12-19T20:00:00Z', objectName1: '#example' }] }
+      : method === 'DELETE' && path === '/notifications' ? {} : undefined;
+
+  it('clears the events only after the modal confirms it', async () => {
+    const fetchMock = mockApi(events);
+    renderAt('/system/events');
+    await screen.findByText('Banned from the channel');
+
+    fireEvent.click(screen.getByTitle('Clear'));
+    let dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Clear Events')).toBeTruthy();
+    expect(within(dialog).getByText('Are you sure you want to clear all events?')).toBeTruthy();
+    fireEvent.click(within(dialog).getByText('Cancel'));
+    expect(requests(fetchMock, '/notifications', 'DELETE')).toHaveLength(0);
+
+    const reads = requests(fetchMock, '/notifications').length;
+    fireEvent.click(screen.getByTitle('Clear'));
+    dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Clear' }));
+    await vi.waitFor(() => expect(requests(fetchMock, '/notifications', 'DELETE')).toHaveLength(1));
+    // and reads them again
+    await vi.waitFor(() => expect(requests(fetchMock, '/notifications').length).toBeGreaterThan(reads));
+  });
+
+  it('asks XG for a level and the order', async () => {
+    const fetchMock = mockApi(events);
+    renderAt('/system/events');
+    await screen.findByText('Banned from the channel');
+    const last = () => Object.fromEntries(requests(fetchMock, '/notifications').at(-1)!.searchParams);
+    expect(last()).toEqual({ page: '1', pageSize: '50', sortDirection: 'descending' });
+
+    fireEvent.click(screen.getByText('Filter'));
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual(['All', 'Info', 'Warning', 'Error']);
+    fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'Error' }));
+    await vi.waitFor(() => expect(last()).toMatchObject({ level: 'error' }));
+
+    fireEvent.click(screen.getByText('Time'));
+    await vi.waitFor(() => expect(last()).toMatchObject({ level: 'error', sortDirection: 'ascending' }));
+
+    // the page size only: the columns stay
+    fireEvent.click(screen.getByTitle('Options'));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByLabelText('Page Size')).toBeTruthy();
+    expect(within(dialog).queryByText('Columns')).toBeNull();
   });
 });
 

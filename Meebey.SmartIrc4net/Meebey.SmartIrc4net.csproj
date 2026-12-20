@@ -3,6 +3,11 @@
   <!-- SmartIrc4net 0.5.0, LGPL-2.1: the source of the Meebey.SmartIrc4net.dll XG used to ship
        as a binary, see README.md -->
 
+  <PropertyGroup>
+    <!-- upstream's code as it is: its unused variables and obsolete APIs are not XG's warnings -->
+    <NoWarn>$(NoWarn);CS0168;CS0618;CS0649</NoWarn>
+  </PropertyGroup>
+
   <ItemGroup>
     <!-- only for the warning about a thread that does not stop; LOG4NET stays undefined -->
     <PackageReference Include="log4net" Version="3.6.0" />

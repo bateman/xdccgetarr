@@ -103,6 +103,9 @@ namespace XG.Test.SmartIrc4net
 			int disconnected = 0;
 			connection.OnDisconnected += delegate { disconnected++; };
 			connection.Connect("127.0.0.1", _port);
+			// like XG when a server is disabled or XG stops: Disconnect() from another thread while Listen() blocks
+			var listen = new Thread(() => connection.Listen()) { IsBackground = true };
+			listen.Start();
 
 			using (TcpClient peer = _server.AcceptTcpClient())
 			{
@@ -122,6 +125,7 @@ namespace XG.Test.SmartIrc4net
 					Assert.IsFalse(thread.IsAlive, thread.Name + " is still running");
 				}
 				Assert.Less(watch.ElapsedMilliseconds, StopTimeoutMs / 2, "no thread needed the stop timeout");
+				Assert.IsTrue(listen.Join(StopTimeoutMs), "Listen() returns");
 				ReadUntilClosed(peer);
 			}
 		}

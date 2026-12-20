@@ -7,6 +7,9 @@
  *
  * SmartIrc4net - the IRC library for .NET/C# <http://smartirc4net.sf.net>
  *
+ * Modified for XDCCGetarr in December 2026: proxy support removed, the threads
+ * stop without Thread.Abort() (the lines marked XG:, see README.md).
+ *
  * Copyright (c) 2003-2009 Mirco Bauer <meebey@meebey.net> <http://www.meebey.net>
  * Copyright (c) 2008-2009 Thomas Bruderer <apophis@apophis.ch>
  * 
@@ -715,8 +718,10 @@ namespace Meebey.SmartIrc4net
             
             IsDisconnecting = true;
             
-            _IdleWorkerThread.Stop();
+            // XG: the read thread's stop closes the socket, which also frees a send stuck on a full buffer:
+            // stopped first, the idle worker and the write thread no longer wait for it
             _ReadThread.Stop();
+            _IdleWorkerThread.Stop();
             _WriteThread.Stop();
             _TcpClient.Close();
             _IsConnected = false;

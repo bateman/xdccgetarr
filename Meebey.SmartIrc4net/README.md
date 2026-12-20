@@ -13,7 +13,8 @@ author built from his fork of the library.
   upstream (`aa3beb8`). Its public API is the same as this source's, apart from
   the parts left out below.
 - **License:** GNU Lesser General Public License 2.1 or later, [LICENSE](LICENSE)
-  (upstream's, unchanged). Every file keeps its upstream header.
+  (upstream's, unchanged). Every file keeps its upstream header; the one changed,
+  `src/IrcConnection/IrcConnection.cs`, says so in it.
 - **Left out**, because XG does not use them: `src/IrcFeatures/` (the library's
   own DCC and CTCP handling; XG has its own), the empty
   `src/IrcConnection/IrcProperties.cs`, the examples, tests and build files, and
@@ -21,7 +22,10 @@ author built from his fork of the library.
   `IrcConnection`), which needed the StarkSoftProxy library, also a binary in
   `packages/smartirc4net.0.5.0/`. XG never set a proxy.
 - **Built** like upstream's Release configuration: without `LOG4NET`, so the
-  library's own log lines stay compiled out, as they were in the binary.
+  library's own log lines stay compiled out, as they were in the binary. They
+  would log every line sent, NickServ passwords included: `src/Logger.cs`
+  stops the build if `LOG4NET` is ever defined. Upstream's compiler warnings
+  (unused variables, obsolete APIs) are hidden, they are not XG's.
 
 ## Changes to the upstream source
 
@@ -45,8 +49,10 @@ Marked `XG:` in the code.
     hence the log4net reference) and leaves it behind; all three are
     background threads.
 
-  `Disconnect()` keeps its order and events (`OnDisconnecting`, then the
-  threads stop, then `OnDisconnected`), so `Listen()` returns and the
+  `Disconnect()` keeps its events (`OnDisconnecting`, then the threads stop,
+  then `OnDisconnected`). It stops the read thread first: closing the socket
+  also frees a send stuck on a full buffer, which the idle worker and the write
+  thread could be waiting for. So `Listen()` returns and the
   connection error and reconnect logic work as before. A thread that was
   aborted used to stop wherever it was, possibly in the middle of writing a
   line; now it finishes the line it is writing.

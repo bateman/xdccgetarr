@@ -27,6 +27,9 @@
  */
 
 #if LOG4NET
+// XG: the library's own logging writes every line sent at debug level, NickServ passwords included
+#error "LOG4NET logs every line sent, NickServ passwords included: keep it undefined"
+
 using System.IO;
 using System.Collections;
 using log4net;

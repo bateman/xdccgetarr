@@ -7,7 +7,7 @@
 - **XG (XDCC Grabscher)** 3.3.0.0, created by **Lars Formella** (2012–2014). Its source files keep his copyright notices and still say "XG - XDCC Grabscher";
 - **xdcc-grabscher** 3.3.3.2 by CaptainEpix (2026), which revived XG for modern Mono and Docker. Its changes are listed below.
 
-It still reports itself as **XG 3.3.3.2**.
+It reports itself as **XG 3.4.0.0**.
 
 **License:** GNU General Public License, version 3 or later ([LICENSE](LICENSE)). XG's files are licensed "version 2 or any later version", which allows it. The bundled third-party libraries (`packages/`, `XG.Plugin.Webserver/Resources/js/libs/`, `Resources/css/`, and the IRC library SmartIrc4net in `Meebey.SmartIrc4net/`, LGPL-2.1 or later, see [its README](Meebey.SmartIrc4net/README.md)) keep their own licenses. The new web interface (`ui/`) includes code from Sonarr, also GPL-3.0-or-later ([ui/README.md](ui/README.md)).
 
@@ -15,6 +15,9 @@ It still reports itself as **XG 3.3.3.2**.
 
 ### XDCCGetarr (in progress)
 
+- **3.4.0.0** keeps its objects (servers, channels, bots, packets, files, saved searches, API keys) in **SQLite**, `xgobjects.sqlite`, instead of db4o. The first start imports `xgobjects.db4o` once and never writes it again, so the previous image still starts on it ([Upgrading from 3.3](#upgrading-from-33-db4o))
+- A second XG on the same data folder stops at start instead of writing over the first one's changes
+- A statistics sample every 5 minutes, for the coming Stats page: bytes received, bots online, packets known, and whether each enabled network is connected
 - A **new web interface** under `/v2/`, built on Sonarr's components and styles (React, Vite; source and its notice in [ui/](ui/README.md)). It grows page by page, and the old interface at `/` stays until the new one does everything it does. Today: login, Search (known packets, or asking the networks as a Prowlarr search does), Queue, History, Networks and their channels, Settings (general, API keys), System status (health, disk space) and events
 - A JSON API under `/api/v1`, with a SignalR hub `messages`, for the new interface ([Web API v1](#web-api-v1-for-the-new-ui)). SABnzbd jobs now remember which application added them (its User-Agent name)
 - Packets sorted by name are sorted by the whole name: the old interface sorted them by one of the words in it
@@ -80,7 +83,7 @@ Every commit to `mono-2026` is published to the GitHub Container Registry, for a
 
 ```text
 ghcr.io/bateman/xdccgetarr:latest
-ghcr.io/bateman/xdccgetarr:3.3.3.2-<commit>
+ghcr.io/bateman/xdccgetarr:3.4.0.0-<commit>
 ```
 
 `latest` follows the newest commit; a versioned tag stays fixed. Use either one instead of `xdccgetarr` in the examples below if you do not want to build the image yourself.
@@ -153,6 +156,38 @@ Downloads are written by default to:
 ```
 
 Both should normally be backed by persistent Docker bind mounts or volumes.
+
+In the data folder, `/config/.config/XG/`:
+
+| File | What it holds |
+|---|---|
+| `xgobjects.sqlite` | servers, channels, bots, packets, files, saved searches and API keys, and the statistics samples (3.4) |
+| `xgobjects.db4o` | the same objects as XG 3.3 kept them; 3.4 imports it once and leaves it as it is |
+| `xg.lock` | locked while XG runs: a second XG started on the same folder stops |
+| `arr-jobs.json` | the jobs of the SABnzbd API |
+| `xg.config` | the settings |
+
+### Upgrading from 3.3 (db4o)
+
+The first start of 3.4 finds `xgobjects.db4o` and no `xgobjects.sqlite`: it reads the db4o file without changing it, writes everything into `xgobjects.sqlite.importing` in one transaction, checks it (integrity, foreign keys, a row for every object, the GUIDs), and renames it to `xgobjects.sqlite`. Every GUID stays what it was: API keys, the packets of `arr-jobs.json` and of Prowlarr's cached results, and the packets' publish dates. The log says what it found and how long it took (these 100,000 packets took 5 s on a GitHub arm64 runner; a small NAS is slower):
+
+```text
+INFO  Storage: Open() xgobjects.db4o (24003814 bytes, written 2026-12-20T14:34:49.9028267Z) imported into xgobjects.sqlite: 1 server, 10 channel, 100 bot, 100000 packet, 0 file, 0 search, 0 api_key in 5.1 s (read 2.9 s, written 2.1 s, checked 0.2 s); integrity, foreign keys, row counts and the roots' GUIDs ok
+INFO  Storage: Open() XG keeps its data in xgobjects.sqlite from now on and no longer writes xgobjects.db4o: ...
+```
+
+If anything goes wrong, XG deletes the temporary file, logs a FATAL line with the reason and exits with an error: it never starts empty next to data it could not read, and `xgobjects.db4o` is still as it was. A crash or a stop in the middle of the import leaves only the temporary file, which the next start deletes before it imports again.
+
+**Rolling back** to the previous image (3.3.3.2) works: it starts on `xgobjects.db4o` as it was at the upgrade. What changed since (packets, searches, API keys) is only in `xgobjects.sqlite` and is not there. Starting 3.4 again later uses `xgobjects.sqlite` and logs a warning that `xgobjects.db4o` changed after the import.
+
+`XG_DB_IMPORT` changes the first start:
+
+| Value | What happens |
+|---|---|
+| `dry-run` | The import is done into the temporary file, checked, counted in the log and deleted. XG then runs on what it ran on before: `xgobjects.sqlite` if it is there, otherwise `xgobjects.db4o`, which it writes as 3.3 did. A dry run that fails logs an error and does not stop XG. |
+| `force` | Imports `xgobjects.db4o` again over an existing `xgobjects.sqlite`, which is renamed to `xgobjects.sqlite.<yyyyMMddTHHmmssZ>` first, for example after a rollback that changed the db4o data. If `xgobjects.sqlite` was imported from this same `xgobjects.db4o` (same size and time), nothing is done and a warning says to remove the variable: left set, it would otherwise throw away everything changed since at every start. |
+
+Remove the variable afterwards.
 
 ## Passive DCC
 
@@ -471,7 +506,7 @@ The legacy SignalR/Nowin stack used by XG does not provide working WebSocket sup
 Application version:
 
 ```text
-3.3.3.2
+3.4.0.0
 ```
 
 Compatibility release/tag:

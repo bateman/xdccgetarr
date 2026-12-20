@@ -28,6 +28,7 @@ using System;
 using System.Reflection;
 using System.Threading;
 using Db4objects.Db4o;
+using Db4objects.Db4o.Activation;
 using Db4objects.Db4o.Config;
 using Db4objects.Db4o.Config.Encoding;
 using Db4objects.Db4o.Ext;
@@ -234,6 +235,10 @@ namespace XG.DB
 					_db.Store(root);
 				}
 			}
+			// a root db4o loads is not activated: its list of children stays null until a getter
+			// activates it, and Add() locks that list first (3.3 got away with it because App and the
+			// web interface read every root at start)
+			root.Activate(ActivationPurpose.Read);
 			return root;
 		}
 

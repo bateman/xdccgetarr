@@ -59,12 +59,17 @@ namespace XG.DB
 			try
 			{
 				connection.Open();
-				using (var command = connection.CreateCommand())
+				// no journal file next to it; the first write takes the exclusive lock, and keeps it. One
+				// statement per command: Microsoft.Data.Sqlite lost the "database is locked" of a later
+				// statement in a batch, and the second XG went on (seen with 10.0.16)
+				foreach (string sql in new[] { "PRAGMA locking_mode = EXCLUSIVE", "PRAGMA journal_mode = MEMORY", "CREATE TABLE IF NOT EXISTS lock (started TEXT)",
+					"DELETE FROM lock", "INSERT INTO lock VALUES (datetime('now'))" })
 				{
-					// no journal file next to it; the first write takes the exclusive lock, and keeps it
-					command.CommandText = "PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = MEMORY; " +
-						"CREATE TABLE IF NOT EXISTS lock (started TEXT); DELETE FROM lock; INSERT INTO lock VALUES (datetime('now'))";
-					command.ExecuteNonQuery();
+					using (var command = connection.CreateCommand())
+					{
+						command.CommandText = sql;
+						command.ExecuteNonQuery();
+					}
 				}
 				return new InstanceLock(connection);
 			}

@@ -32,7 +32,7 @@ namespace XG.Plugin.Webserver
 	public class WebState
 	{
 		/// <summary>
-		/// The one the web server answers from: Nancy and SignalR create their modules and hubs themselves.
+		/// The one the web server answers from: SignalR creates its hubs itself.
 		/// </summary>
 		public static readonly WebState Current = new WebState();
 
@@ -56,6 +56,9 @@ namespace XG.Plugin.Webserver
 
 		/// <summary>null until the compat APIs started and after they stopped</summary>
 		public CompatJobTracker CompatJobTracker { get; set; }
+
+		/// <summary>the SABnzbd API, null until the compat APIs started and after they stopped</summary>
+		public SabnzbdHandler Sabnzbd { get; set; }
 
 		public DateTime StartTime { get; set; }
 

@@ -29,7 +29,7 @@ namespace XG.Plugin.Webserver.V1
 	/// <summary>
 	/// The file handlers of a PUT /config/filehandlers, in the shape GET /config sends them: XG runs
 	/// their commands on every finished file whose full path matches (FileActions). They replace all of them.
-	/// Without Nancy, to be testable.
+	/// Without the web server, to be testable.
 	/// </summary>
 	public static class FileHandlerUpdate
 	{

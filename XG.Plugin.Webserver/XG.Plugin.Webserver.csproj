@@ -1,21 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <!-- Kestrel and SignalR -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="log4net" Version="3.6.0" />
     <PackageReference Include="Lucene.Net" Version="4.8.0-beta00018" />
     <PackageReference Include="Lucene.Net.Analysis.Common" Version="4.8.0-beta00018" />
     <PackageReference Include="Microsoft.AspNet.SignalR.Core" Version="2.1.2" />
-    <PackageReference Include="Microsoft.Owin" Version="2.1.0" />
-    <PackageReference Include="Microsoft.Owin.Diagnostics" Version="2.1.0" />
-    <PackageReference Include="Microsoft.Owin.Host.HttpListener" Version="2.1.0" />
-    <PackageReference Include="Microsoft.Owin.Hosting" Version="2.1.0" />
-    <PackageReference Include="Microsoft.Owin.Security" Version="2.1.0" />
-    <PackageReference Include="Nancy" Version="0.23.2" />
-    <PackageReference Include="Nancy.Owin" Version="0.23.2" />
-    <PackageReference Include="Nancy.Serialization.JsonNet" Version="0.23.2" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-    <PackageReference Include="Nowin" Version="0.12.1.0" />
-    <PackageReference Include="Owin" Version="1.0" />
   </ItemGroup>
 
   <ItemGroup>

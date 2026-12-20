@@ -27,7 +27,7 @@ namespace XG.Plugin.Webserver.V1
 {
 	/// <summary>
 	/// A change of the web password, PUT /password: the current one and the new one.
-	/// Without Nancy, to be testable.
+	/// Without the web server, to be testable.
 	/// </summary>
 	public class PasswordChange
 	{

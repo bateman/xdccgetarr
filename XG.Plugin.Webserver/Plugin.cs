@@ -138,9 +138,19 @@ namespace XG.Plugin.Webserver
 		protected override void StopRun()
 		{
 			Nancy.Helper.OnShutdown -= FireShutdown;
-			_eventForwarder.Stop();
-			_messageForwarder.Stop();
-			_server.Dispose();
+			// StartRun runs on its own thread: XG can stop before it started the web server
+			if (_eventForwarder != null)
+			{
+				_eventForwarder.Stop();
+			}
+			if (_messageForwarder != null)
+			{
+				_messageForwarder.Stop();
+			}
+			if (_server != null)
+			{
+				_server.Dispose();
+			}
 			StopCompat();
 		}
 

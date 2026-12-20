@@ -101,12 +101,13 @@ interface SettingProps {
   children: ReactNode;
 }
 
-// A row as Sonarr's: label, help and warning on the left; the input, and its error under it, on the right
+// A row as Sonarr's: label, help and warning on the left; the input, and its error under it, on the right.
+// An advanced row with an error stays: the error keeps Save disabled.
 function Setting({ name, label, help, requiresRestart, isAdvanced, error, children }: SettingProps) {
   const showAdvancedSettings = useShowAdvancedSettings();
 
   return (
-    <FormRow advancedSettings={showAdvancedSettings} isAdvanced={isAdvanced}>
+    <FormRow advancedSettings={showAdvancedSettings || !!error} isAdvanced={isAdvanced}>
       <FormLabel name={name} hasError={!!error}>
         {label}
       </FormLabel>
@@ -306,7 +307,7 @@ function GeneralSettingsPage() {
               </FieldSet>
 
               {/* only an advanced row: the section goes with it, as Sonarr's Updates */}
-              {showAdvancedSettings ? (
+              {showAdvancedSettings || errors.webserverPort ? (
                 <FieldSet
                   legend="Web Server"
                   caption="The port of this interface and of the API; the password is changed in the old interface"

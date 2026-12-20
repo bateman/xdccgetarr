@@ -629,6 +629,12 @@ describe('GeneralSettingsPage', () => {
     expect(screen.getByText('Hide Advanced')).toBeTruthy();
     // and the choice is kept for the next visit
     expect(window.localStorage.getItem('xdccgetarr_advanced_settings')).toContain('"showAdvancedSettings":true');
+
+    // a row with an error stays when they are hidden again: it keeps Save disabled
+    fireEvent.change(screen.getByLabelText('Port Number'), { target: { value: '70000' } });
+    fireEvent.click(screen.getByTitle('Shown, click to hide'));
+    expect(screen.getByText('A whole number from 1 to 65535')).toBeTruthy();
+    expect(screen.queryByLabelText('Temporary Folder')).toBeNull();
   });
 
   it('saves with Ctrl+S, in a field too', async () => {

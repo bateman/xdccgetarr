@@ -18,21 +18,32 @@
 //
 
 using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
 using XG.Config.Properties;
+using XG.Plugin.Webserver.Security;
 using XG.Plugin.Webserver.Http;
 
 namespace XG.Plugin.Webserver.V1
 {
 	/// <summary>
-	/// The settings and the file handlers.
+	/// The settings and the file handlers. The security settings take effect at once, the host
+	/// settings (bind address, port, URL base, instance name) at the next start.
 	/// </summary>
 	public class ConfigHandler : V1Handler
 	{
 		public ConfigHandler(WebState aState) : base(aState) {}
 
+		ConfigResource Resource(HttpRequestData aRequest)
+		{
+			var policy = State.Security;
+			// who asks, as the policy in effect sees it: the host's decision, or the same one made here
+			var caller = aRequest.Caller ?? (aRequest.RemoteIp != null ? policy.Resolve(aRequest.RemoteIp, aRequest.ForwardedFor) : null);
+			return ConfigResource.From(State.Settings, policy, caller);
+		}
+
 		public HttpResponseData GetConfig(HttpRequestData aRequest)
 		{
-			return Ok(ConfigResource.From(State.Settings));
+			return Ok(Resource(aRequest));
 		}
 
 		public HttpResponseData UpdateConfig(HttpRequestData aRequest)
@@ -48,11 +59,43 @@ namespace XG.Plugin.Webserver.V1
 			{
 				return Invalid(errors);
 			}
+			var current = State.Security;
+			var next = update.SecurityOf(current);
+			if (next != null)
+			{
+				// what could lock the caller out, or opens XG wider, waits for confirm: true
+				var warnings = SecurityChange.Warnings(current, next, aRequest.RemoteIp, aRequest.ForwardedFor);
+				if (warnings.Count > 0 && !update.Confirm)
+				{
+					return Ok(new JObject
+					{
+						{ "message", "Confirm these changes with confirm: true: " + string.Join(" ", warnings) },
+						{ "confirmationRequired", true },
+						{ "changes", new JArray(warnings) }
+					}, HttpStatus.BadRequest);
+				}
+			}
+
 			var settings = State.Settings;
 			update.ApplyTo(settings);
+			if (next != null)
+			{
+				SecuritySettings.ApplyTo(next, settings);
+			}
 			settings.SaveOrUndo();
-			Log.Info("UpdateConfig() saved the settings");
-			return Ok(ConfigResource.From(settings));
+			if (next != null)
+			{
+				// in effect from the next request on
+				State.Security = next;
+				Log.Warn("UpdateConfig() " + aRequest.RemoteAddress + " changed the security settings: authentication " + next.Method +
+					", required " + next.Required + ", trusted networks " + IpNetwork.Join(next.TrustedNetworks) +
+					", allowed networks " + (next.AllowedNetworks.Count > 0 ? IpNetwork.Join(next.AllowedNetworks) : "all"));
+			}
+			else
+			{
+				Log.Info("UpdateConfig() saved the settings");
+			}
+			return Ok(Resource(aRequest));
 		}
 
 		// commands XG runs: behind the login and the CSRF header, as every other change
@@ -70,7 +113,7 @@ namespace XG.Plugin.Webserver.V1
 			settings.SaveOrUndo();
 			// who changed what XG runs, for the owner to find later
 			Log.Warn("UpdateFileHandlers() " + aRequest.RemoteAddress + " saved " + handlers.Count + " file handlers");
-			return Ok(ConfigResource.From(settings));
+			return Ok(Resource(aRequest));
 		}
 	}
 }

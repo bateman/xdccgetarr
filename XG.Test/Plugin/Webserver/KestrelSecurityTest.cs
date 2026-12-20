@@ -200,6 +200,7 @@ namespace XG.Test.Plugin.Webserver
 			// 127.0.0.1 is not trusted here: it can not name a trusted client
 			string url = Start(State(Policy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForTrustedNetworks, "10.0.0.0/8")));
 			Assert.AreEqual(HttpStatusCode.Unauthorized, Get(url + "/api/v1/system/status", "X-Requested-With", "test", "X-Forwarded-For", "10.0.0.1").StatusCode);
+			StringAssert.Contains("\"clientAddress\":\"127.0.0.1\"", Text(Get(url + "/api/v1/config", "X-Requested-With", "test", "Cookie", "xg.password=" + Hash, "X-Forwarded-For", "10.0.0.1")));
 		}
 
 		[Test]

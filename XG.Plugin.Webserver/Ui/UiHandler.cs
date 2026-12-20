@@ -128,7 +128,9 @@ namespace XG.Plugin.Webserver.Ui
 			}
 			if (_instanceName != HostOptions.DefaultInstanceName)
 			{
-				html = TitleTag.Replace(html, "<title>" + WebUtility.HtmlEncode(_instanceName) + "</title>", 1);
+				// an evaluator: the encoded name (&#39;) would otherwise be read as $-substitutions
+				string title = "<title>" + WebUtility.HtmlEncode(_instanceName) + "</title>";
+				html = TitleTag.Replace(html, m => title, 1);
 			}
 			return html;
 		}

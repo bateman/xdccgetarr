@@ -50,7 +50,7 @@ namespace XG.Test.Plugin.Webserver.Security
 		public void WhatIsNoNetworkIsRefused()
 		{
 			foreach (string text in new[] { "", " ", "/8", "10.0.0.0/", "10.0.0.0/33", "10.0.0.0/-1", "10.0.0.0/8/8", "10.0.0/8", "10", "10.1",
-				"256.0.0.0/8", "10.0.0.0/ 8", "10.0.0.0/0x8", "::1/129", "fe80::1%eth0/64", "example.org", "10.0.0.0/8,", "::ffff:10.0.0.0/64", "1.2.3.4.5" })
+				"256.0.0.0/8", "10.0.0.0/ 8", "10.0.0.0/0x8", "::1/129", "fe80::1%eth0/64", "example.org", "10.0.0.0/8,", "::ffff:10.0.0.0/64", "1.2.3.4.5", "010.0.0.1", "010.0.0.0/8", "10.00.0.1" })
 			{
 				IpNetwork network;
 				Assert.IsFalse(IpNetwork.TryParse(text, out network), "'" + text + "' parsed as " + network);

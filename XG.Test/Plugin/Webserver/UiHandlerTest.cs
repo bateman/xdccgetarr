@@ -111,6 +111,8 @@ namespace XG.Test.Plugin.Webserver
 			StringAssert.DoesNotContain("<base href=\"/\"", html);
 			// HTML, not markup of its own
 			StringAssert.Contains("<title>Living &lt;Room&gt; &amp; co</title>", html);
+			// a $ is the name's own, not a substitution of the replacement ($' after HtmlEncode is $&#39;)
+			StringAssert.Contains("<title>a$&#39;b $&amp; $1</title>", new UiHandler(_folder, "", "a$'b $& $1").Index().BodyText());
 			// the files stay relative to the base
 			StringAssert.Contains("src=\"./assets/index.js\"", html);
 		}

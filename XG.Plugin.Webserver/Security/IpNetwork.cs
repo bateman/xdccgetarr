@@ -34,8 +34,9 @@ namespace XG.Plugin.Webserver.Security
 	/// </summary>
 	public sealed class IpNetwork
 	{
-		// IPAddress.TryParse takes "10" as 0.0.0.10 and "10.1" as 10.0.0.1: a network has four parts
-		static readonly Regex DottedQuad = new Regex(@"^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$", RegexOptions.CultureInvariant);
+		// IPAddress.TryParse takes "10" as 0.0.0.10, "10.1" as 10.0.0.1 and "010.0.0.1" (octal) as
+		// 8.0.0.1: four decimal parts, without leading zeros
+		static readonly Regex DottedQuad = new Regex(@"^(0|[1-9]\d{0,2})(\.(0|[1-9]\d{0,2})){3}$", RegexOptions.CultureInvariant);
 
 		readonly byte[] _bytes;
 

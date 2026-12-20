@@ -195,6 +195,36 @@ namespace XG.Test.Plugin.Webserver
 		}
 
 		[Test]
+		public void ANameThatIsNotLocalStillNeedsTheLogin()
+		{
+			// DNS rebinding: a page of evil.example points its own name at XG, so it is of the same
+			// origin as itself, sends X-Requested-With and passes the hub's origin check
+			string url = Start(State(Policy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForTrustedNetworks, "127.0.0.0/8")));
+			string port = new Uri(url).Port.ToString();
+			foreach (string host in new[] { "evil.example:" + port, "xg.home.lan:" + port })
+			{
+				var request = new HttpRequestMessage(HttpMethod.Get, url + "/api/v1/config");
+				request.Headers.Host = host;
+				request.Headers.TryAddWithoutValidation("Origin", "http://" + host);
+				request.Headers.TryAddWithoutValidation("X-Requested-With", "test");
+				Assert.AreEqual(HttpStatusCode.Unauthorized, _client.SendAsync(request).GetAwaiter().GetResult().StatusCode, host);
+
+				var negotiate = new HttpRequestMessage(HttpMethod.Post, url + "/signalr/messages/negotiate?negotiateVersion=1") { Content = new StringContent("") };
+				negotiate.Headers.Host = host;
+				negotiate.Headers.TryAddWithoutValidation("Origin", "http://" + host);
+				Assert.AreEqual(HttpStatusCode.Unauthorized, _client.SendAsync(negotiate).GetAwaiter().GetResult().StatusCode, host);
+			}
+			// an address, localhost or a name without dots still skips it
+			foreach (string host in new[] { "127.0.0.1:" + port, "localhost:" + port, "nas:" + port, "[::1]:" + port })
+			{
+				var request = new HttpRequestMessage(HttpMethod.Get, url + "/api/v1/system/status");
+				request.Headers.Host = host;
+				request.Headers.TryAddWithoutValidation("X-Requested-With", "test");
+				Assert.AreEqual(HttpStatusCode.OK, _client.SendAsync(request).GetAwaiter().GetResult().StatusCode, host);
+			}
+		}
+
+		[Test]
 		public void XForwardedForOfAPeerThatIsNotTrustedIsIgnored()
 		{
 			// 127.0.0.1 is not trusted here: it can not name a trusted client
@@ -257,14 +287,15 @@ namespace XG.Test.Plugin.Webserver
 		}
 
 		[Test]
-		public void ABindAddressThisHostDoesNotHaveListensEverywhere()
+		public void ABindAddressThisHostDoesNotHaveListensOnLocalhostOnly()
 		{
 			// an address of TEST-NET-1: not on any host, never reachable at all if XG insisted
 			var options = new HostOptions { BindAddress = "192.0.2.1", Port = 0 };
 			var host = new KestrelHost(options, State(NetworkPolicy.Default), _folder);
 			_hosts.Add(host);
 			host.Start();
-			Assert.AreEqual(HostOptions.AnyAddress, options.BindAddress);
+			// never more interfaces than the owner chose
+			Assert.AreEqual("127.0.0.1", options.BindAddress);
 			Assert.AreEqual(HttpStatusCode.OK, Get("http://127.0.0.1:" + host.Port + "/").StatusCode);
 		}
 

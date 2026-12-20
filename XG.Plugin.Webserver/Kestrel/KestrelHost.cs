@@ -116,13 +116,13 @@ namespace XG.Plugin.Webserver.Kestrel
 			{
 				_app.StartAsync().GetAwaiter().GetResult();
 			}
-			catch (Exception ex) when ((ex is IOException || ex is System.Net.Sockets.SocketException) && _host.BindAddress != HostOptions.AnyAddress)
+			catch (Exception ex) when ((ex is IOException || ex is System.Net.Sockets.SocketException) && _host.BindAddress != HostOptions.AnyAddress && _host.BindAddress != "localhost" && _host.BindAddress != "127.0.0.1")
 			{
-				// an address this host does not have (any more): reachable on every interface rather
-				// than not at all, which only editing xg.config would undo
-				Log.Error("Start() can not listen on " + _host.BindAddress + ", listening on every interface", ex);
+				// an address this host does not have (yet: a VPN that is not up): on this host only, never
+				// on more interfaces than the owner chose
+				Log.Error("Start() can not listen on " + _host.BindAddress + ", listening on 127.0.0.1 only", ex);
 				((IDisposable)_app).Dispose();
-				_host.BindAddress = HostOptions.AnyAddress;
+				_host.BindAddress = "127.0.0.1";
 				Start();
 				return;
 			}

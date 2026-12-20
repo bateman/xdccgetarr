@@ -96,6 +96,50 @@ namespace XG.Plugin.Webserver.Security
 		/// <summary>the address of the TCP connection; null when the host does not know it</summary>
 		public IPAddress Peer { get; private set; }
 
+		/// <summary>
+		/// Whether the request named XG by an address, localhost or a name without dots (its Host
+		/// header). A page of any site can have its own name point at XG (DNS rebinding): it is then
+		/// of the same origin as itself, sends X-Requested-With and passes the hub's origin check, so
+		/// only the login stops it. The trusted networks skip the login for such names only.
+		/// </summary>
+		public bool LocalHostName { get; set; } = true;
+
+		/// <summary>
+		/// Whether aHost (a Host header, with or without a port) is an IP address, localhost or a name
+		/// without dots.
+		/// </summary>
+		public static bool IsLocalHostName(string aHost)
+		{
+			if (string.IsNullOrWhiteSpace(aHost))
+			{
+				return false;
+			}
+			string host = aHost.Trim();
+			if (host.StartsWith("[", StringComparison.Ordinal))
+			{
+				int end = host.IndexOf(']');
+				IPAddress v6;
+				return end > 0 && IPAddress.TryParse(host.Substring(1, end - 1), out v6);
+			}
+			int colon = host.LastIndexOf(':');
+			if (colon >= 0)
+			{
+				host = host.Substring(0, colon);
+			}
+			host = host.TrimEnd('.');
+			if (host.Length == 0)
+			{
+				return false;
+			}
+			IPAddress address;
+			if (IpNetwork.TryParseAddress(host, out address))
+			{
+				return true;
+			}
+			return host.IndexOf('.') < 0 || host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+				host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase);
+		}
+
 		/// <summary>the client the decision is for; null for an entry of X-Forwarded-For that is no address</summary>
 		public IPAddress Client { get; private set; }
 
@@ -262,7 +306,7 @@ namespace XG.Plugin.Webserver.Security
 		public bool LoginBypassed(Caller aCaller)
 		{
 			return Method == AuthenticationMethod.External ||
-				(Required == AuthenticationRequired.DisabledForTrustedNetworks && IsTrusted(aCaller.Peer) && IsTrusted(aCaller.Client));
+				(Required == AuthenticationRequired.DisabledForTrustedNetworks && aCaller.LocalHostName && IsTrusted(aCaller.Peer) && IsTrusted(aCaller.Client));
 		}
 
 		/// <summary>

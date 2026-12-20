@@ -148,7 +148,26 @@ jobs:
             done
             answering=$(date +%s.%N)
             started=$(docker exec "xg-$start" grep -E "VmHWM|VmRSS" /proc/1/status | tr -s ' \t\n' ' ')
-            docker stop "xg-$start" >/dev/null
+            if [[ $start == second ]]; then
+              # a second XG on the same folder while this one runs: FATAL at once, then it waits
+              # 5 minutes before it exits (no restart loop); a stop ends that wait with 1
+              docker run -d --name xg-other -v "$config:/config" xdccgetarr:arm64-check >/dev/null
+              for i in $(seq 1 300); do
+                other=$(docker logs xg-other 2>&1)
+                grep -q "FATAL" <<<"$other" && break
+                sleep 0.2
+              done
+              docker stop -t 30 xg-other >/dev/null
+              other=$(docker logs xg-other 2>&1)
+              code=$(docker inspect -f '{{.State.ExitCode}}' xg-other)
+              docker rm xg-other >/dev/null
+              grep -q "another XG is running" <<<"$other" || { echo "::error::the second XG did not stop on the lock: $other"; exit 1; }
+              [[ $code == 1 ]] || { echo "::error::the second XG exited with $code, not 1"; exit 1; }
+              echo "a second XG on the same folder: FATAL, exit $code"
+              docker exec "xg-$start" curl -fsS -m 2 -o /dev/null http://localhost:5556/sabnzbd/api?mode=version || { echo "::error::the first XG stopped answering"; exit 1; }
+            fi
+            docker stop -t 60 "xg-$start" >/dev/null
+            code=$(docker inspect -f '{{.State.ExitCode}}' "xg-$start")
             log=$(docker logs "xg-$start" 2>&1)
             echo "--- $start start"
             grep -E "Storage: |SqliteStore: |FATAL|ERROR" <<<"$log" || true
@@ -157,5 +176,6 @@ jobs:
             grep -Eq "$loaded_line" <<<"$log" || { echo "::error::XG did not load its objects at its $start start"; exit 1; }
             imports=$(grep -c "imported into xgobjects.sqlite" <<<"$log" || true)
             [[ $imports == $([[ $start == first ]] && echo 1 || echo 0) ]] || { echo "::error::$imports imports at the $start start"; exit 1; }
+            [[ $code == 0 ]] || { echo "::error::XG exited with $code after docker stop at its $start start"; exit 1; }
             docker rm "xg-$start" >/dev/null
           done

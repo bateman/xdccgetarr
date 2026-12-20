@@ -62,6 +62,10 @@ namespace XG.Plugin.Webserver.Security
 				if (aCurrent.Required != AuthenticationRequired.DisabledForTrustedNetworks || aCurrent.Method == AuthenticationMethod.External)
 				{
 					warnings.Add("Authentication is no longer required from the Trusted Networks: anyone in " + List(aNext.TrustedNetworks) + " uses XG without a password.");
+					if (aNext.TrustedHostNames.Count > 0)
+					{
+						warnings.Add(HostNamesWarning(aNext.TrustedHostNames));
+					}
 				}
 				else
 				{
@@ -70,6 +74,11 @@ namespace XG.Plugin.Webserver.Security
 					{
 						warnings.Add("These networks get in without a password too: " + List(added) + ".");
 					}
+					var addedNames = aNext.TrustedHostNames.Where(n => !aCurrent.TrustedHostNames.Contains(n)).ToList();
+					if (addedNames.Count > 0)
+					{
+						warnings.Add(HostNamesWarning(addedNames));
+					}
 				}
 			}
 			if (aNext.IsAllowed(next) && aCurrent.LoginBypassed(now) && !aNext.LoginBypassed(next))
@@ -77,6 +86,12 @@ namespace XG.Plugin.Webserver.Security
 				warnings.Add("Your address " + next + " will need the web password.");
 			}
 			return warnings;
+		}
+
+		static string HostNamesWarning(IEnumerable<string> aNames)
+		{
+			return "The login is no longer asked from the Trusted Networks under " + string.Join(", ", aNames) +
+				" either: a page of any site that gets such a name pointed at XG gets in without a password from there. List only names whose DNS you control.";
 		}
 
 		static string List(IEnumerable<IpNetwork> aNetworks)

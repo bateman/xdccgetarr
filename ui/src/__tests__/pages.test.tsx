@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -257,6 +257,35 @@ describe('QueuePage', () => {
     fireEvent.click(checkbox('Example.2026.mkv'));
     fireEvent.click(checkbox('Example.Show.1x06.mkv'), { shiftKey: true });
     expect(three.every((file) => checkbox(file.name).checked)).toBe(true);
+  });
+
+  it('stops refreshing while a row is selected', async () => {
+    // only the polling's clock: the answers still come at once
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+
+    try {
+      const fetchMock = mockApi((method, path) => (method === 'GET' && path === '/files' ? three : undefined));
+      renderAt('/activity/queue');
+      await screen.findByText('Example.2026.mkv');
+      const reads = () => requests(fetchMock, '/files').length;
+      const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+      let before = reads();
+      await wait(4100);
+      expect(reads()).toBeGreaterThan(before);
+
+      fireEvent.click(checkbox('Example.2026.mkv'));
+      before = reads();
+      await wait(10000);
+      expect(reads()).toBe(before);
+
+      // and again once nothing is selected
+      fireEvent.click(checkbox('Example.2026.mkv'));
+      await wait(4100);
+      expect(reads()).toBeGreaterThan(before);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('hides a column from the table options', async () => {

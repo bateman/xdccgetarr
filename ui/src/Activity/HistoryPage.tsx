@@ -27,7 +27,7 @@ import {
 import HistoryRow from './HistoryRow';
 
 // as Sonarr's useHistory.ts; XG filters by the key, /history?filter=
-export const FILTERS: Filter[] = [
+const FILTERS: Filter[] = [
   { key: 'all', label: 'All', filters: [] },
   { key: 'completed', label: 'Completed', filters: [{ key: 'status', value: 'completed', type: 'equal' }] },
   { key: 'failed', label: 'Failed', filters: [{ key: 'status', value: 'failed', type: 'equal' }] },

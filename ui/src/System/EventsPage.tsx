@@ -34,7 +34,7 @@ import {
 import styles from './EventsPage.module.css';
 
 // as Sonarr's System/Events/useEvents.ts; XG filters by the key, /notifications?level=
-export const FILTERS: Filter[] = [
+const FILTERS: Filter[] = [
   { key: 'all', label: 'All', filters: [] },
   { key: 'info', label: 'Info', filters: [{ key: 'level', value: 'info', type: 'equal' }] },
   { key: 'warning', label: 'Warning', filters: [{ key: 'level', value: 'warning', type: 'equal' }] },

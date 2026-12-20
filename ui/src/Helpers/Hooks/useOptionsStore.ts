@@ -1,4 +1,4 @@
-/* modified for XDCCGetarr on 2026-12-20: no zustand, @fastify/deepmerge or createPersist: a small store on useSyncExternalStore, kept in localStorage as xdccgetarr_<name>. Columns are saved by name and visibility only (labels may be functions or elements), in the order of the defaults, as nothing moves them here; resetOptionsStores() for the tests. */
+/* modified for XDCCGetarr on 2026-12-20: no zustand, @fastify/deepmerge or createPersist: a small store on useSyncExternalStore, kept in localStorage as xdccgetarr_<name>. Columns are saved by name and visibility only (labels may be functions or elements), in the order of the defaults, as nothing moves them here; resetOptionsStores() for the tests; only the functions the pages use. */
 import { useSyncExternalStore } from 'react';
 import Column from 'Components/Table/Column';
 import { SortDirection } from 'Helpers/Props/sortDirections';
@@ -82,18 +82,6 @@ export const createOptionsStore = <T extends TSettings>(
     return useSyncExternalStore(subscribe, () => current);
   };
 
-  const useOption = <K extends keyof T>(key: K) => {
-    return useSyncExternalStore(subscribe, () => current[key]);
-  };
-
-  const getOptions = () => {
-    return current;
-  };
-
-  const getOption = <K extends keyof T>(key: K) => {
-    return current[key];
-  };
-
   const setOptions = (options: Partial<T>) => {
     if ('sortKey' in options || 'sortDirection' in options) {
       throw new Error('Use setSort to set sortKey and sortDirection');
@@ -125,9 +113,6 @@ export const createOptionsStore = <T extends TSettings>(
 
   return {
     useOptions,
-    useOption,
-    getOptions,
-    getOption,
     setOptions,
     setOption,
     setSort,

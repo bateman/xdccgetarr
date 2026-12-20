@@ -37,7 +37,7 @@ const SORT_VALUES: Record<string, (file: XgFile) => string | number> = {
   progress: (file) => percent(file.currentSize, file.size),
 };
 
-export function sortFiles(files: XgFile[], sortKey?: string, sortDirection?: SortDirection) {
+function sortFiles(files: XgFile[], sortKey?: string, sortDirection?: SortDirection) {
   const value = sortKey ? SORT_VALUES[sortKey] : undefined;
 
   if (!value) {

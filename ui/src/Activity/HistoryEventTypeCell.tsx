@@ -28,7 +28,7 @@ function getIconKind(status: HistoryStatus) {
   }
 }
 
-export function getTooltip(status: HistoryStatus) {
+function getTooltip(status: HistoryStatus) {
   switch (status) {
     case 'completed':
       return 'Download completed';

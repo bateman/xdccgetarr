@@ -138,7 +138,14 @@ namespace XG.DB
 					throw new StorageException(Db4oFile + " is the data of XG 3.3, which this version no longer reads: start XG " + BridgeVersion + " (image " + BridgeImage +
 						") once on " + aDirectory + " to import it into " + SqliteFile + ", then this version again");
 				}
-				if (ChangedAfterImport(sqlite, db4o))
+				var origin = Db4oOrigin(sqlite, db4o);
+				if (origin == Db4oState.NeverImported)
+				{
+					// a store started empty, with a 3.3 file put next to it later: its data is not here
+					Log.Warn("Open() " + Db4oFile + " was never imported into " + SqliteFile + ", which XG started empty: XG does not use it. To import it, move " +
+						SqliteFile + " away and start XG " + BridgeVersion + " once; otherwise leave it, it is not read");
+				}
+				else if (origin == Db4oState.Changed)
 				{
 					Log.Warn("Open() " + Db4oFile + " changed after it was imported into " + SqliteFile + " (XG 3.3 ran again?): XG uses " + SqliteFile +
 						", without those changes. XG " + BridgeVersion + " with XG_DB_IMPORT=force imports it again; otherwise delete " + Db4oFile);
@@ -156,11 +163,13 @@ namespace XG.DB
 			ApiKeys = Store.ApiKeys;
 		}
 
+		enum Db4oState { Imported, Changed, NeverImported }
+
 		/// <summary>
-		/// Whether aDb4o is not the file aSqlite was imported from (3.4 keeps its size and time): 3.3
-		/// ran again after the import, a rollback, and what it changed is not in aSqlite.
+		/// Whether aSqlite was imported from aDb4o as it is (3.4 keeps its size and time), from it before
+		/// 3.3 ran again (a rollback: what 3.3 changed is not in aSqlite), or never imported at all.
 		/// </summary>
-		static bool ChangedAfterImport(string aSqlite, string aDb4o)
+		static Db4oState Db4oOrigin(string aSqlite, string aDb4o)
 		{
 			Dictionary<string, string> meta;
 			try
@@ -170,17 +179,18 @@ namespace XG.DB
 			catch (Exception)
 			{
 				// the store's own open says what is wrong with the file
-				return false;
+				return Db4oState.Imported;
 			}
 			string size, time;
 			if (!meta.TryGetValue("db4o_size", out size) || !meta.TryGetValue("db4o_time", out time))
 			{
-				// not imported (a new store next to an old file): nothing to compare
-				return false;
+				// a new store next to an old file: deleting that file would lose its data
+				return Db4oState.NeverImported;
 			}
 			var info = new FileInfo(aDb4o);
-			return size != info.Length.ToString(CultureInfo.InvariantCulture) ||
+			bool changed = size != info.Length.ToString(CultureInfo.InvariantCulture) ||
 				time != info.LastWriteTimeUtc.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'", CultureInfo.InvariantCulture);
+			return changed ? Db4oState.Changed : Db4oState.Imported;
 		}
 
 		/// <summary>

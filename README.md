@@ -182,13 +182,13 @@ In the data folder, `/config/.config/XG/`:
    Every GUID stays what it was: API keys, the packets of `arr-jobs.json` and of Prowlarr's cached results, and the packets' publish dates. The import needs free space of about twice `xgobjects.db4o`; if it fails, 3.4 logs a FATAL with the reason and leaves `xgobjects.db4o` as it was. [3.4's README](https://github.com/bateman/xdccgetarr/blob/63343bb480922cf70fef3b025a1e0521443ece93/README.md#upgrading-from-33-db4o) describes the import and its `XG_DB_IMPORT` variable.
 2. Stop it and start this version on the same folder.
 
-Started on a folder with `xgobjects.db4o` and no `xgobjects.sqlite`, this version writes nothing, logs
+Started on a folder with `xgobjects.db4o` and no `xgobjects.sqlite`, this version writes no `xgobjects.sqlite` and leaves `xgobjects.db4o` as it is, logs
 
 ```text
 FATAL Storage: Open() xgobjects.db4o is the data of XG 3.3, which this version no longer reads: start XG 3.4.0.0 (image any ghcr.io/bateman/xdccgetarr:3.4.0.0-* tag) once on /config/.config/XG/ to import it into xgobjects.sqlite, then this version again
 ```
 
-waits 5 minutes (so Docker does not restart it in a loop; a stop ends the wait) and exits with an error. Next to `xgobjects.sqlite`, `xgobjects.db4o` is not used: XG says at start that it can be deleted, and leaves it. Keep a copy if you may want to go back to 3.3.
+waits 5 minutes (so Docker does not restart it in a loop; a stop ends the wait) and exits with an error. Next to `xgobjects.sqlite`, `xgobjects.db4o` is not used: XG says at start that it can be deleted when 3.4 imported it, warns when it was never imported (move `xgobjects.sqlite` away and start 3.4 to import it), and leaves it either way. Keep a copy if you may want to go back to 3.3.
 
 If 3.3 ran again after the import (a rollback to 3.3), XG warns at start that `xgobjects.db4o` changed after the import: what 3.3 changed is not in `xgobjects.sqlite`. Starting 3.4 with `XG_DB_IMPORT=force` imports it again (3.4 keeps the replaced `xgobjects.sqlite` next to it); deleting `xgobjects.db4o` keeps `xgobjects.sqlite` and ends the warning.
 

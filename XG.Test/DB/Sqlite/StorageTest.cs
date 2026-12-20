@@ -196,7 +196,8 @@ namespace XG.Test.DB.Sqlite
 			CollectionAssert.AreEqual(new[] { "xgobjects.db4o", "xgobjects.sqlite" }, Files());
 			Assert.AreEqual("3.3's data", System.IO.File.ReadAllText(_db4o));
 
-			// a store that was never imported, next to an old file: the same
+			// a store that was never imported, next to an old file: its data is not in the store, so XG
+			// warns and never says the file can be deleted
 			System.IO.File.Delete(_sqlite);
 			System.IO.File.Move(_db4o, _dir + "aside");
 			WriteSqlite();
@@ -206,8 +207,9 @@ namespace XG.Test.DB.Sqlite
 			{
 				Assert.IsNotNull(storage.Servers.Server("irc.kept"));
 			}
-			Assert.AreEqual(1, Messages(Level.Info).Count(m => m.Contains("xgobjects.db4o is no longer used")));
-			CollectionAssert.IsEmpty(Messages(Level.Warn));
+			Assert.IsFalse(Messages(Level.Info).Any(m => m.Contains("no longer used")));
+			StringAssert.Contains("xgobjects.db4o was never imported into xgobjects.sqlite, which XG started empty: XG does not use it. To import it, move xgobjects.sqlite away and start XG 3.4.0.0 once", Messages(Level.Warn).Single());
+			CollectionAssert.AreEqual(new[] { "xgobjects.db4o", "xgobjects.sqlite" }, Files());
 		}
 
 		[Test]

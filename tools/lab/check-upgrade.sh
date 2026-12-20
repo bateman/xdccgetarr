@@ -175,7 +175,7 @@ head -c 65536 /dev/urandom >"$only/xgobjects.db4o"
 only_sum=$(sha256sum <"$only/xgobjects.db4o")
 lab_xg "$STATE/db4o-only" "$OUT/db4o-only.log"
 [[ $code != 0 && $code != 124 ]] || fail "the new build did not stop on xgobjects.db4o alone (exit $code): $(tail -5 "$OUT/db4o-only.log")"
-grep -q "FATAL.*xgobjects.db4o is the data of XG 3.3, which this version no longer reads: start XG 3.4.0.0 (image ghcr.io/bateman/xdccgetarr:3.4.0.0-" "$OUT/db4o-only.log" \
+grep -q "FATAL.*xgobjects.db4o is the data of XG 3.3, which this version no longer reads: start XG 3.4.0.0 (image any ghcr.io/bateman/xdccgetarr:3.4.0.0-" "$OUT/db4o-only.log" \
 	|| fail "the new build gave another reason: $(grep -m1 FATAL "$OUT/db4o-only.log")"
 [[ ! -e "$only/xgobjects.sqlite" ]] || fail "the new build wrote xgobjects.sqlite next to xgobjects.db4o"
 [[ $(sha256sum <"$only/xgobjects.db4o") == "$only_sum" ]] || fail "xgobjects.db4o changed"

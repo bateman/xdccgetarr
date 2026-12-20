@@ -169,8 +169,8 @@ jobs:
           done
 
       - name: Stop on 3.3's xgobjects.db4o alone
-        # only 3.4 imports it: XG says to start 3.4 first, writes nothing next to
-        # it, waits (no restart loop), and a stop ends the wait with 1
+        # only 3.4 imports it: XG says to start 3.4 first, writes no xgobjects.sqlite,
+        # waits (no restart loop), and a stop ends the wait with 1
         shell: bash
         run: |
           config="$RUNNER_TEMP/config-db4o"

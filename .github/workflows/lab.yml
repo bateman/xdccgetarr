@@ -77,7 +77,7 @@ jobs:
 
       - name: Build 3.4
         # the commit of the 3.4 image that XG's FATAL names for xgobjects.db4o
-        # (Storage.BridgeImage, 3.4.0.0-63343bb); the checkout is shallow,
+        # (63343bb is a 3.4.0.0 commit); the checkout is shallow,
         # build.sh needs it in the clone
         env:
           XG_BRIDGE_RELEASE: 63343bb480922cf70fef3b025a1e0521443ece93

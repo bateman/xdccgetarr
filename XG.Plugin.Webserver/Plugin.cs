@@ -92,6 +92,7 @@ namespace XG.Plugin.Webserver
 			_server.Start();
 
 			_messageForwarder = new V1.MessageForwarder();
+			_messageForwarder.Hub = _server.Messages;
 			_messageForwarder.Servers = Servers;
 			_messageForwarder.Files = Files;
 			_messageForwarder.Searches = Searches;

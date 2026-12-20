@@ -7,8 +7,6 @@
 
   <ItemGroup>
     <PackageReference Include="log4net" Version="3.6.0" />
-    <!-- Nancy.Serialization.JsonNet asks for any Newtonsoft.Json; older SDKs read that as a conflict with ours -->
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
   </ItemGroup>
 
   <ItemGroup>

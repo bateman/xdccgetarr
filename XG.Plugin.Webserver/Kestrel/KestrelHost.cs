@@ -27,6 +27,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -37,7 +38,8 @@ using XG.Plugin.Webserver.V1;
 namespace XG.Plugin.Webserver.Kestrel
 {
 	/// <summary>
-	/// XG's web server: Kestrel with FrameGuard in front of every answer, then the web API v1
+	/// XG's web server: Kestrel with FrameGuard in front of every answer, the messages hub on
+	/// SignalR behind the login (HubAuthorize), then the web API v1
 	/// (V1Router), the Newznab and SABnzbd APIs (CompatHttp) and the web interface (its files,
 	/// then UiHandler) at /.
 	/// </summary>
@@ -51,6 +53,11 @@ namespace XG.Plugin.Webserver.Kestrel
 		readonly UiHandler _ui;
 		readonly StaticFiles _files;
 		WebApplication _app;
+
+		/// <summary>
+		/// The messages hub's clients, once started.
+		/// </summary>
+		public IHubContext<MessagesHub> Messages { get; private set; }
 
 		public KestrelHost(int aPort, WebState aState) : this(aPort, aState, Path.Combine(AppContext.BaseDirectory, UiHandler.Folder)) {}
 
@@ -84,14 +91,19 @@ namespace XG.Plugin.Webserver.Kestrel
 			// XG stops the web server: a SIGTERM is App.Shutdown's (Program), not the host's
 			builder.Services.AddSingleton<IHostLifetime, NoHostLifetime>();
 			builder.Services.AddRoutingCore();
+			var hubAuthorize = new HubAuthorize(_state);
+			builder.Services.AddSignalR(options => options.AddFilter(hubAuthorize));
 			builder.Logging.ClearProviders();
 
 			_app = builder.Build();
 			_app.Use(FrameGuard.Middleware);
+			_app.Use(hubAuthorize.Middleware);
+			_app.UseWebSockets();
 			_app.UseRouting();
-			_app.UseEndpoints(endpoints => {});
+			_app.UseEndpoints(endpoints => endpoints.MapHub<MessagesHub>(MessagesHub.Path));
 			_app.Run(Answer);
 			_app.StartAsync().GetAwaiter().GetResult();
+			Messages = _app.Services.GetRequiredService<IHubContext<MessagesHub>>();
 
 			var addresses = _app.Urls.ToList();
 			Port = addresses.Count > 0 ? new Uri(addresses[0].Replace("[::]", "localhost").Replace("0.0.0.0", "localhost")).Port : _port;

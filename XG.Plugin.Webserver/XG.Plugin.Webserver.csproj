@@ -9,7 +9,6 @@
     <PackageReference Include="log4net" Version="3.6.0" />
     <PackageReference Include="Lucene.Net" Version="4.8.0-beta00018" />
     <PackageReference Include="Lucene.Net.Analysis.Common" Version="4.8.0-beta00018" />
-    <PackageReference Include="Microsoft.AspNet.SignalR.Core" Version="2.1.2" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
   </ItemGroup>
 

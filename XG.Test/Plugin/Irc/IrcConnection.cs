@@ -33,6 +33,14 @@ namespace XG.Test.Plugin.Irc
 	public class IrcConnection
 	{
 		[Test]
+		public void TriggerBeforeTheClientExistsTest()
+		{
+			// the plugin's timer can run before the connection's thread has created its client
+			var connection = new XG.Plugin.Irc.IrcConnection();
+			Assert.DoesNotThrow(connection.TriggerTimerRun);
+		}
+
+		[Test]
 		public void PackListsOnlyWhenAskedTest()
 		{
 			var connection = new XG.Plugin.Irc.IrcConnection();

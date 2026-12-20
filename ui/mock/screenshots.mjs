@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 
 const base = process.env.BASE ?? 'http://localhost:5558';
 const out = process.env.OUT ?? 'screenshots';
-const pages = ['/networks', '/networks/s1', '/activity/queue', '/activity/history', '/settings', '/settings/general', '/settings/apikeys', '/system/status', '/system/events'];
+const pages = ['/networks', '/networks/s1', '/activity/queue', '/activity/history', '/settings', '/settings/general', '/settings/apikeys', '/system/status', '/system/events', '/system/stats'];
 const browser = await chromium.launch();
 
 for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['light', { width: 390, height: 844 }]]) {
@@ -106,6 +106,13 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
     await page.waitForLoadState('networkidle');
     await page.getByText('Disk Space', { exact: true }).evaluate((legend) => legend.scrollIntoView({ block: 'start' }));
     await shot('system-status-more');
+  }
+
+  // the stats of a week and a month: GB per day instead of MB/s, and the longer gap
+  for (const range of ['week', 'month']) {
+    await page.goto(`${base}/system/stats?range=${range}`);
+    await page.waitForLoadState('networkidle');
+    await shot(`system-stats-${range}`);
   }
 
   // a confirmation, as every removal and deletion asks for one

@@ -5,6 +5,16 @@
     <StartupObject>XG.Application.Programm</StartupObject>
   </PropertyGroup>
 
+  <!-- The garbage collector for a container of 384M with a few busy threads, not a server:
+       the workstation collector keeps one small heap (the server one has a heap per core),
+       and without the background collection it keeps no second thread and no extra memory
+       for it; a full collection of XG's heap takes milliseconds. In a container .NET caps
+       the heap at 75% of its memory limit by itself. -->
+  <PropertyGroup>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="log4net" Version="3.6.0" />
   </ItemGroup>

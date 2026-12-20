@@ -69,6 +69,9 @@ namespace XG.Plugin.Webserver
 		{
 			Search.Packets.Servers = Servers;
 			Search.Packets.Initialize();
+			// indexing every packet leaves a heap of garbage, and the collector keeps the memory it
+			// grew to: collect it now and give it back, before XG runs for weeks
+			GC.Collect(2, GCCollectionMode.Aggressive, true, true);
 
 			StartCompat();
 

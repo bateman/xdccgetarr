@@ -361,10 +361,12 @@ namespace XG.Test.DB.Sqlite
 				shortLived.Channels.First().Bots.First().AddPacket(new Packet { Id = 99, Name = "late" });
 				store.Servers.Remove(shortLived);
 
-				// removed and added again in one batch: stays, with what changed in between
-				Bot again = one.Channels.Last().Bots.Last();
+				// removed and added back in one batch: stays, with what changed in between, also a packet
+				// removed while it hung nowhere (no event reached the store), and moves to the end as in memory
+				Bot again = one.Channels.Last().Bots.First();
 				one.Channels.Last().RemoveBot(again);
 				again.LastMessage = "back";
+				again.RemovePacket(again.Packet(1));
 				one.Channels.Last().AddBot(again);
 
 				// a channel that comes with its bots and packets already attached
@@ -378,9 +380,10 @@ namespace XG.Test.DB.Sqlite
 				moved.Id = 1000;
 				again.AddPacket(moved);
 
-				var expected = Sorted(Dump(store));
+				// in the same order too
+				var expected = Dump(store);
 				store.Flush();
-				CollectionAssert.AreEqual(expected, Sorted(Reload()));
+				CollectionAssert.AreEqual(expected, Reload());
 				Assert.AreEqual(0L, Sql(_path, "SELECT COUNT(*) FROM server WHERE name = 'irc.short'"));
 				Assert.AreEqual("ok", Sql(_path, "PRAGMA integrity_check"));
 				Assert.IsNull(Sql(_path, "PRAGMA foreign_key_check"));
@@ -415,6 +418,61 @@ namespace XG.Test.DB.Sqlite
 				var expected = Dump(store);
 				store.Flush();
 				CollectionAssert.AreEqual(Sorted(expected), Sorted(Reload()));
+			}
+		}
+
+		[Test]
+		public void ChildrenWhileAddingTest()
+		{
+			// the store copies the children of what is added, on the adding thread, while another thread
+			// (an IRC connection, a web request) may add to the same bot
+			var bot = new Bot { Name = "bot" };
+			var adder = new Thread(() =>
+			{
+				for (int a = 1; a <= 10000; a++)
+				{
+					bot.AddPacket(new Packet { Id = a, Name = "p" + a });
+				}
+			});
+			adder.Start();
+			int copies = 0;
+			Exception failure = null;
+			while (adder.IsAlive && failure == null)
+			{
+				try
+				{
+					copies += bot.Children.Length > 0 ? 1 : 0;
+				}
+				catch (Exception ex)
+				{
+					failure = ex;
+				}
+			}
+			adder.Join();
+			Assert.IsNull(failure, "after " + copies + " copies");
+			Assert.AreEqual(10000, bot.Children.Length);
+		}
+
+		[Test]
+		public void MissedParentTest()
+		{
+			using (var store = new SqliteStore(_path, "test", Never))
+			{
+				store.Servers.Add(NewServer("irc.one", 1, 1, 3));
+				store.Flush();
+				Bot bot = store.Servers.All.First().Channels.First().Bots.First();
+
+				// the bot's row is missing, as if the store had missed its add: its next packet still gets
+				// written, with the bot, and so does everything after it
+				Sql(_path, "PRAGMA foreign_keys = OFF; DELETE FROM bot WHERE guid = '" + bot.Guid + "'");
+				bot.AddPacket(new Packet { Id = 4, Name = "four" });
+				store.Flush();
+
+				store.Servers.Add(NewServer("irc.two", 1, 1, 1));
+				var expected = Dump(store);
+				store.Flush();
+				CollectionAssert.AreEqual(expected, Reload());
+				Assert.IsNull(Sql(_path, "PRAGMA foreign_key_check"));
 			}
 		}
 

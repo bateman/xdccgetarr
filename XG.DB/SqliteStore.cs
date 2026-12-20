@@ -352,6 +352,9 @@ CREATE TABLE snapshot_network (
 
 		readonly Dictionary<Table, Commands> _commands = new Dictionary<Table, Commands>();
 
+		// failed writes in a row; guarded by _dbLock
+		int _failedWrites;
+
 		enum Kind
 		{
 			Upsert,
@@ -365,6 +368,8 @@ CREATE TABLE snapshot_network (
 			public Guid Guid;
 			public AObject Object;
 			public Table Table;
+			// an add of an object removed in the same batch: its old row goes first
+			public bool DeleteFirst;
 		}
 
 		// what changed since the last batch, by GUID; guarded by _lock, which is never held during I/O
@@ -647,14 +652,22 @@ CREATE TABLE snapshot_network (
 		/// <summary>
 		/// Adds a change to the ones before it: an add or a removal replaces what was noted for the
 		/// object, an update does not replace an add (the row is not there yet) nor a removal (the
-		/// object is gone, whoever still writes to it).
+		/// object is gone, whoever still writes to it). An add that replaces a removal keeps it as
+		/// DeleteFirst: while the object hung nowhere, children may have left it without an event.
 		/// </summary>
 		static void Merge(Dictionary<Guid, Change> aChanges, Change aChange)
 		{
 			Change before;
-			if (aChange.Kind == Kind.Update && aChanges.TryGetValue(aChange.Guid, out before) && before.Kind != Kind.Update)
+			if (aChanges.TryGetValue(aChange.Guid, out before))
 			{
-				return;
+				if (aChange.Kind == Kind.Update && before.Kind != Kind.Update)
+				{
+					return;
+				}
+				if (aChange.Kind == Kind.Upsert && (before.Kind == Kind.Delete || before.DeleteFirst))
+				{
+					aChange.DeleteFirst = true;
+				}
 			}
 			aChanges[aChange.Guid] = aChange;
 		}
@@ -710,11 +723,20 @@ CREATE TABLE snapshot_network (
 				try
 				{
 					Write(batch.Values);
+					if (_failedWrites > 0)
+					{
+						Log.Info("WritePending() written again after " + _failedWrites + " failed tries");
+						_failedWrites = 0;
+					}
 					return true;
 				}
 				catch (Exception ex)
 				{
-					Log.Error("WritePending() " + batch.Count + " changes are kept for the next try", ex);
+					// the cause once; a lasting failure (a full disk) is only counted until a write works again
+					if (_failedWrites++ == 0)
+					{
+						Log.Error("WritePending() " + batch.Count + " changes are kept and tried again with every batch", ex);
+					}
 					lock (_lock)
 					{
 						foreach (var change in _pending.Values)
@@ -732,13 +754,19 @@ CREATE TABLE snapshot_network (
 		{
 			using (var transaction = _connection.BeginTransaction())
 			{
+				// removals first, and the old row of an object removed and added back, with the children it
+				// had then: it gets a new row below, with those it has now, at the end as in memory
 				var deleted = new HashSet<Guid>();
-				foreach (var change in aChanges.Where(change => change.Kind == Kind.Delete))
+				foreach (var change in aChanges.Where(change => change.Kind == Kind.Delete || change.DeleteFirst))
 				{
-					deleted.Add(change.Guid);
+					if (change.Kind == Kind.Delete)
+					{
+						deleted.Add(change.Guid);
+					}
 					Run(_commands[change.Table].Delete, transaction, change.Guid.ToString());
 				}
 
+				var written = new HashSet<Guid>();
 				foreach (var change in aChanges.Where(change => change.Kind != Kind.Delete).OrderBy(change => change.Table.Level))
 				{
 					if (!IsInTree(change.Object, deleted))
@@ -746,11 +774,34 @@ CREATE TABLE snapshot_network (
 						continue;
 					}
 					var commands = _commands[change.Table];
+					if (change.Kind == Kind.Upsert)
+					{
+						WriteParents(change.Object, written, transaction);
+						written.Add(change.Guid);
+					}
 					Run(change.Kind == Kind.Upsert ? commands.Upsert : commands.Update, transaction, change.Table.Values(change.Object));
 				}
 
 				transaction.Commit();
 			}
+		}
+
+		/// <summary>
+		/// Writes the parents of an object about to be added that this batch has not written yet (a bot,
+		/// a channel, a server at most): an add the store missed must not make every later batch fail on
+		/// its foreign key.
+		/// </summary>
+		void WriteParents(AObject aObject, HashSet<Guid> aWritten, SqliteTransaction aTransaction)
+		{
+			AObject parent = aObject.Parent;
+			Table table;
+			if (parent == null || aWritten.Contains(parent.Guid) || !TableOfType.TryGetValue(parent.GetType(), out table))
+			{
+				return;
+			}
+			WriteParents(parent, aWritten, aTransaction);
+			Run(_commands[table].Upsert, aTransaction, table.Values(parent));
+			aWritten.Add(parent.Guid);
 		}
 
 		/// <summary>

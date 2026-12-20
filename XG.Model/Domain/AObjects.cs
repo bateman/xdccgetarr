@@ -79,7 +79,11 @@ namespace XG.Model.Domain
 			get
 			{
 				Activate(ActivationPurpose.Read);
-				return new HashSet<AObject>(_children).ToArray(); 
+				// under the lock Add() and Remove() take: ArrayList4 throws when it changes during the copy
+				lock (_children)
+				{
+					return new HashSet<AObject>(_children).ToArray();
+				}
 			}
 		}
 

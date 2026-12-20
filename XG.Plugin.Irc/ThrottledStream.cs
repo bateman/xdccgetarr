@@ -41,7 +41,8 @@ namespace XG.Plugin.Irc
 		{
 			get
 			{
-				return Environment.TickCount;
+				// 64 bits: TickCount wraps after 24.9 days of uptime
+				return Environment.TickCount64;
 			}
 		}
 

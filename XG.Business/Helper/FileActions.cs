@@ -205,8 +205,35 @@ namespace XG.Business.Helper
 
 		static bool IsFile(Packet aPacket, XG.Model.Domain.File aFile)
 		{
-			return (!string.IsNullOrEmpty(aPacket.RealName) && XG.Model.Domain.Helper.ShrinkFileName(aPacket.RealName, aPacket.RealSize) == aFile.TmpName) ||
-				(!string.IsNullOrEmpty(aPacket.Name) && XG.Model.Domain.Helper.ShrinkFileName(aPacket.Name, aPacket.Size) == aFile.TmpName);
+			if (!string.IsNullOrEmpty(aPacket.RealName) && XG.Model.Domain.Helper.ShrinkFileName(aPacket.RealName, aPacket.RealSize) == aFile.TmpName)
+			{
+				return true;
+			}
+			if (string.IsNullOrEmpty(aPacket.Name))
+			{
+				return false;
+			}
+			if (XG.Model.Domain.Helper.ShrinkFileName(aPacket.Name, aPacket.Size) == aFile.TmpName)
+			{
+				return true;
+			}
+			// a packet never offered (the same file on another bot) knows only the listing's size, which
+			// is rounded ("350M"): the same shrunk name and a size within 5%. Only for a name that keeps
+			// enough of itself when shrunk: "進撃の巨人 - 01.mkv" shrinks to "01mkv", like many others
+			if (!string.IsNullOrEmpty(aPacket.RealName))
+			{
+				return false;
+			}
+			string name = ShrunkName(aPacket.Name);
+			return name.Length >= MinShrunkName && name == ShrunkName(aFile.Name) && Math.Abs(aPacket.Size - aFile.Size) <= aFile.Size / 20;
+		}
+
+		const int MinShrunkName = 10;
+
+		static string ShrunkName(string aName)
+		{
+			string shrunk = XG.Model.Domain.Helper.ShrinkFileName(aName, 0);
+			return shrunk.Length > 2 ? shrunk.Substring(0, shrunk.Length - 2) : "";
 		}
 
 		public static void FinishFile(XG.Model.Domain.File aFile)

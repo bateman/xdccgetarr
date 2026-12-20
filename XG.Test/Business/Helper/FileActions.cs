@@ -95,6 +95,11 @@ namespace XG.Test.Business.Helper
 		/// </summary>
 		static string[] FinishAndDisabled(string aFileName, params Packet[] aPackets)
 		{
+			return FinishAndDisabled(aFileName, 10, aPackets);
+		}
+
+		static string[] FinishAndDisabled(string aFileName, long aFileSize, params Packet[] aPackets)
+		{
 			string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "xg-finish-test-" + System.Guid.NewGuid().ToString("N"));
 			var settings = XG.Config.Properties.Settings.Default;
 			string oldTemp = settings.TempPath, oldReady = settings.ReadyPath;
@@ -124,9 +129,12 @@ namespace XG.Test.Business.Helper
 					packet.Enabled = true;
 				}
 
-				var file = new XG.Model.Domain.File(aFileName, 10);
-				file.CurrentSize = 10;
-				System.IO.File.WriteAllBytes(settings.TempPath + file.TmpName, new byte[10]);
+				var file = new XG.Model.Domain.File(aFileName, aFileSize);
+				file.CurrentSize = aFileSize;
+				using (var stream = System.IO.File.Create(settings.TempPath + file.TmpName))
+				{
+					stream.SetLength(aFileSize);
+				}
 				var files = new XG.Model.Domain.Files();
 				files.Add(file);
 				XG.Business.Helper.FileActions.Files = files;
@@ -165,6 +173,27 @@ namespace XG.Test.Business.Helper
 				new Packet { Name = "Show.S01E01.mkv", Size = 11 },
 				new Packet { Name = "Show.S01E01.mkv", Size = 10 },
 				new Packet { Name = "Show S01E01.mkv", Size = 9, RealName = "Show_S01E01.mkv", RealSize = 10 }));
+		}
+
+		[Test]
+		public void FinishFileDisablesTheSameFileOnAnotherBotByItsListingTest()
+		{
+			// the same file on another bot, never offered: only the listing's rounded size ("350M")
+			const long size = 367105024;
+			CollectionAssert.AreEquivalent(new[] { "Some.Show.S01E01.720p.mkv", "Some.Show.S01E01.720p.mkv " }, FinishAndDisabled("Some.Show.S01E01.720p.mkv", size,
+				new Packet { Name = "Some.Show.S01E01.720p.mkv", Size = size, RealName = "Some.Show.S01E01.720p.mkv", RealSize = size },
+				new Packet { Name = "Some.Show.S01E01.720p.mkv ", Size = 367001600 },
+				// another episode, and the same name far off in size, are other files
+				new Packet { Name = "Some.Show.S01E02.720p.mkv", Size = 367001600 },
+				new Packet { Name = "Some.Show.S01E01.720p.mkv", Size = 734003200 },
+				// offered under another name: not this file
+				new Packet { Name = "Some.Show.S01E01.720p.mkv", Size = 367001600, RealName = "Other.mkv", RealSize = 367001600 }));
+
+			// a name that shrinks to little ("01mkv") never matches by the listing alone
+			CollectionAssert.AreEquivalent(new[] { "Shingeki - 01.mkv" }, FinishAndDisabled("進撃の巨人 - 01.mkv", size,
+				new Packet { Name = "Shingeki - 01.mkv", Size = size, RealName = "進撃の巨人 - 01.mkv", RealSize = size },
+				new Packet { Name = "進撃の巨人 - 01.mkv", Size = 367001600 },
+				new Packet { Name = "Other - 01.mkv", Size = 367001600 }));
 		}
 	}
 }

@@ -16,6 +16,7 @@ It still reports itself as **XG 3.3.3.2**.
 - A **new web interface** under `/v2/`, built on Sonarr's components and styles (React, Vite; source and its notice in [ui/](ui/README.md)). It grows page by page, and the old interface at `/` stays until the new one does everything it does. Today: login, Search (known packets, or asking the networks as a Prowlarr search does), Queue, Networks, System status
 - A JSON API under `/api/v1`, with a SignalR hub `messages`, for the new interface ([Web API v1](#web-api-v1-for-the-new-ui)). SABnzbd jobs now remember which application added them (its User-Agent name)
 - Packets sorted by name are sorted by the whole name: the old interface sorted them by one of the words in it
+- Newtonsoft.Json 13 and log4net 3 (were 6 and 2): both had known vulnerabilities. A `log4net.xml` in the config folder works as before
 - Built with the dotnet SDK (SDK-style projects for .NET Framework 4.8, NuGet PackageReference) and still run by Mono 6.12
 - Removed the Elasticsearch, Jabber and Import plugins, the Windows installer and the XG 3.2 (SQLite) database conversion, and the libraries only they used. Their old settings in `xg.config` are ignored
 

@@ -3,7 +3,7 @@
   <ItemGroup>
     <PackageReference Include="Common.Logging" Version="2.1.2" />
     <PackageReference Include="db4o-devel" Version="8.1.184.15492" />
-    <PackageReference Include="log4net" Version="2.0.3" />
+    <PackageReference Include="log4net" Version="3.6.0" />
     <PackageReference Include="Quartz" Version="2.2.4" />
   </ItemGroup>
 

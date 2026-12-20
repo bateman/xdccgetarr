@@ -185,7 +185,7 @@ If anything goes wrong, XG deletes the temporary file, logs a FATAL line with th
 | Value | What happens |
 |---|---|
 | `dry-run` | The import is done into the temporary file, checked, counted in the log and deleted. XG then runs on what it ran on before: `xgobjects.sqlite` if it is there, otherwise `xgobjects.db4o`, which it writes as 3.3 did. A dry run that fails logs an error and does not stop XG. |
-left set, it would otherwise throw away everything changed since at every start. API keys deleted since the first import are valid again: delete them again. || `force` | Imports `xgobjects.db4o` again over an existing `xgobjects.sqlite`, which is renamed to `xgobjects.sqlite.<yyyyMMddTHHmmssZ>` first, for example after a rollback that changed the db4o data. If `xgobjects.sqlite` was imported from this same `xgobjects.db4o` (same size and time), nothing is done and a warning says to remove the variable: left set, it would otherwise throw away everything changed since at every start. |
+| `force` | Imports `xgobjects.db4o` again over an existing `xgobjects.sqlite`, which is renamed to `xgobjects.sqlite.<yyyyMMddTHHmmssZ>` first, for example after a rollback that changed the db4o data. If `xgobjects.sqlite` was imported from this same `xgobjects.db4o` (same size and time), nothing is done and a warning says to remove the variable: left set, it would otherwise throw away everything changed since at every start. API keys deleted since the first import are valid again: delete them again. |
 
 Remove the variable afterwards.
 

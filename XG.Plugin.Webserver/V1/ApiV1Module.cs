@@ -101,6 +101,9 @@ namespace XG.Plugin.Webserver.V1
 
 			Get["/config"] = _ => Run(() => Ok(ConfigResource.From(Settings.Default)));
 			Put["/config"] = _ => Run(UpdateConfig);
+			// commands XG runs: behind the login and the CSRF header, as every other change
+			Put["/config/filehandlers"] = _ => Run(UpdateFileHandlers);
+			Put["/password", true] = async (_, ct) => await RunAsync(ChangePassword);
 
 			Get["/release"] = _ => Run(SearchReleases);
 			Post["/release"] = _ => Run(DownloadRelease);
@@ -718,6 +721,53 @@ namespace XG.Plugin.Webserver.V1
 			return Ok(ConfigResource.From(Settings.Default));
 		}
 
+		Response UpdateFileHandlers()
+		{
+			var errors = new List<string>();
+			var body = ReadBody(errors);
+			var handlers = errors.Count == 0 ? FileHandlerUpdate.Parse(body, errors) : null;
+			if (errors.Count > 0)
+			{
+				return Invalid(errors);
+			}
+			Settings.Default.SetFileHandlers(handlers);
+			Settings.Default.Save();
+			// who changed what XG runs, for the owner to find later
+			Log.Warn("UpdateFileHandlers() " + Request.UserHostAddress + " saved " + handlers.Count + " file handlers");
+			return Ok(ConfigResource.From(Settings.Default));
+		}
+
+		/// <summary>
+		/// Takes effect at once: this browser gets the cookie of the new password, every other
+		/// session (other browsers, the old interface, its hubs) has to log in again.
+		/// </summary>
+		async Task<Response> ChangePassword()
+		{
+			var errors = new List<string>();
+			var body = ReadBody(errors);
+			var change = errors.Count == 0 ? PasswordChange.Parse(body, errors) : null;
+			if (errors.Count > 0)
+			{
+				return Invalid(errors);
+			}
+			// a 400, not a 401: the browser is still logged in. Slow, as a wrong login
+			if (!change.IsCurrent(WebHelper.Salt, WebHelper.PasswortHash))
+			{
+				Log.Warn("ChangePassword() wrong current password from " + Request.UserHostAddress);
+				await Task.Delay(Auth.FailedLoginDelay);
+				return Error(HttpStatusCode.BadRequest, PasswordChange.WrongCurrent);
+			}
+
+			string hash = change.ApplyTo(Settings.Default, WebHelper.Salt, Settings.Default.Save);
+			WebHelper.PasswortHash = hash;
+			SignalR.Hub.Helper.PasswortHash = hash;
+			Log.Warn("ChangePassword() " + Request.UserHostAddress + " changed the web password");
+
+			var response = new Response { StatusCode = HttpStatusCode.NoContent };
+			response.Headers["Set-Cookie"] = Auth.LoginCookie(hash, Header(Request, "X-Forwarded-Proto"));
+			return response;
+		}
+
 		#endregion
 
 		#region RELEASES
@@ -968,6 +1018,19 @@ namespace XG.Plugin.Webserver.V1
 			try
 			{
 				return aAction();
+			}
+			catch (Exception ex)
+			{
+				Log.Error("api v1 request failed", ex);
+				return Error(HttpStatusCode.InternalServerError, "Internal error");
+			}
+		}
+
+		static async Task<Response> RunAsync(Func<Task<Response>> aAction)
+		{
+			try
+			{
+				return await aAction();
 			}
 			catch (Exception ex)
 			{

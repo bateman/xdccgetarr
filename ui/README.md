@@ -33,7 +33,8 @@ Settings files named as Sonarr's (`Settings`, `SettingsPage`,
 `SettingsSaveItems`, `useSettingsSave`, `AdvancedSettingsButton`,
 `advancedSettingsStore`, `Settings.module.css`), `src/Search/ReleaseActions`,
 `src/Search/SearchFilterModal` and `src/Search/SavedSearchModalContent` (Sonarr's
-`FilterModal` and `FilterBuilderModalContent`, a saved search for its custom filter) and
+`FilterModal` and `FilterBuilderModalContent`, a saved search for its custom filter),
+`src/Settings/EditFileHandlerModal.module.css` (the rows of Sonarr's filter builder) and
 `src/Search/SearchPage.module.css` (Sonarr's `AddNewSeries.module.css`), the login
 page (`src/Login`, from Sonarr's `login.html`) and `postcss.config.cjs`.
 

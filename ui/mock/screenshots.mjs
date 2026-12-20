@@ -148,6 +148,20 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
   await page.click('[role=dialog] >> text=Stay and review changes');
   await page.getByTitle('Shown, click to hide').click();
 
+  // the password, with a confirmation that does not match yet, and a file handler, in their modals
+  await page.goto(base + '/settings/general');
+  await page.getByRole('button', { name: 'Change Password' }).click();
+  await page.waitForSelector('#currentPassword');
+  await page.fill('#newPassword', 'a new password');
+  await page.fill('#passwordConfirmation', 'a new pass');
+  await shot('settings-password');
+  await page.click('[role=dialog] >> text=Cancel');
+  await page.waitForSelector('[role=dialog]', { state: 'detached' });
+  await page.getByLabel('Edit File Handler, \\.(rar|zip)$').click();
+  await page.waitForSelector('#regex');
+  await shot('settings-filehandler');
+  await page.click('[role=dialog] >> text=Cancel');
+
   // a key in its modal, as Sonarr's connections
   await page.goto(base + '/settings/apikeys');
   await page.getByLabel('Edit API Key, Prowlarr').click();

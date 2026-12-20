@@ -1,6 +1,6 @@
 import React, { ReactNode, useCallback, useState } from 'react';
 import { useConfig, useSaveConfig } from 'Api/hooks';
-import { ConfigUpdate, FileHandler, FileHandlerProcess, XgConfig } from 'Api/types';
+import { ConfigUpdate, XgConfig } from 'Api/types';
 import Alert from 'Components/Alert';
 import FieldSet from 'Components/FieldSet';
 import CheckInput from 'Components/Form/CheckInput';
@@ -9,12 +9,15 @@ import FormLabel from 'Components/Form/FormLabel';
 import FormRow from 'Components/Form/FormRow';
 import PasswordInput from 'Components/Form/PasswordInput';
 import TextInput from 'Components/Form/TextInput';
+import Button from 'Components/Link/Button';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import PageContentBody from 'Components/Page/PageContentBody';
 import PageHeading from 'Components/Page/PageHeading';
 import { kinds } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
 import { useShowAdvancedSettings } from './advancedSettingsStore';
+import ChangePasswordModal from './ChangePasswordModal';
+import FileHandlers from './FileHandlers';
 import SettingsPage from './SettingsPage';
 import styles from './Settings.module.css';
 
@@ -123,57 +126,12 @@ function Setting({ name, label, help, requiresRestart, isAdvanced, error, childr
   );
 }
 
-// The processes of a handler, a list linked by next
-function processesOf(handler: FileHandler) {
-  const processes: FileHandlerProcess[] = [];
-
-  // at most 20: a list that loops would never end
-  for (let step = handler.process; step && processes.length < 20; step = step.next) {
-    processes.push(step);
-  }
-
-  return processes;
-}
-
-function FileHandlers({ handlers }: { handlers: FileHandler[] }) {
-  return (
-    <FieldSet
-      legend="File Handlers"
-      caption={
-        <>
-          Commands XG runs on every finished file whose name matches, changed in{' '}
-          <a href="/">the old interface</a>
-        </>
-      }
-    >
-      {handlers.length === 0 ? <div className={styles.muted}>None</div> : null}
-      {handlers.map((handler, index) => (
-        <div key={index} className={styles.handler}>
-          <div>
-            <span className={styles.muted}>Name matches </span>
-            <code className={styles.code}>{handler.regex}</code>
-          </div>
-          <ol className={styles.processes}>
-            {processesOf(handler).map((process, step) => (
-              <li key={step}>
-                <code className={styles.code}>
-                  {process.command} {process.arguments}
-                </code>
-              </li>
-            ))}
-          </ol>
-        </div>
-      ))}
-    </FieldSet>
-  );
-}
-
 function GeneralSettingsPage() {
   const { data: config, isFetching, isFetched, error } = useConfig();
   const save = useSaveConfig();
-  const showAdvancedSettings = useShowAdvancedSettings();
   // what was typed, over the settings as XG has them (Sonarr's pending changes)
   const [edits, setEdits] = useState<Partial<Draft>>({});
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
 
   const draft = config ? { ...draftOf(config), ...edits } : null;
   const { update, errors } = config && draft ? changesOf(config, draft) : { update: {}, errors: {} };
@@ -310,26 +268,32 @@ function GeneralSettingsPage() {
                 </Setting>
               </FieldSet>
 
-              {/* only an advanced row: the section goes with it, as Sonarr's Updates */}
-              {showAdvancedSettings || errors.webserverPort ? (
-                <FieldSet
-                  legend="Web Server"
-                  caption="The port of this interface and of the API; the password is changed in the old interface"
+              <FieldSet legend="Web Server" caption="The password of this interface, and the port of it and of the API">
+                <Setting
+                  name="changePassword"
+                  label="Password"
+                  help="Changed at once: every other browser will have to log in again"
                 >
-                  <Setting
-                    name="webserverPort"
-                    label="Port Number"
-                    help="The port the container publishes must change with it"
-                    requiresRestart={true}
-                    isAdvanced={true}
-                    error={errors.webserverPort}
-                  >
-                    {text('webserverPort', 'number')}
-                  </Setting>
-                </FieldSet>
-              ) : null}
+                  {/* named by its text: the row's label would name it "Password" */}
+                  <Button onPress={() => setIsPasswordModalOpen(true)}>
+                    Change Password
+                  </Button>
+                </Setting>
+                <Setting
+                  name="webserverPort"
+                  label="Port Number"
+                  help="The port the container publishes must change with it"
+                  requiresRestart={true}
+                  isAdvanced={true}
+                  error={errors.webserverPort}
+                >
+                  {text('webserverPort', 'number')}
+                </Setting>
+              </FieldSet>
 
               <FileHandlers handlers={config.fileHandlers ?? []} />
+
+              <ChangePasswordModal isOpen={isPasswordModalOpen} onModalClose={() => setIsPasswordModalOpen(false)} />
             </div>
           ) : null}
         </div>

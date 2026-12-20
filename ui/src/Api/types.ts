@@ -161,7 +161,7 @@ export interface XgNotification {
 }
 
 // A file handler runs its processes, one after the other, on every finished file whose
-// name matches the regex. Shown only: they are changed in the old interface.
+// name matches the regex; PUT /config/filehandlers replaces all of them.
 export interface FileHandlerProcess {
   command?: string | null;
   arguments?: string | null;

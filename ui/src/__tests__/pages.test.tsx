@@ -979,7 +979,8 @@ describe('GeneralSettingsPage', () => {
     await screen.findByLabelText('Nick');
     expect(screen.queryByLabelText('Temporary Folder')).toBeNull();
     expect(screen.queryByLabelText('Port Number')).toBeNull();
-    expect(screen.queryByText('Web Server')).toBeNull();
+    // the section stays for the password
+    expect(screen.getByText('Web Server')).toBeTruthy();
 
     fireEvent.click(screen.getByTitle('Hidden, click to show'));
     expect((screen.getByLabelText('Temporary Folder') as HTMLInputElement).value).toBe('/config/temp/');
@@ -1062,6 +1063,108 @@ describe('GeneralSettingsPage', () => {
     expect(await screen.findByText('Unable to save General settings: not found')).toBeTruthy();
     // the change is still there to try again
     expect(save().textContent).toBe('Save Changes');
+  });
+
+  it('changes the password in its modal, with the current one, and stays logged in', async () => {
+    const fetchMock = mockApi((method, path, body) => {
+      if (method === 'PUT' && path === '/password') {
+        return (body as { currentPassword: string }).currentPassword === 'xgisgreat'
+          ? new Response(null, { status: 204 })
+          : new Response(JSON.stringify({ message: 'The current password is wrong' }), { status: 400 });
+      }
+      return configApi(method, path, body);
+    });
+    renderAt('/settings/general');
+    // not an advanced setting
+    fireEvent.click(await screen.findByRole('button', { name: 'Change Password' }));
+    const dialog = await screen.findByRole('dialog');
+    const saveButton = within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+    expect(saveButton.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText('Current Password'), { target: { value: 'wrong' } });
+    fireEvent.change(within(dialog).getByLabelText('New Password'), { target: { value: 'new one' } });
+    fireEvent.change(within(dialog).getByLabelText('Password Confirmation'), { target: { value: 'new two' } });
+    expect(within(dialog).getByText('Must match the new password')).toBeTruthy();
+    expect(saveButton.disabled).toBe(true);
+
+    fireEvent.change(within(dialog).getByLabelText('Password Confirmation'), { target: { value: 'new one' } });
+    fireEvent.click(saveButton);
+    // XG's 400 in the modal; a 401 would have meant the login page
+    expect(await within(dialog).findByText('The current password is wrong')).toBeTruthy();
+    expect(screen.getByLabelText('Nick')).toBeTruthy();
+
+    fireEvent.change(within(dialog).getByLabelText('Current Password'), { target: { value: 'xgisgreat' } });
+    fireEvent.click(saveButton);
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(bodies(fetchMock, '/password', 'PUT')).toEqual([
+      { currentPassword: 'wrong', newPassword: 'new one' },
+      { currentPassword: 'xgisgreat', newPassword: 'new one' },
+    ]);
+    // nothing for the page's Save Changes, and no password in the settings
+    expect(save().textContent).toBe('No Changes');
+    expect(bodies(fetchMock, '/config', 'PUT')).toHaveLength(0);
+  });
+
+  it('adds, edits and deletes file handlers, saved at once', async () => {
+    const fetchMock = mockApi((method, path, body) =>
+      method === 'PUT' && path === '/config/filehandlers' ? { ...config, ...(body as object) } : configApi(method, path, body)
+    );
+    renderAt('/settings/general');
+    const card = await screen.findByLabelText('Edit File Handler, \\.rar$');
+    expect(within(card.parentElement as HTMLElement).getByText('1 command')).toBeTruthy();
+
+    // a new one: required fields first
+    fireEvent.click(screen.getByLabelText('Add File Handler'));
+    let dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Add File Handler')).toBeTruthy();
+    expect(within(dialog).getByText(/never hand it to a shell/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(within(dialog).getByText('Required')).toBeTruthy();
+    expect(bodies(fetchMock, '/config/filehandlers', 'PUT')).toHaveLength(0);
+
+    fireEvent.change(within(dialog).getByLabelText('File Name Regex'), { target: { value: '\\.mkv$' } });
+    fireEvent.change(within(dialog).getByLabelText('Command 1'), { target: { value: ' /bin/echo ' } });
+    fireEvent.change(within(dialog).getByLabelText('Arguments 1'), { target: { value: '%PATH%' } });
+    fireEvent.click(within(dialog).getByLabelText('Add a command'));
+    fireEvent.change(within(dialog).getByLabelText('Command 2'), { target: { value: '/bin/touch' } });
+    fireEvent.change(within(dialog).getByLabelText('Arguments 2'), { target: { value: '%FOLDER%done' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(bodies(fetchMock, '/config/filehandlers', 'PUT')).toEqual([
+      {
+        fileHandlers: [
+          config.fileHandlers[0],
+          {
+            regex: '\\.mkv$',
+            process: { command: '/bin/echo', arguments: '%PATH%', next: { command: '/bin/touch', arguments: '%FOLDER%done', next: null } },
+          },
+        ],
+      },
+    ]);
+    // the card of the new one, from XG's answer
+    expect(within((await screen.findByLabelText('Edit File Handler, \\.mkv$')).parentElement as HTMLElement).getByText('2 commands')).toBeTruthy();
+
+    // one changed, the rest kept
+    fireEvent.click(screen.getByLabelText('Edit File Handler, \\.mkv$'));
+    dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByLabelText('Remove command 1'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(bodies(fetchMock, '/config/filehandlers', 'PUT')).toHaveLength(2));
+    expect(bodies(fetchMock, '/config/filehandlers', 'PUT')[1].fileHandlers[1]).toEqual({
+      regex: '\\.mkv$',
+      process: { command: '/bin/touch', arguments: '%FOLDER%done', next: null },
+    });
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    // deleted after the warning
+    fireEvent.click(screen.getByLabelText('Edit File Handler, \\.rar$'));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+    dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Delete File Handler')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await vi.waitFor(() => expect(bodies(fetchMock, '/config/filehandlers', 'PUT')).toHaveLength(3));
+    expect(bodies(fetchMock, '/config/filehandlers', 'PUT')[2].fileHandlers.map((h: { regex: string }) => h.regex)).toEqual(['\\.mkv$']);
+    // none of it for the page's Save Changes
+    expect(save().textContent).toBe('No Changes');
   });
 
   it('says so when the settings do not load', async () => {

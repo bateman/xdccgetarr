@@ -113,7 +113,8 @@ const notifications = Array.from({ length: 74 }, (_, i) => {
 const config = {
   autoRegisterNickserv: false,
   fileHandlers: [
-    { regex: '\\.(rar|zip)$', process: { command: '/usr/bin/unrar', arguments: 'x %PATH%%FILE% %PATH%', next: { command: '/bin/rm', arguments: '%PATH%%FILE%', next: null } } },
+    { regex: '\\.(rar|zip)$', process: { command: '/usr/bin/unrar', arguments: 'x %PATH% %FOLDER%', next: { command: '/bin/rm', arguments: '%PATH%', next: null } } },
+    { regex: '\\.mkv$', process: { command: '/usr/local/bin/notify-arr', arguments: '%FILENAME%', next: null } },
   ],
   ircNick: 'xg-example', ircPasswordSet: true, ircRegisterEmail: 'xg@example.org',
   maxDownloadSpeedInKB: 0, readyPath: '/downloads/', tempPath: '/config/temp/',
@@ -293,6 +294,21 @@ export function fixtures(method, route, body) {
     Object.assign(config, rest);
     if (ircPassword) config.ircPasswordSet = true;
     return config;
+  }
+  // as XG (FileHandlerUpdate): a regex and commands with arguments, replacing all of them
+  if (method === 'PUT' && path === '/config/filehandlers') {
+    const handlers = body?.fileHandlers;
+    const steps = (process) => (process ? [process, ...steps(process.next)] : []);
+    if (!Array.isArray(handlers)) return { status: 400, message: 'fileHandlers is required, a list' };
+    const wrong = handlers.findIndex((h) => !h?.regex?.trim() || !h.process || steps(h.process).some((p) => !p.command?.trim() || !p.arguments?.trim()));
+    if (wrong >= 0) return { status: 400, message: `fileHandlers[${wrong}] needs a regex and commands with arguments` };
+    config.fileHandlers = handlers;
+    return config;
+  }
+  // the login of the mock stays "test", for the next pass of the screenshots
+  if (method === 'PUT' && path === '/password') {
+    if (body?.currentPassword !== 'test') return { status: 400, message: 'The current password is wrong' };
+    return body?.newPassword?.trim() ? { status: 204 } : { status: 400, message: 'newPassword must not be empty' };
   }
   if (method === 'GET' && path === '/searches') return [...searches].sort((a, b) => a.name.localeCompare(b.name));
   // as XG (SavedSearches): a term, the same term and size only once

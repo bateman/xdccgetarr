@@ -13,6 +13,7 @@ import {
   Channel,
   ConfigUpdate,
   DiskSpace,
+  FileHandler,
   HealthItem,
   HistoryItem,
   NetworkDefinition,
@@ -428,5 +429,25 @@ export function useDeleteSavedSearch(guid: string) {
   return useMutation({
     mutationFn: () => api<void>('DELETE', `/searches/${guid}`),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['searches'] }),
+  });
+}
+
+// Takes effect at once: XG answers with the cookie of the new password, so this
+// browser stays logged in; every other one has to log in again
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: (change: { currentPassword: string; newPassword: string }) =>
+      api<void>('PUT', '/password', change),
+  });
+}
+
+// Replaces every file handler: commands XG runs on the finished files
+export function useSaveFileHandlers() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (fileHandlers: FileHandler[]) =>
+      api<XgConfig>('PUT', '/config/filehandlers', { fileHandlers }),
+    onSuccess: (config) => queryClient.setQueryData(['config'], config),
   });
 }

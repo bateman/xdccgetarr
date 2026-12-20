@@ -957,6 +957,42 @@ namespace Meebey.SmartIrc4net
             }
         }
         
+        // XG: the read, write and idle worker threads used to be stopped with
+        // Thread.Abort(), which .NET Core and later do not support. Now each
+        // run of a thread gets its own stop request, which ends the thread's
+        // waits, and the read thread's blocking read ends when Disconnect()
+        // closes the socket. A thread that has not stopped after
+        // ThreadStopTimeout is logged and left behind: it is a background
+        // thread, and its stop request stays set even if the connection is
+        // started again.
+        private const int ThreadStopTimeout = 5000;
+        private static readonly log4net.ILog _StopLogger = log4net.LogManager.GetLogger("Meebey.SmartIrc4net");
+
+        private static void _JoinThread(Thread thread)
+        {
+            if (thread == null || thread == Thread.CurrentThread) {
+                return;
+            }
+            if (!thread.Join(ThreadStopTimeout)) {
+                _StopLogger.Warn(thread.Name + " did not stop within " +
+                                 (ThreadStopTimeout / 1000) + " seconds, left behind");
+            }
+        }
+
+        // XG: ends a read or a send a thread is blocked in on the socket
+        private void _CloseSocket()
+        {
+            try {
+                Socket socket = _TcpClient.Client;
+                if (socket != null) {
+                    socket.Shutdown(SocketShutdown.Both);
+                }
+            } catch (SocketException) {
+            } catch (ObjectDisposedException) {
+            }
+            _TcpClient.Close();
+        }
+
         /// <summary>
         /// 
         /// </summary>
@@ -967,6 +1003,7 @@ namespace Meebey.SmartIrc4net
 #endif
             private IrcConnection  _Connection;
             private Thread         _Thread;
+            private CancellationTokenSource _Stop;
             private Queue          _Queue = Queue.Synchronized(new Queue());
 
             public AutoResetEvent  QueuedEvent;
@@ -992,7 +1029,12 @@ namespace Meebey.SmartIrc4net
             /// </summary>
             public void Start()
             {
-                _Thread = new Thread(new ThreadStart(_Worker));
+                // XG: the run's own stop request and reader, a thread left
+                // behind by Stop() never reads for a later connection
+                CancellationTokenSource stop = new CancellationTokenSource();
+                StreamReader reader = _Connection._Reader;
+                _Stop = stop;
+                _Thread = new Thread(delegate() { _Worker(reader, stop.Token); });
                 _Thread.Name = "ReadThread ("+_Connection.Address+":"+_Connection.Port+")";
                 _Thread.IsBackground = true;
                 _Thread.Start();
@@ -1008,15 +1050,17 @@ namespace Meebey.SmartIrc4net
 #endif
                 
 #if LOG4NET
-                _Logger.Debug("Stop(): aborting thread...");
+                _Logger.Debug("Stop(): stopping thread...");
 #endif
-                _Thread.Abort();
-                // make sure we close the stream after the thread is gone, else
-                // the thread will think the connection is broken!
+                // XG: was _Thread.Abort(). The thread is blocked reading the
+                // socket: closing it ends the read, and the stop request keeps
+                // the thread from taking that for a broken connection
+                _Stop.Cancel();
+                _Connection._CloseSocket();
 #if LOG4NET
                 _Logger.Debug("Stop(): joining thread...");
 #endif
-                _Thread.Join();
+                _JoinThread(_Thread);
                 
 #if LOG4NET
                 _Logger.Debug("Stop(): closing reader...");
@@ -1031,7 +1075,7 @@ namespace Meebey.SmartIrc4net
                 _Queue.Clear();
             }
 
-            private void _Worker()
+            private void _Worker(StreamReader reader, CancellationToken stop)
             {
 #if LOG4NET
                 Logger.Socket.Debug("ReadThread started");
@@ -1040,7 +1084,12 @@ namespace Meebey.SmartIrc4net
                     string data = "";
                     try {
                         while (_Connection.IsConnected &&
-                               ((data = _Connection._Reader.ReadLine()) != null)) {
+                               ((data = reader.ReadLine()) != null)) {
+                            if (stop.IsCancellationRequested) {
+                                // XG: a line read while stopping is dropped,
+                                // as Stop() clears the queue
+                                break;
+                            }
                             _Queue.Enqueue(data);
                             QueuedEvent.Set();
 #if LOG4NET
@@ -1057,15 +1106,11 @@ namespace Meebey.SmartIrc4net
 #endif
                         // only flag this as connection error if we are not
                         // cleanly disconnecting
-                        if (!_Connection.IsDisconnecting) {
+                        if (!stop.IsCancellationRequested &&
+                            !_Connection.IsDisconnecting) {
                             _Connection.IsConnectionError = true;
                         }
                     }
-                } catch (ThreadAbortException) {
-                    Thread.ResetAbort();
-#if LOG4NET
-                    Logger.Socket.Debug("ReadThread aborted");
-#endif
                 } catch (Exception ex) {
 #if LOG4NET
                     Logger.Socket.Error(ex);
@@ -1081,6 +1126,7 @@ namespace Meebey.SmartIrc4net
         {
             private IrcConnection  _Connection;
             private Thread         _Thread;
+            private CancellationTokenSource _Stop;
             private int            _HighCount;
             private int            _AboveMediumCount;
             private int            _MediumCount;
@@ -1111,7 +1157,10 @@ namespace Meebey.SmartIrc4net
             /// </summary>
             public void Start()
             {
-                _Thread = new Thread(new ThreadStart(_Worker));
+                // XG: the run's own stop request
+                CancellationTokenSource stop = new CancellationTokenSource();
+                _Stop = stop;
+                _Thread = new Thread(delegate() { _Worker(stop.Token); });
                 _Thread.Name = "WriteThread ("+_Connection.Address+":"+_Connection.Port+")";
                 _Thread.IsBackground = true;
                 _Thread.Start();
@@ -1126,10 +1175,10 @@ namespace Meebey.SmartIrc4net
                 Logger.Connection.Debug("Stopping WriteThread...");
 #endif
                 
-                _Thread.Abort();
-                // make sure we close the stream after the thread is gone, else
-                // the thread will think the connection is broken!
-                _Thread.Join();
+                // XG: was _Thread.Abort(). The stop request ends the thread's
+                // waits; a send it is blocked in ends when the socket is closed.
+                _Stop.Cancel();
+                _JoinThread(_Thread);
                 
                 try {
                     _Connection._Writer.Close();
@@ -1137,19 +1186,27 @@ namespace Meebey.SmartIrc4net
                 }
             }
 
-            private void _Worker()
+            private void _Worker(CancellationToken stop)
             {
 #if LOG4NET
                 Logger.Socket.Debug("WriteThread started");
 #endif
                 try {
                     try {
+                        // XG: was QueuedEvent.WaitOne() and Thread.Sleep(),
+                        // now the stop request ends them too
+                        WaitHandle[] queuedOrStop = { QueuedEvent, stop.WaitHandle };
                         while (_Connection.IsConnected) {
-                            QueuedEvent.WaitOne();
+                            WaitHandle.WaitAny(queuedOrStop);
+                            if (stop.IsCancellationRequested) {
+                                break;
+                            }
                             var isBufferEmpty = false;
                             do {
                                 isBufferEmpty = _CheckBuffer() == 0;
-                                Thread.Sleep(_Connection._SendDelay);
+                                if (stop.WaitHandle.WaitOne(_Connection._SendDelay)) {
+                                    break;
+                                }
                             } while (!isBufferEmpty);
                         }
                     } catch (IOException e) {
@@ -1162,15 +1219,11 @@ namespace Meebey.SmartIrc4net
 #endif
                         // only flag this as connection error if we are not
                         // cleanly disconnecting
-                        if (!_Connection.IsDisconnecting) {
+                        if (!stop.IsCancellationRequested &&
+                            !_Connection.IsDisconnecting) {
                             _Connection.IsConnectionError = true;
                         }
                     }
-                } catch (ThreadAbortException) {
-                    Thread.ResetAbort();
-#if LOG4NET
-                    Logger.Socket.Debug("WriteThread aborted");
-#endif
                 } catch (Exception ex) {
 #if LOG4NET
                     Logger.Socket.Error(ex);
@@ -1343,6 +1396,7 @@ namespace Meebey.SmartIrc4net
         {
             private IrcConnection   _Connection;
             private Thread          _Thread;
+            private CancellationTokenSource _Stop;
 
             /// <summary>
             /// 
@@ -1362,7 +1416,10 @@ namespace Meebey.SmartIrc4net
                 _Connection._LastPingSent = now;
                 _Connection._LastPongReceived = now;
                 
-                _Thread = new Thread(new ThreadStart(_Worker));
+                // XG: the run's own stop request
+                CancellationTokenSource stop = new CancellationTokenSource();
+                _Stop = stop;
+                _Thread = new Thread(delegate() { _Worker(stop.Token); });
                 _Thread.Name = "IdleWorkerThread ("+_Connection.Address+":"+_Connection.Port+")";
                 _Thread.IsBackground = true;
                 _Thread.Start();
@@ -1373,18 +1430,22 @@ namespace Meebey.SmartIrc4net
             /// </summary>
             public void Stop()
             {
-                _Thread.Abort();
-                _Thread.Join();
+                // XG: was _Thread.Abort(), the stop request ends the thread's wait
+                _Stop.Cancel();
+                _JoinThread(_Thread);
             }
 
-            private void _Worker()
+            private void _Worker(CancellationToken stop)
             {
 #if LOG4NET
                 Logger.Socket.Debug("IdleWorkerThread started");
 #endif
                 try {
                     while (_Connection.IsConnected ) {
-                        Thread.Sleep(_Connection._IdleWorkerInterval * 1000);
+                        // XG: was Thread.Sleep(), now the stop request ends it
+                        if (stop.WaitHandle.WaitOne(_Connection._IdleWorkerInterval * 1000)) {
+                            break;
+                        }
                         
                         // only send active pings if we are registered
                         if (!_Connection.IsRegistered) {
@@ -1420,11 +1481,6 @@ namespace Meebey.SmartIrc4net
                             break;
                         }
                     }
-                } catch (ThreadAbortException) {
-                    Thread.ResetAbort();
-#if LOG4NET
-                    Logger.Socket.Debug("IdleWorkerThread aborted");
-#endif
                 } catch (Exception ex) {
 #if LOG4NET
                     Logger.Socket.Error(ex);

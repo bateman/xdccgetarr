@@ -25,4 +25,28 @@ author built from his fork of the library.
 
 ## Changes to the upstream source
 
-None yet.
+Marked `XG:` in the code.
+
+- **No `Thread.Abort()`** (`src/IrcConnection/IrcConnection.cs`). .NET Core and
+  later throw `PlatformNotSupportedException` for it. The read, write and idle
+  worker threads of a connection are stopped cooperatively instead:
+  - each run of a thread gets its own stop request (a
+    `CancellationTokenSource`), so a thread of an earlier connection can never
+    take a later connection's start for its own;
+  - the stop request ends the waits that `Thread.Sleep()` and
+    `QueuedEvent.WaitOne()` were (idle worker, write thread);
+  - the read thread is blocked reading the socket: `ReadThread.Stop()` closes
+    the socket (shutdown, then close), which ends the read, and the read
+    thread reads from the reader of its own connection only;
+  - a thread that finishes because it was asked to stop never flags a
+    connection error, as the threads already did while disconnecting;
+  - `Stop()` waits for the thread at most 5 seconds (`ThreadStopTimeout`), then
+    logs a warning (logger `Meebey.SmartIrc4net`, the library's only log line,
+    hence the log4net reference) and leaves it behind; all three are
+    background threads.
+
+  `Disconnect()` keeps its order and events (`OnDisconnecting`, then the
+  threads stop, then `OnDisconnected`), so `Listen()` returns and the
+  connection error and reconnect logic work as before. A thread that was
+  aborted used to stop wherever it was, possibly in the middle of writing a
+  line; now it finishes the line it is writing.

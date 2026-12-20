@@ -258,7 +258,7 @@ namespace XG.Plugin.Webserver.V1
 			{
 				path = path.Substring(BasePath.Length);
 			}
-			var access = Auth.Decide(aRequest.Method, path, aRequest.Cookie(Auth.CookieName), _state.PasswortHash, aRequest.Header("X-Requested-With"));
+			var access = Auth.Decide(aRequest.Method, path, aRequest.Cookie(Auth.CookieName), _state.PasswortHash, aRequest.Header("X-Requested-With"), aRequest.Authenticated);
 			switch (access)
 			{
 				case Access.NotLoggedIn:

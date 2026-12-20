@@ -38,16 +38,16 @@ using XG.Plugin.Webserver.V1;
 namespace XG.Plugin.Webserver.Kestrel
 {
 	/// <summary>
-	/// XG's web server: Kestrel with FrameGuard in front of every answer, the messages hub on
-	/// SignalR behind the login (HubAuthorize), then the web API v1
-	/// (V1Router), the Newznab and SABnzbd APIs (CompatHttp) and the web interface (its files,
-	/// then UiHandler) at /.
+	/// XG's web server: Kestrel with FrameGuard in front of every answer, then SecurityGate (the
+	/// URL base, the allowed networks, Basic and the login bypass), the messages hub on SignalR
+	/// behind the login (HubAuthorize), then the web API v1 (V1Router), the Newznab and SABnzbd
+	/// APIs (CompatHttp) and the web interface (its files, then UiHandler) at the URL base.
 	/// </summary>
 	public class KestrelHost : IDisposable
 	{
 		static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(KestrelHost));
 
-		readonly int _port;
+		readonly HostOptions _host;
 		readonly WebState _state;
 		readonly V1Router _router;
 		readonly UiHandler _ui;
@@ -59,17 +59,24 @@ namespace XG.Plugin.Webserver.Kestrel
 		/// </summary>
 		public IHubContext<MessagesHub> Messages { get; private set; }
 
-		public KestrelHost(int aPort, WebState aState) : this(aPort, aState, Path.Combine(AppContext.BaseDirectory, UiHandler.Folder)) {}
+		public KestrelHost(HostOptions aHost, WebState aState) : this(aHost, aState, Path.Combine(AppContext.BaseDirectory, UiHandler.Folder)) {}
 
 		/// <param name="aUiFolder">the full path of the ui folder</param>
-		public KestrelHost(int aPort, WebState aState, string aUiFolder)
+		public KestrelHost(HostOptions aHost, WebState aState, string aUiFolder)
 		{
-			_port = aPort;
+			_host = aHost;
 			_state = aState;
+			_state.Host = aHost;
 			_router = new V1Router(aState);
-			_ui = new UiHandler(aUiFolder);
+			_ui = new UiHandler(aUiFolder, aHost.UrlBase, aHost.InstanceName);
 			_files = new StaticFiles(aUiFolder);
+			Gate = new SecurityGate(aState, aHost.UrlBase);
 		}
+
+		/// <summary>
+		/// The middleware of the security settings; tests set its Delay.
+		/// </summary>
+		public SecurityGate Gate { get; private set; }
 
 		/// <summary>
 		/// The port Kestrel listens on, once started (the one asked for, or the one it took for 0).
@@ -84,7 +91,7 @@ namespace XG.Plugin.Webserver.Kestrel
 			builder.WebHost.UseKestrelCore().ConfigureKestrel(options =>
 			{
 				options.AddServerHeader = false;
-				options.ListenAnyIP(_port);
+				Listen(options);
 				// the file name of an nzb, as Nowin sent it; every other header stays ASCII
 				options.ResponseHeaderEncodingSelector = name => string.Equals(name, "Content-Disposition", StringComparison.OrdinalIgnoreCase) ? Encoding.Latin1 : null;
 			});
@@ -99,17 +106,48 @@ namespace XG.Plugin.Webserver.Kestrel
 
 			_app = builder.Build();
 			_app.Use(FrameGuard.Middleware);
+			_app.Use(Gate.Middleware);
 			_app.Use(hubAuthorize.Middleware);
 			_app.UseWebSockets();
 			_app.UseRouting();
 			_app.UseEndpoints(endpoints => endpoints.MapHub<MessagesHub>(MessagesHub.Path));
 			_app.Run(Answer);
-			_app.StartAsync().GetAwaiter().GetResult();
+			try
+			{
+				_app.StartAsync().GetAwaiter().GetResult();
+			}
+			catch (Exception ex) when ((ex is IOException || ex is System.Net.Sockets.SocketException) && _host.BindAddress != HostOptions.AnyAddress)
+			{
+				// an address this host does not have (any more): reachable on every interface rather
+				// than not at all, which only editing xg.config would undo
+				Log.Error("Start() can not listen on " + _host.BindAddress + ", listening on every interface", ex);
+				((IDisposable)_app).Dispose();
+				_host.BindAddress = HostOptions.AnyAddress;
+				Start();
+				return;
+			}
 			Messages = _app.Services.GetRequiredService<IHubContext<MessagesHub>>();
 
 			var addresses = _app.Urls.ToList();
-			Port = addresses.Count > 0 ? new Uri(addresses[0].Replace("[::]", "localhost").Replace("0.0.0.0", "localhost")).Port : _port;
-			Log.Info("Start() listening on port " + Port);
+			Port = addresses.Count > 0 ? new Uri(addresses[0].Replace("[::]", "localhost").Replace("0.0.0.0", "localhost")).Port : _host.Port;
+			Log.Info("Start() listening on " + _host.BindAddress + " port " + Port + (_host.UrlBase.Length > 0 ? " below " + _host.UrlBase : ""));
+		}
+
+		void Listen(Microsoft.AspNetCore.Server.Kestrel.Core.KestrelServerOptions aOptions)
+		{
+			string bind = _host.BindAddress;
+			if (bind == HostOptions.AnyAddress)
+			{
+				aOptions.ListenAnyIP(_host.Port);
+			}
+			else if (bind == "localhost")
+			{
+				aOptions.ListenLocalhost(_host.Port);
+			}
+			else
+			{
+				aOptions.Listen(IPAddress.Parse(bind), _host.Port);
+			}
 		}
 
 		public void Stop()

@@ -34,20 +34,37 @@ namespace XG.Plugin.Webserver.Kestrel
 	public static class KestrelHttp
 	{
 		/// <summary>
-		/// The path as the client sent it, without the query: escaped characters stay escaped, as
-		/// Nowin passed them, so that UiPaths sees what the browser will see in a Location. Kestrel's
-		/// own Path is decoded; it is taken for a request in another form (an absolute URL).
+		/// The path as the client sent it below the URL base (SecurityGate), without the query: escaped
+		/// characters stay escaped, as Nowin passed them, so that UiPaths sees what the browser will see
+		/// in a Location. Kestrel's own Path is decoded; it is taken for a request in another form (an
+		/// absolute URL) and for a URL base the client sent escaped.
 		/// </summary>
 		public static string RawPath(HttpContext aContext)
 		{
 			var feature = aContext.Features.Get<IHttpRequestFeature>();
 			string target = feature != null ? feature.RawTarget : null;
+			string decoded = aContext.Request.Path.Value;
+			if (string.IsNullOrEmpty(decoded))
+			{
+				decoded = "/";
+			}
 			if (string.IsNullOrEmpty(target) || target[0] != '/')
 			{
-				return (aContext.Request.PathBase + aContext.Request.Path).Value ?? "/";
+				return decoded;
 			}
 			int query = target.IndexOf('?');
-			return query < 0 ? target : target.Substring(0, query);
+			string path = query < 0 ? target : target.Substring(0, query);
+			string pathBase = aContext.Request.PathBase.Value;
+			if (!string.IsNullOrEmpty(pathBase))
+			{
+				if (!path.StartsWith(pathBase, StringComparison.OrdinalIgnoreCase) || (path.Length > pathBase.Length && path[pathBase.Length] != '/'))
+				{
+					return decoded;
+				}
+				path = path.Substring(pathBase.Length);
+				return path.Length == 0 ? "/" : path;
+			}
+			return path;
 		}
 
 		/// <summary>
@@ -71,8 +88,18 @@ namespace XG.Plugin.Webserver.Kestrel
 				Path = RawPath(aContext),
 				QueryString = request.QueryString.Value ?? "",
 				RemoteIp = remote,
-				RemoteAddress = remote != null ? remote.ToString() : null
+				RemoteAddress = remote != null ? remote.ToString() : null,
+				ForwardedFor = SecurityGate.ForwardedFor(request),
+				Authenticated = SecurityGate.IsAuthenticated(aContext),
+				PathBase = request.PathBase.Value ?? ""
 			};
+			var caller = SecurityGate.CallerOf(aContext);
+			if (caller != null)
+			{
+				data.Caller = caller;
+				// the log names the client, also behind a proxy
+				data.RemoteAddress = caller.ToString();
+			}
 			// a name sent twice: its values joined by commas, as Nancy had them
 			foreach (var pair in request.Query)
 			{

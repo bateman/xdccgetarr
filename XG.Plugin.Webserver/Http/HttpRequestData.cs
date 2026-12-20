@@ -35,6 +35,7 @@ namespace XG.Plugin.Webserver.Http
 		{
 			Method = "GET";
 			Path = "/";
+			PathBase = "";
 			QueryString = "";
 			Query = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 			Headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -67,6 +68,18 @@ namespace XG.Plugin.Webserver.Http
 		/// the address of the client's TCP connection (IPv4 as IPv4), which no header can change; null when the host does not know it
 		/// </summary>
 		public IPAddress RemoteIp { get; set; }
+
+		/// <summary>every X-Forwarded-For header, joined by commas; null without one</summary>
+		public string ForwardedFor { get; set; }
+
+		/// <summary>whether the request needs no login: a trusted network, External, or the right Basic password (SecurityGate)</summary>
+		public bool Authenticated { get; set; }
+
+		/// <summary>who sent it, as the NetworkPolicy decided for it; null when the host made no decision</summary>
+		public Security.Caller Caller { get; set; }
+
+		/// <summary>the URL base the request came in below, empty for /</summary>
+		public string PathBase { get; set; }
 
 		/// <summary>the parts of the path a route names, like guid in /servers/{guid}</summary>
 		public IDictionary<string, string> RouteValues { get; private set; }

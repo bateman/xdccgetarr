@@ -91,7 +91,8 @@ namespace XG.Plugin.Webserver
 			WebState.Current.StartTime = DateTime.UtcNow;
 			WebState.Current.StatsSamples = StatsSamples;
 
-			_server = new Kestrel.KestrelHost(Settings.Default.WebserverPort, WebState.Current);
+			WebState.Current.Security = Security.SecuritySettings.PolicyFrom(Settings.Default);
+			_server = new Kestrel.KestrelHost(HostOptions.From(Settings.Default), WebState.Current);
 			_server.Start();
 
 			_messageForwarder = new V1.MessageForwarder();

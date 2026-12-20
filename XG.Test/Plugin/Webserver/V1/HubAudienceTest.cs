@@ -19,8 +19,10 @@
 //
 
 using System.Collections.Generic;
+using System.Net;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using XG.Plugin.Webserver.Security;
 using XG.Plugin.Webserver.V1;
 
 namespace XG.Test.Plugin.Webserver.V1
@@ -57,8 +59,8 @@ namespace XG.Test.Plugin.Webserver.V1
 		public void TheMessagesGoToTheConnectionsOfThePasswordXgHasNow()
 		{
 			var forwarder = new Recorder();
-			MessagesHub.Cookies["before"] = "old";
-			MessagesHub.Cookies["none"] = null;
+			MessagesHub.Logins["before"] = new HubLogin("old", null);
+			MessagesHub.Logins["none"] = new HubLogin(null, null);
 			try
 			{
 				forwarder.Hash = "old";
@@ -66,19 +68,52 @@ namespace XG.Test.Plugin.Webserver.V1
 				// the password changed: the connection of the old one gets nothing, until one logs in again
 				forwarder.Hash = "new";
 				forwarder.SendApiKey();
-				MessagesHub.Cookies["after"] = "new";
+				MessagesHub.Logins["after"] = new HubLogin("new", null);
 				forwarder.SendApiKey();
 
 				CollectionAssert.AreEqual(new[] { "before", "after" }, forwarder.Sent);
 			}
 			finally
 			{
-				string cookie;
+				HubLogin login;
 				foreach (string id in new[] { "before", "none", "after" })
 				{
-					MessagesHub.Cookies.TryRemove(id, out cookie);
+					MessagesHub.Logins.TryRemove(id, out login);
 				}
 			}
+		}
+
+		static KeyValuePair<string, HubLogin> Connection(string aId, string aCookie, string aPeer)
+		{
+			return new KeyValuePair<string, HubLogin>(aId, new HubLogin(aCookie, Caller.Direct(IPAddress.Parse(aPeer))));
+		}
+
+		[Test]
+		public void TheMessagesFollowTheSecuritySettingsXgHasNow()
+		{
+			var connections = new[]
+			{
+				Connection("lan-cookie", "hash", "192.168.1.5"),
+				Connection("lan-bypass", null, "192.168.1.6"),
+				Connection("remote-cookie", "hash", "203.0.113.5"),
+				Connection("remote-none", null, "203.0.113.6")
+			};
+			var trusted = new[] { IpNetwork.Parse("192.168.0.0/16") };
+
+			var required = new NetworkPolicy(AuthenticationMethod.Forms, AuthenticationRequired.Enabled, trusted, null);
+			CollectionAssert.AreEqual(new[] { "lan-cookie", "remote-cookie" }, HubAudience.Current(connections, "hash", required));
+
+			// no login from the trusted networks: their connections without a cookie too
+			var bypass = new NetworkPolicy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForTrustedNetworks, trusted, null);
+			CollectionAssert.AreEqual(new[] { "lan-cookie", "lan-bypass", "remote-cookie" }, HubAudience.Current(connections, "hash", bypass));
+
+			// the allowed networks changed: who is outside gets nothing, with the cookie or not
+			var allowed = new NetworkPolicy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForTrustedNetworks, trusted, trusted);
+			CollectionAssert.AreEqual(new[] { "lan-cookie", "lan-bypass" }, HubAudience.Current(connections, "hash", allowed));
+
+			// External: everyone allowed
+			var external = new NetworkPolicy(AuthenticationMethod.External, AuthenticationRequired.Enabled, trusted, null);
+			Assert.AreEqual(4, HubAudience.Current(connections, "other", external).Count);
 		}
 	}
 }

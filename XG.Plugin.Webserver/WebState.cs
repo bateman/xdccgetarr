@@ -22,6 +22,7 @@ using System.Collections.Generic;
 using XG.Config.Properties;
 using XG.Model.Domain;
 using XG.Plugin.Webserver.Compat.Sabnzbd;
+using XG.Plugin.Webserver.Security;
 
 namespace XG.Plugin.Webserver
 {
@@ -39,6 +40,8 @@ namespace XG.Plugin.Webserver
 		public WebState()
 		{
 			Settings = Settings.Default;
+			Security = NetworkPolicy.Default;
+			Host = new HostOptions();
 		}
 
 		public Servers Servers { get; set; }
@@ -59,6 +62,20 @@ namespace XG.Plugin.Webserver
 
 		/// <summary>the SABnzbd API, null until the compat APIs started and after they stopped</summary>
 		public SabnzbdHandler Sabnzbd { get; set; }
+
+		/// <summary>
+		/// Who may reach the web server and who needs the login: read for every request, replaced
+		/// as a whole when the security settings change, so they take effect at once.
+		/// </summary>
+		public NetworkPolicy Security
+		{
+			get { return _security; }
+			set { _security = value ?? NetworkPolicy.Default; }
+		}
+		volatile NetworkPolicy _security;
+
+		/// <summary>where the web server listens, as it started: a change of the settings waits for the next start</summary>
+		public HostOptions Host { get; set; }
 
 		public DateTime StartTime { get; set; }
 

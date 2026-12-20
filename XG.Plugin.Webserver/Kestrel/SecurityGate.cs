@@ -1,0 +1,225 @@
+//
+//  SecurityGate.cs
+//  This file is part of XDCCGetarr, a fork of XG - XDCC Grabscher
+//  https://github.com/bateman/xdccgetarr
+//
+//  This program is free software: you can redistribute it and/or modify
+//  it under the terms of the GNU General Public License as published by
+//  the Free Software Foundation, either version 3 of the License, or
+//  (at your option) any later version.
+//
+//  This program is distributed in the hope that it will be useful,
+//  but WITHOUT ANY WARRANTY; without even the implied warranty of
+//  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+//  GNU General Public License for more details.
+//
+//  You should have received a copy of the GNU General Public License
+//  along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+
+using System;
+using System.Collections.Concurrent;
+using System.Text;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
+using XG.Plugin.Webserver.Security;
+using XG.Plugin.Webserver.Ui;
+using XG.Plugin.Webserver.V1;
+
+namespace XG.Plugin.Webserver.Kestrel
+{
+	/// <summary>
+	/// The middleware after FrameGuard, in front of everything else: the URL base, then the
+	/// NetworkPolicy of WebState.Security for every request, the APIs, the hub and the UI's files
+	/// alike. A client outside the allowed networks gets a 403, in Basic mode one without the
+	/// password a 401 that makes the browser ask for it. What is left goes on with the caller and
+	/// whether it still needs the login in HttpContext.Items, for the web API v1 (KestrelHttp.ToData)
+	/// and the hub (HubAuthorize).
+	/// </summary>
+	public class SecurityGate
+	{
+		static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(SecurityGate));
+
+		/// <summary>true when the request needs no login (a trusted network, External, the Basic password)</summary>
+		public const string AuthenticatedItem = "xg.authenticated";
+
+		/// <summary>the Security.Caller of the request</summary>
+		public const string CallerItem = "xg.caller";
+
+		/// <summary>the hash of the Basic password the request was let in with: the hub keeps it as a cookie</summary>
+		public const string CredentialItem = "xg.credential";
+
+		readonly WebState _state;
+		readonly string _urlBase;
+		// one line a minute for a refused address, not one per request
+		readonly ConcurrentDictionary<string, DateTime> _refusedLogged = new ConcurrentDictionary<string, DateTime>();
+
+		/// <param name="aUrlBase">empty or like /xg (HostOptions)</param>
+		public SecurityGate(WebState aState, string aUrlBase)
+		{
+			_state = aState;
+			_urlBase = aUrlBase ?? "";
+			Delay = aDelay => Task.Delay(aDelay);
+		}
+
+		/// <summary>
+		/// How a wrong Basic password waits; tests wait for nothing.
+		/// </summary>
+		public Func<TimeSpan, Task> Delay { get; set; }
+
+		public static string ForwardedFor(HttpRequest aRequest)
+		{
+			var values = aRequest.Headers[NetworkPolicy.ForwardedForHeader];
+			// a proxy may add a header of its own after the client's: all of them, in order
+			return values.Count == 0 ? null : string.Join(",", values.ToArray());
+		}
+
+		/// <summary>
+		/// What a path below the URL base asks for.
+		/// </summary>
+		public static RouteKind Kind(string aPath)
+		{
+			if (UiPaths.Below(aPath, V1Router.BasePath))
+			{
+				return RouteKind.V1;
+			}
+			if (UiPaths.Below(aPath, HubAuthorize.BasePath))
+			{
+				return RouteKind.Hub;
+			}
+			if (UiPaths.Below(aPath, CompatHttp.SabnzbdPath) || UiPaths.Below(aPath, CompatHttp.NewznabPath))
+			{
+				return RouteKind.Compat;
+			}
+			return RouteKind.Ui;
+		}
+
+		public RequestDelegate Middleware(RequestDelegate aNext)
+		{
+			return aContext => Check(aContext, aNext);
+		}
+
+		async Task Check(HttpContext aContext, RequestDelegate aNext)
+		{
+			var request = aContext.Request;
+			bool inside = true;
+			if (_urlBase.Length > 0)
+			{
+				PathString matched, rest;
+				inside = request.Path.StartsWithSegments(_urlBase, StringComparison.OrdinalIgnoreCase, out matched, out rest);
+				if (inside)
+				{
+					request.PathBase = request.PathBase.Add(matched);
+					request.Path = rest.HasValue ? rest : new PathString("/");
+				}
+			}
+
+			var policy = _state.Security ?? NetworkPolicy.Default;
+			var caller = policy.Resolve(KestrelHttp.RemoteIp(aContext), ForwardedFor(request));
+			aContext.Items[CallerItem] = caller;
+			var kind = inside ? Kind(KestrelHttp.RawPath(aContext)) : RouteKind.Ui;
+			var verdict = policy.Decide(kind, caller, null);
+
+			if (verdict == Verdict.Forbidden)
+			{
+				LogRefused(caller);
+				// the address XG saw, never what a header said instead of one
+				string address = caller.Client != null ? caller.Client.ToString() : "this address";
+				await Answer(aContext, StatusCodes.Status403Forbidden, "Forbidden: " + address + " is not in the Allowed Networks of XDCCGetarr\n");
+				return;
+			}
+			if (!inside)
+			{
+				// XG is below its URL base only: / leads there, nothing else is answered
+				if ((HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)) && request.Path.Value == "/")
+				{
+					aContext.Response.StatusCode = StatusCodes.Status302Found;
+					aContext.Response.Headers.Location = _urlBase + "/";
+				}
+				else
+				{
+					aContext.Response.StatusCode = StatusCodes.Status404NotFound;
+				}
+				return;
+			}
+			if (verdict == Verdict.Challenge)
+			{
+				string password = BasicCredentials.Password(request.Headers.Authorization.ToString());
+				if (password != null)
+				{
+					bool right = Auth.FixedTimeEquals(Auth.HashPassword(_state.Salt, password), _state.PasswortHash);
+					verdict = policy.Decide(kind, caller, right);
+				}
+			}
+			switch (verdict)
+			{
+				case Verdict.WrongPassword:
+					// as a wrong login: logged, and slow
+					Log.Warn("Check() wrong Basic password from " + caller);
+					await Delay(Auth.FailedLoginDelay);
+					await Challenge(aContext);
+					return;
+				case Verdict.Challenge:
+					await Challenge(aContext);
+					return;
+				case Verdict.Authenticated:
+					aContext.Items[AuthenticatedItem] = true;
+					if (policy.Method == AuthenticationMethod.Basic && !policy.LoginBypassed(caller))
+					{
+						aContext.Items[CredentialItem] = _state.PasswortHash;
+					}
+					break;
+			}
+			await aNext(aContext);
+		}
+
+		void LogRefused(Caller aCaller)
+		{
+			var now = DateTime.UtcNow;
+			string key = aCaller.ToString();
+			DateTime last;
+			if (_refusedLogged.TryGetValue(key, out last) && now - last < TimeSpan.FromMinutes(1))
+			{
+				return;
+			}
+			if (_refusedLogged.Count > 1000)
+			{
+				_refusedLogged.Clear();
+			}
+			_refusedLogged[key] = now;
+			Log.Warn("Check() refused " + aCaller + ": not in the Allowed Networks");
+		}
+
+		static Task Challenge(HttpContext aContext)
+		{
+			aContext.Response.Headers.WWWAuthenticate = BasicCredentials.Challenge;
+			return Answer(aContext, StatusCodes.Status401Unauthorized, "Unauthorized\n");
+		}
+
+		static Task Answer(HttpContext aContext, int aStatus, string aText)
+		{
+			aContext.Response.StatusCode = aStatus;
+			aContext.Response.ContentType = "text/plain; charset=utf-8";
+			return KestrelHttp.Body(aContext, Encoding.UTF8.GetBytes(aText));
+		}
+
+		/// <summary>whether the gate let the request in without the login</summary>
+		public static bool IsAuthenticated(HttpContext aContext)
+		{
+			object value;
+			return aContext != null && aContext.Items.TryGetValue(AuthenticatedItem, out value) && value is bool && (bool)value;
+		}
+
+		public static Caller CallerOf(HttpContext aContext)
+		{
+			object value;
+			return aContext != null && aContext.Items.TryGetValue(CallerItem, out value) ? value as Caller : null;
+		}
+
+		public static string CredentialOf(HttpContext aContext)
+		{
+			object value;
+			return aContext != null && aContext.Items.TryGetValue(CredentialItem, out value) ? value as string : null;
+		}
+	}
+}

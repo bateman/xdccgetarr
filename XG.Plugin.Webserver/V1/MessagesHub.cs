@@ -38,27 +38,28 @@ namespace XG.Plugin.Webserver.V1
 	/// <summary>
 	/// The hub of the new web interface at /signalr/messages. It has no methods: it only sends
 	/// receiveMessage(message), message = { name, body: { action, resource } }, to every logged in
-	/// client (see MessageForwarder). XG remembers the cookie each connection connected with
-	/// (OnConnectedAsync) and sends to the connections of the password it has now, so a password
-	/// change leaves the old ones without messages. The login is HubAuthorize's.
+	/// client (see MessageForwarder). XG remembers the login each connection connected with
+	/// (OnConnectedAsync) and sends to the connections of the password and the security settings
+	/// it has now, so a password change leaves the old ones without messages. The login is
+	/// HubAuthorize's.
 	/// </summary>
 	public class MessagesHub : Hub
 	{
 		public const string Path = "/signalr/messages";
 
-		/// <summary>the cookie of each connection, by its id</summary>
-		public static readonly ConcurrentDictionary<string, string> Cookies = new ConcurrentDictionary<string, string>();
+		/// <summary>the login of each connection, by its id</summary>
+		public static readonly ConcurrentDictionary<string, HubLogin> Logins = new ConcurrentDictionary<string, HubLogin>();
 
 		public override Task OnConnectedAsync()
 		{
-			Cookies[Context.ConnectionId] = HubAudience.CookieOf(Context.GetHttpContext());
+			Logins[Context.ConnectionId] = HubLogin.Of(Context.GetHttpContext());
 			return base.OnConnectedAsync();
 		}
 
 		public override Task OnDisconnectedAsync(Exception aException)
 		{
-			string cookie;
-			Cookies.TryRemove(Context.ConnectionId, out cookie);
+			HubLogin login;
+			Logins.TryRemove(Context.ConnectionId, out login);
 			return base.OnDisconnectedAsync(aException);
 		}
 	}
@@ -138,8 +139,8 @@ namespace XG.Plugin.Webserver.V1
 					{ "name", aMessage.Name },
 					{ "body", new JObject { { "action", aMessage.Action }, { "resource", resource } } }
 				};
-				// the connections of the password XG has now, none of an old one
-				var connections = HubAudience.Current(MessagesHub.Cookies, PasswordHash);
+				// the connections of the password XG has now, none of an old one, and none the security settings no longer let in
+				var connections = HubAudience.Current(MessagesHub.Logins, PasswordHash, Policy);
 				if (connections.Count > 0)
 				{
 					Deliver(connections, aMessage.Name, message);
@@ -155,6 +156,12 @@ namespace XG.Plugin.Webserver.V1
 		protected virtual string PasswordHash
 		{
 			get { return WebState.Current.PasswortHash; }
+		}
+
+		/// <summary>the security settings XG has now</summary>
+		protected virtual Security.NetworkPolicy Policy
+		{
+			get { return WebState.Current.Security; }
 		}
 
 		protected virtual void Deliver(IList<string> aConnectionIds, string aName, JObject aMessage)

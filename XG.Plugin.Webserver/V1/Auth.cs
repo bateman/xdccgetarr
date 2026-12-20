@@ -61,6 +61,13 @@ namespace XG.Plugin.Webserver.V1
 		/// <param name="aRequestedWith">the X-Requested-With header, null without one</param>
 		public static Access Decide(string aMethod, string aPath, string aCookie, string aPasswordHash, string aRequestedWith)
 		{
+			return Decide(aMethod, aPath, aCookie, aPasswordHash, aRequestedWith, false);
+		}
+
+		/// <param name="aAuthenticated">whether the security settings let the request in without the login
+		/// (a trusted network, External, the Basic password): no cookie needed, the header still is</param>
+		public static Access Decide(string aMethod, string aPath, string aCookie, string aPasswordHash, string aRequestedWith, bool aAuthenticated)
+		{
 			string method = (aMethod ?? "").ToUpperInvariant();
 			string path = (aPath ?? "").TrimEnd('/').ToLowerInvariant();
 			// the login is the only write a page of another site may cause: it can only log in with the right password
@@ -70,13 +77,14 @@ namespace XG.Plugin.Webserver.V1
 			}
 			// the logout only clears the cookie, also an outdated one, e.g. after XG restarted with a new salt
 			bool logout = method == "POST" && path == "/logout";
-			if (!logout && !IsLoggedIn(aCookie, aPasswordHash))
+			if (!logout && !aAuthenticated && !IsLoggedIn(aCookie, aPasswordHash))
 			{
 				return Access.NotLoggedIn;
 			}
 			// a page of another site can not send this header without CORS, which XG does not allow. Reads
 			// need it too: some start work (the release search asks IRC bots and xdcc.eu), and SameSite=Strict
-			// counts every app below the same domain as the same site
+			// counts every app below the same domain as the same site. Also without the login: a page of
+			// another site could otherwise make a trusted browser change XG
 			if (string.IsNullOrWhiteSpace(aRequestedWith))
 			{
 				return Access.NoCsrfHeader;

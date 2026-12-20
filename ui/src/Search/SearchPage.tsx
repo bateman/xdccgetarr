@@ -4,7 +4,8 @@
 // when asked, are in the URL (?term=…&mode=networks).
 import { useQueryClient } from '@tanstack/react-query';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { query } from 'Api/client';
 import TextInput from 'Components/Form/TextInput';
 import Icon from 'Components/Icon';
 import Button from 'Components/Link/Button';
@@ -20,18 +21,21 @@ import KnownPackets from './KnownPackets';
 import NetworkResults from './NetworkResults';
 import styles from './SearchPage.module.css';
 
-// as XG's search: a shorter term matches far too much
+// one letter matches nearly every packet
 const MIN_TERM_LENGTH = 2;
 
 function SearchPage() {
   const queryClient = useQueryClient();
-  const [searchParams, setSearchParams] = useSearchParams();
+  // navigate, not setSearchParams: that one changes with the URL, and would run
+  // the effect below again with the term from before Back
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const term = (searchParams.get('term') ?? '').trim();
   const isAskingNetworks = searchParams.get('mode') === 'networks';
   const [text, setText] = useState(term);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const typed = text.trim();
-  const query = useDebounce(typed, typed ? 300 : 0);
+  const debouncedTerm = useDebounce(typed, typed ? 300 : 0);
   // the term this page last put in the URL, or found there
   const urlTerm = useRef(term);
 
@@ -45,11 +49,11 @@ function SearchPage() {
 
   // the typing paused: the known packets are searched for the new term
   useEffect(() => {
-    if (query !== urlTerm.current) {
-      urlTerm.current = query;
-      setSearchParams(query ? { term: query } : {}, { replace: true });
+    if (debouncedTerm !== urlTerm.current) {
+      urlTerm.current = debouncedTerm;
+      navigate({ search: query({ term: debouncedTerm }) }, { replace: true });
     }
-  }, [query, setSearchParams]);
+  }, [debouncedTerm, navigate]);
 
   const handleSearchInputChange = useCallback(({ value }: InputChanged<string>) => {
     setText(value);
@@ -73,9 +77,9 @@ function SearchPage() {
     if (!isAskingNetworks || term !== typed) {
       urlTerm.current = typed;
       // a new history entry: Back shows the known packets again
-      setSearchParams({ term: typed, mode: 'networks' });
+      navigate({ search: query({ term: typed, mode: 'networks' }) });
     }
-  }, [canSearch, isAskingNetworks, queryClient, setSearchParams, term, typed]);
+  }, [canSearch, isAskingNetworks, navigate, queryClient, term, typed]);
 
   let results: React.ReactNode;
 

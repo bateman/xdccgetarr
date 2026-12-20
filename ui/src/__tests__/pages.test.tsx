@@ -223,6 +223,45 @@ describe('SearchPage', () => {
     await vi.waitFor(() => expect(router.state.location.search).toBe(''));
   });
 
+  it('follows the URL when Back or a link changes it, and does not undo it', async () => {
+    mockApi((method, path) => {
+      if (method === 'GET' && path.startsWith('/release?')) return [release('p1', 'Example.2026.mkv', 1, 60)];
+      if (method === 'GET' && path.startsWith('/packets?')) return packets(path.includes('2025') ? [other] : [packet]);
+      return undefined;
+    });
+    const router = renderRouterAt('/');
+    const box = () => screen.getByLabelText('Search term') as HTMLInputElement;
+    // longer than the typing pause: a term put back by mistake would be in the URL by then
+    const pause = () => act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+    await type('example');
+    await screen.findByText('Example.2026.mkv');
+    fireEvent.click(screen.getByText('Ask the networks'));
+    await vi.waitFor(() => expect(router.state.location.search).toBe('?term=example&mode=networks'));
+    await type('example 2025');
+    expect(await screen.findByText('Example.2025.mkv')).toBeTruthy();
+
+    // every URL the router shows from here: none with the term typed before Back
+    const shown: string[] = [];
+    router.subscribe((state) => shown.push(state.location.search));
+
+    // Back: the known packets of the term before
+    await act(() => router.navigate(-1));
+    await vi.waitFor(() => expect(box().value).toBe('example'));
+    await pause();
+    expect(shown).not.toContain('?term=example+2025');
+    expect(router.state.location.search).toBe('?term=example');
+    expect(await screen.findByText('Example.2026.mkv')).toBeTruthy();
+
+    // the sidebar's link to the search: an empty box
+    await act(() => router.navigate('/'));
+    await vi.waitFor(() => expect(box().value).toBe(''));
+    await pause();
+    expect(shown.slice(-1)).toEqual(['']);
+    expect(shown.filter((search) => search !== '' && search !== '?term=example')).toEqual([]);
+    expect(router.state.location.search).toBe('');
+    expect(screen.getByText(/just start typing/)).toBeTruthy();
+  });
+
   it('sorts and filters what the networks found', async () => {
     mockApi((method, path) =>
       method === 'GET' && path.startsWith('/release?')

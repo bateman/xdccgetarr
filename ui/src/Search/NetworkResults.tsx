@@ -10,9 +10,11 @@ import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import Column from 'Components/Table/Column';
 import Table from 'Components/Table/Table';
 import TableBody from 'Components/Table/TableBody';
+import { applySort } from 'Helpers/Hooks/useOptionsStore';
 import { kinds } from 'Helpers/Props';
 import { SortDirection } from 'Helpers/Props/sortDirections';
 import { InputChanged } from 'typings/inputs';
+import sortByValue, { SortValues } from 'Utilities/Array/sortByValue';
 import ReleaseActions from './ReleaseActions';
 import { NoResults, ResultsLabel, SearchError } from './SearchStates';
 import SearchResultRow from './SearchResultRow';
@@ -26,36 +28,11 @@ const releaseColumns: Column[] = [
 ];
 
 // as Sonarr's SORT_PREDICATES; an age XG does not know goes last
-const SORT_VALUES: Record<string, (release: Release) => string | number> = {
+const SORT_VALUES: SortValues<Release> = {
   title: (release) => release.title,
   age: (release) => release.age ?? Number.MAX_SAFE_INTEGER,
   size: (release) => release.size,
 };
-
-export function sortReleases(
-  releases: Release[],
-  sortKey?: string,
-  sortDirection: SortDirection = 'ascending'
-) {
-  const value = sortKey ? SORT_VALUES[sortKey] : undefined;
-
-  if (!value) {
-    return releases;
-  }
-
-  const direction = sortDirection === 'descending' ? -1 : 1;
-
-  return [...releases].sort((a, b) => {
-    const x = value(a);
-    const y = value(b);
-    const order =
-      typeof x === 'number' && typeof y === 'number'
-        ? x - y
-        : String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: 'base' });
-
-    return order * direction;
-  });
-}
 
 function ReleaseRow({ release }: { release: Release }) {
   const grab = useGrabRelease();
@@ -82,16 +59,23 @@ function ReleaseRow({ release }: { release: Release }) {
   );
 }
 
+interface ReleaseSort {
+  sortKey?: string;
+  sortDirection: SortDirection;
+}
+
 function NetworkResults({ term }: { term: string }) {
-  const { data, error, isFetching } = useReleases(term);
+  const { data, error, isFetching, isPending } = useReleases(term);
   const [filter, setFilter] = useState('');
-  const [sort, setSort] = useState<{ sortKey?: string; sortDirection: SortDirection }>({
+  // as Sonarr's release store: for as long as the results are shown
+  const [sort, setSort] = useState<ReleaseSort>({
+    sortKey: undefined,
     sortDirection: 'ascending',
   });
 
   // Sonarr's Filter releases by title, on what the sort left
   const releases = useMemo(() => {
-    const sorted = sortReleases(data ?? [], sort.sortKey, sort.sortDirection);
+    const sorted = sortByValue(data ?? [], SORT_VALUES, sort.sortKey, sort.sortDirection);
     const trimmedFilter = filter.trim().toLowerCase();
 
     return trimmedFilter
@@ -100,21 +84,15 @@ function NetworkResults({ term }: { term: string }) {
   }, [data, sort, filter]);
 
   const handleSortPress = useCallback((sortKey: string, sortDirection?: SortDirection) => {
-    setSort((current) => ({
-      sortKey,
-      sortDirection:
-        sortDirection ??
-        (current.sortKey === sortKey && current.sortDirection === 'ascending'
-          ? 'descending'
-          : 'ascending'),
-    }));
+    setSort((current) => applySort(current, sortKey, sortDirection) as ReleaseSort);
   }, []);
 
   const handleFilterChange = useCallback(({ value }: InputChanged<string>) => {
     setFilter(value);
   }, []);
 
-  if (isFetching) {
+  // fetching, or waiting to: TanStack pauses a query while the browser says it is offline
+  if (isFetching || isPending) {
     return <LoadingIndicator />;
   }
 

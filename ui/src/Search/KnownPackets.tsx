@@ -94,7 +94,7 @@ interface KnownPacketsProps {
 function KnownPackets({ term, onAskNetworksPress }: KnownPacketsProps) {
   const { selectedFilterKey, sortKey, sortDirection } = useSearchOptions();
   const [page, setPage] = useState(1);
-  const { data, error, isLoading, isFetching } = usePackets({
+  const { data, error, isPending, isFetching } = usePackets({
     term,
     page,
     pageSize: PAGE_SIZE,
@@ -114,7 +114,8 @@ function KnownPackets({ term, onAskNetworksPress }: KnownPacketsProps) {
     setPage(1);
   }, []);
 
-  if (isLoading) {
+  // no rows yet: fetching, or waiting while the browser says it is offline
+  if (isPending) {
     return <LoadingIndicator />;
   }
 

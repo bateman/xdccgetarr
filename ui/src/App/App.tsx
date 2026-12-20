@@ -5,7 +5,7 @@ import {
   QueryClientProvider,
 } from '@tanstack/react-query';
 import React from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { createBrowserRouter, Route, RouteObject, RouterProvider, Routes } from 'react-router-dom';
 import { ApiError } from 'Api/client';
 import { useAuth } from 'Api/hooks';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
@@ -18,6 +18,7 @@ import ChannelsPage from 'Network/ChannelsPage';
 import NetworksPage from 'Network/NetworksPage';
 import SearchPage from 'Search/SearchPage';
 import ApiKeysPage from 'Settings/ApiKeysPage';
+import Settings from 'Settings/Settings';
 import GeneralSettingsPage from 'Settings/GeneralSettingsPage';
 import EventsPage from 'System/EventsPage';
 import StatusPage from 'System/StatusPage';
@@ -72,7 +73,7 @@ export function AppRoutes() {
         <Route path="/networks/:serverGuid" element={<ChannelsPage />} />
         <Route path="/activity/queue" element={<QueuePage />} />
         <Route path="/activity/history" element={<HistoryPage />} />
-        <Route path="/settings" element={<Navigate to="/settings/general" replace={true} />} />
+        <Route path="/settings" element={<Settings />} />
         <Route path="/settings/general" element={<GeneralSettingsPage />} />
         <Route path="/settings/apikeys" element={<ApiKeysPage />} />
         <Route path="/system/status" element={<StatusPage />} />
@@ -83,14 +84,17 @@ export function AppRoutes() {
   );
 }
 
+// A data router, for useBlocker (the settings ask before leaving unsaved changes);
+// the pages keep their <Routes> under one catch-all route
+export const ROUTES: RouteObject[] = [{ path: '*', element: <AppRoutes /> }];
+
 function App() {
   const [queryClient] = React.useState(createQueryClient);
+  const [router] = React.useState(() => createBrowserRouter(ROUTES, { basename: BASENAME }));
 
   return (
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter basename={BASENAME}>
-        <AppRoutes />
-      </BrowserRouter>
+      <RouterProvider router={router} />
     </QueryClientProvider>
   );
 }

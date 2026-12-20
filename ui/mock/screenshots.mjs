@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 
 const base = process.env.BASE ?? 'http://localhost:5558/v2';
 const out = process.env.OUT ?? 'screenshots';
-const pages = ['/networks', '/networks/s1', '/activity/queue', '/activity/history', '/settings/general', '/settings/apikeys', '/system/status', '/system/events'];
+const pages = ['/networks', '/networks/s1', '/activity/queue', '/activity/history', '/settings', '/settings/general', '/settings/apikeys', '/system/status', '/system/events'];
 const browser = await chromium.launch();
 
 for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['light', { width: 390, height: 844 }]]) {
@@ -88,6 +88,38 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
   await page.waitForSelector('[role=menu]');
   await shot('events-filter');
   await page.keyboard.press('Escape');
+
+  // the rows behind Show Advanced, and a change that is not saved yet
+  await page.goto(base + '/settings/general');
+  await page.getByTitle('Hidden, click to show').click();
+  await page.waitForSelector('#webserverPort');
+  await page.fill('#ircNick', 'xg-other');
+  await shot('settings-general-advanced');
+  // leaving asks first
+  await page.getByLabel('Home').click();
+  await page.waitForSelector('[role=dialog]');
+  await shot('settings-general-unsaved');
+  await page.click('[role=dialog] >> text=Stay and review changes');
+  await page.getByTitle('Shown, click to hide').click();
+
+  // a key in its modal, as Sonarr's connections
+  await page.goto(base + '/settings/apikeys');
+  await page.getByLabel('Edit API Key, Prowlarr').click();
+  await page.waitForSelector('[role=dialog]');
+  await shot('apikeys-edit');
+  await page.click('[role=dialog] >> text=Cancel');
+
+  // adding a server, and a channel
+  await page.goto(base + '/networks');
+  await page.getByLabel('Add Server').click();
+  await page.waitForSelector('[role=dialog]');
+  await shot('networks-add');
+  await page.click('[role=dialog] >> text=Cancel');
+  await page.goto(base + '/networks/s1');
+  await page.getByText('Add Channel').click();
+  await page.waitForSelector('[role=dialog]');
+  await shot('channels-add');
+  await page.click('[role=dialog] >> text=Cancel');
 
   if (phone) {
     await page.click('#sidebar-toggle-button');

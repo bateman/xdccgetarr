@@ -1,38 +1,28 @@
-import React, { FormEvent, useState } from 'react';
-import {
-  useAddServer,
-  useDeleteServer,
-  useNetworkDefinitions,
-  useServers,
-  useSetServerEnabled,
-} from 'Api/hooks';
+import React, { useState } from 'react';
+import { useNetworkDefinitions, useServers } from 'Api/hooks';
 import { NetworkDefinition, Server } from 'Api/types';
 import Alert from 'Components/Alert';
-import Icon, { IconKind, IconName } from 'Components/Icon';
-import Button from 'Components/Link/Button';
-import IconButton from 'Components/Link/IconButton';
-import Link from 'Components/Link/Link';
-import LoadingIndicator from 'Components/Loading/LoadingIndicator';
-import ConfirmModal from 'Components/Modal/ConfirmModal';
+import FieldSet from 'Components/FieldSet';
+import { IconKind, IconName } from 'Components/Icon';
+import Label from 'Components/Label';
 import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
 import PageHeading from 'Components/Page/PageHeading';
+import PageSectionContent from 'Components/Page/PageSectionContent';
 import SectionHeading from 'Components/SectionHeading';
+import AddCard from 'Components/SettingsCard/AddCard';
+import SettingsCard from 'Components/SettingsCard/SettingsCard';
+import settingsCardStyles from 'Components/SettingsCard/SettingsCard.module.css';
+import SettingsCardStatus from 'Components/SettingsCard/SettingsCardStatus';
 import Column from 'Components/Table/Column';
 import Table from 'Components/Table/Table';
 import TableBody from 'Components/Table/TableBody';
 import TableRow from 'Components/Table/TableRow';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
-import { icons, kinds } from 'Helpers/Props';
-import styles from './NetworksPage.module.css';
-
-const columns: Column[] = [
-  { name: 'status', label: '', isVisible: true },
-  { name: 'name', label: 'Server', isVisible: true },
-  { name: 'port', label: 'Port', isVisible: true },
-  { name: 'channelCount', label: 'Channels', isVisible: true },
-  { name: 'actions', label: '', isVisible: true },
-];
+import { icons, kinds, sizes } from 'Helpers/Props';
+import settingsStyles from 'Settings/Settings.module.css';
+import translate from 'Utilities/String/translate';
+import AddServerModal from './AddServerModal';
 
 const definitionColumns: Column[] = [
   { name: 'name', label: 'Network', isVisible: true },
@@ -58,51 +48,33 @@ export function serverStatus(server: Server): {
   return {
     name: icons.WARNING,
     kind: kinds.WARNING,
-    title: server.errorCode
-      ? `Not connected: ${server.errorCode}`
-      : 'Not connected',
+    title: server.errorCode ? `Not connected: ${server.errorCode}` : 'Not connected',
   };
 }
 
-interface ServerRowProps {
-  server: Server;
-  isSaving: boolean;
-  onToggle: (server: Server) => void;
-  onDelete: (server: Server) => void;
-}
-
-function ServerRow({ server, isSaving, onToggle, onDelete }: ServerRowProps) {
-  const status = serverStatus(server);
-
+// A server as a download client card of Sonarr's settings; it opens the server's channels
+function ServerCard({ server }: { server: Server }) {
   return (
-    <TableRow>
-      <TableRowCell>
-        <Icon name={status.name} kind={status.kind} title={status.title} />
-      </TableRowCell>
-      <TableRowCell data-cell="name">
-        <Link to={`/networks/${encodeURIComponent(server.guid)}`}>{server.name}</Link>
-      </TableRowCell>
-      <TableRowCell data-label="Port">{server.port}</TableRowCell>
-      <TableRowCell data-label="Channels">{server.channelCount}</TableRowCell>
-      <TableRowCell data-cell="actions">
-        <IconButton
-          name={server.enabled ? icons.CHECK_SQUARE : icons.SQUARE}
-          title={
-            server.enabled
-              ? 'Enabled: click to disable'
-              : 'Disabled: click to enable'
-          }
-          isDisabled={isSaving}
-          onPress={() => onToggle(server)}
-        />
-        <IconButton
-          name={icons.DELETE}
-          title="Delete"
-          isDisabled={isSaving}
-          onPress={() => onDelete(server)}
-        />
-      </TableRowCell>
-    </TableRow>
+    <SettingsCard
+      name={server.name}
+      aria-label={`Channels of ${server.name}`}
+      to={`/networks/${encodeURIComponent(server.guid)}`}
+    >
+      <SettingsCardStatus
+        dot={server.enabled ? 'active' : 'muted'}
+        segments={[
+          translate(server.enabled ? 'Enabled' : 'Disabled'),
+          server.enabled ? serverStatus(server).title : null,
+          `Port ${server.port}`,
+        ]}
+      />
+
+      <div className={settingsCardStyles.labels}>
+        <Label dot={false} kind={kinds.DEFAULT} size={sizes.MEDIUM}>
+          {server.channelCount === 1 ? '1 channel' : `${server.channelCount} channels`}
+        </Label>
+      </div>
+    </SettingsCard>
   );
 }
 
@@ -117,7 +89,7 @@ function NetworkDefinitions() {
   const { data, error } = useNetworkDefinitions();
 
   if (error) {
-    return <Alert kind={kinds.DANGER}>Could not load the network definitions: {error.message}</Alert>;
+    return <Alert kind={kinds.DANGER}>Unable to load network definitions</Alert>;
   }
 
   if (!data || data.length === 0) {
@@ -125,14 +97,13 @@ function NetworkDefinitions() {
   }
 
   return (
-    <section className={styles.definitions}>
-      <SectionHeading
-        title="Network definitions"
-        description={
-          'Read from the networks folder at every start of XG, which adds their servers and ' +
-          `channels again. NickServ password: ${data[0].hasNickServPassword ? 'set' : 'not set'}.`
-        }
-      />
+    <FieldSet
+      legend="Network Definitions"
+      caption={
+        'Read from the networks folder at every start of XG, which adds their servers and ' +
+        `channels again. NickServ password: ${data[0].hasNickServPassword ? 'set' : 'not set'}.`
+      }
+    >
       <Table columns={definitionColumns}>
         <TableBody>
           {data.map((definition) => (
@@ -149,122 +120,47 @@ function NetworkDefinitions() {
           ))}
         </TableBody>
       </Table>
-    </section>
+    </FieldSet>
   );
 }
 
 function NetworksPage() {
-  const { data, isLoading, error } = useServers();
-  const setEnabled = useSetServerEnabled();
-  const add = useAddServer();
-  const remove = useDeleteServer();
-  const [name, setName] = useState('');
-  const [port, setPort] = useState('');
-  const [toDelete, setToDelete] = useState<Server | null>(null);
-
-  const handleToggle = (server: Server) =>
-    setEnabled.mutate({ guid: server.guid, enabled: !server.enabled });
-
-  const handleDeleteConfirmed = () => {
-    if (toDelete) {
-      remove.mutate(toDelete.guid);
-    }
-
-    setToDelete(null);
-  };
-
-  const handleAdd = (event: FormEvent) => {
-    event.preventDefault();
-
-    if (name.trim()) {
-      add.mutate(
-        { name: name.trim(), port: port.trim() ? Number(port) : undefined },
-        {
-          onSuccess: () => {
-            setName('');
-            setPort('');
-          },
-        }
-      );
-    }
-  };
+  const { data, isFetching, isFetched, error } = useServers();
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
   return (
     <PageContent title="Networks">
       <PageContentBody>
-        <PageHeading scope="XDCC" title="Networks" />
+        <div className={settingsStyles.section}>
+          <PageHeading scope="XDCC" title="Networks" />
 
-        <form className={styles.addForm} onSubmit={handleAdd}>
-          <input
-            className={styles.nameInput}
-            type="text"
-            placeholder="Server, e.g. irc.example.org or ircs://irc.example.org"
-            aria-label="Server of the new network"
-            maxLength={255}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-          <input
-            className={styles.portInput}
-            type="number"
-            min={1}
-            max={65535}
-            placeholder={/^ircs:\/\//i.test(name.trim()) ? '6697' : '6667'}
-            aria-label="Port"
-            value={port}
-            onChange={(event) => setPort(event.target.value)}
-          />
-          <Button kind={kinds.PRIMARY} type="submit" isDisabled={!name.trim() || add.isPending}>
-            Add server
-          </Button>
-        </form>
+          <div className={settingsStyles.pageSection}>
+            <SectionHeading
+              title="Servers"
+              description="The IRC networks XG connects to; a server opens its channels."
+            />
 
-        {isLoading ? <LoadingIndicator /> : null}
-        {error ? (
-          <Alert kind={kinds.DANGER}>
-            Could not load the servers: {error.message}
-          </Alert>
-        ) : null}
-        {setEnabled.error ? (
-          <Alert kind={kinds.DANGER}>
-            Could not change the server: {setEnabled.error.message}
-          </Alert>
-        ) : null}
-        {add.error ? (
-          <Alert kind={kinds.DANGER}>Could not add the server: {add.error.message}</Alert>
-        ) : null}
-        {remove.error ? (
-          <Alert kind={kinds.DANGER}>Could not delete the server: {remove.error.message}</Alert>
-        ) : null}
-        {data && data.length === 0 ? <div className={styles.muted}>No server yet.</div> : null}
-        {data && data.length > 0 ? (
-          <Table columns={columns}>
-            <TableBody>
-              {data.map((server) => (
-                <ServerRow
-                  key={server.guid}
-                  server={server}
-                  isSaving={setEnabled.isPending || remove.isPending}
-                  onToggle={handleToggle}
-                  onDelete={setToDelete}
-                />
-              ))}
-            </TableBody>
-          </Table>
-        ) : null}
+            <PageSectionContent
+              errorMessage="Unable to load servers"
+              error={error}
+              isFetching={isFetching}
+              isPopulated={isFetched}
+            >
+              <div className={settingsCardStyles.grid}>
+                {(data ?? []).map((server) => (
+                  <ServerCard key={server.guid} server={server} />
+                ))}
 
-        <NetworkDefinitions />
+                <AddCard label="Add Server" onPress={() => setIsAddModalOpen(true)} />
+              </div>
+
+              <AddServerModal isOpen={isAddModalOpen} onModalClose={() => setIsAddModalOpen(false)} />
+            </PageSectionContent>
+          </div>
+
+          <NetworkDefinitions />
+        </div>
       </PageContentBody>
-
-      <ConfirmModal
-        isOpen={!!toDelete}
-        kind={kinds.DANGER}
-        title="Delete Server"
-        message={`Are you sure you want to delete the server '${toDelete?.name ?? ''}' and its channels?`}
-        confirmLabel="Delete"
-        onConfirm={handleDeleteConfirmed}
-        onCancel={() => setToDelete(null)}
-      />
     </PageContent>
   );
 }

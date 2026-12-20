@@ -1,9 +1,9 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
-import { MemoryRouter } from 'react-router-dom';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AppRoutes, createQueryClient } from 'App/App';
+import { createQueryClient, ROUTES } from 'App/App';
 
 function mockApi(routes: Record<string, unknown>) {
   vi.stubGlobal(
@@ -21,9 +21,7 @@ function mockApi(routes: Record<string, unknown>) {
 function renderAt(path: string) {
   return render(
     <QueryClientProvider client={createQueryClient()}>
-      <MemoryRouter initialEntries={[path]}>
-        <AppRoutes />
-      </MemoryRouter>
+      <RouterProvider router={createMemoryRouter(ROUTES, { initialEntries: [path] })} />
     </QueryClientProvider>
   );
 }
@@ -61,7 +59,7 @@ describe('AppRoutes', () => {
     });
     renderAt('/networks');
     expect(await screen.findByText('irc.example.org')).toBeTruthy();
-    expect(screen.getByTitle('Connected')).toBeTruthy();
+    expect(screen.getByText('Connected')).toBeTruthy();
   });
 });
 
@@ -124,13 +122,16 @@ describe('changes', () => {
             { status: 200 }
           );
         }
+        if (path === '/channels?server=a') return new Response('[]', { status: 200 });
         if (init?.method === 'PUT') return new Response(JSON.stringify({ message: 'server busy' }), { status: 400 });
         return new Response('{}', { status: 404 });
       })
     );
-    renderAt('/networks');
-    fireEvent.click(await screen.findByTitle('Enabled: click to disable'));
-    expect(await screen.findByText(/Could not change the server: server busy/)).toBeTruthy();
+    renderAt('/networks/a');
+    // the button waits for the server
+    await screen.findByText('irc.example.org:6667', { exact: false });
+    fireEvent.click(screen.getByTitle('Disable Server'));
+    expect(await screen.findByText(/Unable to change the server: server busy/)).toBeTruthy();
   });
 
   it('goes back to the login page when a change finds the cookie expired', async () => {
@@ -139,8 +140,8 @@ describe('changes', () => {
       vi.fn(async (url: string, init?: RequestInit) => {
         const path = url.replace('/api/v1', '');
         if (path === '/auth') return new Response(JSON.stringify({ loggedIn: true }), { status: 200 });
-        // only the change finds the cookie expired, not the other reads of the page
-        if (path === '/networks') return new Response('[]', { status: 200 });
+        // only the change finds the cookie expired, not the other reads of the page (the sidebar's health too)
+        if (path === '/networks' || path === '/channels?server=a' || path === '/health') return new Response('[]', { status: 200 });
         if (path === '/servers' && init?.method !== 'PUT') {
           return new Response(
             JSON.stringify([{ guid: 'a', name: 'irc.example.org', port: 6667, enabled: true, connected: true, channelCount: 1 }]),
@@ -150,8 +151,9 @@ describe('changes', () => {
         return new Response(JSON.stringify({ message: 'not logged in' }), { status: 401 });
       })
     );
-    renderAt('/networks');
-    fireEvent.click(await screen.findByTitle('Enabled: click to disable'));
+    renderAt('/networks/a');
+    await screen.findByText('irc.example.org:6667', { exact: false });
+    fireEvent.click(screen.getByTitle('Disable Server'));
     expect(await screen.findByLabelText('Password')).toBeTruthy();
   });
 });

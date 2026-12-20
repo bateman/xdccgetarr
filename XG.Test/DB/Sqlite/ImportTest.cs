@@ -548,6 +548,14 @@ namespace XG.Test.DB.Sqlite
 			{
 				Assert.IsNotNull(storage.Servers.Server("irc.one"));
 			}
+
+			// nothing is ever written to the lock, so a crash can not leave it damaged; one that is
+			// anyway is named, rather than XG's data
+			Assert.AreEqual(0L, new FileInfo(_dir + Storage.LockFile).Length);
+			System.IO.File.WriteAllText(_dir + Storage.LockFile, new string('x', 4096));
+			var damaged = Assert.Throws<StorageException>(() => Open());
+			StringAssert.Contains("XG can not lock " + _dir + Storage.LockFile, damaged.Message);
+			StringAssert.Contains("XG can not lock " + _dir + Storage.LockFile, Messages(Level.Fatal).Last());
 		}
 
 		[Test]

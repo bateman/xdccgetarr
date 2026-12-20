@@ -26,10 +26,11 @@ namespace XG.DB
 	/// <summary>
 	/// Keeps a second XG off the same data folder while this one runs. db4o locked xgobjects.db4o;
 	/// SQLite lets several processes write to one file in turn, and two XGs would each write their
-	/// own copy of the objects over the other's. The lock is a tiny SQLite file of its own, held in
-	/// exclusive locking mode: SQLite keeps an exclusive lock on it until the connection closes, and
-	/// the system drops the lock with the process, however it ends. xgobjects.sqlite itself stays
-	/// readable by other programs (sqlite3) while XG runs.
+	/// own copy of the objects over the other's. The lock is an empty SQLite file of its own with an
+	/// exclusive transaction open on it (BEGIN EXCLUSIVE) for as long as XG runs: nothing is ever
+	/// written to it, so it can not be left damaged, and the system drops the lock with the process,
+	/// however it ends. xgobjects.sqlite itself stays readable by other programs (sqlite3) while XG
+	/// runs.
 	/// </summary>
 	public sealed class InstanceLock : IDisposable
 	{
@@ -44,6 +45,7 @@ namespace XG.DB
 		/// Takes the lock, waiting a moment for an XG that is just ending.
 		/// </summary>
 		/// <returns>null if another process holds it</returns>
+		/// <exception cref="StorageException">the file can not be locked for another reason</exception>
 		public static InstanceLock TryAcquire(string aPath)
 		{
 			SQLitePCL.Batteries_V2.Init();
@@ -59,17 +61,12 @@ namespace XG.DB
 			try
 			{
 				connection.Open();
-				// no journal file next to it; the first write takes the exclusive lock, and keeps it. One
-				// statement per command: Microsoft.Data.Sqlite lost the "database is locked" of a later
-				// statement in a batch, and the second XG went on (seen with 10.0.16)
-				foreach (string sql in new[] { "PRAGMA locking_mode = EXCLUSIVE", "PRAGMA journal_mode = MEMORY", "CREATE TABLE IF NOT EXISTS lock (started TEXT)",
-					"DELETE FROM lock", "INSERT INTO lock VALUES (datetime('now'))" })
+				// takes the exclusive lock without writing anything, and keeps it until the connection
+				// closes (rolled back then)
+				using (var command = connection.CreateCommand())
 				{
-					using (var command = connection.CreateCommand())
-					{
-						command.CommandText = sql;
-						command.ExecuteNonQuery();
-					}
+					command.CommandText = "BEGIN EXCLUSIVE";
+					command.ExecuteNonQuery();
 				}
 				return new InstanceLock(connection);
 			}
@@ -79,10 +76,10 @@ namespace XG.DB
 				connection.Dispose();
 				return null;
 			}
-			catch
+			catch (Exception ex)
 			{
 				connection.Dispose();
-				throw;
+				throw new StorageException("XG can not lock " + aPath + " and stops: " + ex.Message + ". The file holds no data: if no other XG runs on this folder, delete it", ex);
 			}
 		}
 

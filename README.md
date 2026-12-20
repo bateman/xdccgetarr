@@ -163,7 +163,7 @@ In the data folder, `/config/.config/XG/`:
 |---|---|
 | `xgobjects.sqlite` | servers, channels, bots, packets, files, saved searches and API keys, and the statistics samples (3.4) |
 | `xgobjects.db4o` | the same objects as XG 3.3 kept them; 3.4 imports it once and leaves it as it is |
-| `xg.lock` | locked while XG runs: a second XG started on the same folder stops |
+| `xg.lock` | an empty file, locked while XG runs: a second XG started on the same folder stops |
 | `arr-jobs.json` | the jobs of the SABnzbd API |
 | `xg.config` | the settings |
 

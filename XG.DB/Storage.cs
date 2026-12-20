@@ -101,8 +101,20 @@ namespace XG.DB
 		/// <exception cref="StorageException">another XG holds it, or it can not be taken</exception>
 		public static InstanceLock Lock(string aDirectory)
 		{
-			Directory.CreateDirectory(aDirectory);
-			var instanceLock = InstanceLock.TryAcquire(aDirectory + LockFile);
+			InstanceLock instanceLock;
+			try
+			{
+				Directory.CreateDirectory(aDirectory);
+				instanceLock = InstanceLock.TryAcquire(aDirectory + LockFile);
+			}
+			catch (StorageException)
+			{
+				throw;
+			}
+			catch (Exception ex)
+			{
+				throw new StorageException("XG can not open its data in " + aDirectory + " and stops: " + ex.Message, ex);
+			}
 			if (instanceLock == null)
 			{
 				throw new StorageException("another XG is running on " + aDirectory + " (it holds " + LockFile + "): two of them would write over each other's changes. Stop the other one first");

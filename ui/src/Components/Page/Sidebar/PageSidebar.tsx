@@ -8,6 +8,7 @@
 // badge on System › Status, shown on System while its children are folded.
 // modified for XDCCGetarr on 2026-12-20: the logo before the name in the overlay's header.
 // modified for XDCCGetarr on 2026-12-20: System › Stats.
+// modified for XDCCGetarr on 2026-12-20: the instance name in the overlay's header.
 import classNames from 'classnames';
 import React, {
   Fragment,
@@ -27,6 +28,7 @@ import { icons } from 'Helpers/Props';
 import dimensions from 'Styles/Variables/dimensions';
 import translate from 'Utilities/String/translate';
 import PageSidebarItem from './PageSidebarItem';
+import { INSTANCE_NAME } from 'Utilities/instance';
 import styles from './PageSidebar.module.css';
 
 const SIDEBAR_WIDTH = dimensions.sidebarWidth;
@@ -188,7 +190,7 @@ function PageSidebar({
           <div className={styles.logoContainer}>
             <Link className={styles.logoLink} to="/" onPress={handleItemPress}>
               <Logo className={styles.logo} />
-              <span className={styles.brandName}>XDCCGetarr</span>
+              <span className={styles.brandName}>{INSTANCE_NAME}</span>
             </Link>
           </div>
 

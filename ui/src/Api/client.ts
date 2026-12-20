@@ -1,6 +1,8 @@
 // XDCCGetarr's /api/v1: cookie login, JSON, and the header XG wants on every
-// request but the login (its CSRF guard).
-export const API_ROOT = '/api/v1';
+// request but the login (its CSRF guard). Below the URL base XG serves the UI at.
+import { URL_BASE } from 'Utilities/instance';
+
+export const API_ROOT = `${URL_BASE}/api/v1`;
 
 export class ApiError extends Error {
   status: number;

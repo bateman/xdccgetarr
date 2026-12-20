@@ -23,9 +23,10 @@ import GeneralSettingsPage from 'Settings/GeneralSettingsPage';
 import EventsPage from 'System/EventsPage';
 import StatsPage from 'System/StatsPage';
 import StatusPage from 'System/StatusPage';
+import { URL_BASE } from 'Utilities/instance';
 
-// The path XG serves the UI at, / (vite.config.ts)
-export const BASENAME = import.meta.env.BASE_URL.replace(/\/$/, '');
+// The path XG serves the UI at: its URL base, '' for /
+export const BASENAME = URL_BASE;
 
 export function createQueryClient() {
   // A 401 from any read or change means the cookie expired: back to the login

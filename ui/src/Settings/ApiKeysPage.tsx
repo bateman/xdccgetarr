@@ -5,8 +5,10 @@ import Alert from 'Components/Alert';
 import Button from 'Components/Link/Button';
 import IconButton from 'Components/Link/IconButton';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
+import ConfirmModal from 'Components/Modal/ConfirmModal';
 import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
+import PageHeading from 'Components/Page/PageHeading';
 import Column from 'Components/Table/Column';
 import Table from 'Components/Table/Table';
 import TableBody from 'Components/Table/TableBody';
@@ -75,6 +77,7 @@ function ApiKeysPage() {
   const setEnabled = useSetApiKeyEnabled();
   const remove = useDeleteApiKey();
   const [name, setName] = useState('');
+  const [toDelete, setToDelete] = useState<ApiKey | null>(null);
 
   const handleAdd = (event: FormEvent) => {
     event.preventDefault();
@@ -89,6 +92,8 @@ function ApiKeysPage() {
   return (
     <PageContent title="API Keys">
       <PageContentBody>
+        <PageHeading scope="Settings" title="API Keys" />
+
         <div className={styles.hint}>
           Prowlarr, Sonarr and Radarr log in to XG with a key. A new key starts disabled: enable it
           first.
@@ -136,11 +141,7 @@ function ApiKeysPage() {
                       name={icons.DELETE}
                       title="Delete"
                       isDisabled={remove.isPending}
-                      onPress={() => {
-                        if (window.confirm(`Delete the API key ${apiKey.name}? What uses it can no longer log in.`)) {
-                          remove.mutate(apiKey.id);
-                        }
-                      }}
+                      onPress={() => setToDelete(apiKey)}
                     />
                   </TableRowCell>
                 </TableRow>
@@ -149,6 +150,22 @@ function ApiKeysPage() {
           </Table>
         ) : null}
       </PageContentBody>
+
+      <ConfirmModal
+        isOpen={!!toDelete}
+        kind={kinds.DANGER}
+        title="Delete API Key"
+        message={`Are you sure you want to delete the API key '${toDelete?.name ?? ''}'? What uses it can no longer log in.`}
+        confirmLabel="Delete"
+        onConfirm={() => {
+          if (toDelete) {
+            remove.mutate(toDelete.id);
+          }
+
+          setToDelete(null);
+        }}
+        onCancel={() => setToDelete(null)}
+      />
     </PageContent>
   );
 }

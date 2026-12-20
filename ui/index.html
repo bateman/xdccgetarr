@@ -8,10 +8,16 @@
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#a1d206" />
     <title>XDCCGetarr</title>
     <script>
-      // Sonarr's themes: dark when the system asks for it
-      if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-        document.documentElement.setAttribute('data-theme', 'dark');
-      }
+      // Sonarr's themes: dark when the system asks for it, and again whenever the
+      // system changes its mind while the page is open (as Sonarr's useTheme)
+      (function () {
+        var dark = window.matchMedia('(prefers-color-scheme: dark)');
+        var apply = function () {
+          document.documentElement.setAttribute('data-theme', dark.matches ? 'dark' : 'light');
+        };
+        apply();
+        dark.addEventListener('change', apply);
+      })();
     </script>
     <style>
       html { background-color: var(--pageBackground); }

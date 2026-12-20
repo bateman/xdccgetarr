@@ -1,23 +1,28 @@
 import React, { FormEvent, useState } from 'react';
 import {
+  DOWNLOAD_PACKET,
+  GRAB_RELEASE,
   PacketQuery,
   useDownloadPacket,
   useGrabRelease,
   usePackets,
+  usePendingGuids,
   useReleases,
 } from 'Api/hooks';
 import Alert from 'Components/Alert';
 import Icon from 'Components/Icon';
 import Button from 'Components/Link/Button';
-import IconButton from 'Components/Link/IconButton';
+import SpinnerIconButton from 'Components/Link/SpinnerIconButton';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
+import PageHeading from 'Components/Page/PageHeading';
 import Column from 'Components/Table/Column';
 import Table from 'Components/Table/Table';
 import TableBody from 'Components/Table/TableBody';
 import TablePager from 'Components/Table/TablePager';
 import TableRow from 'Components/Table/TableRow';
+import RelativeDateCell from 'Components/Table/Cells/RelativeDateCell';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import { icons, kinds } from 'Helpers/Props';
 import { SortDirection } from 'Helpers/Props/sortDirections';
@@ -48,10 +53,6 @@ const releaseColumns: Column[] = [
   { name: 'actions', label: '', isVisible: true },
 ];
 
-export function lastSeen(iso?: string | null) {
-  return iso ? new Date(iso).toLocaleString() : '';
-}
-
 function PacketResults({ term }: { term: string }) {
   const [params, setParams] = useState<Omit<PacketQuery, 'term'>>({
     page: 1,
@@ -62,6 +63,7 @@ function PacketResults({ term }: { term: string }) {
   });
   const { data, error, isFetching } = usePackets({ ...params, term });
   const download = useDownloadPacket();
+  const downloading = usePendingGuids(DOWNLOAD_PACKET);
 
   const totalPages = data ? Math.max(1, Math.ceil(data.totalRecords / PAGE_SIZE)) : 1;
   const goTo = (page: number) =>
@@ -117,12 +119,13 @@ function PacketResults({ term }: { term: string }) {
                   <TableRowCell data-label="Channel">
                     {packet.channelName} ({packet.serverName})
                   </TableRowCell>
-                  <TableRowCell data-label="Last seen">{lastSeen(packet.lastMentioned)}</TableRowCell>
+                  <RelativeDateCell date={packet.lastMentioned} data-label="Last seen" />
                   <TableRowCell data-cell="actions">
-                    <IconButton
+                    <SpinnerIconButton
                       name={packet.enabled ? icons.DOWNLOADING : icons.DOWNLOAD}
                       title={packet.enabled ? 'Queued or downloading' : 'Download'}
-                      isDisabled={packet.enabled || download.isPending}
+                      isDisabled={packet.enabled}
+                      isSpinning={downloading.includes(packet.guid)}
                       onPress={() => download.mutate(packet.guid)}
                     />
                   </TableRowCell>
@@ -150,6 +153,7 @@ function PacketResults({ term }: { term: string }) {
 function ReleaseResults({ term }: { term: string }) {
   const { data, error, isFetching } = useReleases(term);
   const grab = useGrabRelease();
+  const grabbing = usePendingGuids(GRAB_RELEASE);
 
   if (isFetching) {
     return <LoadingIndicator />;
@@ -180,10 +184,10 @@ function ReleaseResults({ term }: { term: string }) {
                   {release.channelName} ({release.serverName})
                 </TableRowCell>
                 <TableRowCell data-cell="actions">
-                  <IconButton
+                  <SpinnerIconButton
                     name={icons.DOWNLOAD}
                     title="Download"
-                    isDisabled={grab.isPending}
+                    isSpinning={grabbing.includes(release.guid)}
                     onPress={() => grab.mutate(release.guid)}
                   />
                 </TableRowCell>
@@ -210,6 +214,8 @@ function SearchPage() {
   return (
     <PageContent title="Search">
       <PageContentBody>
+        <PageHeading scope="XDCC" title="Search" />
+
         <form className={styles.form} onSubmit={submit('packets')} role="search">
           <input
             className={styles.input}

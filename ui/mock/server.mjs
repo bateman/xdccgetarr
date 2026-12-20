@@ -8,7 +8,7 @@ import { fixtures } from './fixtures.mjs';
 
 const dist = path.resolve(import.meta.dirname, '../dist');
 const port = Number(process.env.PORT ?? 5558);
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
 
 function json(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json' });

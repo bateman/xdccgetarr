@@ -1,4 +1,4 @@
-// Sizes, speeds and durations as the *arr apps show them
+// Sizes and speeds as the *arr apps show them (durations: Utilities/Date/formatTimeSpan)
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
 
 export function formatBytes(bytes: number | undefined | null) {
@@ -21,23 +21,6 @@ export function formatSpeed(bytesPerSecond: number | undefined | null) {
   return bytesPerSecond ? `${formatBytes(bytesPerSecond)}/s` : '';
 }
 
-export function formatDuration(seconds: number | undefined | null) {
-  if (seconds == null || !Number.isFinite(seconds) || seconds <= 0) {
-    return '';
-  }
-
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = Math.floor(seconds % 60);
-
-  return h > 0 ? `${h}h ${m}m` : m > 0 ? `${m}m ${s}s` : `${s}s`;
-}
-
 export function percent(part: number, whole: number) {
   return whole > 0 ? Math.min(100, (part / whole) * 100) : 0;
-}
-
-// A date of the API in local time; '' for one that never happened
-export function formatTime(iso: string | undefined | null) {
-  return iso ? new Date(iso).toLocaleString() : '';
 }

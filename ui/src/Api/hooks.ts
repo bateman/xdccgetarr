@@ -1,4 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  MutationKey,
+  useMutation,
+  useMutationState,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { api, query } from './client';
 import {
   ApiKey,
@@ -173,40 +179,64 @@ export function useReleases(term: string) {
   });
 }
 
+export const DOWNLOAD_PACKET: MutationKey = ['packets', 'download'];
+
+// The packet's icon turns to "downloading" and the queue gets the file
 export function useDownloadPacket() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: DOWNLOAD_PACKET,
     mutationFn: (guid: string) =>
       api<unknown>('PUT', `/packets/${guid}`, { enabled: true }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['files'] }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['files'] }),
+        queryClient.invalidateQueries({ queryKey: ['packets'] }),
+      ]),
   });
 }
+
+export const GRAB_RELEASE: MutationKey = ['release', 'grab'];
 
 export function useGrabRelease() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: GRAB_RELEASE,
     mutationFn: (guid: string) => api<unknown>('POST', '/release', { guid }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['files'] }),
   });
 }
 
-// Downloads change every second: polled while the page is open
-export function useFiles() {
+// Downloads change every second: polled while the page is open, unless a modal
+// of the page is open (as Sonarr's queue stops refreshing)
+export function useFiles({ isPaused = false } = {}) {
   return useQuery({
     queryKey: ['files'],
     queryFn: () => api<XgFile[]>('GET', '/files'),
-    refetchInterval: 2000,
+    refetchInterval: isPaused ? false : 2000,
   });
 }
+
+export const REMOVE_FILE: MutationKey = ['files', 'remove'];
 
 export function useRemoveFile() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: REMOVE_FILE,
     mutationFn: (guid: string) => api<void>('DELETE', `/files/${guid}`),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['files'] }),
+  });
+}
+
+// The guids a mutation of this key is running for, one row each: a row spins
+// alone, and two rows pressed one after the other both spin
+export function usePendingGuids(mutationKey: MutationKey) {
+  return useMutationState({
+    filters: { mutationKey, status: 'pending' },
+    select: (mutation) => mutation.state.variables as string,
   });
 }
 

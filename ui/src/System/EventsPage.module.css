@@ -5,10 +5,6 @@
   overflow-wrap: anywhere;
 }
 
-.empty {
-  color: var(--inkMuted);
-}
-
 @media (--breakpointSmall) {
   .objects:empty {
     display: none;

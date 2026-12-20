@@ -1,10 +1,15 @@
-import React from 'react';
-import { useFiles, useRemoveFile } from 'Api/hooks';
+import React, { useState } from 'react';
+import { REMOVE_FILE, useFiles, usePendingGuids, useRemoveFile } from 'Api/hooks';
+import { XgFile } from 'Api/types';
 import Alert from 'Components/Alert';
-import IconButton from 'Components/Link/IconButton';
+import SpinnerIconButton from 'Components/Link/SpinnerIconButton';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
+import ConfirmModal from 'Components/Modal/ConfirmModal';
 import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
+import PageHeading from 'Components/Page/PageHeading';
+import PageToolbar from 'Components/Page/Toolbar/PageToolbar';
+import ToolbarItem from 'Components/Page/Toolbar/ToolbarItem';
 import ProgressBar from 'Components/ProgressBar';
 import Column from 'Components/Table/Column';
 import Table from 'Components/Table/Table';
@@ -12,7 +17,8 @@ import TableBody from 'Components/Table/TableBody';
 import TableRow from 'Components/Table/TableRow';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import { icons, kinds } from 'Helpers/Props';
-import { formatBytes, formatDuration, formatSpeed, percent } from 'Utilities/Number/format';
+import formatTimeSpan from 'Utilities/Date/formatTimeSpan';
+import { formatBytes, formatSpeed, percent } from 'Utilities/Number/format';
 import breakableName from 'Utilities/String/breakableName';
 import styles from './QueuePage.module.css';
 
@@ -28,18 +34,50 @@ const columns: Column[] = [
 ];
 
 function QueuePage() {
-  const { data, isLoading, error } = useFiles();
+  // the download waiting for the user's answer; the queue stops refreshing
+  // meanwhile, as Sonarr's does while one of its modals is open
+  const [toRemove, setToRemove] = useState<XgFile | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const { data, isLoading, error, refetch } = useFiles({ isPaused: !!toRemove });
   const remove = useRemoveFile();
+  const removing = usePendingGuids(REMOVE_FILE);
+
+  const handleRefreshPress = () => {
+    setIsRefreshing(true);
+    refetch().finally(() => setIsRefreshing(false));
+  };
+
+  const handleRemoveConfirmed = () => {
+    if (toRemove) {
+      remove.mutate(toRemove.guid);
+    }
+
+    setToRemove(null);
+  };
 
   return (
     <PageContent title="Queue">
+      <PageToolbar>
+        <ToolbarItem
+          id="refresh"
+          priority={1}
+          groupId="left"
+          label="Refresh"
+          iconName={icons.REFRESH}
+          isSpinning={isLoading || isRefreshing}
+          onPress={handleRefreshPress}
+        />
+      </PageToolbar>
+
       <PageContentBody>
+        <PageHeading scope="Activity" title="Queue" />
+
         {isLoading ? <LoadingIndicator /> : null}
-        {error ? <Alert kind={kinds.DANGER}>Could not load the queue: {error.message}</Alert> : null}
+        {error && !data ? <Alert kind={kinds.DANGER}>Failed to load Queue</Alert> : null}
         {remove.error ? (
           <Alert kind={kinds.DANGER}>Could not remove the download: {remove.error.message}</Alert>
         ) : null}
-        {data && data.length === 0 ? <div className={styles.empty}>Nothing is downloading.</div> : null}
+        {data && data.length === 0 ? <Alert kind={kinds.INFO}>Queue is empty</Alert> : null}
         {data && data.length > 0 ? (
           <Table columns={columns}>
             <TableBody>
@@ -64,17 +102,14 @@ function QueuePage() {
                     {formatBytes(file.currentSize)} / {formatBytes(file.size)}
                   </TableRowCell>
                   <TableRowCell data-label="Speed">{formatSpeed(file.speed)}</TableRowCell>
-                  <TableRowCell data-label="Time left">{formatDuration(file.timeMissing)}</TableRowCell>
+                  <TableRowCell data-label="Time left">{formatTimeSpan(file.timeMissing) || '-'}</TableRowCell>
                   <TableRowCell data-cell="actions">
-                    <IconButton
+                    <SpinnerIconButton
                       name={icons.REMOVE}
-                      title="Remove"
-                      isDisabled={remove.isPending}
-                      onPress={() => {
-                        if (window.confirm(`Stop and remove ${file.name}?`)) {
-                          remove.mutate(file.guid);
-                        }
-                      }}
+                      title="Remove from queue"
+                      aria-label={`Remove ${file.name} from queue`}
+                      isSpinning={removing.includes(file.guid)}
+                      onPress={() => setToRemove(file)}
                     />
                   </TableRowCell>
                 </TableRow>
@@ -83,6 +118,16 @@ function QueuePage() {
           </Table>
         ) : null}
       </PageContentBody>
+
+      <ConfirmModal
+        isOpen={!!toRemove}
+        kind={kinds.DANGER}
+        title={`Remove - ${toRemove?.name ?? ''}`}
+        message={<>Are you sure you want to remove &apos;{breakableName(toRemove?.name ?? '')}&apos; from the queue?</>}
+        confirmLabel="Remove"
+        onConfirm={handleRemoveConfirmed}
+        onCancel={() => setToRemove(null)}
+      />
     </PageContent>
   );
 }

@@ -5,7 +5,3 @@
 .progress {
   min-width: 120px;
 }
-
-.empty {
-  color: var(--inkMuted);
-}

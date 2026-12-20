@@ -1,13 +1,29 @@
 // Based on Sonarr's Components/Page/Sidebar/PageSidebar.tsx (GPL-3.0-or-later),
-// modified for XDCCGetarr on 2026-12-19: XG's pages, no overlay mode, no messages.
+// modified for XDCCGetarr on 2026-12-19: XG's pages, no messages.
+// modified for XDCCGetarr on 2026-12-20: Sonarr's overlay mode on phones (its header
+// with the name and a close button, a click outside closes it, it slides), state
+// from Page instead of the app store, the ref instead of findDOMNode, a fixed
+// height for the scroller in the overlay only, the name closes it as the items do.
 import classNames from 'classnames';
-import React, { Fragment } from 'react';
+import React, {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+} from 'react';
 import { useLocation } from 'react-router-dom';
 import { IconName } from 'Components/Icon';
+import IconButton from 'Components/Link/IconButton';
+import Link from 'Components/Link/Link';
 import Scroller from 'Components/Scroller/Scroller';
 import { icons } from 'Helpers/Props';
+import dimensions from 'Styles/Variables/dimensions';
+import translate from 'Utilities/String/translate';
 import PageSidebarItem from './PageSidebarItem';
 import styles from './PageSidebar.module.css';
+
+const SIDEBAR_WIDTH = dimensions.sidebarWidth;
 
 interface SidebarItem {
   iconName: IconName;
@@ -77,23 +93,116 @@ function activeParentOf(pathname: string) {
 }
 
 interface PageSidebarProps {
-  isVisible: boolean;
-  onItemPress: () => void;
+  isSidebarVisible: boolean;
+  isSidebarOverlay: boolean;
+  isSidebarCollapsible: boolean;
+  onSidebarVisibleChange: (isSidebarVisible: boolean) => void;
 }
 
-function PageSidebar({ isVisible, onItemPress }: PageSidebarProps) {
+function PageSidebar({
+  isSidebarVisible,
+  isSidebarOverlay,
+  isSidebarCollapsible,
+  onSidebarVisibleChange,
+}: PageSidebarProps) {
   const { pathname } = useLocation();
   const activeParent = activeParentOf(pathname);
+  const sidebarRef = useRef<HTMLElement>(null);
+
+  const handleWindowClick = useCallback(
+    (event: MouseEvent) => {
+      const sidebar = sidebarRef.current;
+      const toggleButton = document.getElementById('sidebar-toggle-button');
+      const target = event.target;
+
+      if (!sidebar) {
+        return;
+      }
+
+      if (
+        target instanceof Node &&
+        !sidebar.contains(target) &&
+        !toggleButton?.contains(target) &&
+        isSidebarVisible
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        onSidebarVisibleChange(false);
+      }
+    },
+    [isSidebarVisible, onSidebarVisibleChange]
+  );
+
+  const handleItemPress = useCallback(() => {
+    if (isSidebarOverlay) {
+      onSidebarVisibleChange(false);
+    }
+  }, [isSidebarOverlay, onSidebarVisibleChange]);
+
+  const handleSidebarClosePress = useCallback(() => {
+    onSidebarVisibleChange(false);
+  }, [onSidebarVisibleChange]);
+
+  useEffect(() => {
+    if (isSidebarOverlay) {
+      window.addEventListener('click', handleWindowClick, { capture: true });
+    }
+
+    return () => {
+      window.removeEventListener('click', handleWindowClick, { capture: true });
+    };
+  }, [isSidebarOverlay, handleWindowClick]);
+
+  const containerStyle = useMemo(() => {
+    if (!isSidebarOverlay) {
+      return undefined;
+    }
+
+    return {
+      transform: `translateX(${isSidebarVisible ? 0 : SIDEBAR_WIDTH * -1}px)`,
+    };
+  }, [isSidebarOverlay, isSidebarVisible]);
 
   return (
     <nav
+      ref={sidebarRef}
       className={classNames(
         styles.sidebarContainer,
-        !isVisible && styles.isCollapsed
+        isSidebarCollapsible &&
+          !isSidebarOverlay &&
+          !isSidebarVisible &&
+          styles.isCollapsed
       )}
+      style={containerStyle}
       aria-label="Main navigation"
     >
-      <Scroller className={styles.sidebar} scrollDirection="vertical">
+      {isSidebarOverlay ? (
+        <div className={styles.sidebarHeader}>
+          <div className={styles.logoContainer}>
+            <Link className={styles.logoLink} to="/" onPress={handleItemPress}>
+              <span className={styles.brandName}>XDCCGetarr</span>
+            </Link>
+          </div>
+
+          <IconButton
+            className={styles.sidebarCloseButton}
+            name={icons.CLOSE}
+            aria-label={translate('Close')}
+            size={20}
+            onPress={handleSidebarClosePress}
+          />
+        </div>
+      ) : null}
+
+      <Scroller
+        className={styles.sidebar}
+        scrollDirection="vertical"
+        style={
+          isSidebarOverlay
+            ? { height: `calc(${window.innerHeight}px - var(--headerHeight))` }
+            : undefined
+        }
+      >
         <div>
           {GROUPS.map((group, groupIndex) => (
             <Fragment key={`group-${groupIndex}`}>
@@ -119,7 +228,7 @@ function PageSidebar({ isVisible, onItemPress }: PageSidebarProps) {
                     isActive={pathname === item.to && !hasActiveChild}
                     isActiveParent={activeParent === item.to}
                     isParentItem={!!item.children}
-                    onPress={onItemPress}
+                    onPress={handleItemPress}
                   >
                     {item.children && activeParent === item.to
                       ? item.children.map((child) => (
@@ -129,7 +238,7 @@ function PageSidebar({ isVisible, onItemPress }: PageSidebarProps) {
                             to={child.to}
                             isActive={pathname === child.to}
                             isChildItem={true}
-                            onPress={onItemPress}
+                            onPress={handleItemPress}
                           />
                         ))
                       : null}

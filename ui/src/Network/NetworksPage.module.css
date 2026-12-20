@@ -31,19 +31,6 @@
   margin-bottom: 12px;
 }
 
-.server {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 20px;
-}
-
-.serverName {
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
 /* a topic is a sentence: it wraps */
 .topic {
   composes: cell from 'Components/Table/Cells/TableRowCell.module.css';

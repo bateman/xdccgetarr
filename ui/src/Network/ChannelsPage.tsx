@@ -8,8 +8,10 @@ import Button from 'Components/Link/Button';
 import IconButton from 'Components/Link/IconButton';
 import Link from 'Components/Link/Link';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
+import ConfirmModal from 'Components/Modal/ConfirmModal';
 import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
+import PageHeading from 'Components/Page/PageHeading';
 import Column from 'Components/Table/Column';
 import Table from 'Components/Table/Table';
 import TableBody from 'Components/Table/TableBody';
@@ -72,6 +74,7 @@ function ChannelsPage() {
   const update = useUpdateChannel();
   const remove = useDeleteChannel();
   const [name, setName] = useState('');
+  const [toDelete, setToDelete] = useState<Channel | null>(null);
 
   const server = servers.data?.find((s) => s.guid === serverGuid);
   const status = server ? serverStatus(server) : null;
@@ -89,18 +92,22 @@ function ChannelsPage() {
   return (
     <PageContent title={server?.name ?? 'Channels'}>
       <PageContentBody>
+        <PageHeading
+          scope="Networks"
+          title={server ? `${server.name}:${server.port}` : 'Channels'}
+          meta={
+            status ? (
+              <>
+                <Icon name={status.name} kind={status.kind} />
+                {status.title}
+              </>
+            ) : undefined
+          }
+        />
+
         <div className={styles.back}>
           <Link to="/networks">All servers</Link>
         </div>
-        {server && status ? (
-          <div className={styles.server}>
-            <Icon name={status.name} kind={status.kind} />
-            <span className={styles.serverName}>
-              {server.name}:{server.port}
-            </span>
-            <span className={styles.muted}>{status.title}</span>
-          </div>
-        ) : null}
 
         <form className={styles.addForm} onSubmit={handleAdd}>
           <input
@@ -164,11 +171,7 @@ function ChannelsPage() {
                         name={icons.DELETE}
                         title="Delete"
                         isDisabled={isSaving}
-                        onPress={() => {
-                          if (window.confirm(`Leave and delete the channel ${channel.name}?`)) {
-                            remove.mutate(channel.guid);
-                          }
-                        }}
+                        onPress={() => setToDelete(channel)}
                       />
                     </TableRowCell>
                   </TableRow>
@@ -178,6 +181,22 @@ function ChannelsPage() {
           </Table>
         ) : null}
       </PageContentBody>
+
+      <ConfirmModal
+        isOpen={!!toDelete}
+        kind={kinds.DANGER}
+        title="Delete Channel"
+        message={`Are you sure you want to leave and delete the channel '${toDelete?.name ?? ''}'?`}
+        confirmLabel="Delete"
+        onConfirm={() => {
+          if (toDelete) {
+            remove.mutate(toDelete.guid);
+          }
+
+          setToDelete(null);
+        }}
+        onCancel={() => setToDelete(null)}
+      />
     </PageContent>
   );
 }

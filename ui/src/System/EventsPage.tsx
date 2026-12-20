@@ -6,14 +6,17 @@ import Icon, { IconKind, IconName } from 'Components/Icon';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
+import PageHeading from 'Components/Page/PageHeading';
+import PageToolbar from 'Components/Page/Toolbar/PageToolbar';
+import ToolbarItem from 'Components/Page/Toolbar/ToolbarItem';
 import Column from 'Components/Table/Column';
 import Table from 'Components/Table/Table';
 import TableBody from 'Components/Table/TableBody';
 import TablePager from 'Components/Table/TablePager';
 import TableRow from 'Components/Table/TableRow';
+import RelativeDateCell from 'Components/Table/Cells/RelativeDateCell';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import { icons, kinds } from 'Helpers/Props';
-import { formatTime } from 'Utilities/Number/format';
 import breakableName from 'Utilities/String/breakableName';
 import styles from './EventsPage.module.css';
 
@@ -21,9 +24,9 @@ const PAGE_SIZE = 50;
 
 const columns: Column[] = [
   { name: 'kind', label: '', isVisible: true },
+  { name: 'time', label: 'Time', isVisible: true },
   { name: 'type', label: 'Event', isVisible: true },
   { name: 'objects', label: 'Name', isVisible: true },
-  { name: 'time', label: 'Time', isVisible: true },
 ];
 
 type EventKind = 'success' | 'info' | 'warning' | 'danger' | 'default';
@@ -84,18 +87,36 @@ function objectNames(notification: XgNotification) {
 
 function EventsPage() {
   const [page, setPage] = useState(1);
-  const { data, isLoading, error, isFetching } = useNotifications(page, PAGE_SIZE);
+  const { data, isLoading, error, isFetching, refetch } = useNotifications(page, PAGE_SIZE);
 
   const totalPages = data ? Math.max(1, Math.ceil(data.totalRecords / PAGE_SIZE)) : 1;
   const goTo = (target: number) => setPage(Math.min(Math.max(target, 1), totalPages));
 
+  // as Sonarr: back to the first page, where the newest events are
+  const handleRefreshPress = () => (page === 1 ? refetch() : setPage(1));
+
   return (
     <PageContent title="Events">
+      <PageToolbar>
+        <ToolbarItem
+          id="refresh"
+          priority={1}
+          groupId="left"
+          label="Refresh"
+          iconName={icons.REFRESH}
+          spinningName={icons.REFRESH}
+          isSpinning={isFetching}
+          onPress={handleRefreshPress}
+        />
+      </PageToolbar>
+
       <PageContentBody>
+        <PageHeading scope="System" title="Events" />
+
         {isLoading ? <LoadingIndicator /> : null}
         {error ? <Alert kind={kinds.DANGER}>Could not load the events: {error.message}</Alert> : null}
-        {data && data.totalRecords === 0 ? (
-          <div className={styles.empty}>Nothing has happened since XG started.</div>
+        {!error && data && data.totalRecords === 0 ? (
+          <Alert kind={kinds.INFO}>No events found</Alert>
         ) : null}
         {data && data.totalRecords > 0 ? (
           <>
@@ -109,11 +130,11 @@ function EventsPage() {
                       <TableRowCell>
                         <Icon name={event.icon} kind={event.kind} />
                       </TableRowCell>
+                      <RelativeDateCell date={notification.time} data-label="Time" />
                       <TableRowCell data-cell="name">{event.text}</TableRowCell>
                       <TableRowCell className={styles.objects} data-cell="wide">
                         {breakableName(objectNames(notification))}
                       </TableRowCell>
-                      <TableRowCell data-label="Time">{formatTime(notification.time)}</TableRowCell>
                     </TableRow>
                   );
                 })}

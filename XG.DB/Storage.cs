@@ -114,6 +114,8 @@ namespace XG.DB
 			{
 				throw new StorageException("another XG is running on " + aDirectory + " (it holds " + LockFile + "): two of them would write over each other's changes. Stop the other one first");
 			}
+			// what an import or a dry run cut short left, also next to a store that imports nothing more
+			Db4oImport.TryDeleteTemp(sqlite + Db4oImport.TempSuffix);
 
 			bool hasDb4o = System.IO.File.Exists(db4o);
 			bool hasSqlite = System.IO.File.Exists(sqlite);

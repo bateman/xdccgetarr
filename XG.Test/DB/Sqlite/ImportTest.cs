@@ -430,6 +430,16 @@ namespace XG.Test.DB.Sqlite
 			}
 			CollectionAssert.AreEqual(new[] { "xgobjects.db4o", "xgobjects.sqlite" }, Files());
 			Assert.AreEqual(written, Hash(_db4o));
+
+			// what a dry run cut short leaves next to an existing store goes at the next start too
+			System.IO.File.WriteAllText(_sqlite + Db4oImport.TempSuffix, "half");
+			System.IO.File.WriteAllText(_sqlite + Db4oImport.TempSuffix + "-wal", "half");
+			System.IO.File.WriteAllText(_sqlite + Db4oImport.TempSuffix + ".db4o", "half");
+			using (var storage = Open())
+			{
+				CollectionAssert.AreEqual(expected, Dump(storage));
+			}
+			CollectionAssert.AreEqual(new[] { "xgobjects.db4o", "xgobjects.sqlite" }, Files());
 		}
 
 		[Test]

@@ -365,8 +365,9 @@ namespace XG.DB
 			}
 		}
 
-		// after a failure: what went wrong matters more; a file left behind goes at the next start
-		static void TryDeleteTemp(string aTemp)
+		// after a failure, and at every start: what went wrong matters more; a file left behind goes
+		// at the next start
+		internal static void TryDeleteTemp(string aTemp)
 		{
 			try
 			{

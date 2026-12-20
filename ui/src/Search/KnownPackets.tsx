@@ -1,23 +1,23 @@
 // The packets XG knows that match the term, searched as it is typed: XG sorts and
-// pages them; offline bots only when the filter asks for them.
+// pages them; offline bots only when the filter asks for them. A saved search adds
+// the size a packet must exceed.
 import React, { useCallback, useState } from 'react';
 import { usePackets, useDownloadPacket } from 'Api/hooks';
 import { Packet } from 'Api/types';
 import Button from 'Components/Link/Button';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
-import FilterMenu from 'Components/Menu/FilterMenu';
-import PageMenuButton from 'Components/Menu/PageMenuButton';
 import Column from 'Components/Table/Column';
 import Table from 'Components/Table/Table';
 import TableBody from 'Components/Table/TableBody';
 import TablePager from 'Components/Table/TablePager';
 import { Filter } from 'Filters/Filter';
-import { align, kinds } from 'Helpers/Props';
+import { kinds } from 'Helpers/Props';
 import { SortDirection } from 'Helpers/Props/sortDirections';
+import formatBytes from 'Utilities/Number/formatBytes';
 import ReleaseActions from './ReleaseActions';
 import { NoResults, ResultsLabel, SearchError } from './SearchStates';
 import SearchResultRow from './SearchResultRow';
-import { setSearchOptions, setSearchSort, useSearchOptions } from './searchOptionsStore';
+import { setSearchSort, useSearchOptions } from './searchOptionsStore';
 import styles from './SearchPage.module.css';
 
 const PAGE_SIZE = 50;
@@ -45,7 +45,7 @@ export function packetSort(sortKey: string, sortDirection: SortDirection) {
   } as const;
 }
 
-const FILTERS: Filter[] = [
+export const FILTERS: Filter[] = [
   { key: 'all', label: 'All', filters: [] },
   { key: 'excludeOfflineBots', label: 'Exclude Offline Bots', filters: [] },
 ];
@@ -88,31 +88,36 @@ function PacketRow({ packet }: { packet: Packet }) {
 
 interface KnownPacketsProps {
   term: string;
+  // bytes a packet must be larger than; 0 for any
+  size: number;
   onAskNetworksPress: () => void;
 }
 
-function KnownPackets({ term, onAskNetworksPress }: KnownPacketsProps) {
+function KnownPackets({ term, size, onAskNetworksPress }: KnownPacketsProps) {
   const { selectedFilterKey, sortKey, sortDirection } = useSearchOptions();
-  const [page, setPage] = useState(1);
+  // another filter (the heading's menu) starts again on the first page
+  const [paging, setPaging] = useState({ filterKey: selectedFilterKey, page: 1 });
+  const page = paging.filterKey === selectedFilterKey ? paging.page : 1;
+  const setPage = (next: number) => setPaging({ filterKey: selectedFilterKey, page: next });
   const { data, error, isPending, isFetching } = usePackets({
     term,
     page,
     pageSize: PAGE_SIZE,
     ...packetSort(sortKey, sortDirection),
     offline: selectedFilterKey === 'all',
+    size,
   });
+  const sizeDetail = size > 0 ? `Larger than ${formatBytes(size)}` : undefined;
 
   const totalPages = data ? Math.max(1, Math.ceil(data.totalRecords / PAGE_SIZE)) : 1;
 
-  const handleSortPress = useCallback((name: string, direction?: SortDirection) => {
-    setSearchSort({ sortKey: name, sortDirection: direction });
-    setPage(1);
-  }, []);
-
-  const handleFilterSelect = useCallback((key: string | number) => {
-    setSearchOptions({ selectedFilterKey: String(key) });
-    setPage(1);
-  }, []);
+  const handleSortPress = useCallback(
+    (name: string, direction?: SortDirection) => {
+      setSearchSort({ sortKey: name, sortDirection: direction });
+      setPaging({ filterKey: selectedFilterKey, page: 1 });
+    },
+    [selectedFilterKey]
+  );
 
   // no rows yet: fetching, or waiting while the browser says it is offline
   if (isPending) {
@@ -126,21 +131,12 @@ function KnownPackets({ term, onAskNetworksPress }: KnownPacketsProps) {
   return (
     <div className={styles.searchResults}>
       <div className={styles.resultsBar}>
-        <ResultsLabel count={data.totalRecords} />
-
-        <FilterMenu
-          alignMenu={align.RIGHT}
-          selectedFilterKey={selectedFilterKey}
-          filters={FILTERS}
-          customFilters={[]}
-          buttonComponent={PageMenuButton}
-          onFilterSelect={handleFilterSelect}
-        />
+        <ResultsLabel count={data.totalRecords} detail={sizeDetail} />
       </div>
 
       {data.totalRecords === 0 ? (
         <NoResults term={term}>
-          No known packet matches.
+          {sizeDetail ? `No known packet ${sizeDetail.toLowerCase()} matches.` : 'No known packet matches.'}
           {selectedFilterKey === 'excludeOfflineBots'
             ? ' Packets of offline bots are hidden: Filter → All shows them.'
             : null}{' '}

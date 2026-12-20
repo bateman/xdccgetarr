@@ -86,6 +86,7 @@ namespace XG.Plugin.Webserver.V1
 
 			Get["/searches"] = _ => Run(() => Ok(WebHelper.Searches.All.OrderBy(s => s.Name).Select(Map.Search).ToList()));
 			Post["/searches"] = _ => Run(AddSearch);
+			Put["/searches/{guid}"] = p => { string guid = (string)p.guid; return Run(() => UpdateSearch(guid)); };
 			Delete["/searches/{guid}"] = p => { string guid = (string)p.guid; return Run(() => DeleteSearch(guid)); };
 
 			Get["/apikeys"] = _ => Run(() => Ok(WebHelper.ApiKeys.All.OrderBy(k => k.Name).Select(Map.ApiKey).ToList()));
@@ -557,29 +558,48 @@ namespace XG.Plugin.Webserver.V1
 
 		Response AddSearch()
 		{
-			var errors = new List<string>();
-			var body = ReadBody(errors);
-			var reader = new BodyReader(body, errors);
-			string name = reader.String("name", 255);
-			Int64? size = reader.Long("size", 0, Int64.MaxValue);
-			if (errors.Count == 0 && (name == null || name.Trim().Length == 0))
-			{
-				errors.Add("name is required");
-			}
+			string name;
+			Int64? size;
+			var errors = ReadSearch(true, out name, out size);
 			if (errors.Count > 0)
 			{
 				return Invalid(errors);
 			}
+			bool created;
+			var search = SavedSearches.Add(WebHelper.Searches, name, size ?? 0, out created);
+			return Ok(Map.Search(search), created ? HttpStatusCode.Created : HttpStatusCode.OK);
+		}
 
-			// like the search hub, a search that exists is not added again
-			var search = WebHelper.Searches.WithParameters(name, size ?? 0);
-			if (search != null)
+		Response UpdateSearch(string aGuid)
+		{
+			Response error;
+			var search = Find(aGuid, WebHelper.Searches.WithGuid, out error);
+			if (search == null)
 			{
-				return Ok(Map.Search(search));
+				return error;
 			}
-			search = new XG.Model.Domain.Search { Name = name, Size = size ?? 0 };
-			WebHelper.Searches.Add(search);
-			return Ok(Map.Search(search), HttpStatusCode.Created);
+			string name;
+			Int64? size;
+			var errors = ReadSearch(false, out name, out size);
+			if (errors.Count > 0)
+			{
+				return Invalid(errors);
+			}
+			string refused = SavedSearches.Update(WebHelper.Searches, search, name, size);
+			return refused != null ? Error(HttpStatusCode.BadRequest, refused) : Ok(Map.Search(search));
+		}
+
+		List<string> ReadSearch(bool aNameRequired, out string aName, out Int64? aSize)
+		{
+			var errors = new List<string>();
+			var body = ReadBody(errors);
+			aName = null;
+			aSize = null;
+			if (body != null)
+			{
+				SavedSearches.Read(body, aNameRequired, errors, out aName, out aSize);
+			}
+			return errors;
 		}
 
 		Response DeleteSearch(string aGuid)

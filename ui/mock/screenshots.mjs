@@ -62,6 +62,23 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
   await page.getByRole('menuitemradio', { name: 'Exclude Offline Bots' }).click();
   await page.waitForSelector('text="Offline"', { state: 'detached' });
 
+  // the saved searches, as Sonarr's custom filters: run from the menu, listed, and one in its builder
+  await page.getByRole('button', { name: 'Filter' }).click();
+  await page.getByRole('menuitemradio', { name: 'example movie (> 2 GiB)' }).click();
+  await page.waitForSelector('text=Larger than 2 GiB');
+  await page.getByRole('button', { name: 'Filter' }).click();
+  await page.waitForSelector('[role=menu]');
+  await shot('search-saved');
+  await page.getByRole('menuitem', { name: 'Custom Filters' }).click();
+  await page.waitForSelector('[role=dialog]');
+  await shot('search-custom-filters');
+  await page.getByLabel('Edit Custom Filter, example movie (> 2 GiB)').click();
+  await page.waitForSelector('#savedSearchTerm');
+  await shot('search-custom-filter');
+  await page.click('[role=dialog] >> text=Cancel');
+  await page.click('[role=dialog] >> text=Close');
+  await page.waitForSelector('[role=dialog]', { state: 'detached' });
+
   // the networks, when asked; a grab that worked and one that did not
   await page.getByRole('button', { name: 'Ask the networks' }).click();
   await page.waitForSelector('input[name=releaseFilter]');

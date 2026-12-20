@@ -19,6 +19,7 @@ import {
   Packet,
   Paged,
   Release,
+  SavedSearch,
   Server,
   SystemStatus,
   XgConfig,
@@ -177,12 +178,15 @@ export interface PacketQuery {
   sortKey: string;
   sortDirection: 'ascending' | 'descending';
   offline: boolean;
+  // bytes a packet must be larger than, as a saved search has it; 0 for any
+  size?: number;
 }
 
 export function usePackets(params: PacketQuery) {
   return useQuery({
     queryKey: ['packets', params],
-    queryFn: () => api<Paged<Packet>>('GET', `/packets${query({ ...params })}`),
+    queryFn: () =>
+      api<Paged<Packet>>('GET', `/packets${query({ ...params, size: params.size || undefined })}`),
     enabled: params.term.trim().length > 1,
     // a page, a sort or the bots filter keep the rows until the new ones come (a
     // new term mounts the list again, with its loading indicator)
@@ -393,5 +397,36 @@ export function useDeleteApiKey() {
   return useMutation({
     mutationFn: (id: string) => api<void>('DELETE', `/apikeys/${encodeURIComponent(id)}`),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['apikeys'] }),
+  });
+}
+
+// The saved searches, the custom filters of the Search page (Sonarr's useCustomFilters)
+export function useSavedSearches() {
+  return useQuery({
+    queryKey: ['searches'],
+    queryFn: () => api<SavedSearch[]>('GET', '/searches'),
+    staleTime: 30 * 1000,
+  });
+}
+
+// A new one (guid null) or a change; XG answers a search it has already with it
+export function useSaveSavedSearch(guid: string | null) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (search: { name: string; size: number }) =>
+      guid === null
+        ? api<SavedSearch>('POST', '/searches', search)
+        : api<SavedSearch>('PUT', `/searches/${guid}`, search),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['searches'] }),
+  });
+}
+
+export function useDeleteSavedSearch(guid: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: () => api<void>('DELETE', `/searches/${guid}`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['searches'] }),
   });
 }

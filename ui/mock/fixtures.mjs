@@ -127,6 +127,13 @@ const apiKeys = [
   { id: 'k3', name: 'Sonarr', key: 'c4e7a1b2-9d8f-4e6c-a5b3-f1e2d3c4b5a6', enabled: false, successCount: 0, errorCount: 12 },
 ];
 
+// the saved searches: a term and the size a packet must exceed (bytes)
+const searches = [
+  { guid: 'q1', name: 'example movie', size: 0 },
+  { guid: 'q2', name: 'example movie', size: 2_147_483_648 },
+  { guid: 'q3', name: 'example show 1x05', size: 0 },
+];
+
 
 function paged(records, params, sortKey, sortDirection = 'descending') {
   const page = Number(params.get('page') ?? 1);
@@ -233,7 +240,7 @@ export function fixtures(method, route, body) {
     if (!['name', 'id', 'size', 'lastUpdated', 'lastMentioned'].includes(sortKey)) return { status: 400, message: 'sortKey must be one of name, id, size, lastUpdated, lastMentioned' };
     const page = Number(params.get('page') ?? 1);
     const pageSize = Number(params.get('pageSize') ?? 50);
-    const found = matching(params).filter((p) => p.connected || params.get('offline') === 'true');
+    const found = matching(params).filter((p) => (p.connected || params.get('offline') === 'true') && p.size > Number(params.get('size') ?? 0));
     const direction = params.get('sortDirection') === 'descending' ? -1 : 1;
     found.sort((a, b) => (a[sortKey] < b[sortKey] ? -1 : a[sortKey] > b[sortKey] ? 1 : 0) * direction);
     return { page, pageSize, totalRecords: found.length, records: found.slice((page - 1) * pageSize, page * pageSize) };
@@ -286,6 +293,27 @@ export function fixtures(method, route, body) {
     Object.assign(config, rest);
     if (ircPassword) config.ircPasswordSet = true;
     return config;
+  }
+  if (method === 'GET' && path === '/searches') return [...searches].sort((a, b) => a.name.localeCompare(b.name));
+  // as XG (SavedSearches): a term, the same term and size only once
+  if ((method === 'POST' && path === '/searches') || (method === 'PUT' && path.startsWith('/searches/'))) {
+    const found = method === 'PUT' ? searches.find((s) => `/searches/${s.guid}` === path) : null;
+    if (method === 'PUT' && !found) return undefined;
+    const name = String(body?.name ?? found?.name ?? '').trim();
+    const size = body?.size ?? found?.size ?? 0;
+    if (!name) return { status: 400, message: 'name is required' };
+    const same = searches.find((s) => s.name === name && s.size === size);
+    if (same && same !== found) return method === 'POST' ? same : { status: 400, message: 'There is a saved search with this term and size already' };
+    const search = found ?? { guid: `q${Date.now()}` };
+    Object.assign(search, { name, size });
+    if (!found) searches.push(search);
+    return search;
+  }
+  if (method === 'DELETE' && path.startsWith('/searches/')) {
+    const found = searches.findIndex((s) => `/searches/${s.guid}` === path);
+    if (found < 0) return undefined;
+    searches.splice(found, 1);
+    return { status: 204 };
   }
   if (method === 'GET' && path === '/apikeys') return [...apiKeys].sort((a, b) => a.name.localeCompare(b.name));
   if (method === 'POST' && path === '/apikeys') {

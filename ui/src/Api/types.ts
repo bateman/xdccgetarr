@@ -223,3 +223,11 @@ export interface NetworkDefinition {
   // the same for every network: the settings have one NickServ password
   hasNickServPassword: boolean;
 }
+
+// A saved search of XG (the old interface's): the term, and the size in bytes a
+// packet must be larger than, 0 for any
+export interface SavedSearch {
+  guid: string;
+  name: string;
+  size: number;
+}

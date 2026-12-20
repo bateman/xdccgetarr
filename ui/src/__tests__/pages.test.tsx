@@ -170,6 +170,109 @@ describe('SearchPage', () => {
     expect(requests(fetchMock, '/packets').at(-1)?.searchParams.get('offline')).toBe('true');
   });
 
+  describe('saved searches', () => {
+    const saved = [
+      { guid: 'q1', name: 'example 2026', size: 0 },
+      { guid: 'q2', name: 'example 2026', size: 1073741824 },
+    ];
+    const savedApi = (list: unknown[]) => (method: string, path: string, body?: unknown) => {
+      if (method === 'GET' && path === '/searches') return list;
+      if (method === 'GET' && path.startsWith('/packets?')) return packets([packet]);
+      if (method === 'POST' && path === '/searches') return { guid: 'q9', ...(body as object) };
+      if (method === 'PUT' && path === '/searches/q1') return { guid: 'q1', ...(body as object) };
+      if (method === 'DELETE' && path === '/searches/q1') return new Response(null, { status: 204 });
+      return undefined;
+    };
+    const openFilter = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Filter' }));
+      return screen.findByRole('menu');
+    };
+
+    it('are the custom filters of the menu, also before a term is typed, and run with their size', async () => {
+      const fetchMock = mockApi(savedApi(saved));
+      const router = renderRouterAt('/');
+      let menu = await openFilter();
+      // the size tells two of a term apart
+      expect(within(menu).getByRole('menuitemradio', { name: 'example 2026' })).toBeTruthy();
+      fireEvent.click(await within(menu).findByRole('menuitemradio', { name: 'example 2026 (> 1 GiB)' }));
+
+      expect(await screen.findByText('1 Result · Larger than 1 GiB')).toBeTruthy();
+      expect(router.state.location.search).toBe('?term=example+2026&size=1073741824');
+      expect((screen.getByLabelText('Search term') as HTMLInputElement).value).toBe('example 2026');
+      expect(requests(fetchMock, '/packets').at(-1)?.searchParams.get('size')).toBe('1073741824');
+
+      // the one on the page is checked, next to the bots filter
+      menu = await openFilter();
+      expect(within(menu).getByRole('menuitemradio', { name: 'example 2026 (> 1 GiB)' }).getAttribute('aria-checked')).toBe('true');
+      expect(within(menu).getByRole('menuitemradio', { name: 'example 2026' }).getAttribute('aria-checked')).toBe('false');
+      expect(within(menu).getByRole('menuitemradio', { name: 'Exclude Offline Bots' }).getAttribute('aria-checked')).toBe('true');
+      fireEvent.keyDown(menu, { key: 'Escape' });
+
+      // typing is a new search, of any size
+      await type('example 2026 1080p');
+      await vi.waitFor(() => expect(router.state.location.search).toBe('?term=example+2026+1080p'));
+      expect(await screen.findByText('1 Result')).toBeTruthy();
+      expect(requests(fetchMock, '/packets').at(-1)?.searchParams.get('size')).toBeNull();
+    });
+
+    it('saves the search on the page from Custom Filters, with a size', async () => {
+      const fetchMock = mockApi(savedApi([]));
+      const router = renderRouterAt('/?term=example+2026');
+      await screen.findByText('Example.2026.mkv');
+      fireEvent.click(within(await openFilter()).getByText('Custom Filters'));
+
+      // none yet: the builder at once, with the term of the page
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText('Custom Filter')).toBeTruthy();
+      expect((within(dialog).getByLabelText('Term') as HTMLInputElement).value).toBe('example 2026');
+      const sizeInput = within(dialog).getByLabelText('Larger Than');
+      fireEvent.change(sizeInput, { target: { value: '700 megs' } });
+      expect(within(dialog).getByText('A size, e.g. 700 MB or 1.5 GB')).toBeTruthy();
+      expect((within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.change(sizeInput, { target: { value: '700 MB' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      await vi.waitFor(() => expect(bodies(fetchMock, '/searches', 'POST')).toEqual([{ name: 'example 2026', size: 734003200 }]));
+      // closed, and the saved one runs
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(router.state.location.search).toBe('?term=example+2026&size=734003200');
+    });
+
+    it('edits and removes saved searches in Custom Filters, as Sonarr its custom filters', async () => {
+      const fetchMock = mockApi(savedApi(saved));
+      renderAt('/');
+      fireEvent.click(within(await openFilter()).getByText('Custom Filters'));
+      let dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText('Custom Filters')).toBeTruthy();
+      expect(within(dialog).getByText('example 2026 (> 1 GiB)')).toBeTruthy();
+
+      fireEvent.click(within(dialog).getByLabelText('Edit Custom Filter, example 2026'));
+      dialog = await screen.findByRole('dialog');
+      const term = within(dialog).getByLabelText('Term') as HTMLInputElement;
+      expect(term.value).toBe('example 2026');
+      // a term is required
+      fireEvent.change(term, { target: { value: ' ' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+      expect(within(dialog).getByText('Term is required')).toBeTruthy();
+      fireEvent.change(term, { target: { value: 'example 2027' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+      // the size untouched: its bytes, not the rounded text
+      await vi.waitFor(() => expect(bodies(fetchMock, '/searches/q1', 'PUT')).toEqual([{ name: 'example 2027', size: 0 }]));
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+      fireEvent.click(within(await openFilter()).getByText('Custom Filters'));
+      dialog = await screen.findByRole('dialog');
+      fireEvent.click(within(dialog).getByLabelText('Remove Custom Filter, example 2026'));
+      await vi.waitFor(() =>
+        expect(requests(fetchMock, '/searches', 'DELETE').map((url) => url.pathname)).toEqual(['/api/v1/searches/q1'])
+      );
+      // back to the list from the builder
+      fireEvent.click(within(dialog).getByText('Add Custom Filter'));
+      fireEvent.click(within(await screen.findByRole('dialog')).getByText('Cancel'));
+      expect(within(await screen.findByRole('dialog')).getByText('Add Custom Filter')).toBeTruthy();
+    });
+  });
+
   it('sorts the known packets through XG, the age by when the bot started to offer them', async () => {
     const fetchMock = mockApi((method, path) =>
       method === 'GET' && path.startsWith('/packets?') ? packets([packet]) : undefined
@@ -591,6 +694,22 @@ describe('packet columns', () => {
     sortable.forEach((name) => expect(PACKET_SORT_KEYS).toContain(packetSort(name, 'ascending').sortKey));
     expect(packetSort('age', 'ascending')).toEqual({ sortKey: 'lastUpdated', sortDirection: 'descending' });
     expect(packetSort('size', 'descending')).toEqual({ sortKey: 'size', sortDirection: 'descending' });
+  });
+});
+
+describe('parseSize', () => {
+  it('reads sizes with binary units as Sonarr, empty for any', async () => {
+    const { parseSize } = await import('Search/SavedSearchModalContent');
+    expect(parseSize('')).toBe(0);
+    expect(parseSize(' 734003200 ')).toBe(734003200);
+    expect(parseSize('700 MB')).toBe(734003200);
+    expect(parseSize('700MiB')).toBe(734003200);
+    expect(parseSize('1.5 GB')).toBe(1610612736);
+    expect(parseSize('1,5g')).toBe(1610612736);
+    expect(parseSize('2 kb')).toBe(2048);
+    expect(parseSize('-1')).toBeNull();
+    expect(parseSize('700 megs')).toBeNull();
+    expect(parseSize('99999999 TB')).toBeNull();
   });
 });
 

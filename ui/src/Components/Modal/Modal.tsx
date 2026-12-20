@@ -1,5 +1,5 @@
+/* modified for XDCCGetarr on 2026-12-20: document.body.classList instead of the element-class package. */
 import classNames from 'classnames';
-import elementClass from 'element-class';
 import React, {
   MouseEvent,
   useCallback,
@@ -138,7 +138,7 @@ function Modal({
       if (isIOS()) {
         setScrollLock(true);
       } else {
-        elementClass(document.body).add(styles.modalOpen);
+        document.body.classList.add(styles.modalOpen);
       }
     }
 
@@ -149,7 +149,7 @@ function Modal({
         if (isIOS()) {
           setScrollLock(false);
         } else {
-          elementClass(document.body).remove(styles.modalOpen);
+          document.body.classList.remove(styles.modalOpen);
         }
       }
     };

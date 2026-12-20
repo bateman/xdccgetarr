@@ -55,13 +55,41 @@ namespace XG.Plugin.Webserver.V1
 		{
 			return aContext =>
 			{
-				if (aContext.Request.Path.StartsWithSegments(BasePath, StringComparison.OrdinalIgnoreCase) && !LoggedIn(aContext))
+				if (aContext.Request.Path.StartsWithSegments(BasePath, StringComparison.OrdinalIgnoreCase))
 				{
-					aContext.Response.StatusCode = StatusCodes.Status401Unauthorized;
-					return Task.CompletedTask;
+					if (!SameOrigin(aContext.Request))
+					{
+						// a page of another origin of the same site (another *.home.lan host) gets the cookie
+						// too (SameSite counts sites), and SignalR takes a WebSocket without negotiate: it must
+						// not read what the hub pushes (the API keys among it)
+						aContext.Response.StatusCode = StatusCodes.Status403Forbidden;
+						return Task.CompletedTask;
+					}
+					if (!LoggedIn(aContext))
+					{
+						aContext.Response.StatusCode = StatusCodes.Status401Unauthorized;
+						return Task.CompletedTask;
+					}
 				}
 				return aNext(aContext);
 			};
+		}
+
+		/// <summary>
+		/// No Origin header (not a browser page, or a same-origin request that sends none), or one whose
+		/// host and port are this request's Host.
+		/// </summary>
+		public static bool SameOrigin(HttpRequest aRequest)
+		{
+			string origin = aRequest.Headers.Origin.ToString();
+			if (string.IsNullOrEmpty(origin))
+			{
+				return true;
+			}
+			Uri originUri, hostUri;
+			return Uri.TryCreate(origin, UriKind.Absolute, out originUri) &&
+				Uri.TryCreate(originUri.Scheme + "://" + aRequest.Host.Value, UriKind.Absolute, out hostUri) &&
+				string.Equals(originUri.Authority, hostUri.Authority, StringComparison.OrdinalIgnoreCase);
 		}
 
 		public Task OnConnectedAsync(HubLifetimeContext aContext, Func<HubLifetimeContext, Task> aNext)

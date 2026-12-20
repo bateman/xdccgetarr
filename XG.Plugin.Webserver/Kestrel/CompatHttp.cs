@@ -105,7 +105,19 @@ namespace XG.Plugin.Webserver.Kestrel
 
 		static async Task<IFormCollection> Form(HttpRequest aRequest)
 		{
-			return aRequest.HasFormContentType ? await aRequest.ReadFormAsync() : null;
+			if (!aRequest.HasFormContentType)
+			{
+				return null;
+			}
+			try
+			{
+				return await aRequest.ReadFormAsync();
+			}
+			catch (Exception ex) when (ex is System.IO.InvalidDataException || ex is Microsoft.AspNetCore.Http.BadHttpRequestException)
+			{
+				// a broken or too large form: SABnzbd's and Newznab's own answer for a missing field, as on Nancy
+				return null;
+			}
 		}
 
 		public static async Task Sabnzbd(HttpContext aContext, SabnzbdHandler aHandler)

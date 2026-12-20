@@ -12,6 +12,13 @@ RUN dotnet build XG.Application/XG.Application.csproj \
       -c Build.Mono \
       -nologo
 
+# SQLite's native library (SQLitePCLRaw's e_sqlite3) comes for every Linux the
+# package knows: keep the two of the image, and make sure they are there.
+RUN find XG.Application/bin/Build.Mono/runtimes -mindepth 1 -maxdepth 1 \
+      ! -name linux-x64 ! -name linux-arm64 -exec rm -rf '{}' + \
+ && test -f XG.Application/bin/Build.Mono/runtimes/linux-x64/native/libe_sqlite3.so \
+ && test -f XG.Application/bin/Build.Mono/runtimes/linux-arm64/native/libe_sqlite3.so
+
 
 # Build the new web interface (ui/, served by XG under /v2). Its output is
 # plain HTML, CSS and JavaScript, so this stage too runs on the builder's

@@ -74,6 +74,7 @@ namespace XG.Model.Domain
 				}
 				_modifiedFields.Add(aName);
 				field = value;
+				MarkDirty();
 				return true;
 			}
 			return false;
@@ -161,6 +162,7 @@ namespace XG.Model.Domain
 				{
 					Activate(ActivationPurpose.Write);
 					_connectedTime = DateTime.Now;
+					MarkDirty();
 				}
 			}
 		}
@@ -188,6 +190,7 @@ namespace XG.Model.Domain
 					{
 						_enabledTime = DateTime.Now;
 					}
+					MarkDirty();
 					FireEnabledChanged(this, new EventArgs<AObject>(this));
 				}
 			}
@@ -225,6 +228,29 @@ namespace XG.Model.Domain
 		public override int GetHashCode()
 		{
 			return Guid.GetHashCode();
+		}
+
+		#endregion
+
+		#region STORE
+
+		/// <summary>
+		/// Tells the root of the tree (Servers, Files, Searches, ApiKeys) that a field of this object was
+		/// written, Commit() or not: db4o stores such a change at its next commit by itself, the SQLite
+		/// store (XG.DB.SqliteStore) has to be told. Called after the write, never before it.
+		/// </summary>
+		protected void MarkDirty()
+		{
+			AObject root = this;
+			while (root._parent != null)
+			{
+				root = root._parent;
+			}
+			var objects = root as AObjects;
+			if (objects != null)
+			{
+				objects.FireWritten(this);
+			}
 		}
 
 		#endregion

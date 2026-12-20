@@ -53,6 +53,21 @@ namespace XG.Model.Domain
 			OnRemoved(aSender, aEventArgs);
 		}
 
+		/// <summary>
+		/// Raised on the root of the tree only, with the object a field of which was written (see AObject.MarkDirty()).
+		/// </summary>
+		[Transient]
+		public event EventHandler<EventArgs<AObject>> OnWritten;
+
+		internal void FireWritten(AObject aObject)
+		{
+			var handler = OnWritten;
+			if (handler != null)
+			{
+				handler(this, new EventArgs<AObject>(aObject));
+			}
+		}
+
 		#endregion
 
 		#region PROPERTIES
@@ -64,7 +79,11 @@ namespace XG.Model.Domain
 			get
 			{
 				Activate(ActivationPurpose.Read);
-				return new HashSet<AObject>(_children).ToArray(); 
+				// under the lock Add() and Remove() take: ArrayList4 throws when it changes during the copy
+				lock (_children)
+				{
+					return new HashSet<AObject>(_children).ToArray();
+				}
 			}
 		}
 
@@ -89,21 +108,40 @@ namespace XG.Model.Domain
 
 				if (result)
 				{
-					aObject.Parent = this;
-
-					aObject.OnEnabledChanged += FireEnabledChanged;
-					aObject.OnChanged += FireChanged;
-
-					var aObjects = aObject as AObjects;
-					if (aObjects != null)
-					{
-						aObjects.OnAdded += FireAdded;
-						aObjects.OnRemoved += FireRemoved;
-					}
+					Attach(aObject);
 					FireAdded(this, new EventArgs<AObject, AObject>(this, aObject));
 				}
 			}
 			return result;
+		}
+
+		/// <summary>
+		/// Adds a child the SQLite store loaded, as db4o does when it activates an object: without the
+		/// duplicate check, which scans all children for each one, and without OnAdded. A duplicate in
+		/// the store stays, as with db4o, for App to remove (Objects.CheckAndRemoveDuplicates).
+		/// </summary>
+		internal void AddLoaded(AObject aObject)
+		{
+			lock (_children)
+			{
+				_children.Add(aObject);
+			}
+			Attach(aObject);
+		}
+
+		void Attach(AObject aObject)
+		{
+			aObject.Parent = this;
+
+			aObject.OnEnabledChanged += FireEnabledChanged;
+			aObject.OnChanged += FireChanged;
+
+			var aObjects = aObject as AObjects;
+			if (aObjects != null)
+			{
+				aObjects.OnAdded += FireAdded;
+				aObjects.OnRemoved += FireRemoved;
+			}
 		}
 
 		protected bool Remove(AObject aObject)

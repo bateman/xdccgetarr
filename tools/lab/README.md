@@ -5,8 +5,9 @@ XDCC bots, so downloads and the Prowlarr/Sonarr/Radarr APIs can be tested
 without real IRC networks. Bots can be told to misbehave the way real bots do
 (refused DCC ports, passive DCC, flaky port forwarding, late listeners,
 dropped transfers, never answering); they support DCC RESUME like iroffer,
-also for passive transfers. Lab builds run with passive DCC on ports
-15600-15604 (`XG_PASSIVE_DCC_PORTS=` turns it off).
+also for passive transfers, and the server can drop XG's IRC connection. Lab
+builds run with passive DCC on ports 15600-15604 (`XG_PASSIVE_DCC_PORTS=` turns
+it off).
 
 Requirements: Mono (`mono-devel`), the dotnet SDK (`mono-xbuild` instead for
 refs from before the SDK-style projects), `gcc`, Python 3 and access to
@@ -52,6 +53,15 @@ never by the RSS feed, and the found episode downloads.
 xdcc.eu page: one request for the title and the season, only the network's bots
 that are in the channel, sizes included, no subtitles, and no bot gets a question.
 
+`tools/lab/check-drop.sh <build dir>` has the IRC server drop XG's connection,
+first by closing it 10 seconds after the join, then by resetting it in the
+middle of a DCC transfer (`scenarios/drop.json`). It fails unless XG logs each
+drop, connects again and joins the channel, indexes what a bot announces only
+after the first drop, finishes the transfer byte-identical, and is left with one
+read, write and idle worker thread of SmartIrc4net and one connection thread
+(counted by their names in `/proc/<pid>/task/*/comm`), none reported as left
+behind.
+
 `tools/lab/check-resume.sh <build dir>` breaks transfers midway, within one bot,
 across two bots offering the same file and with a passive bot, and fails unless
 XG resumes and the finished files are complete and byte-identical.
@@ -96,7 +106,7 @@ Files:
 - `XgLab.cs` – starts XG like XG.Application, seeds the lab server and API key
 - `kernel32shim.c` – lets the NuGet db4o build run on Linux Mono
 - `build.sh`, `run.sh`, `stop.sh`, `check.sh`, `check-resume.sh`, `check-search.sh`,
-  `check-index.sh`, `check-compat.sh`, `torture.py`
+  `check-index.sh`, `check-compat.sh`, `check-drop.sh`, `torture.py`
 - `compat/` – the answers `check-compat.sh` expects
 
 Builds before the first-start fix may crash once while creating `xgsnapshots.db`

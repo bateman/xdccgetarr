@@ -2,11 +2,13 @@ name: Lab
 
 # Runs the real XG against the fake IRC network of tools/lab: the live search of
 # bots that only answer "xdcc search" (check-search.sh), the search on a fake
-# xdcc.eu page (check-index.sh), and downloads through the SABnzbd API from good,
-# flaky, refusing, mute, passive and silent bots (check.sh). check.sh and
-# check-index.sh also try the web API v1 of the new web interface. check-compat.sh
-# compares what the Newznab and SABnzbd APIs answer with tools/lab/compat/ and,
-# when an answer differs, keeps all of them as the compat-answers artifact.
+# xdcc.eu page (check-index.sh), downloads through the SABnzbd API from good,
+# flaky, refusing, mute, passive and silent bots (check.sh), and a server that
+# drops XG's IRC connection, once in the middle of a transfer (check-drop.sh).
+# check.sh and check-index.sh also try the web API v1 of the new web interface.
+# check-compat.sh compares what the Newznab and SABnzbd APIs answer with
+# tools/lab/compat/ and, when an answer differs, keeps all of them as the
+# compat-answers artifact.
 
 on:
   pull_request:
@@ -63,3 +65,6 @@ jobs:
 
       - name: Downloads
         run: tools/lab/check.sh "$RUNNER_TEMP/xg"
+
+      - name: Dropped connections
+        run: tools/lab/check-drop.sh "$RUNNER_TEMP/xg"

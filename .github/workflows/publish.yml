@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
 
 env:
-  VERSION: 3.4.0.0
+  VERSION: 3.5.0.0
   IMAGE: ghcr.io/bateman/xdccgetarr
 
 jobs:

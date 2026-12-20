@@ -24,6 +24,7 @@
 //  
 
 using Nancy;
+using Nancy.Bootstrapper;
 using Nancy.Conventions;
 using Nancy.Serialization.JsonNet;
 

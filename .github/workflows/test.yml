@@ -8,9 +8,9 @@ name: Tests
 # IRC connection (XG.Test.SmartIrc4net), the web API v1
 # of the new web interface (its tests are in XG.Test.Plugin.Webserver.V1), and the
 # SQLite store with the import of 3.3's xgobjects.db4o and the statistics samples
-# (XG.Test.DB.Sqlite). The SQLite tests run a second time on arm64, the platform
-# of the NAS, inside the image itself, which then imports 100,000 packets the way
-# the NAS will at its first start.
+# (XG.Test.DB.Sqlite). The SQLite tests run a second time on arm64, inside the
+# image itself, which then imports 100,000 packets the way an install upgrading
+# from 3.3 does at its first start.
 
 on:
   pull_request:
@@ -113,7 +113,7 @@ jobs:
             ' | tee "$RUNNER_TEMP/nunit.log"
           grep -q "Tests run: [1-9]" "$RUNNER_TEMP/nunit.log" || { echo "::error::no test ran"; exit 1; }
 
-      - name: Import 100,000 packets in XG, as the NAS will
+      - name: Import 100,000 packets in XG, as an upgrade from 3.3 does
         # XG itself, from the image, on the xgobjects.db4o of the test above: the
         # first start imports it, the second only opens xgobjects.sqlite. Prints
         # what XG logs and its memory (VmHWM is the peak) when the store has

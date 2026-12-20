@@ -94,6 +94,8 @@ namespace XG.Plugin.Webserver.Kestrel
 			var hubAuthorize = new HubAuthorize(_state);
 			builder.Services.AddSignalR(options => options.AddFilter(hubAuthorize));
 			builder.Logging.ClearProviders();
+			builder.Logging.AddProvider(new Log4NetLoggerProvider());
+			builder.Logging.SetMinimumLevel(LogLevel.Warning);
 
 			_app = builder.Build();
 			_app.Use(FrameGuard.Middleware);

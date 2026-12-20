@@ -9,6 +9,8 @@
 # Expected: good, flaky, mute and passive downloads complete, the refusing and
 # the silent bot fail cleanly,
 # and grabbing the good release again completes quickly under a new name.
+# At the end the security settings: allowed networks (and undoing a lock-out in
+# xg.config), no login from trusted networks, Basic, and a URL base.
 set -euo pipefail
 XG="$1"
 LAB="$(cd "$(dirname "$0")" && pwd)"
@@ -109,8 +111,8 @@ set_cookie=$(json_post -o /dev/null -D - -H 'X-Forwarded-Proto: https' -d '{"pas
 [[ $set_cookie == *"; Secure"* ]] || fail "v1 login behind a TLS proxy sets no Secure cookie: $set_cookie"
 echo "ok   v1 login: 401 with a wrong password, an HttpOnly SameSite=Strict cookie with the right one"
 
-[[ $(curl -sS "$V/auth") == '{"loggedIn":false}' ]] || fail "v1 auth without cookie: $(curl -sS "$V/auth")"
-[[ $(curl -sS -b "xg.password=$cookie" -H "X-Requested-With: lab" "$V/auth") == '{"loggedIn":true}' ]] || fail "v1 auth with cookie"
+[[ $(curl -sS "$V/auth") == '{"loggedIn":false,"authenticationMethod":"forms","loginRequired":true}' ]] || fail "v1 auth without cookie: $(curl -sS "$V/auth")"
+[[ $(curl -sS -b "xg.password=$cookie" -H "X-Requested-With: lab" "$V/auth") == '{"loggedIn":true,"authenticationMethod":"forms","loginRequired":true}' ]] || fail "v1 auth with cookie"
 code=$(curl -sS -o /dev/null -w '%{http_code}' "$V/servers")
 [[ $code == 401 ]] || fail "v1 servers without login answers HTTP $code"
 answer=$(curl -sS -b "xg.password=$cookie" -H "X-Requested-With: lab" -w '\n%{http_code} %{content_type}' "$V/servers")
@@ -337,3 +339,128 @@ if grep -q "is already connected" "$STATE/xg.log"; then
 	exit 1
 fi
 echo "ok   every DCC offer was handled once"
+
+# The security settings (Settings › General › Security and Host): allowed networks
+# refuse everything else, trusted networks skip the login but not the CSRF header
+# nor the API key of the compat APIs, Basic asks the browser for the password, and
+# the URL base moves everything below it. A lock-out is undone by editing xg.config.
+CONFIG="$STATE/home/.config/XG/xg.config"
+setting() {
+	python3 - "$CONFIG" "$1" "$2" <<'PY'
+import sys, xml.etree.ElementTree as ET
+path, name, value = sys.argv[1:4]
+tree = ET.parse(path)
+section = tree.getroot().find("userSettings/XG.Config.Properties.Settings")
+node = next((s for s in section.findall("setting") if s.get("name") == name), None)
+if node is None:
+    node = ET.SubElement(section, "setting", {"name": name, "serializeAs": "String"})
+    ET.SubElement(node, "value")
+node.find("value").text = value or None
+tree.write(path, encoding="utf-8", xml_declaration=True)
+PY
+}
+# stops XG the way a container stop does, before xg.config is edited
+stop_xg() {
+	echo quit >>"$STATE/cmd"
+	for i in $(seq 1 60); do
+		pgrep -f "XgLab\.(exe|dll)" >/dev/null || return 0
+		sleep 1
+	done
+	fail "XG did not stop"
+}
+start_xg() {
+	LAB_XG_ONLY=1 "$LAB/run.sh" "$XG" "$LAB/scenarios/arr.json" "$STATE" >/dev/null
+	for i in $(seq 1 30); do
+		[[ $(curl -sS -m 2 -o /dev/null -w '%{http_code}' "$1" 2>/dev/null) == 200 ]] && return 0
+		sleep 1
+	done
+	fail "XG did not answer $1 after the restart"
+}
+login() {
+	curl -sS -o /dev/null -D - -H 'Content-Type: application/json' -d '{"password":"xgisgreat"}' "$1/api/v1/login" | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: *xg\.password=\([0-9a-f]*\);.*/\1/p'
+}
+config_put() {
+	curl -sS -w '\n%{http_code}' -X PUT -H 'Content-Type: application/json' -H 'X-Requested-With: lab' "$@"
+}
+code_of() { curl -sS -o /dev/null -w '%{http_code}' "$@"; }
+
+cookie=$(login "$U")
+[[ -n $cookie ]] || fail "no v1 login cookie for the security settings"
+answer=$(curl -sS -b "xg.password=$cookie" -H "X-Requested-With: lab" "$V/config")
+[[ $answer == *'"authenticationMethod":"forms"'* && $answer == *'"authenticationRequired":"enabled"'* && $answer == *'"allowedNetworks":[]'* \
+	&& $answer == *'"trustedNetworks":["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","127.0.0.0/8","::1/128","fc00::/7","fe80::/10"]'* \
+	&& $answer == *'"clientAddress":"127.0.0.1"'* && $answer == *'"urlBase":""'* && $answer == *'"bindAddress":"*"'* ]] || fail "v1 security settings: $answer"
+echo "ok   v1 config has the security and host settings, at their defaults, and the caller as XG sees it"
+
+answer=$(config_put -b "xg.password=$cookie" -d '{"allowedNetworks":["10.0.0.0/8"]}' "$V/config")
+[[ $(tail -1 <<<"$answer") == 400 && $answer == *'"confirmationRequired":true'* && $answer == *'127.0.0.1 is not in the new Allowed Networks'* ]] || fail "allowed networks without the caller, not confirmed: $answer"
+[[ $(code_of "$U/") == 200 ]] || fail "a refused change of the allowed networks was applied"
+answer=$(config_put -b "xg.password=$cookie" -d '{"allowedNetworks":["10.0.0.0/8"],"confirm":true}' "$V/config")
+[[ $(tail -1 <<<"$answer") == 200 ]] || fail "allowed networks, confirmed: $answer"
+for path in / /settings/general /assets/lab.js /api/v1/auth /api/v1/system/status "/sabnzbd/api?mode=version" "/newznab/api?t=caps&apikey=$K" /signalr/messages/negotiate; do
+	headers=$(curl -sS -o /dev/null -D - -b "xg.password=$cookie" -H "X-Requested-With: lab" "$U$path" | tr -d '\r')
+	grep -q '^HTTP/1\.[01] 403' <<<"$headers" || fail "$path from 127.0.0.1 outside the allowed networks: $(head -1 <<<"$headers")"
+	grep -qi '^X-Frame-Options: DENY' <<<"$headers" || fail "the 403 of $path has no frame headers"
+done
+grep -q "refused 127.0.0.1: not in the Allowed Networks" "$STATE/xg.log" || fail "the refusal is not logged"
+echo "ok   allowed networks 10.0.0.0/8: 127.0.0.1 gets a 403 for everything, once the change was confirmed"
+stop_xg
+setting AllowedNetworks ""
+start_xg "$U/"
+cookie=$(login "$U")
+[[ -n $cookie ]] || fail "no login after undoing the lock-out in xg.config"
+echo "ok   the lock-out is undone by emptying AllowedNetworks in xg.config and restarting"
+
+answer=$(config_put -b "xg.password=$cookie" -d '{"authenticationRequired":"disabledForTrustedNetworks"}' "$V/config")
+[[ $(tail -1 <<<"$answer") == 400 && $answer == *'no longer required from the Trusted Networks'* ]] || fail "no login for trusted networks, not confirmed: $answer"
+answer=$(config_put -b "xg.password=$cookie" -d '{"authenticationRequired":"disabledForTrustedNetworks","confirm":true}' "$V/config")
+[[ $(tail -1 <<<"$answer") == 200 ]] || fail "no login for trusted networks, confirmed: $answer"
+[[ $(code_of -H "X-Requested-With: lab" "$V/system/status") == 200 ]] || fail "v1 status from a trusted network needs the cookie"
+[[ $(code_of "$V/system/status") == 403 ]] || fail "v1 status from a trusted network without X-Requested-With is no 403"
+[[ $(curl -sS "$V/auth") == '{"loggedIn":true,"authenticationMethod":"forms","loginRequired":false}' ]] || fail "v1 auth from a trusted network: $(curl -sS "$V/auth")"
+[[ $(code_of -X POST "$U/signalr/messages/negotiate?negotiateVersion=1") == 200 ]] || fail "the hub from a trusted network needs the cookie"
+answer=$(curl -sS "$U/sabnzbd/api?mode=queue&output=json")
+[[ $answer == *'"status":false'* && $answer == *'API Key Required'* ]] || fail "SABnzbd from a trusted network without apikey: $answer"
+[[ $(curl -sS "$U/newznab/api?t=search&q=good") == *'code="100"'* ]] || fail "Newznab from a trusted network without apikey answers"
+# behind the proxy on this host: the client it names is not trusted
+[[ $(code_of -H "X-Requested-With: lab" -H "X-Forwarded-For: 203.0.113.5" "$V/system/status") == 401 ]] || fail "a client named by a trusted proxy is trusted"
+echo "ok   trusted 127.0.0.0/8 without login: v1 status passes without the cookie, still needs X-Requested-With; SABnzbd and Newznab still need the key"
+
+answer=$(config_put -d '{"authenticationMethod":"basic","authenticationRequired":"enabled","confirm":true}' "$V/config")
+[[ $(tail -1 <<<"$answer") == 200 ]] || fail "Basic, confirmed: $answer"
+headers=$(curl -sS -o /dev/null -D - "$U/" | tr -d '\r')
+grep -q '^HTTP/1\.[01] 401' <<<"$headers" && grep -q '^WWW-Authenticate: Basic realm="XDCCGetarr"' <<<"$headers" || fail "Basic: $headers"
+[[ $(code_of -u lab:xgisgreat "$U/") == 200 ]] || fail "Basic with the web password"
+[[ $(code_of -u lab:xgisgreat -H "X-Requested-With: lab" "$V/system/status") == 200 ]] || fail "v1 with Basic"
+[[ $(code_of -u lab:wrong "$U/") == 401 ]] || fail "Basic with a wrong password"
+grep -q "wrong Basic password from 127.0.0.1" "$STATE/xg.log" || fail "a wrong Basic password is not logged"
+[[ $(curl -sS "$U/sabnzbd/api?mode=version&output=json") == '{"version":"4.3.0"}' ]] || fail "SABnzbd asks for Basic"
+answer=$(config_put -u lab:xgisgreat -d '{"authenticationMethod":"forms"}' "$V/config")
+[[ $(tail -1 <<<"$answer") == 200 ]] || fail "back to Forms: $answer"
+[[ $(code_of "$U/") == 200 ]] || fail "the UI after going back to Forms"
+echo "ok   Basic: 401 with WWW-Authenticate until the web password comes, never for the compat APIs"
+
+cookie=$(login "$U")
+answer=$(config_put -b "xg.password=$cookie" -d '{"urlBase":"xg/","instanceName":"Lab XG"}' "$V/config")
+[[ $(tail -1 <<<"$answer") == 200 && $answer == *'"urlBase":"/xg"'* ]] || fail "URL base: $answer"
+# the host settings wait for the restart
+[[ $(code_of "$V/auth") == 200 ]] || fail "the URL base took effect before the restart"
+stop_xg
+start_xg "$U/xg/"
+page=$(curl -sS "$U/xg/networks")
+[[ $page == *'<base href="/xg/" />'* && $page == *'<title>Lab XG</title>'* ]] || fail "the UI below /xg: $page"
+[[ $(curl -sS "$U/xg/assets/lab.js") == *lab-asset* ]] || fail "the UI's files below /xg"
+answer=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "$U/")
+[[ $answer == "302 $U/xg/" ]] || fail "/ with a URL base: $answer"
+answer=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "$U/xg/v2/networks")
+[[ $answer == "302 $U/xg/networks" ]] || fail "/xg/v2/networks: $answer"
+for path in /api/v1/auth /networks "/sabnzbd/api?mode=version"; do
+	[[ $(code_of "$U$path") == 404 ]] || fail "$path answers outside the URL base"
+done
+[[ $(curl -sS "$U/xg/api/v1/auth") == *'"loggedIn":false'* ]] || fail "v1 auth below /xg"
+cookie=$(login "$U/xg")
+[[ -n $cookie && $(code_of -b "xg.password=$cookie" -H "X-Requested-With: lab" "$U/xg/api/v1/system/status") == 200 ]] || fail "v1 login below /xg"
+[[ $(curl -sS "$U/xg/sabnzbd/api?mode=version&output=json") == '{"version":"4.3.0"}' ]] || fail "SABnzbd below /xg"
+link=$(curl -sS "$U/xg/newznab/api?t=search&q=good%20show&apikey=$K" | grep -o '<link>[^<]*t=get[^<]*' | head -1)
+[[ $link == "<link>$U/xg/newznab/api?t=get"* ]] || fail "Newznab links below /xg: $link"
+echo "ok   URL base /xg: the UI (its <base href> and the instance name) and the APIs answer below it, / leads there"

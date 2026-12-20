@@ -43,7 +43,7 @@ namespace XG.Plugin.Webserver.V1
 	/// with long polling a client only stays in a group if it sends SignalR's groups token back.
 	/// </summary>
 	[HubName("messages")]
-	[SignalR.Hub.HubAuthorize]
+	[HubAuthorize]
 	public class MessagesHub : Hub
 	{
 		/// <summary>the cookie of each connection, by its id</summary>
@@ -71,7 +71,7 @@ namespace XG.Plugin.Webserver.V1
 
 		void Remember()
 		{
-			Cookies[Context.ConnectionId] = SignalR.Hub.HubAudience.CookieOf(Context.Request);
+			Cookies[Context.ConnectionId] = HubAudience.CookieOf(Context.Request);
 		}
 	}
 
@@ -148,7 +148,7 @@ namespace XG.Plugin.Webserver.V1
 					{ "body", new JObject { { "action", aMessage.Action }, { "resource", resource } } }
 				};
 				// the connections of the password XG has now, none of an old one
-				var connections = SignalR.Hub.HubAudience.Current(MessagesHub.Cookies, PasswordHash);
+				var connections = HubAudience.Current(MessagesHub.Cookies, PasswordHash);
 				if (connections.Count > 0)
 				{
 					Deliver(connections, aMessage.Name, message);

@@ -534,7 +534,7 @@ if (!String.IsNullOrEmpty(commandForLog) &&
 
 		/// <summary>
 		/// Whether a channel message may go to IRC as it is: not blank, and one line. A line break would
-		/// send an IRC command of its own; the web API v1 refuses one, the old hubs do not.
+		/// send an IRC command of its own; the web API v1 refuses one.
 		/// </summary>
 		public static bool CanSend(string aMessage)
 		{

@@ -15,8 +15,8 @@ const srcAliases = Object.fromEntries(
 
 export default defineConfig({
   plugins: [patchCssModules({ exportMode: 'default' }), react()],
-  // XG serves the UI under /v2/ next to the old one
-  base: process.env.XG_UI_BASE ?? '/v2/',
+  // XG serves the UI at /
+  base: process.env.XG_UI_BASE ?? '/',
   resolve: { alias: srcAliases },
   css: { modules: { localsConvention: 'camelCaseOnly' } },
   build: {

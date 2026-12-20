@@ -113,11 +113,7 @@ for item in ET.parse(sys.stdin).getroot().iter("item"):
 }
 
 "$LAB/run.sh" "$XG" "$LAB/scenarios/search.json" "$STATE" >/dev/null
-if ! ready; then
-	# the first start can crash creating xgsnapshots.db, the second works
-	"$LAB/stop.sh" "$STATE"; "$LAB/run.sh" "$XG" "$LAB/scenarios/search.json" "$STATE" >/dev/null
-	ready || { echo "FAIL: XG did not start"; tail -20 "$STATE/xg.log"; exit 1; }
-fi
+ready || { echo "FAIL: XG did not start"; tail -20 "$STATE/xg.log"; exit 1; }
 
 grep -q "network definition lab.json loaded" "$STATE/xg.log" || fail "the network definition was not loaded"
 for i in $(seq 1 30); do
@@ -178,9 +174,9 @@ others="$(asked | grep -iv ' xdcc send ' || true)"
 [[ -z "$others" ]] || fail "XG sent the bots: $others"
 ok "no bot got a question"
 
-# no page of XG may be framed by another (FrameGuard): the new interface, and an
+# no page of XG may be framed by another (FrameGuard): the web interface, and an
 # API answer, as every response has the two headers
-for path in /v2/ /api/v1/auth; do
+for path in / /api/v1/auth; do
 	headers="$(curl -sS -o /dev/null -D - "$U$path" | tr -d '\r')"
 	{ grep -qix 'X-Frame-Options: DENY' <<<"$headers" && grep -qix "Content-Security-Policy: frame-ancestors 'none'" <<<"$headers"; } \
 		|| fail "$path may be framed: $headers"

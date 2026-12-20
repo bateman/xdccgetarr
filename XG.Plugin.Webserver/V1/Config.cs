@@ -20,14 +20,17 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Reflection;
+using log4net;
 using Newtonsoft.Json.Linq;
 using XG.Config.Properties;
 
 namespace XG.Plugin.Webserver.V1
 {
 	/// <summary>
-	/// The settings of the config hub without a single secret: whether the IRC password
+	/// The settings without a single secret: whether the IRC password
 	/// is set instead of its value, never the web password. The file handlers, which run
 	/// commands after every download, are changed by PUT /config/filehandlers only (FileHandlerUpdate).
 	/// </summary>
@@ -119,7 +122,7 @@ namespace XG.Plugin.Webserver.V1
 		}
 
 		/// <summary>
-		/// Sets what the update holds, like the config hub's Save; the caller saves the settings.
+		/// Sets what the update holds; the caller saves the settings.
 		/// </summary>
 		public void ApplyTo(Settings aSettings)
 		{
@@ -128,11 +131,36 @@ namespace XG.Plugin.Webserver.V1
 			if (!string.IsNullOrEmpty(IrcPassword)) aSettings.IrcPasswort = IrcPassword;
 			if (IrcRegisterEmail != null) aSettings.IrcRegisterEmail = IrcRegisterEmail;
 			if (MaxDownloadSpeedInKB.HasValue) aSettings.MaxDownloadSpeedInKB = MaxDownloadSpeedInKB.Value;
-			if (ReadyPath != null) aSettings.ReadyPath = SignalR.Hub.ConfigHub.NormalizeFolder(ReadyPath, aSettings.ReadyPath);
-			if (TempPath != null) aSettings.TempPath = SignalR.Hub.ConfigHub.NormalizeFolder(TempPath, aSettings.TempPath);
+			if (ReadyPath != null) aSettings.ReadyPath = NormalizeFolder(ReadyPath, aSettings.ReadyPath);
+			if (TempPath != null) aSettings.TempPath = NormalizeFolder(TempPath, aSettings.TempPath);
 			if (UseWebserver.HasValue) aSettings.UseWebserver = UseWebserver.Value;
 			if (WebserverPort.HasValue) aSettings.WebserverPort = WebserverPort.Value;
 			if (MaxDownloads.HasValue) aSettings.MaxDownloads = MaxDownloads.Value;
+		}
+
+		static readonly ILog Log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
+
+		// file names are appended to these folders as strings, so they need the trailing separator that Program adds on startup
+		internal static string NormalizeFolder(string aFolder, string aCurrent)
+		{
+			if (string.IsNullOrWhiteSpace(aFolder))
+			{
+				return aCurrent;
+			}
+			aFolder = aFolder.Trim();
+			if (!aFolder.EndsWith("" + Path.DirectorySeparatorChar, StringComparison.CurrentCulture))
+			{
+				aFolder += Path.DirectorySeparatorChar;
+			}
+			try
+			{
+				new DirectoryInfo(aFolder).Create();
+			}
+			catch (Exception ex)
+			{
+				Log.Error("ApplyTo() cant create " + aFolder, ex);
+			}
+			return aFolder;
 		}
 	}
 

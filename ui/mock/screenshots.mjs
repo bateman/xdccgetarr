@@ -3,7 +3,7 @@
 // every page must fit the screen without scrolling sideways.
 import { chromium } from 'playwright';
 
-const base = process.env.BASE ?? 'http://localhost:5558/v2';
+const base = process.env.BASE ?? 'http://localhost:5558';
 const out = process.env.OUT ?? 'screenshots';
 const pages = ['/networks', '/networks/s1', '/activity/queue', '/activity/history', '/settings', '/settings/general', '/settings/apikeys', '/system/status', '/system/events'];
 const browser = await chromium.launch();

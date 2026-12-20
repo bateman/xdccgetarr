@@ -21,6 +21,7 @@ export XG_CATEGORY_FOLDERS=tv
 U="http://127.0.0.1:15556"
 export NO_PROXY=127.0.0.1 no_proxy=127.0.0.1
 trap '"$LAB/stop.sh" "$STATE"' EXIT
+fail() { echo "FAIL: $*"; exit 1; }
 
 ready() {
 	for i in $(seq 1 30); do
@@ -30,95 +31,73 @@ ready() {
 	return 1
 }
 "$LAB/run.sh" "$XG" "$LAB/scenarios/arr.json" "$STATE" >/dev/null
-if ! ready; then
-	# the first start can crash creating xgsnapshots.db, the second works
-	"$LAB/stop.sh" "$STATE"; "$LAB/run.sh" "$XG" "$LAB/scenarios/arr.json" "$STATE" >/dev/null
-	ready || { echo "FAIL: XG did not start"; tail -20 "$STATE/xg.log"; exit 1; }
-fi
+ready || { echo "FAIL: XG did not start"; tail -20 "$STATE/xg.log"; exit 1; }
 sleep 5
 
-# The web interface's hubs need its login, the password cookie of the browser.
-# The config hub most of all: it returns every password, and the file handlers
-# it saves are run as commands. The lab keeps the default password.
+# The messages hub needs the login, the password cookie of the browser.
+# The lab keeps the default password.
 negotiate() {
 	curl -sS -o /dev/null -w '%{http_code}' ${2:+-b "xg.password=$2"} \
 		"$U/signalr/negotiate?clientProtocol=1.4&connectionData=%5B%7B%22name%22%3A%22$1%22%7D%5D"
 }
-page=$(curl -sS -o /dev/null -w '%{redirect_url}' "$U/")
-salt=$(curl -sS -H 'Accept-Language: en' "${page%index.html}js/config/config.js" | sed -n "s/.*'SALT', '\([0-9a-f]*\)'.*/\1/p")
-[[ -n "$salt" ]] || { echo "FAIL: no salt in config.js below $page"; exit 1; }
-cookie=$(printf '%s' "${salt}xgisgreat${salt}" | sha256sum | cut -d' ' -f1)
-# its files are resources of XG.Plugin.Webserver.dll, found by name: one of each
-# folder, angular-ui for the dash that MSBuild would have turned into an underscore
-for asset in Resources/index.html Resources/favicon.ico Scripts/require.js Scripts/angular-ui/ui-bootstrap-tpls.min.js \
-	Content/bootstrap.min.css fonts/glyphicons-halflings-regular.woff; do
-	size=$(curl -sS -o /dev/null -w '%{http_code} %{size_download}' "${page%Resources/index.html}$asset")
-	[[ $size == 200\ [1-9]* ]] || { echo "FAIL: old interface file $asset: $size"; exit 1; }
-done
-echo "ok   the old interface's files are served"
-for hub in confighub externalhub packethub messages; do
-	code=$(negotiate "$hub")
-	[[ $code == 401 || $code == 403 ]] || { echo "FAIL: $hub connects without login (HTTP $code)"; exit 1; }
-	code=$(negotiate "$hub" "$cookie")
-	[[ $code == 200 ]] || { echo "FAIL: $hub refuses the login cookie (HTTP $code)"; exit 1; }
-done
-echo "ok   no hub connects without login, all with it"
+cookie=$(curl -sS -o /dev/null -D - -H 'Content-Type: application/json' -d '{"password":"xgisgreat"}' "$U/api/v1/login" | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: *xg\.password=\([0-9a-f]*\);.*/\1/p')
+[[ -n "$cookie" ]] || { echo "FAIL: no v1 login cookie"; exit 1; }
+code=$(negotiate messages)
+[[ $code == 401 || $code == 403 ]] || { echo "FAIL: the messages hub connects without login (HTTP $code)"; exit 1; }
+code=$(negotiate messages "$cookie")
+[[ $code == 200 ]] || { echo "FAIL: the messages hub refuses the login cookie (HTTP $code)"; exit 1; }
+echo "ok   the messages hub connects with the login only"
 
-# The new web interface (UiModule): its files from the ui folder next to XG,
-# its index.html for every other /v2 path (the pages of the single-page app),
-# and nothing outside that folder.
+# The web interface (UiModule): its files from the ui folder next to XG, its
+# index.html for every other path (the pages of the single-page app), nothing
+# outside that folder, and never for the paths of the APIs and the hubs, which
+# keep their own answers. /v2, where it was served next to the old interface,
+# sends to the same page at /.
 mkdir -p "$XG/ui/assets"
 printf '<!doctype html><title>lab-ui</title>' >"$XG/ui/index.html"
 printf 'console.log("lab-asset")' >"$XG/ui/assets/lab.js"
 printf 'lab-outside' >"$XG/lab-outside.txt"
-for path in /v2 /v2/ /v2/networks /v2/settings/general; do
-	[[ $(curl -sS "$U$path") == *lab-ui* ]] || { echo "FAIL: $path does not answer with the UI's index.html"; exit 1; }
+mkdir -p "$XG/ui2"
+printf 'lab-outside' >"$XG/ui2/lab-outside.txt"
+for path in / /networks /settings/general; do
+	[[ $(curl -sS "$U$path") == *lab-ui* ]] || fail "$path does not answer with the UI's index.html"
 done
-[[ $(curl -sS "$U/v2/assets/lab.js") == *lab-asset* ]] || { echo "FAIL: /v2/assets/lab.js is not served"; exit 1; }
-for path in /v2/../lab-outside.txt /v2/..%2flab-outside.txt /v2/%2e%2e/lab-outside.txt /v2/assets/../../lab-outside.txt; do
-	[[ $(curl -sS --path-as-is "$U$path") != *lab-outside* ]] || { echo "FAIL: $path reads a file outside ui/"; exit 1; }
+[[ $(curl -sS -o /dev/null -w '%{http_code}' "$U/assets/missing.js") == 404 ]] || fail "a missing file of the UI is not a 404"
+[[ $(curl -sS "$U/assets/lab.js") == *lab-asset* ]] || fail "/assets/lab.js is not served"
+for path in /../lab-outside.txt /..%2flab-outside.txt /%2e%2e/lab-outside.txt /assets/../../lab-outside.txt /../ui2/lab-outside.txt; do
+	[[ $(curl -sS --path-as-is "$U$path") != *lab-outside* ]] || fail "$path reads a file outside ui/"
 done
-echo "ok   /v2 serves the new UI's files and its index.html for every page, nothing outside ui/"
-# A connection that names no hub is not asked for the login by SignalR; its
-# hub calls must be refused all the same. With the login, a call works.
-python3 - "$U" "$cookie" <<'PY'
-import json, sys, urllib.error, urllib.parse, urllib.request
-u, cookie, q = sys.argv[1], sys.argv[2], "clientProtocol=1.4"
-def get(path, data=None, timeout=10, login=False):
-    request = urllib.request.Request(u + path, data)
-    if login:
-        request.add_header("Cookie", "xg.password=" + cookie)
-    try:
-        return urllib.request.urlopen(request, timeout=timeout).read().decode()
-    except urllib.error.HTTPError as e:
-        return "HTTP %d" % e.code
-    except OSError as e:
-        return "error %s" % e
-def load(hubs, login):
-    neg = get("/signalr/negotiate?" + q + hubs, login=login)
-    if not neg.startswith("{"):
-        return "negotiate: " + neg
-    base = "transport=longPolling&%s&connectionToken=%s%s" % (q, urllib.parse.quote(json.loads(neg)["ConnectionToken"], safe=""), hubs)
-    get("/signalr/connect?" + base, login=login)
-    call = urllib.parse.urlencode({"data": json.dumps({"H": "confighub", "M": "Load", "A": [], "I": 0})}).encode()
-    answer = get("/signalr/send?" + base, call, login=login)
-    if '"R"' not in answer:
-        answer += " | poll: " + get("/signalr/poll?" + base, timeout=15, login=login)
-    return answer
-answer = load("", False)
-if "IrcPasswort" in answer:
-    print("FAIL: a connection without hubs and login called confighub.Load: " + answer[:160]); sys.exit(1)
-answer = load("&connectionData=" + urllib.parse.quote('[{"name":"confighub"}]'), True)
-if "IrcPasswort" not in answer:
-    print("FAIL: confighub.Load does not work with the login: " + answer[:160]); sys.exit(1)
-print("ok   no hub call runs without login, with it confighub.Load works")
-PY
+echo "ok   / serves the UI's files and its index.html for every page, nothing outside ui/"
+for path in /api/nonexistent /api/v1/nonexistent /sabnzbd/nonexistent /newznab/nonexistent /signalr/nonexistent; do
+	answer=$(curl -sS -w '\n%{http_code}' "$U$path")
+	[[ $answer != *lab-ui* ]] || fail "$path answers with the UI's index.html"
+	# SignalR answers its own paths itself
+	[[ $path == /signalr/* || $(tail -1 <<<"$answer") == 404 ]] || fail "$path is no 404: $answer"
+done
+answer=$(curl -sS -w '\n%{http_code} %{content_type}' "$U/sabnzbd/api?mode=version&output=json")
+[[ $answer == '{"version":"4.3.0"}'$'\n''200 application/json'* ]] || fail "SABnzbd version: $answer"
+answer=$(curl -sS -w '\n%{http_code} %{content_type}' "$U/newznab/api?t=caps&apikey=$K")
+[[ $answer == *'<caps>'*'<search available="yes"'*'</caps>'*$'\n''200 application/xml'* ]] || fail "Newznab caps: $answer"
+echo "ok   the APIs and the hubs never get the UI's index.html, SABnzbd and Newznab answer as before"
+for path in "/v2" "/v2/" "/v2/networks" "/v2/some/path?x=1" "/v2//lab.example/x"; do
+	expected="${path#/v2}"
+	expected="/${expected##/}"
+	[[ $path == "/v2//lab.example/x" ]] && expected=/lab.example/x
+	answer=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "$U$path")
+	[[ $answer == "302 $U$expected" ]] || fail "$path: $answer, not a 302 to $expected"
+done
+# escaped controls stay escaped: a tab would make /<tab>/host another site, CR LF a header of its own
+answer=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "$U/v2/%09/lab.example/x")
+[[ $answer == "302 $U/%09/lab.example/x" ]] || fail "/v2/%09/lab.example/x: $answer"
+headers=$(curl -sS -o /dev/null -D - "$U/v2/x?a%0d%0aX-Lab:1" | tr -d '\r')
+grep -q '^HTTP/1\.[01] 302' <<<"$headers" || fail "/v2/x?a%0d%0a…: $(head -1 <<<"$headers")"
+! grep -qi '^X-Lab:' <<<"$headers" || fail "/v2/x?a%0d%0a… made a header of its own"
+echo "ok   /v2 and every page below it send to the same page at /, never to another host"
 
 # The web API v1 of the new web interface: the same login, as a cookie the
 # page's scripts can not read; every write needs the X-Requested-With header;
 # the config it returns holds no password.
 V="$U/api/v1"
-fail() { echo "FAIL: $*"; exit 1; }
 json_post() { curl -sS -H 'Content-Type: application/json' "$@"; }
 code=$(json_post -o /dev/null -w '%{http_code}' -d '{"password":"wrong"}' "$V/login")
 [[ $code == 401 ]] || fail "v1 login with a wrong password answers HTTP $code"
@@ -130,16 +109,6 @@ set_cookie=$(grep -i '^set-cookie: *xg\.password=' <<<"$headers" || true)
 set_cookie=$(json_post -o /dev/null -D - -H 'X-Forwarded-Proto: https' -d '{"password":"xgisgreat"}' "$V/login" | tr -d '\r' | grep -i '^set-cookie:' || true)
 [[ $set_cookie == *"; Secure"* ]] || fail "v1 login behind a TLS proxy sets no Secure cookie: $set_cookie"
 echo "ok   v1 login: 401 with a wrong password, an HttpOnly SameSite=Strict cookie with the right one"
-
-# The old interface's login (its Angular posts the hash as JSON) sets the same
-# cookie: its own script can not overwrite an HttpOnly one, so after a restart
-# it could not log in again.
-code=$(json_post -o /dev/null -w '%{http_code}' -d 'wrong' "$U/login")
-[[ $code == 403 ]] || fail "old login with a wrong hash answers HTTP $code"
-set_cookie=$(json_post -o /dev/null -D - -d "$cookie" "$U/login" | tr -d '\r' | grep -i '^set-cookie: *xg\.password=' || true)
-[[ $set_cookie == *"xg.password=$cookie;"* && $set_cookie == *"; HttpOnly"* && $set_cookie == *"; SameSite=Strict"* ]] \
-	|| fail "old login sets no HttpOnly cookie: $set_cookie"
-echo "ok   old login: 403 with a wrong hash, the same HttpOnly cookie with the right one"
 
 [[ $(curl -sS "$V/auth") == '{"loggedIn":false}' ]] || fail "v1 auth without cookie: $(curl -sS "$V/auth")"
 [[ $(curl -sS -b "xg.password=$cookie" -H "X-Requested-With: lab" "$V/auth") == '{"loggedIn":true}' ]] || fail "v1 auth with cookie"
@@ -165,8 +134,8 @@ answer=$(put -w '\n%{http_code}' -H 'X-Requested-With: XMLHttpRequest' -d '{"ena
 answer=$(put -w '\n%{http_code}' -H 'X-Requested-With: XMLHttpRequest' -d '{"enabled":"yes"}' "$V/servers/$server")
 [[ $(tail -1 <<<"$answer") == 400 && $answer == *'"message":'* ]] || fail "v1 PUT with a wrong type: $answer"
 echo "ok   v1 writes: 403 without X-Requested-With, 200 with it, 404 and 400 as JSON"
-# reads need the header too: the release search starts IRC traffic, and the old web
-# interface's cookie (no SameSite) may come along with a request from another site
+# reads need the header too: the release search starts IRC traffic, and SameSite=Strict
+# counts every app below the same domain as the same site
 code=$(curl -sS -o /dev/null -w '%{http_code}' -b "xg.password=$cookie" "$V/release?term=good")
 [[ $code == 403 ]] || fail "v1 release search without X-Requested-With answers HTTP $code"
 code=$(curl -sS -o /dev/null -w '%{http_code}' -b "xg.password=$cookie" "$V/servers")

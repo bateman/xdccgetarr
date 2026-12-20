@@ -35,10 +35,7 @@ wait_log() {
 	echo "FAIL: no '$1' in the log"; return 1
 }
 "$LAB/run.sh" "$XG" "$LAB/scenarios/resume.json" "$STATE" >/dev/null
-if ! started; then
-	"$LAB/stop.sh" "$STATE"; "$LAB/run.sh" "$XG" "$LAB/scenarios/resume.json" "$STATE" >/dev/null
-	started || { echo "FAIL: XG did not start"; tail -20 "$STATE/xg.log"; exit 1; }
-fi
+started || { echo "FAIL: XG did not start"; tail -20 "$STATE/xg.log"; exit 1; }
 sleep 5
 
 # bot A breaks after 2.5 of 3 MB, then it is given up on

@@ -63,7 +63,7 @@ namespace XG.Test.Plugin.Webserver.V1
 		[Test]
 		public void HubMessagesKeepTheirJsonUnderSignalRSettings()
 		{
-			// what Startup registers for SignalR, which the old hubs need
+			// what Startup registers for SignalR
 			var signalR = new JsonSerializerSettings
 			{
 				DateFormatHandling = DateFormatHandling.MicrosoftDateFormat,

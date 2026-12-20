@@ -226,7 +226,7 @@ export interface NetworkDefinition {
   hasNickServPassword: boolean;
 }
 
-// A saved search of XG (the old interface's): the term, and the size in bytes a
+// A saved search of XG: the term, and the size in bytes a
 // packet must be larger than, 0 for any
 export interface SavedSearch {
   guid: string;

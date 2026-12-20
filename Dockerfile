@@ -20,7 +20,7 @@ RUN find XG.Application/bin/Build.Mono/runtimes -mindepth 1 -maxdepth 1 \
  && test -f XG.Application/bin/Build.Mono/runtimes/linux-arm64/native/libe_sqlite3.so
 
 
-# Build the new web interface (ui/, served by XG under /v2). Its output is
+# Build the web interface (ui/, served by XG at /). Its output is
 # plain HTML, CSS and JavaScript, so this stage too runs on the builder's
 # platform. npm ci installs exactly ui/package-lock.json, without the
 # packages' install scripts (ui/.npmrc).

@@ -48,11 +48,7 @@ wait_for() {
 }
 
 "$LAB/run.sh" "$XG" "$LAB/scenarios/drop.json" "$STATE" >/dev/null
-if ! started; then
-	# the first start can crash creating xgsnapshots.db, the second works
-	"$LAB/stop.sh" "$STATE"; "$LAB/run.sh" "$XG" "$LAB/scenarios/drop.json" "$STATE" >/dev/null
-	started || fail "XG did not start"
-fi
+started || fail "XG did not start"
 PID="$(pgrep -f '^mono XgLab.exe' | head -1 || true)"
 [[ -n "$PID" ]] || fail "no XG process"
 

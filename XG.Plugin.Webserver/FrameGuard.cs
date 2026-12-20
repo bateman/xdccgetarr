@@ -28,10 +28,10 @@ namespace XG.Plugin.Webserver
 	/// <summary>
 	/// No page of XG may be framed by another one. Every *.home.local host is the same
 	/// site for the SameSite=Strict cookie, so a page on another host could frame XG
-	/// and trick a click (in the new interface, asking the networks sends a term to IRC
-	/// bots and xdcc.eu). Sent on every response: nothing of XG is framed, the old
-	/// interface's SignalR included (it polls, no forever frame), and the APIs are read
-	/// by programs, which ignore both headers.
+	/// and trick a click (in the web interface, asking the networks sends a term to IRC
+	/// bots and xdcc.eu). Sent on every response: nothing of XG is framed, the messages
+	/// hub included (it polls, no forever frame), and the APIs are read by programs,
+	/// which ignore both headers.
 	/// </summary>
 	public static class FrameGuard
 	{

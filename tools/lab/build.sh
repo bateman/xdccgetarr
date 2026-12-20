@@ -39,10 +39,14 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 cp -r "$BIN/." "$OUT/"
 
+# the RRD statistics' SharpRobin.dll is only in older builds, like the db4o release of
+# check-upgrade.sh: their App and web server have properties of its types
+old=()
+[[ -f "$OUT/SharpRobin.dll" ]] && old+=(-r:"$OUT/SharpRobin.dll")
 mcs "$LAB/XgLab.cs" -out:"$OUT/XgLab.exe" -nowarn:618 \
 	-r:"$OUT/XG.Business.dll" -r:"$OUT/XG.Config.dll" -r:"$OUT/XG.Model.dll" -r:"$OUT/XG.Plugin.dll" \
 	-r:"$OUT/XG.Plugin.Irc.dll" -r:"$OUT/XG.Plugin.Webserver.dll" -r:"$OUT/XG.Extensions.dll" \
-	-r:"$OUT/log4net.dll" -r:"$OUT/Db4objects.Db4o.dll" -r:"$OUT/SharpRobin.dll" -r:System.Configuration.dll
+	-r:"$OUT/log4net.dll" -r:"$OUT/Db4objects.Db4o.dll" ${old[@]+"${old[@]}"} -r:System.Configuration.dll
 
 gcc -shared -fPIC -o "$OUT/libkernel32shim.so" "$LAB/kernel32shim.c"
 cat >"$OUT/Db4objects.Db4o.dll.config" <<EOF

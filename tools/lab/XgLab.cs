@@ -86,9 +86,7 @@ class XgLab
 		}
 
 		_app.AddPlugin(new XG.Plugin.Irc.Plugin());
-		var webServer = new XG.Plugin.Webserver.Plugin { RrdDB = _app.RrdDb };
-		webServer.OnShutdown += delegate { _app.Shutdown(webServer); };
-		_app.AddPlugin(webServer);
+		_app.AddPlugin(new XG.Plugin.Webserver.Plugin());
 		_app.OnShutdownComplete += delegate { Environment.Exit(0); };
 		_app.Start(typeof(App).ToString());
 		Console.WriteLine("LAB started");

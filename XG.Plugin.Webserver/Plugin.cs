@@ -30,7 +30,6 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Owin.Hosting;
 using Nowin;
-using SharpRobin.Core;
 using XG.Business.Helper;
 using XG.Config.Properties;
 using XG.Extensions;
@@ -45,27 +44,13 @@ namespace XG.Plugin.Webserver
 		#region VARIABLES
 
 		IDisposable _server;
-		SignalR.EventForwarder _eventForwarder;
 		V1.MessageForwarder _messageForwarder;
 		CompatJobTracker _compatJobTracker;
 		System.Threading.Timer _silentBotTimer;
 
 		static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(Plugin));
 
-		public RrdDb RrdDB { get; set; }
-
 		SHA256Managed _sha256 = new SHA256Managed();
-
-		#endregion
-
-		#region EVENTS
-
-		public virtual event EventHandler OnShutdown = delegate {};
-
-		protected void FireShutdown(object aSender, EventArgs aEventArgs)
-		{
-			OnShutdown(aSender, aEventArgs);
-		}
 
 		#endregion
 
@@ -90,14 +75,6 @@ namespace XG.Plugin.Webserver
 			string salt = Hash();
 			string passwortHash = Hash(salt + Settings.Default.Password + salt);
 
-			SignalR.Hub.Helper.Servers = Servers;
-			SignalR.Hub.Helper.Files = Files;
-			SignalR.Hub.Helper.Searches = Searches;
-			SignalR.Hub.Helper.Notifications = Notifications;
-			SignalR.Hub.Helper.RrdDb = RrdDB;
-			SignalR.Hub.Helper.ApiKeys = ApiKeys;
-			SignalR.Hub.Helper.PasswortHash = passwortHash;
-
 			Nancy.Helper.Servers = Servers;
 			Nancy.Helper.Files = Files;
 			Nancy.Helper.Searches = Searches;
@@ -106,21 +83,12 @@ namespace XG.Plugin.Webserver
 			Nancy.Helper.PasswortHash = passwortHash;
 			Nancy.Helper.Notifications = Notifications;
 			Nancy.Helper.StartTime = DateTime.UtcNow;
-			Nancy.Helper.OnShutdown += FireShutdown;
 
 			var options = new StartOptions("http://*:" + Settings.Default.WebserverPort)
 			{
 				ServerFactory = "Nowin"
 			};
 			_server = WebApp.Start<Startup>(options);
-
-			_eventForwarder = new SignalR.EventForwarder();
-			_eventForwarder.Servers = Servers;
-			_eventForwarder.Files = Files;
-			_eventForwarder.Searches = Searches;
-			_eventForwarder.Notifications = Notifications;
-			_eventForwarder.ApiKeys = ApiKeys;
-			_eventForwarder.Start(typeof(SignalR.EventForwarder).ToString());
 
 			_messageForwarder = new V1.MessageForwarder();
 			_messageForwarder.Servers = Servers;
@@ -129,18 +97,19 @@ namespace XG.Plugin.Webserver
 			_messageForwarder.Notifications = Notifications;
 			_messageForwarder.ApiKeys = ApiKeys;
 			_messageForwarder.Start(typeof(V1.MessageForwarder).ToString());
-
-			var settings = new RemoteSettings { Version = new Version(), ExternalSearch = new ExternalSearch { Enabled = false } };
-			SignalR.Hub.Helper.RemoteSettings = settings;
-			Nancy.Helper.RemoteSettings = settings;
 		}
 
 		protected override void StopRun()
 		{
-			Nancy.Helper.OnShutdown -= FireShutdown;
-			_eventForwarder.Stop();
-			_messageForwarder.Stop();
-			_server.Dispose();
+			// StartRun runs on its own thread: XG can stop before it started the web server
+			if (_messageForwarder != null)
+			{
+				_messageForwarder.Stop();
+			}
+			if (_server != null)
+			{
+				_server.Dispose();
+			}
 			StopCompat();
 		}
 

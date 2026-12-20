@@ -748,7 +748,7 @@ namespace XG.Plugin.Webserver.V1
 
 		/// <summary>
 		/// Takes effect at once: this browser gets the cookie of the new password, every other
-		/// session (other browsers, the old interface, its hubs) has to log in again.
+		/// session (other browsers, the messages hub's connections) has to log in again.
 		/// </summary>
 		async Task<Response> ChangePassword()
 		{
@@ -769,7 +769,6 @@ namespace XG.Plugin.Webserver.V1
 
 			string hash = change.ApplyTo(Settings.Default, WebHelper.Salt, Settings.Default.Save);
 			WebHelper.PasswortHash = hash;
-			SignalR.Hub.Helper.PasswortHash = hash;
 			Log.Warn("ChangePassword() " + Request.UserHostAddress + " changed the web password");
 
 			var response = new Response { StatusCode = HttpStatusCode.NoContent };

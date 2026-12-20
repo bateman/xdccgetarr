@@ -21,15 +21,13 @@
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
-using XG.Plugin.Webserver.SignalR.Hub;
-using XG.Plugin.Webserver.SignalR.Hub.Model;
 using XG.Plugin.Webserver.V1;
 
-namespace XG.Test.Plugin.Webserver
+namespace XG.Test.Plugin.Webserver.V1
 {
 	/// <summary>
-	/// What the hubs push after a password change: SignalR checks the cookie only on a connect and on
-	/// a call, so a connection of the old password must not get any more (a new API key, for one).
+	/// What the messages hub pushes after a password change: SignalR checks the cookie only on a connect
+	/// and on a call, so a connection of the old password must not get any more (a new API key, for one).
 	/// </summary>
 	[TestFixture]
 	public class HubAudienceTest
@@ -53,18 +51,6 @@ namespace XG.Test.Plugin.Webserver
 			{
 				Sent.Add(string.Join(",", aConnectionIds));
 			}
-		}
-
-		[Test]
-		public void AnOldHubClientOfAnOldPasswordGetsNothing()
-		{
-			var before = new Client { ConnectionId = "1", Hash = "old" };
-			var after = new Client { ConnectionId = "2", Hash = "new" };
-			var none = new Client { ConnectionId = "3" };
-
-			CollectionAssert.AreEqual(new[] { before }, HubAudience.Current(new[] { before, after, none }, "old"));
-			CollectionAssert.AreEqual(new[] { after }, HubAudience.Current(new[] { before, after, none }, "new"));
-			CollectionAssert.IsEmpty(HubAudience.Current(new[] { none }, null));
 		}
 
 		[Test]

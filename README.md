@@ -18,6 +18,7 @@ It still reports itself as **XG 3.3.3.2**.
 - Packets sorted by name are sorted by the whole name: the old interface sorted them by one of the words in it
 - Newtonsoft.Json 13 and log4net 3 (were 6 and 2): both had known vulnerabilities. A `log4net.xml` in the config folder works as before
 - Built with the dotnet SDK (SDK-style projects for .NET Framework 4.8, NuGet PackageReference) and still run by Mono 6.12
+- The IRC library SmartIrc4net is built from its source ([Meebey.SmartIrc4net/](Meebey.SmartIrc4net/README.md)) instead of shipped as a binary, without the proxy support XG never used. It stops a connection's threads without `Thread.Abort()`, which .NET 10 does not have
 - Removed the Elasticsearch, Jabber and Import plugins, the Windows installer and the XG 3.2 (SQLite) database conversion, and the libraries only they used. Their old settings in `xg.config` are ignored
 
 ### 3.3.3.2

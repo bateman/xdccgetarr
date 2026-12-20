@@ -147,3 +147,7 @@
   margin-top: 10px;
   color: var(--inkMuted);
 }
+
+.resultsError {
+  margin-bottom: 14px;
+}

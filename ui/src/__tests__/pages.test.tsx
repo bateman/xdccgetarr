@@ -21,7 +21,7 @@ function mockApi(handler: Handler) {
     if (path === '/auth') return new Response(JSON.stringify({ loggedIn: true }), { status: 200 });
     const result = handler(method, path, init?.body ? JSON.parse(String(init.body)) : undefined);
     if (result === NEVER) return new Promise<Response>(() => {});
-    if (result instanceof Response) return result;
+    if (result instanceof Response || result instanceof Promise) return result;
     return result === undefined
       ? new Response(JSON.stringify({ message: 'not found' }), { status: 404 })
       : new Response(JSON.stringify(result), { status: 200 });
@@ -96,7 +96,7 @@ describe('SearchPage', () => {
     renderAt('/');
     expect(await screen.findByText(/just start typing/)).toBeTruthy();
     expect(screen.getByRole('heading').textContent).toContain('XDCC · Search');
-    expect((screen.getByText('Ask the networks') as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByText('Ask the networks').closest('button') as HTMLButtonElement).disabled).toBe(true);
     expect(requests(fetchMock, '/packets')).toHaveLength(0);
   });
 
@@ -185,16 +185,26 @@ describe('SearchPage', () => {
     });
   });
 
-  it('asks the networks only when told to, and grabs a release', async () => {
+  it('asks the networks only when told to, grabs a release, and shows a failed second ask above the rows', async () => {
+    let asked = 0;
+    let answerSecond: (response: Response) => void = () => undefined;
     const fetchMock = mockApi((method, path) => {
       if (method === 'GET' && path.startsWith('/packets?')) return packets([]);
-      if (method === 'GET' && path.startsWith('/release?')) return [release('p1', 'Example.2026.mkv', 1, 7200)];
+      if (method === 'GET' && path.startsWith('/release?')) {
+        asked += 1;
+        // the second ask: XG restarting behind the proxy, when the test says so
+        return asked === 1
+          ? [release('p1', 'Example.2026.mkv', 1, 7200)]
+          : new Promise<Response>((resolve) => (answerSecond = resolve));
+      }
       if (method === 'POST' && path === '/release') return packet;
       return undefined;
     });
     const router = renderRouterAt('/');
     await type('example');
     expect(await screen.findByText("Couldn't find any results for 'example'")).toBeTruthy();
+    // a known packet of an offline bot may be what the user looks for
+    expect(screen.getByText(/Packets of offline bots are hidden: Filter → All shows them\./)).toBeTruthy();
     expect(requests(fetchMock, '/release')).toHaveLength(0);
 
     // from the empty state, as from the heading
@@ -207,9 +217,32 @@ describe('SearchPage', () => {
     expect(await screen.findByTitle('Added to download queue')).toBeTruthy();
     expect(requests(fetchMock, '/release', 'POST')).toHaveLength(1);
 
-    // every press asks again
-    fireEvent.click(screen.getByText('Ask the networks'));
+    // every press asks again; the rows, and what was grabbed, stay meanwhile
+    const askButton = () => screen.getByText('Ask the networks').closest('button') as HTMLButtonElement;
+    fireEvent.click(askButton());
     await vi.waitFor(() => expect(requests(fetchMock, '/release')).toHaveLength(2));
+    await vi.waitFor(() => expect(askButton().disabled).toBe(true));
+    expect(screen.getByText('Example.2026.mkv')).toBeTruthy();
+    expect(screen.getByTitle('Added to download queue')).toBeTruthy();
+
+    await act(async () => answerSecond(new Response('', { status: 502, statusText: 'Bad Gateway' })));
+    expect(await screen.findByText('Bad Gateway')).toBeTruthy();
+    expect(screen.getByText('Example.2026.mkv')).toBeTruthy();
+    expect(askButton().disabled).toBe(false);
+    expect(requests(fetchMock, '/release')).toHaveLength(2);
+  });
+
+  it('asks the networks once per press: a failed ask is not repeated by itself', async () => {
+    const fetchMock = mockApi((method, path) =>
+      method === 'GET' && path.startsWith('/release?')
+        ? new Response(JSON.stringify({ message: 'xdcc.eu did not answer' }), { status: 500 })
+        : undefined
+    );
+    renderAt('/?term=example&mode=networks');
+    await askFromLink('example');
+    // with the app's retries the error would come after two more asks, seconds later
+    expect(await screen.findByText('xdcc.eu did not answer')).toBeTruthy();
+    expect(requests(fetchMock, '/release')).toHaveLength(1);
   });
 
   it('searches the known packets again once the term changes', async () => {

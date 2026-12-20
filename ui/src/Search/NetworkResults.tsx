@@ -97,8 +97,9 @@ function NetworkResults({ term, onAskNetworksPress }: NetworkResultsProps) {
     setFilter(value);
   }, []);
 
-  // asking, or waiting to: TanStack pauses a query while the browser says it is offline
-  if (isFetching || isPaused) {
+  // the first answer, or waiting to ask: TanStack pauses a query while the browser
+  // says it is offline. Asking again keeps the rows, and their grab buttons
+  if (isPaused || (isFetching && !data)) {
     return <LoadingIndicator />;
   }
 
@@ -123,12 +124,26 @@ function NetworkResults({ term, onAskNetworksPress }: NetworkResultsProps) {
     );
   }
 
+  // asking again failed: the last answer stays under it
+  const errorAlert = error ? (
+    <div className={styles.resultsError}>
+      <Alert kind={kinds.DANGER}>{error.message}</Alert>
+    </div>
+  ) : null;
+
   if (data.length === 0) {
-    return <NoResults term={term}>No bot on the networks has it.</NoResults>;
+    return (
+      <>
+        {errorAlert}
+        <NoResults term={term}>No bot on the networks has it.</NoResults>
+      </>
+    );
   }
 
   return (
     <div className={styles.searchResults}>
+      {errorAlert}
+
       <div className={styles.resultsBar}>
         <ResultsLabel count={releases.length} />
 

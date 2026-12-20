@@ -5,10 +5,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { query } from 'Api/client';
-import { useAskNetworks } from 'Api/hooks';
+import { useAskNetworks, useIsAskingNetworks } from 'Api/hooks';
 import TextInput from 'Components/Form/TextInput';
 import Icon from 'Components/Icon';
-import Button from 'Components/Link/Button';
+import SpinnerButton from 'Components/Link/SpinnerButton';
 import IconButton from 'Components/Link/IconButton';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import PageContent from 'Components/Page/PageContent';
@@ -26,12 +26,14 @@ const MIN_TERM_LENGTH = 2;
 
 function SearchPage() {
   const askNetworks = useAskNetworks();
+  // the rows stay while the networks are asked again: the button spins instead
+  const isAsking = useIsAskingNetworks();
   // navigate, not setSearchParams: that one changes with the URL, and would run
   // the effect below again with the term from before Back
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const term = (searchParams.get('term') ?? '').trim();
-  const isAskingNetworks = searchParams.get('mode') === 'networks';
+  const isNetworksMode = searchParams.get('mode') === 'networks';
   const [text, setText] = useState(term);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const typed = text.trim();
@@ -74,12 +76,12 @@ function SearchPage() {
 
     askNetworks(typed);
 
-    if (!isAskingNetworks || term !== typed) {
+    if (!isNetworksMode || term !== typed) {
       urlTerm.current = typed;
       // a new history entry: Back shows the known packets again
       navigate({ search: query({ term: typed, mode: 'networks' }) });
     }
-  }, [askNetworks, canSearch, isAskingNetworks, navigate, term, typed]);
+  }, [askNetworks, canSearch, isNetworksMode, navigate, term, typed]);
 
   let results: React.ReactNode;
 
@@ -99,7 +101,7 @@ function SearchPage() {
   } else if (typed !== term) {
     // as Sonarr's: loading from the first key, not only once the typing pauses
     results = <LoadingIndicator />;
-  } else if (isAskingNetworks) {
+  } else if (isNetworksMode) {
     results = <NetworkResults term={term} onAskNetworksPress={handleAskNetworksPress} />;
   } else {
     results = (
@@ -114,9 +116,13 @@ function SearchPage() {
           scope="XDCC"
           title="Search"
           actions={
-            <Button isDisabled={!canSearch} onPress={handleAskNetworksPress}>
+            <SpinnerButton
+              isSpinning={isAsking}
+              isDisabled={!canSearch}
+              onPress={handleAskNetworksPress}
+            >
               Ask the networks
-            </Button>
+            </SpinnerButton>
           }
         />
 
@@ -129,7 +135,7 @@ function SearchPage() {
               className={styles.searchInput}
               name="packetSearch"
               value={text}
-              placeholder="eg. Buddy 2026, Alice in Borderland 2x05"
+              placeholder="eg. Alice in Borderland 2x05"
               aria-label="Search term"
               autoFocus={true}
               onChange={handleSearchInputChange}

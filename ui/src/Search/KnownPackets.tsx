@@ -140,8 +140,11 @@ function KnownPackets({ term, onAskNetworksPress }: KnownPacketsProps) {
 
       {data.totalRecords === 0 ? (
         <NoResults term={term}>
-          No known packet matches. Ask the networks: it searches the bots and
-          xdcc.eu as a Prowlarr search does.
+          No known packet matches.
+          {selectedFilterKey === 'excludeOfflineBots'
+            ? ' Packets of offline bots are hidden: Filter → All shows them.'
+            : null}{' '}
+          Ask the networks: it searches the bots and xdcc.eu as a Prowlarr search does.
           <div className={styles.emptyAction}>
             <Button kind={kinds.PRIMARY} onPress={onAskNetworksPress}>
               Ask the networks

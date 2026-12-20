@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import {
   MutationKey,
   useMutation,
+  useIsFetching,
   useMutationState,
   useQuery,
   useQueryClient,
@@ -183,21 +184,20 @@ export function usePackets(params: PacketQuery) {
     queryKey: ['packets', params],
     queryFn: () => api<Paged<Packet>>('GET', `/packets${query({ ...params })}`),
     enabled: params.term.trim().length > 1,
-    // a page, a sort or the bots filter keep the rows until the new ones come;
-    // another term does not: its search shows the loading indicator
-    placeholderData: (previous, previousQuery) =>
-      (previousQuery?.queryKey[1] as PacketQuery | undefined)?.term === params.term
-        ? previous
-        : undefined,
+    // a page, a sort or the bots filter keep the rows until the new ones come (a
+    // new term mounts the list again, with its loading indicator)
+    placeholderData: (previous) => previous,
   });
 }
 
 // Asking the networks (live search, xdcc.eu) like a Prowlarr search does sends the
 // term to IRC bots and to xdcc.eu: only when the user presses the button, never on
-// every keystroke, nor because a link or a reload has ?mode=networks
+// every keystroke, nor because a link or a reload has ?mode=networks. Never retried
+// either: a failed ask is asked again only by another press
 const releasesQuery = (term: string) => ({
   queryKey: ['release', term],
   queryFn: () => api<Release[]>('GET', `/release${query({ term })}`),
+  retry: false,
 });
 
 // What the networks answered, from the cache only: nothing until asked
@@ -205,8 +205,9 @@ export function useReleases(term: string) {
   return useQuery({ ...releasesQuery(term), enabled: false });
 }
 
-// Asks them, again on every press: the bots may have answered more since. The
-// error stays in the query, where useReleases shows it
+// Asks them, again on every press: the bots may have answered more since. A failed
+// ask keeps the last answer: useReleases has both, and the page shows the error
+// above it
 export function useAskNetworks() {
   const queryClient = useQueryClient();
 
@@ -216,6 +217,11 @@ export function useAskNetworks() {
     },
     [queryClient]
   );
+}
+
+// An ask of the networks is running, for any term
+export function useIsAskingNetworks() {
+  return useIsFetching({ queryKey: ['release'] }) > 0;
 }
 
 // One per row, as Sonarr's useGrabRelease: each row spins, succeeds or fails

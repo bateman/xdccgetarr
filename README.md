@@ -9,7 +9,7 @@
 
 It reports itself as **XG 3.4.0.0**.
 
-**License:** GNU General Public License, version 3 or later ([LICENSE](LICENSE)). XG's files are licensed "version 2 or any later version", which allows it. The bundled third-party libraries (`packages/`, `XG.Plugin.Webserver/Resources/js/libs/`, `Resources/css/`, and the IRC library SmartIrc4net in `Meebey.SmartIrc4net/`, LGPL-2.1 or later, see [its README](Meebey.SmartIrc4net/README.md)) keep their own licenses. The new web interface (`ui/`) includes code from Sonarr, also GPL-3.0-or-later ([ui/README.md](ui/README.md)).
+**License:** GNU General Public License, version 3 or later ([LICENSE](LICENSE)). XG's files are licensed "version 2 or any later version", which allows it. The bundled IRC library SmartIrc4net (`Meebey.SmartIrc4net/`, LGPL-2.1 or later, see [its README](Meebey.SmartIrc4net/README.md)) keeps its own license. The web interface (`ui/`) includes code from Sonarr, also GPL-3.0-or-later ([ui/README.md](ui/README.md)).
 
 ## What's changed
 
@@ -18,8 +18,9 @@ It reports itself as **XG 3.4.0.0**.
 - **3.4.0.0** keeps its objects (servers, channels, bots, packets, files, saved searches, API keys) in **SQLite**, `xgobjects.sqlite`, instead of db4o. The first start imports `xgobjects.db4o` once and never writes it again, so the previous image still starts on it ([Upgrading from 3.3](#upgrading-from-33-db4o))
 - A second XG on the same data folder stops at start instead of writing over the first one's changes
 - A statistics sample every 5 minutes, for the coming Stats page: bytes received, bots online, packets known, and whether each enabled network is connected
-- A **new web interface** under `/v2/`, built on Sonarr's components and styles (React, Vite; source and its notice in [ui/](ui/README.md)). It grows page by page, and the old interface at `/` stays until the new one does everything it does. Today: login, Search (known packets, or asking the networks as a Prowlarr search does), Queue, History, Networks and their channels, Settings (general, API keys), System status (health, disk space) and events
+- A **new web interface** at `/`, built on Sonarr's components and styles (React, Vite; source and its notice in [ui/](ui/README.md)). It replaces the old Angular interface; `/v2`, where it was first served next to the old one, redirects to the same page at `/`. Today: login, Search (known packets, or asking the networks as a Prowlarr search does), Queue, History, Networks and their channels, Settings (general, API keys), System status (health, disk space) and events
 - A JSON API under `/api/v1`, with a SignalR hub `messages`, for the new interface ([Web API v1](#web-api-v1-for-the-new-ui)). SABnzbd jobs now remember which application added them (its User-Agent name)
+- Removed the old web interface with its twelve SignalR hubs (all of `/signalr` but the hub `messages`), its `POST /login` and `POST /shutdown`, the REST API `/api/1.0` and the RRD statistics (`xgsnapshots.db`, written with SharpRobin for the old interface's graphs). The web API v1 and the statistics samples in `xgobjects.sqlite` replace them; an `xgsnapshots.db` left in the data folder can be deleted. The API keys stay for Newznab and SABnzbd
 - Packets sorted by name are sorted by the whole name: the old interface sorted them by one of the words in it
 - Newtonsoft.Json 13 and log4net 3 (were 6 and 2): both had known vulnerabilities. A `log4net.xml` in the config folder works as before
 - Built with the dotnet SDK (SDK-style projects for .NET Framework 4.8, NuGet PackageReference) and still run by Mono 6.12
@@ -308,7 +309,7 @@ Please note:
 
 ### 1. Create an API key in XG
 
-In the XG web interface, open the settings menu (gear icon), choose **Api Keys** and add a key with a name (for example `arr`). **New keys start disabled:** click the icon at the left of the key's row to enable it. The long value in the **Api Key** column is what Prowlarr, Sonarr and Radarr need.
+In the XG web interface, open **Settings → API Keys** and add a key with a name (for example `arr`). **New keys start disabled:** tick **Enable** when you add it, or click the key's card later and tick it there. The long value in the **API Key** field of that card is what Prowlarr, Sonarr and Radarr need.
 
 If Prowlarr or the *Arr test reports *Incorrect user credentials* or *API Key Incorrect*, the key is usually still disabled.
 
@@ -414,7 +415,7 @@ Packets you start yourself in the XG web interface have no category and stay in 
 
 | What you see | Cause and fix |
 | --- | --- |
-| Prowlarr/*Arr test: *Incorrect user credentials* or *API Key Incorrect* | The XG API key is still disabled. Enable it in XG (**Api Keys**, icon at the left of the row). |
+| Prowlarr/*Arr test: *Incorrect user credentials* or *API Key Incorrect* | The XG API key is still disabled. Enable it in XG (**Settings → API Keys**, click the key's card). |
 | Prowlarr test fails or finds nothing | No bot with packets is online in XG right now. Connect to a server and channel first, or add `&offline=1` to *Additional Parameters*. |
 | An XG result was sent to SABnzbd (or the other way round) | Set the indexer's *Download Client*, see [step 3](#3-sonarr-and-radarr-add-xg-as-download-client). |
 | Download completes in XG but the *Arr never imports it, or reports that a path does not exist | The *Arr sees the download folder under a different path. Add a [Remote Path Mapping](#4-remote-path-mapping). On unRAID, check that the share is mounted into the *Arr container at all; shares under `/mnt/remotes` (Unassigned Devices) need access mode *RW/Slave* in every container that uses them. |
@@ -442,9 +443,9 @@ The XG log (`docker logs xdccgetarr`) shows what happened to each grab: the requ
 
 ## Web API v1 (for the new UI)
 
-A JSON API below `/api/v1` for the new web interface, next to the old one, which keeps working unchanged, as do `/api/1.0`, the Newznab and SABnzbd APIs and the old hubs. Names are camelCase, dates ISO 8601 in UTC (`null` for a date that never happened, like the last contact of a bot never seen), enums camelCase strings (`waiting`, `packetCompleted`). An error is the HTTP status (400 for a wrong value, 401 not logged in, 403 without the CSRF header, 404 for an unknown guid) with `{"message": "..."}`. No answer ever holds a password.
+A JSON API below `/api/v1` for the web interface, next to the Newznab and SABnzbd APIs. Names are camelCase, dates ISO 8601 in UTC (`null` for a date that never happened, like the last contact of a bot never seen), enums camelCase strings (`waiting`, `packetCompleted`). An error is the HTTP status (400 for a wrong value, 401 not logged in, 403 without the CSRF header, 404 for an unknown guid) with `{"message": "..."}`. No answer ever holds a password.
 
-**Login.** `POST /api/v1/login` with `{"password": "..."}` answers 204 and sets the cookie of the old interface, `xg.password`, with the salted password hash, now `HttpOnly; SameSite=Strict` for 21 days (`Secure` when the request came with `X-Forwarded-Proto: https`); a wrong password answers 401 after a second, and is logged. The hubs accept the cookie too. `POST /api/v1/logout` clears it (204), also an outdated one; `GET /api/v1/auth` says `{"loggedIn": true|false}`. Every other route needs the cookie and the header `X-Requested-With` with any value, reads too (the release search asks IRC bots and xdcc.eu, and `SameSite=Strict` counts other apps below the same domain as the same site): a page of another site can not send it, XG allows no CORS. The old interface's `POST /login` sets the same cookie. A search term with a control character (a line break) answers 400. API keys do not log in here, they stay for `/api/1.0`, Newznab and SABnzbd. The salt changes at every start of XG, and with it the cookie: log in again after a restart. No page of XG may be framed: every response, of both interfaces and of every API, has `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'`, so a page on another host of the same site can not frame XG and trick a click.
+**Login.** `POST /api/v1/login` with `{"password": "..."}` answers 204 and sets the cookie `xg.password` with the salted password hash, `HttpOnly; SameSite=Strict` for 21 days (`Secure` when the request came with `X-Forwarded-Proto: https`); a wrong password answers 401 after a second, and is logged. The hub `messages` accepts the cookie too. `POST /api/v1/logout` clears it (204), also an outdated one; `GET /api/v1/auth` says `{"loggedIn": true|false}`. Every other route needs the cookie and the header `X-Requested-With` with any value, reads too (the release search asks IRC bots and xdcc.eu, and `SameSite=Strict` counts other apps below the same domain as the same site): a page of another site can not send it, XG allows no CORS. A search term with a control character (a line break) answers 400. API keys do not log in here, they stay for Newznab and SABnzbd. The salt changes at every start of XG, and with it the cookie: log in again after a restart. No page of XG may be framed: every response, of the interface and of every API, has `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'`, so a page on another host of the same site can not frame XG and trick a click.
 
 | Route | Answer |
 | --- | --- |
@@ -454,17 +455,17 @@ A JSON API below `/api/v1` for the new web interface, next to the old one, which
 | `GET /servers`, `POST /servers` `{name, port?}`, `PUT /servers/{guid}` `{enabled}`, `DELETE /servers/{guid}` | `{guid, name, port, enabled, connected, errorCode, channelCount}`; the port defaults to 6667, 6697 for `ircs://`; `errorCode` is the socket error of the last connection (`connectionRefused`), `null` while there is none |
 | `GET /channels?server={guid}`, `POST /channels` `{serverGuid, name, messageAfterConnect?}`, `PUT /channels/{guid}` `{enabled?, askForVersion?, messageAfterConnect?}`, `DELETE /channels/{guid}` | `{guid, serverGuid, name, enabled, connected, userCount, topic, errorCode, botCount, askForVersion, messageAfterConnect}`; `errorCode` is the IRC numeric of the last refusal (474 banned), `null` while there is none; `messageAfterConnect` is what XG says in the channel a few seconds after every join, `null` for nothing: it goes to IRC as it is, so it must be one line of at most 400 bytes in UTF-8 without control characters (a line break, CTCP, colours), and an empty one clears it. A change is sent at the next join |
 | `GET /bots?channel={guid}` | `{guid, channelGuid, name, enabled, connected, state, queuePosition, queueTime, speed, packetCount, lastMessage, lastMessageTime, lastContact, infoSpeedMax, infoSpeedCurrent, infoSlotTotal, infoSlotCurrent, infoQueueTotal, infoQueueCurrent, hasNetworkProblems, offersPassiveDccOnly}` |
-| `GET /packets?term=&size=&bot={guid}&offline=false&page=1&pageSize=50&sortKey=name&sortDirection=ascending` | a page (below) of `{guid, botGuid, botName, channelName, serverName, id, name, size, enabled, connected, lastUpdated, lastMentioned, downloading, progress}`: the search of the old interface (`**` wildcards, `-word`), or the packets of `bot`; `sortKey` is `name`, `id`, `size`, `lastUpdated` or `lastMentioned`, `progress` is percent |
+| `GET /packets?term=&size=&bot={guid}&offline=false&page=1&pageSize=50&sortKey=name&sortDirection=ascending` | a page (below) of `{guid, botGuid, botName, channelName, serverName, id, name, size, enabled, connected, lastUpdated, lastMentioned, downloading, progress}`: XG's packet search (`**` wildcards, `-word`), or the packets of `bot`; `sortKey` is `name`, `id`, `size`, `lastUpdated` or `lastMentioned`, `progress` is percent |
 | `PUT /packets/{guid}` `{enabled}` | starts (`true`) or cancels the download, answers the packet |
 | `GET /files`, `DELETE /files/{guid}` | `{guid, name, size, currentSize, speed, timeMissing, packetGuid, botName, state, arrJob}`: `state` is `downloading` or `incomplete` (a part kept for a resume), `arrJob` is `{nzoId, category, client}` when a Sonarr/Radarr/Prowlarr job waits for the download, else `null`; `client` is the application's User-Agent name, `null` for jobs added before this version. `DELETE` cancels a running download, or removes a part |
 | `GET /history?page=&pageSize=&sortKey=completed&sortDirection=descending&filter=all` | a page of the finished SABnzbd jobs: `{nzoId, name, category, client, status, size, added, completed, failMessage, storage}`, `status` `completed` or `failed`; `sortKey` is `completed` (newest first by default), `name` or `size`, `filter` `all`, `completed` or `failed` |
-| `GET /searches`, `POST /searches` `{name, size?}`, `PUT /searches/{guid}` `{name?, size?}`, `DELETE /searches/{guid}` | the saved searches of both interfaces: `{guid, name, size}`, `name` the term (trimmed, at most 255 characters, no control characters), `size` the bytes a packet must be larger than (0 for any); a `POST` of a search that exists answers it with 200 instead of 201, a `PUT` into another search with the same term and size is a 400 |
-| `GET /apikeys`, `POST /apikeys` `{name}`, `PUT /apikeys/{id}` `{enabled}`, `DELETE /apikeys/{id}` | `{id, name, key, enabled, successCount, errorCount}`; `key` is what Prowlarr, Sonarr and Radarr need; `id` names it in URLs without giving it away (a URL ends up in the access log of a proxy), and the hub announces a deleted key by `id`. A new key starts disabled, as in the old interface |
+| `GET /searches`, `POST /searches` `{name, size?}`, `PUT /searches/{guid}` `{name?, size?}`, `DELETE /searches/{guid}` | the saved searches: `{guid, name, size}`, `name` the term (trimmed, at most 255 characters, no control characters), `size` the bytes a packet must be larger than (0 for any); a `POST` of a search that exists answers it with 200 instead of 201, a `PUT` into another search with the same term and size is a 400 |
+| `GET /apikeys`, `POST /apikeys` `{name}`, `PUT /apikeys/{id}` `{enabled}`, `DELETE /apikeys/{id}` | `{id, name, key, enabled, successCount, errorCount}`; `key` is what Prowlarr, Sonarr and Radarr need; `id` names it in URLs without giving it away (a URL ends up in the access log of a proxy), and the hub announces a deleted key by `id`. A new key starts disabled |
 | `GET /networks` | the loaded [network definitions](#network-definitions-and-search): `{id, file, name, host, port, tls, channels, xdccEu, search, hasNickServPassword}`; `hasNickServPassword` says whether the settings have one, the same for every network |
 | `GET /notifications?page=&pageSize=&sortDirection=descending&level=all`, `DELETE /notifications` | a page, by time (newest first by default), of `{guid, type, level, time, objectName1, parentName1, objectName2, parentName2}`; `level` is `info`, `warning`, `error` or `debug` (a channel parted, listed only with `level=all`), and the `level` parameter `all`, `info`, `warning` or `error`. `DELETE` removes every event (204) |
 | `GET /config`, `PUT /config` | the settings without secrets: `{autoRegisterNickserv, fileHandlers, ircNick, ircPasswordSet, ircRegisterEmail, maxDownloadSpeedInKB, readyPath, tempPath, useWebserver, webserverPort, maxDownloads}`. A `PUT` takes the same object: a field left out keeps its value, `ircPassword` sets the IRC password and keeps it when empty. `fileHandlers` is ignored in a `PUT /config`, and the web password is no field of it: each has its own route below |
 | `PUT /config/filehandlers` `{fileHandlers}` | replaces every file handler, answers the settings as `GET /config`. A handler is `{regex, process}`, `process` `{command, arguments, next}` with the next command in `next` (`null` after the last), as `GET /config` sends them: on every finished file whose full path matches `regex` (case-insensitive, at most 2 seconds per match) XG runs `command` with `arguments`, where `%PATH%` is the file's full path, `%FOLDER%` its folder, `%FILE%` its name, `%FILENAME%` the name without extension and `%EXTENSION%` the extension, then the next command if this one wrote nothing to its error output. XG splits the arguments at spaces and quotes: put each placeholder in double quotes, as in `x "%PATH%" "%FOLDER%/"` (a folder you chose may have spaces). Each handler needs a regex that compiles and at least one command, each command a `command` and `arguments`; at most 50 handlers of 20 commands, no control characters. The command runs as XG's user without a shell, and the file name comes from the bot: never hand `%FILE%` to `sh -c`. Logged, with the address it came from |
-| `PUT /password` `{currentPassword, newPassword}` | changes the web password at once and answers 204 with the cookie of the new one, so this browser stays logged in; every other browser, the old interface and its hubs have to log in again. A `/signalr/messages` connection opened before the change, this browser's included, gets no more messages until it reconnects. A wrong `currentPassword` is a 400 after a second (not a 401: the browser is still logged in), and is logged; `newPassword` must not be empty |
+| `PUT /password` `{currentPassword, newPassword}` | changes the web password at once and answers 204 with the cookie of the new one, so this browser stays logged in; every other browser has to log in again. A `/signalr/messages` connection opened before the change, this browser's included, gets no more messages until it reconnects. A wrong `currentPassword` is a 400 after a second (not a 401: the browser is still logged in), and is logged; `newPassword` must not be empty |
 | `GET /release?term=&season=&ep=` | `[{guid, title, size, botName, channelName, serverName, packetId, age}]`, `age` in seconds, `null` if XG does not know |
 | `POST /release` `{guid}` | downloads the packet, like `PUT /packets/{guid}` `{"enabled": true}` |
 
@@ -476,7 +477,7 @@ A page is `{page, pageSize, sortKey, sortDirection, totalRecords, records}`, `pa
 
 ## Security warning
 
-XG is an old application and still depends on an old web stack, including legacy versions of Nancy, SignalR, jQuery, Bootstrap, and other libraries.
+XG is an old application and still depends on an old web stack, including legacy versions of Nancy, SignalR and other libraries.
 
 **Do not expose the XG web interface directly to the public Internet.**
 
@@ -521,7 +522,7 @@ v3.3.3.2-mono2026
 
 ## Original project
 
-Everything below this point is the original XG project documentation.
+Everything below this point is the original XG project documentation. Its pictures show the old web interface, which XDCCGetarr replaced; its parts about the statistics graphs and `/api/1.0`, which went with it, are left out (see [What's changed](#whats-changed)).
 
 ---
 
@@ -619,235 +620,8 @@ The server, channel and bot is automatically added. If the server is connected a
 
 The server and channel are not deleted after the packet is complete, so if you don't need them anymore, you have to delete them yourself.
 
-## Extended Stats / Snapshots
-XG will collect every 5 minutes some statistical data and generate nice graphs. There you can enable and disable different values to get an optimal view of your running XG copy.
-
-![Extended Statistics](http://xg.bitpir.at/images/help/graphs.png?v=3)
-
-This feature wont work in older browsers like the good old IE8, so do yourself a favor and use a newer one ;-)
-
-## API
-XG v3 supports a REST api to control it via external tools. You can add api keys and enable / disable them. 
-
-![Api](http://xg.bitpir.at/images/help/api.png?v=3)
-
-The following objects can be controlled with different methods via the api:
-
-* servers
-  * add
-  * delete
-  * enable / disable
-  * list
-* channels
-  * add
-  * delete
-  * enable / disable
-  * list
-* bots
-  * list
-* packets
-  * enable / disable
-  * list
-* files
-  * delete
-  * list
-* searches
-  * add
-  * delete
-  * list
-
-The object name has to be entered after the __/api/1.0/__ path segment with the format in the wich the answer should be encoded, for example __/api/1.0/servers.json__. The data you want to pass to the method has to be encoded in same format. The content type must be the format, too. The __Authorization__ header is mandatory and has to match an api key which is enabled. If the apiKey was invalid or disabled, the method will result in an 401.
-
-The currently allowed formats:
-
-* json (preferred)
-
-Api methods which create or update data, always return the following properties:
-
-* __ReturnValue__ (int)
-  * 0 - there was an error calling the method
-  * 1 - everything is fine
-* __Message__ (string)
-  * a helpful message if an error occurred
-
----
-### Delete
-You can delete an object and all children.
-
-#### URL
-> __DELETE /api/1.0/[ servers | channels | files | searches ]/$guid.$format__
-
-#### Example
-```
-curl -H "Authorization: 615d86bb-f867-47c1-a860-ac24e09e976c" -s -XDELETE localhost:5556/api/1.0/servers/deebd412-9b16-4726-b613-7ec98e714f59.json
-```
-
-#### Return Value
-```
-{
-  "ReturnValue":1,
-  "Message":null
-}
-```
-
----
-### Get
-Get a single object by its guid.
-
-#### URL
-> __GET /api/1.0/[ servers | channels | bots | packets | files | searches ]/$guid.$format__
-
-#### Example
-```
-curl -H "Authorization: 615d86bb-f867-47c1-a860-ac24e09e976c" -s -XGET localhost:5556/api/1.0/servers/deebd412-9b16-4726-b613-7ec98e714f59.json
-```
-
-#### Return Value
-```
-{
-	"Port":6667,
-	"ErrorCode":0,
-	"ParentGuid":"c31aa923-b615-4d03-840d-c82357c929d4",
-	"Guid":"906bfd60-b6f1-4d38-a2f4-cb9cba983a24",
-	"Name":"irc.abjects.net",
-	"Connected":false,
-	"Enabled":false
-}
-```
-
----
-### Enable
-If you enable servers and channels, they will be connected. If you enable a packet it will be downloaded.
-
-#### URL
-> __POST /api/1.0/[ servers | channels | packets ]/$guid/enable.$format__
-
-#### Example
-```
-curl -H "Authorization: 615d86bb-f867-47c1-a860-ac24e09e976c" -s -XPOST localhost:5556/api/1.0/servers/deebd412-9b16-4726-b613-7ec98e714f59/enable.json
-```
-
-#### Return Value
-```
-{
-  "ReturnValue":1,
-  "Message":null
-}
-```
-
----
-### Disable
-If you disable servers and channels, they will be disconnected. If you disable a packet the download will be stopped and the file is beeing deleted.
-
-#### URL
-> __POST /api/1.0/[ servers | channels | packets ]/$guid/disable.$format__
-
-#### Example
-```
-curl -H "Authorization: 615d86bb-f867-47c1-a860-ac24e09e976c" -s -XPOST localhost:5556/api/1.0/servers/deebd412-9b16-4726-b613-7ec98e714f59/disable.json
-```
-
-#### Return Value
-```
-{
-  "ReturnValue":1,
-  "Message":null
-}
-```
-
----
-### Add
-You can add an object. All parameters are mandatory.
-
-If you got a XDCC link, you can use this method to add a packet and download it instantly. The server and channel are not deleted after the packet is complete, so if you dont need them anymore, you have to delete them yourself.
-
-#### Url
-> __PUT /api/1.0/[ servers | channels | packets | searches ].$format__
-
-#### Post Parameters for servers
-* server (string): irc.rizon.net
-* port (integer): 11
-
-#### Post Parameters for channels
-* server (string): irc.rizon.net
-* channel (string): #abjects
-
-#### Post Parameters for packets
-* server (string): irc.rizon.net
-* channel (string): #abjects
-* bot (string): [XDCC]Bot
-* packetId (integer): 11
-* packetName (string): My.Super.Movie.mkv
-
-#### Post Parameters for searches
-* search (string): german -mkv
-
-#### Example
-```
-curl -H "Content-Type:application/json" -H "Authorization: 615d86bb-f867-47c1-a860-ac24e09e976c" -s -XPOST localhost:5556/api/1.0/servers.json -d '
-{
-  "server":"irc.rizon.net",
-  "port": 6667
-}'
-```
-
-```
-curl -H "Content-Type:application/json" -H "Authorization: 615d86bb-f867-47c1-a860-ac24e09e976c" -s -XPOST localhost:5556/api/1.0/packets.json -d '
-{
-  "server":"irc.rizon.net",
-  "channel":"#abjects",
-  "bot":"[XDCC]Bot",
-  "packetId":11,
-  "packetName":"My.Super.Movie.mkv"
-}'
-```
-
-#### Return Value
-```
-{
-  "ReturnValue":0,
-  "Message":"server is empty"
-}
-```
-
----
-### List
-You can list objects. If you want to list packets, you can controll the results.
-
-#### Url
-> __GET /api/1.0/[ servers | channels | packets | files | searches ].$format__
-
-#### Get Parameters for packets
-* __searchTerm__ (string) *: german -mkv
-* __showOfflineBots__ (boolean): true | false
-* __maxResults__ (integer)
-* __page__ (integer)
-* __sortBy__ (string): Id | Name | Size
-* __sort__ (string): asc | desc
-
-The properties __showOfflineBots__, __maxResults__, __page__, __sortBy__, __sort__ can be left blank. If you leave __showOfflineBots__ blank, it will be filled with __false__ and the search request will just return packets, which bots are online.
-
-#### Example
-```
-curl -H "Authorization: 615d86bb-f867-47c1-a860-ac24e09e976c" -s -XGET 'localhost:5556/api/1.0/packets.json?searchTerm=mkv%20-seven&showOfflineBots=true'
-```
-
-#### Return Value
-```
-{
-  "Results":
-  [
-    {
-      ...
-    }
-  ],
-  "ResultCount":5584
-}
-```
-Results is an array containg the requestet objects.
-
 ## Shutdown XG gracefully
-If you want to shutdown XG, just ctrl+c the process or close the command window. You can also stop XG by using the shutdown button in the webfrontend.
+If you want to shutdown XG, just ctrl+c the process or close the command window.
 
 # Upgrading XG
 If you are upgrading from version 2 to 3, you should finish your downloads and write down your servers and channels, because XG 3 is not able to load the data generated by previous versions.
@@ -856,6 +630,9 @@ XG 3.2 kept its data in **xgobjects.db** (SQLite), XG 3.3 in **xgobjects.db4o**.
  
 ## Unnecessary Files
 Because XG changed some internal routines you can safely delete the following files in the config folder:
+
+### prior version 3.4
+* XG/xgsnapshots.db
 
 ### prior version 2
 * XG/xgsnapshots.bin

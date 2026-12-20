@@ -1,0 +1,65 @@
+//
+//  WebState.cs
+//  This file is part of XDCCGetarr, a fork of XG - XDCC Grabscher
+//  https://github.com/bateman/xdccgetarr
+//
+//  This program is free software: you can redistribute it and/or modify
+//  it under the terms of the GNU General Public License as published by
+//  the Free Software Foundation, either version 3 of the License, or
+//  (at your option) any later version.
+//
+//  This program is distributed in the hope that it will be useful,
+//  but WITHOUT ANY WARRANTY; without even the implied warranty of
+//  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+//  GNU General Public License for more details.
+//
+//  You should have received a copy of the GNU General Public License
+//  along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+
+using System;
+using System.Collections.Generic;
+using XG.Config.Properties;
+using XG.Model.Domain;
+using XG.Plugin.Webserver.Compat.Sabnzbd;
+
+namespace XG.Plugin.Webserver
+{
+	/// <summary>
+	/// What the web API and the messages hub read and change of XG. The plugin fills
+	/// Current at its start; tests make their own.
+	/// </summary>
+	public class WebState
+	{
+		/// <summary>
+		/// The one the web server answers from: Nancy and SignalR create their modules and hubs themselves.
+		/// </summary>
+		public static readonly WebState Current = new WebState();
+
+		public WebState()
+		{
+			Settings = Settings.Default;
+		}
+
+		public Servers Servers { get; set; }
+		public Files Files { get; set; }
+		public Searches Searches { get; set; }
+		public ApiKeys ApiKeys { get; set; }
+		public Notifications Notifications { get; set; }
+		public Settings Settings { get; set; }
+
+		/// <summary>the salt of this start of XG</summary>
+		public string Salt { get; set; }
+
+		/// <summary>the salted hash of the web password: the value of the login cookie</summary>
+		public string PasswortHash { get; set; }
+
+		/// <summary>null until the compat APIs started and after they stopped</summary>
+		public CompatJobTracker CompatJobTracker { get; set; }
+
+		public DateTime StartTime { get; set; }
+
+		/// <summary>the samples of the Stats page from, to; null without the store</summary>
+		public Func<DateTime, DateTime, IList<global::XG.DB.Snapshot>> StatsSamples { get; set; }
+	}
+}

@@ -19,7 +19,7 @@
 
 
 using NUnit.Framework;
-using XG.Plugin.Webserver.Nancy;
+using XG.Plugin.Webserver.Ui;
 
 namespace XG.Test.Plugin.Webserver
 {

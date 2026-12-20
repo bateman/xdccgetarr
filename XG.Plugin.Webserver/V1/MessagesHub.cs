@@ -31,7 +31,6 @@ using Microsoft.AspNet.SignalR.Hubs;
 using Newtonsoft.Json.Linq;
 using XG.Extensions;
 using XG.Model.Domain;
-using WebHelper = XG.Plugin.Webserver.Nancy.Helper;
 
 namespace XG.Plugin.Webserver.V1
 {
@@ -163,7 +162,7 @@ namespace XG.Plugin.Webserver.V1
 		/// <summary>the hash of the password XG has now</summary>
 		protected virtual string PasswordHash
 		{
-			get { return WebHelper.PasswortHash; }
+			get { return WebState.Current.PasswortHash; }
 		}
 
 		protected virtual void Deliver(IList<string> aConnectionIds, string aName, JObject aMessage)
@@ -197,7 +196,7 @@ namespace XG.Plugin.Webserver.V1
 					resource = Map.Packet((Packet)aObject);
 					break;
 				case "file":
-					var tracker = WebHelper.CompatJobTracker;
+					var tracker = WebState.Current.CompatJobTracker;
 					resource = Map.File((File)aObject, tracker != null ? tracker.Active() : null);
 					break;
 				case "search":

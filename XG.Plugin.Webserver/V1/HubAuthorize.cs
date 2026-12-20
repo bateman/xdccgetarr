@@ -23,7 +23,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Microsoft.AspNet.SignalR;
 using Microsoft.AspNet.SignalR.Hubs;
-using WebHelper = XG.Plugin.Webserver.Nancy.Helper;
 
 namespace XG.Plugin.Webserver.V1
 {
@@ -46,7 +45,7 @@ namespace XG.Plugin.Webserver.V1
 
 		static bool LoggedIn(IRequest request)
 		{
-			return Auth.IsLoggedIn(HubAudience.CookieOf(request), WebHelper.PasswortHash);
+			return Auth.IsLoggedIn(HubAudience.CookieOf(request), WebState.Current.PasswortHash);
 		}
 	}
 

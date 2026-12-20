@@ -1,9 +1,9 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import React from 'react';
-import { MemoryRouter } from 'react-router-dom';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AppRoutes, createQueryClient } from 'App/App';
+import { createQueryClient, ROUTES } from 'App/App';
 import { resetOptionsStores } from 'Helpers/Hooks/useOptionsStore';
 import { resetPage } from 'Helpers/Hooks/usePage';
 import { formatSpeed, percent } from 'Utilities/Number/format';
@@ -32,9 +32,7 @@ function mockApi(handler: Handler) {
 function renderAt(path: string) {
   return render(
     <QueryClientProvider client={createQueryClient()}>
-      <MemoryRouter initialEntries={[path]}>
-        <AppRoutes />
-      </MemoryRouter>
+      <RouterProvider router={createMemoryRouter(ROUTES, { initialEntries: [path] })} />
     </QueryClientProvider>
   );
 }
@@ -570,120 +568,293 @@ const config = {
   useWebserver: true, webserverPort: 5556, maxDownloads: 3,
 };
 
+const configApi = (method: string, path: string, body?: unknown) => {
+  if (path === '/config' && method === 'GET') return config;
+  if (path === '/config' && method === 'PUT') return { ...config, ...(body as object) };
+  if (path === '/files') return [];
+  return undefined;
+};
+
+const bodies = (fetchMock: ReturnType<typeof mockApi>, route: string, method: string) =>
+  fetchMock.mock.calls
+    .filter(([url, init]) => url === `/api/v1${route}` && init?.method === method)
+    .map(([, init]) => JSON.parse(String(init?.body)));
+
 describe('GeneralSettingsPage', () => {
+  const save = () => (screen.queryByTitle('Save Changes') ?? screen.getByTitle('No Changes')) as HTMLButtonElement;
+
   it('shows the settings and sends only what changed', async () => {
-    const fetchMock = mockApi((method, path, body) => {
-      if (path === '/config' && method === 'GET') return config;
-      if (path === '/config' && method === 'PUT') return { ...config, ...(body as object) };
-      return undefined;
-    });
+    const fetchMock = mockApi(configApi);
     renderAt('/settings/general');
     const nick = (await screen.findByLabelText('Nick')) as HTMLInputElement;
     expect(nick.value).toBe('xg-example');
-    expect(screen.getByText('Set. Leave it empty to keep it.')).toBeTruthy();
-    expect((screen.getByLabelText('NickServ password') as HTMLInputElement).value).toBe('');
+    expect(screen.getByText('Set; leave it empty to keep it')).toBeTruthy();
+    expect((screen.getByLabelText('NickServ Password') as HTMLInputElement).value).toBe('');
     expect(screen.getByText('/usr/bin/unrar x %FILE%')).toBeTruthy();
     expect(screen.queryByLabelText('Use Elasticsearch')).toBeNull();
+    // the download folder is read at start only
+    expect(screen.getAllByText('Requires restart to take effect')).toHaveLength(1);
+    expect(save().textContent).toBe('No Changes');
+    expect(save().disabled).toBe(true);
 
-    fireEvent.change(screen.getByLabelText('Downloads at once'), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText('Maximum Downloads'), { target: { value: '5' } });
+    expect(save().textContent).toBe('Save Changes');
     fireEvent.change(nick, { target: { value: 'xg example' } });
-    expect(screen.getByText('Required, without spaces')).toBeTruthy();
-    expect((screen.getByText('Save').closest('button') as HTMLButtonElement).disabled).toBe(true);
+    // the error under the input, and nothing is sent while it is there
+    const error = screen.getByText('Required, without spaces');
+    expect(nick.compareDocumentPosition(error) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(save().disabled).toBe(true);
 
     fireEvent.change(nick, { target: { value: 'xg-example' } });
-    fireEvent.click(screen.getByText('Save'));
-    await vi.waitFor(() => {
-      const put = fetchMock.mock.calls.find(([url, init]) => url === '/api/v1/config' && init?.method === 'PUT');
-      expect(JSON.parse(String(put?.[1]?.body))).toEqual({ maxDownloads: 5 });
-    });
-    expect(await screen.findByText('Saved.')).toBeTruthy();
+    fireEvent.click(save());
+    await vi.waitFor(() => expect(bodies(fetchMock, '/config', 'PUT')).toEqual([{ maxDownloads: 5 }]));
+    // saved: nothing pending, and no message about it
+    await vi.waitFor(() => expect(save().textContent).toBe('No Changes'));
+    expect(screen.queryByText('Saved.')).toBeNull();
+  });
+
+  it('shows the advanced settings only when asked', async () => {
+    mockApi(configApi);
+    renderAt('/settings/general');
+    await screen.findByLabelText('Nick');
+    expect(screen.queryByLabelText('Temporary Folder')).toBeNull();
+    expect(screen.queryByLabelText('Port Number')).toBeNull();
+    expect(screen.queryByText('Web Server')).toBeNull();
+
+    fireEvent.click(screen.getByTitle('Hidden, click to show'));
+    expect((screen.getByLabelText('Temporary Folder') as HTMLInputElement).value).toBe('/config/temp/');
+    expect((screen.getByLabelText('Port Number') as HTMLInputElement).value).toBe('5556');
+    expect(screen.getByLabelText('NickServ Email')).toBeTruthy();
+    expect(screen.getAllByText('Requires restart to take effect')).toHaveLength(3);
+    expect(screen.getByText('Hide Advanced')).toBeTruthy();
+    // and the choice is kept for the next visit
+    expect(window.localStorage.getItem('xdccgetarr_advanced_settings')).toContain('"showAdvancedSettings":true');
+  });
+
+  it('saves with Ctrl+S, in a field too', async () => {
+    const fetchMock = mockApi(configApi);
+    renderAt('/settings/general');
+    const folder = await screen.findByLabelText('Download Folder');
+    // nothing to save: the browser's own Ctrl+S is still kept from the page
+    expect(fireEvent.keyDown(folder, { key: 's', ctrlKey: true })).toBe(false);
+    expect(bodies(fetchMock, '/config', 'PUT')).toHaveLength(0);
+
+    fireEvent.change(folder, { target: { value: '/downloads/xdcc/' } });
+    fireEvent.keyDown(folder, { key: 's', metaKey: true });
+    await vi.waitFor(() => expect(bodies(fetchMock, '/config', 'PUT')).toEqual([{ readyPath: '/downloads/xdcc/' }]));
+  });
+
+  it('asks before leaving unsaved changes', async () => {
+    mockApi(configApi);
+    renderAt('/settings/general');
+    fireEvent.change(await screen.findByLabelText('Nick'), { target: { value: 'xg-other' } });
+    // the browser asks before a reload or closing the tab
+    const unload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+
+    fireEvent.click(screen.getByText('Queue'));
+    let dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Unsaved Changes')).toBeTruthy();
+    expect(within(dialog).getByText('You have unsaved changes, are you sure you want to leave this page?')).toBeTruthy();
+    fireEvent.click(within(dialog).getByText('Stay and review changes'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect((screen.getByLabelText('Nick') as HTMLInputElement).value).toBe('xg-other');
+
+    fireEvent.click(screen.getByText('Queue'));
+    dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByText('Discard changes and leave'));
+    expect(await screen.findByText('Queue is empty')).toBeTruthy();
+  });
+
+  it('shows a failed save at the top', async () => {
+    mockApi((method, path, body) => (method === 'PUT' ? undefined : configApi(method, path, body)));
+    renderAt('/settings/general');
+    fireEvent.change(await screen.findByLabelText('Nick'), { target: { value: 'xg-other' } });
+    fireEvent.click(screen.getByTitle('Save Changes'));
+    expect(await screen.findByText('Unable to save General settings: not found')).toBeTruthy();
+    // the change is still there to try again
+    expect(save().textContent).toBe('Save Changes');
+  });
+
+  it('says so when the settings do not load', async () => {
+    mockApi(() => undefined);
+    renderAt('/settings/general');
+    expect(await screen.findByText('Unable to load General settings')).toBeTruthy();
+  });
+});
+
+describe('Settings', () => {
+  it('links to every settings page', async () => {
+    mockApi(() => undefined);
+    renderAt('/settings');
+    const main = await screen.findByRole('main');
+    expect(within(main).getByText('General').closest('a')?.getAttribute('href')).toBe('/settings/general');
+    expect(within(main).getByText('API Keys').closest('a')?.getAttribute('href')).toBe('/settings/apikeys');
   });
 });
 
 describe('ApiKeysPage', () => {
   const apiKeys = [
-    { id: 'k1', name: 'Prowlarr', key: '3f2b8c1e-5d4a-4c7b-9e1f-0a6d2b7c8e91', enabled: true, successCount: 12, errorCount: 3 },
+    { id: 'k1', name: 'Prowlarr', key: '3f2b8c1e-5d4a-4c7b-9e1f-0a6d2b7c8e91', enabled: true, successCount: 12, errorCount: 1 },
     { id: 'k2', name: 'Sonarr', key: 'c4e7a1b2-9d8f-4e6c-a5b3-f1e2d3c4b5a6', enabled: false, successCount: 0, errorCount: 0 },
   ];
+  // no request names a key in its URL: proxies log URLs
+  const noKeyInUrls = (fetchMock: ReturnType<typeof mockApi>) =>
+    expect(fetchMock.mock.calls.some(([url]) => apiKeys.some((k) => String(url).includes(k.key)))).toBe(false);
 
-  it('lists the keys and enables one', async () => {
-    const fetchMock = mockApi((method, path, body) => {
-      if (path === '/apikeys' && method === 'GET') return apiKeys;
-      if (path === '/apikeys/k2' && method === 'PUT') return { ...apiKeys[1], ...(body as object) };
-      return undefined;
-    });
+  it('shows a card per key, without the key', async () => {
+    mockApi((method, path) => (path === '/apikeys' && method === 'GET' ? apiKeys : undefined));
     renderAt('/settings/apikeys');
-    expect(await screen.findByText('Prowlarr')).toBeTruthy();
-    expect(screen.getByText('3f2b8c1e-5d4a-4c7b-9e1f-0a6d2b7c8e91')).toBeTruthy();
-    expect(screen.getByText('12')).toBeTruthy();
-
-    fireEvent.click(screen.getByTitle('Disabled: click to enable'));
-    await vi.waitFor(() => {
-      const put = fetchMock.mock.calls.find(([url, init]) => url === '/api/v1/apikeys/k2' && init?.method === 'PUT');
-      expect(JSON.parse(String(put?.[1]?.body))).toEqual({ enabled: true });
-      // no request names a key in its URL: proxies log URLs
-      expect(fetchMock.mock.calls.some(([url]) => apiKeys.some((k) => String(url).includes(k.key)))).toBe(false);
-    });
+    const card = (await screen.findByLabelText('Edit API Key, Prowlarr')).parentElement as HTMLElement;
+    expect([...card.querySelectorAll('span')].map((span) => span.textContent)).toEqual(
+      expect.arrayContaining(['Enabled', '12 successes', '1 error'])
+    );
+    expect(within(screen.getByLabelText('Edit API Key, Sonarr').parentElement as HTMLElement).getByText('Disabled')).toBeTruthy();
+    expect(screen.queryByText(apiKeys[0].key)).toBeNull();
+    expect(screen.getByLabelText('Add API Key')).toBeTruthy();
   });
 
-  it('adds a key by name', async () => {
+  it('opens a key, copies it and enables it', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+
+    try {
+      const fetchMock = mockApi((method, path, body) => {
+        if (path === '/apikeys' && method === 'GET') return apiKeys;
+        if (path === '/apikeys/k2' && method === 'PUT') return { ...apiKeys[1], ...(body as object) };
+        return undefined;
+      });
+      renderAt('/settings/apikeys');
+      fireEvent.click(await screen.findByLabelText('Edit API Key, Sonarr'));
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText('Edit API Key')).toBeTruthy();
+      const key = within(dialog).getByLabelText('API Key') as HTMLInputElement;
+      expect(key.value).toBe(apiKeys[1].key);
+      expect(key.readOnly).toBe(true);
+      expect((within(dialog).getByLabelText('Name') as HTMLInputElement).readOnly).toBe(true);
+
+      fireEvent.click(within(dialog).getByTitle('Copy to Clipboard'));
+      await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(apiKeys[1].key));
+      expect(await within(dialog).findByText('Copied to clipboard')).toBeTruthy();
+
+      fireEvent.click(within(dialog).getByLabelText('Enable'));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+      await vi.waitFor(() => expect(bodies(fetchMock, '/apikeys/k2', 'PUT')).toEqual([{ enabled: true }]));
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      noKeyInUrls(fetchMock);
+    } finally {
+      delete (navigator as { clipboard?: unknown }).clipboard;
+    }
+  });
+
+  it('adds a key by name, enabled when asked', async () => {
     const fetchMock = mockApi((method, path) => {
       if (path === '/apikeys' && method === 'GET') return apiKeys;
-      if (path === '/apikeys' && method === 'POST') return { ...apiKeys[0], id: 'k3', name: 'Radarr' };
+      if (path === '/apikeys' && method === 'POST') return { ...apiKeys[1], id: 'k3', name: 'Radarr' };
+      if (path === '/apikeys/k3' && method === 'PUT') return { ...apiKeys[1], id: 'k3', name: 'Radarr', enabled: true };
       return undefined;
     });
     renderAt('/settings/apikeys');
-    fireEvent.change(await screen.findByLabelText('Name of the new key'), { target: { value: ' Radarr ' } });
-    fireEvent.click(screen.getByText('Add'));
-    await vi.waitFor(() => {
-      const post = fetchMock.mock.calls.find(([url, init]) => url === '/api/v1/apikeys' && init?.method === 'POST');
-      expect(JSON.parse(String(post?.[1]?.body))).toEqual({ name: 'Radarr' });
-    });
+    fireEvent.click(await screen.findByLabelText('Add API Key'));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Add API Key')).toBeTruthy();
+    // a new key has no key to show yet
+    expect(within(dialog).queryByLabelText('API Key')).toBeNull();
+    const saveButton = within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+    expect(saveButton.disabled).toBe(true);
+
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: ' Radarr ' } });
+    fireEvent.click(within(dialog).getByLabelText('Enable'));
+    fireEvent.click(saveButton);
+    await vi.waitFor(() => expect(bodies(fetchMock, '/apikeys/k3', 'PUT')).toEqual([{ enabled: true }]));
+    expect(bodies(fetchMock, '/apikeys', 'POST')).toEqual([{ name: 'Radarr' }]);
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('deletes a key after the modal warns what stops working', async () => {
+  it('shows why a key could not be added, in its modal', async () => {
+    mockApi((method, path) => (path === '/apikeys' && method === 'GET' ? apiKeys : undefined));
+    renderAt('/settings/apikeys');
+    fireEvent.click(await screen.findByLabelText('Add API Key'));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Radarr' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByText('not found')).toBeTruthy();
+  });
+
+  it('deletes a key from its modal after the warning', async () => {
     const fetchMock = mockApi((method, path) => {
       if (path === '/apikeys' && method === 'GET') return apiKeys;
       if (path === '/apikeys/k1' && method === 'DELETE') return {};
       return undefined;
     });
     renderAt('/settings/apikeys');
-    fireEvent.click((await screen.findAllByTitle('Delete'))[0]);
+    fireEvent.click(await screen.findByLabelText('Edit API Key, Prowlarr'));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Delete API Key')).toBeTruthy();
     expect(within(dialog).getByText(/'Prowlarr'\? What uses it can no longer log in\./)).toBeTruthy();
-    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+    expect(requests(fetchMock, '/apikeys', 'DELETE')).toHaveLength(0);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
     await vi.waitFor(() =>
-      expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/v1/apikeys/k1' && init?.method === 'DELETE')).toBe(true)
+      expect(requests(fetchMock, '/apikeys', 'DELETE').map((url) => url.pathname)).toEqual(['/api/v1/apikeys/k1'])
     );
+    noKeyInUrls(fetchMock);
   });
 });
 
 const server = { guid: 's1', name: 'irc.example.org', port: 6667, enabled: true, connected: true, channelCount: 2 };
 
 describe('NetworksPage', () => {
-  it('adds a server and shows the network definitions', async () => {
-    const fetchMock = mockApi((method, path) => {
-      if (path === '/servers' && method === 'GET') return [server];
-      if (path === '/servers' && method === 'POST') return { ...server, guid: 's2', name: 'ircs://irc.example.net', port: 6697 };
+  it('shows a card per server, linking to its channels, and the network definitions', async () => {
+    mockApi((method, path) => {
+      if (path === '/servers' && method === 'GET') {
+        return [server, { ...server, guid: 's2', name: 'irc.example.net', connected: false, errorCode: 'connectionRefused', channelCount: 1 }];
+      }
       if (path === '/networks') {
         return [{ id: 'example', file: 'example.json', name: 'Example', host: 'irc.example.org', port: 6697, tls: true, channels: ['#example', '#example-film'], xdccEu: true, search: false, hasNickServPassword: false }];
       }
       return undefined;
     });
     renderAt('/networks');
-    expect((await screen.findByText('irc.example.org')).closest('a')?.getAttribute('href')).toBe('/networks/s1');
+    const link = await screen.findByLabelText('Channels of irc.example.org');
+    expect(link.getAttribute('href')).toBe('/networks/s1');
+    const card = link.parentElement as HTMLElement;
+    expect([...card.querySelectorAll('span')].map((span) => span.textContent)).toEqual(
+      expect.arrayContaining(['Enabled', 'Connected', 'Port 6667', '2 channels'])
+    );
+    expect(within(screen.getByLabelText('Channels of irc.example.net').parentElement as HTMLElement).getByText('Not connected: connectionRefused')).toBeTruthy();
+    expect(screen.getByText('1 channel')).toBeTruthy();
+
     expect(await screen.findByText('Example')).toBeTruthy();
+    expect(screen.getByText('Network Definitions')).toBeTruthy();
     expect(screen.getByText('#example #example-film')).toBeTruthy();
     expect(screen.getByText(/NickServ password: not set/)).toBeTruthy();
+  });
 
-    fireEvent.change(screen.getByLabelText('Server of the new network'), { target: { value: 'ircs://irc.example.net' } });
-    fireEvent.click(screen.getByText('Add server'));
-    await vi.waitFor(() => {
-      const post = fetchMock.mock.calls.find(([url, init]) => url === '/api/v1/servers' && init?.method === 'POST');
-      expect(JSON.parse(String(post?.[1]?.body))).toEqual({ name: 'ircs://irc.example.net' });
+  it('adds a server from its modal', async () => {
+    const fetchMock = mockApi((method, path) => {
+      if (path === '/servers' && method === 'GET') return [server];
+      if (path === '/servers' && method === 'POST') return { ...server, guid: 's2', name: 'ircs://irc.example.net', port: 6697 };
+      return undefined;
     });
+    renderAt('/networks');
+    fireEvent.click(await screen.findByLabelText('Add Server'));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Add Server')).toBeTruthy();
+    const saveButton = within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+
+    fireEvent.change(within(dialog).getByLabelText('Server'), { target: { value: 'ircs://irc.example.net' } });
+    const port = within(dialog).getByLabelText('Port') as HTMLInputElement;
+    expect(port.placeholder).toBe('6697');
+    fireEvent.change(port, { target: { value: '70000' } });
+    expect(within(dialog).getByText('A whole number from 1 to 65535')).toBeTruthy();
+    expect(saveButton.disabled).toBe(true);
+
+    fireEvent.change(port, { target: { value: '' } });
+    fireEvent.click(saveButton);
+    await vi.waitFor(() => expect(bodies(fetchMock, '/servers', 'POST')).toEqual([{ name: 'ircs://irc.example.net' }]));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 });
 
@@ -692,48 +863,82 @@ describe('ChannelsPage', () => {
     { guid: 'c1', serverGuid: 's1', name: '#example', enabled: true, connected: true, userCount: 214, topic: 'Welcome to #example', errorCode: null, botCount: 31, askForVersion: false },
     { guid: 'c2', serverGuid: 's1', name: '#example-vip', enabled: true, connected: false, userCount: 0, topic: null, errorCode: 474, botCount: 0, askForVersion: false },
   ];
+  const channelsApi = (method: string, path: string, body?: unknown) => {
+    if (path === '/servers') return [server];
+    if (path === '/servers/s1' && method === 'PUT') return { ...server, ...(body as object) };
+    if (path === '/channels?server=s1') return channels;
+    if (path.startsWith('/channels/') && method === 'PUT') return { ...channels[0], ...(body as object) };
+    if (method === 'POST' || method === 'DELETE') return {};
+    if (path === '/networks') return [];
+    return undefined;
+  };
 
   it('lists the channels of a server and disables one', async () => {
-    const fetchMock = mockApi((method, path, body) => {
-      if (path === '/servers') return [server];
-      if (path === '/channels?server=s1') return channels;
-      if (path === '/channels/c1' && method === 'PUT') return { ...channels[0], ...(body as object) };
-      return undefined;
-    });
+    const fetchMock = mockApi(channelsApi);
     renderAt('/networks/s1');
     expect(await screen.findByText('#example')).toBeTruthy();
     expect(screen.getByText('214')).toBeTruthy();
     expect(screen.getByText('Welcome to #example')).toBeTruthy();
     expect(screen.getByTitle('Not joined: banned')).toBeTruthy();
+    expect(screen.getByText('Ask Versions')).toBeTruthy();
+    // the server in the heading, as Sonarr's pages name what they show; no back link
+    expect(screen.getByText('irc.example.org:6667', { exact: false })).toBeTruthy();
+    expect(screen.queryByText('All servers')).toBeNull();
 
     fireEvent.click(screen.getAllByTitle('Enabled: click to disable')[0]);
-    await vi.waitFor(() => {
-      const put = fetchMock.mock.calls.find(([url, init]) => url === '/api/v1/channels/c1' && init?.method === 'PUT');
-      expect(JSON.parse(String(put?.[1]?.body))).toEqual({ enabled: false });
-    });
+    await vi.waitFor(() => expect(bodies(fetchMock, '/channels/c1', 'PUT')).toEqual([{ enabled: false }]));
+  });
+
+  it('adds a channel from the dashed row', async () => {
+    const fetchMock = mockApi(channelsApi);
+    renderAt('/networks/s1');
+    await screen.findByText('#example');
+    fireEvent.click(screen.getByText('Add Channel'));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('irc.example.org')).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText('Channel'), { target: { value: ' #example-new ' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() =>
+      expect(bodies(fetchMock, '/channels', 'POST')).toEqual([{ serverGuid: 's1', name: '#example-new' }])
+    );
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('deletes a channel only when confirmed', async () => {
-    const fetchMock = mockApi((method, path) => {
-      if (path === '/servers') return [server];
-      if (path === '/channels?server=s1') return channels;
-      if (path === '/channels/c2' && method === 'DELETE') return {};
-      return undefined;
-    });
+    const fetchMock = mockApi(channelsApi);
     renderAt('/networks/s1');
-    // the server in the heading, as Sonarr's pages name what they show
-    expect(await screen.findByText('irc.example.org:6667', { exact: false })).toBeTruthy();
-    fireEvent.click((await screen.findAllByTitle('Delete'))[1]);
+    fireEvent.click((await screen.findAllByTitle('Delete Channel'))[1]);
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Delete Channel')).toBeTruthy();
     expect(within(dialog).getByText("Are you sure you want to leave and delete the channel '#example-vip'?")).toBeTruthy();
     fireEvent.click(within(dialog).getByText('Cancel'));
-    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+    expect(requests(fetchMock, '/channels', 'DELETE')).toHaveLength(0);
 
-    fireEvent.click(screen.getAllByTitle('Delete')[1]);
+    fireEvent.click(screen.getAllByTitle('Delete Channel')[1]);
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
     await vi.waitFor(() =>
-      expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/v1/channels/c2' && init?.method === 'DELETE')).toBe(true)
+      expect(requests(fetchMock, '/channels', 'DELETE').map((url) => url.pathname)).toEqual(['/api/v1/channels/c2'])
     );
+  });
+
+  it('disables the server and deletes it from the toolbar', async () => {
+    const fetchMock = mockApi(channelsApi);
+    renderAt('/networks/s1');
+    await screen.findByText('#example');
+
+    fireEvent.click(screen.getByTitle('Disable Server'));
+    await vi.waitFor(() => expect(bodies(fetchMock, '/servers/s1', 'PUT')).toEqual([{ enabled: false }]));
+
+    fireEvent.click(screen.getByTitle('Delete'));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Delete Server')).toBeTruthy();
+    expect(within(dialog).getByText("Are you sure you want to delete the server 'irc.example.org' and its channels?")).toBeTruthy();
+    expect(requests(fetchMock, '/servers', 'DELETE')).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await vi.waitFor(() =>
+      expect(requests(fetchMock, '/servers', 'DELETE').map((url) => url.pathname)).toEqual(['/api/v1/servers/s1'])
+    );
+    // back to the servers
+    expect(await screen.findByText('Servers')).toBeTruthy();
   });
 });

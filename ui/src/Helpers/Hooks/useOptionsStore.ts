@@ -82,6 +82,10 @@ export const createOptionsStore = <T extends TSettings>(
     return useSyncExternalStore(subscribe, () => current);
   };
 
+  const getOptions = () => {
+    return current;
+  };
+
   const setOptions = (options: Partial<T>) => {
     if ('sortKey' in options || 'sortDirection' in options) {
       throw new Error('Use setSort to set sortKey and sortDirection');
@@ -113,6 +117,7 @@ export const createOptionsStore = <T extends TSettings>(
 
   return {
     useOptions,
+    getOptions,
     setOptions,
     setOption,
     setSort,

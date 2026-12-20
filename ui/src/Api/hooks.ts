@@ -312,12 +312,20 @@ export function useApiKeys() {
   });
 }
 
+// A new key starts disabled: enabled right after, when asked to
 export function useAddApiKey() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (name: string) => api<ApiKey>('POST', '/apikeys', { name }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['apikeys'] }),
+    mutationFn: async ({ name, enabled }: { name: string; enabled: boolean }) => {
+      const apiKey = await api<ApiKey>('POST', '/apikeys', { name });
+
+      return enabled
+        ? api<ApiKey>('PUT', `/apikeys/${encodeURIComponent(apiKey.id)}`, { enabled: true })
+        : apiKey;
+    },
+    // also when only the enabling failed: the key is there
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['apikeys'] }),
   });
 }
 

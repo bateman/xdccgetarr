@@ -23,8 +23,10 @@ come from the frontend of [Sonarr](https://github.com/Sonarr/Sonarr)
 (`frontend/src`, branch `develop`, commit
 `5c6c271fdabaf3f6dda17511672f1f2ad7596ec5`), as do `src/App/ModelBase.ts`,
 the Activity files named as Sonarr's (`RemoveQueueItemModal`,
-`HistoryEventTypeCell`, `HistoryDetails`, `HistoryDetailsModal`) and
-`postcss.config.cjs`.
+`HistoryEventTypeCell`, `HistoryDetails`, `HistoryDetailsModal`), the
+Settings files named as Sonarr's (`Settings`, `SettingsPage`,
+`SettingsSaveItems`, `useSettingsSave`, `AdvancedSettingsButton`,
+`advancedSettingsStore`, `Settings.module.css`) and `postcss.config.cjs`.
 
 > Copyright (C) 2014-2017 Mark McDowall, Keivan Beigi, Taloth Saldono and
 > contributors; 2010-2014 Mark McDowall, Keivan Beigi and contributors.

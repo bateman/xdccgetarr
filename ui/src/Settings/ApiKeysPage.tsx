@@ -1,172 +1,112 @@
-import React, { FormEvent, useRef, useState } from 'react';
-import { useAddApiKey, useApiKeys, useDeleteApiKey, useSetApiKeyEnabled } from 'Api/hooks';
+import React, { useState } from 'react';
+import { useApiKeys, useDeleteApiKey } from 'Api/hooks';
 import { ApiKey } from 'Api/types';
 import Alert from 'Components/Alert';
-import Button from 'Components/Link/Button';
-import IconButton from 'Components/Link/IconButton';
-import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import ConfirmModal from 'Components/Modal/ConfirmModal';
-import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
 import PageHeading from 'Components/Page/PageHeading';
-import Column from 'Components/Table/Column';
-import Table from 'Components/Table/Table';
-import TableBody from 'Components/Table/TableBody';
-import TableRow from 'Components/Table/TableRow';
-import TableRowCell from 'Components/Table/Cells/TableRowCell';
-import { icons, kinds } from 'Helpers/Props';
+import PageSectionContent from 'Components/Page/PageSectionContent';
+import SectionHeading from 'Components/SectionHeading';
+import AddCard from 'Components/SettingsCard/AddCard';
+import SettingsCard from 'Components/SettingsCard/SettingsCard';
+import settingsCardStyles from 'Components/SettingsCard/SettingsCard.module.css';
+import SettingsCardStatus from 'Components/SettingsCard/SettingsCardStatus';
+import { kinds } from 'Helpers/Props';
+import translate from 'Utilities/String/translate';
+import EditApiKeyModal from './EditApiKeyModal';
+import SettingsPage from './SettingsPage';
 import styles from './Settings.module.css';
 
-const columns: Column[] = [
-  { name: 'name', label: 'Name', isVisible: true },
-  { name: 'key', label: 'API key', isVisible: true },
-  { name: 'successCount', label: 'Successes', isVisible: true },
-  { name: 'errorCount', label: 'Errors', isVisible: true },
-  { name: 'actions', label: '', isVisible: true },
-];
-
-// The clipboard API needs https or localhost; XG on the LAN is plain http, where
-// copying the selected text still works
-async function copyText(text: string, element: HTMLElement | null) {
-  if (navigator.clipboard && window.isSecureContext) {
-    await navigator.clipboard.writeText(text);
-    return true;
-  }
-
-  if (!element) {
-    return false;
-  }
-
-  const range = document.createRange();
-  range.selectNodeContents(element);
-  window.getSelection()?.removeAllRanges();
-  window.getSelection()?.addRange(range);
-
-  return document.execCommand('copy');
+function count(n: number, one: string, many: string) {
+  return `${n} ${n === 1 ? one : many}`;
 }
 
-function KeyCell({ apiKey }: { apiKey: ApiKey }) {
-  const codeRef = useRef<HTMLElement>(null);
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = () =>
-    copyText(apiKey.key, codeRef.current)
-      .then((done) => {
-        setCopied(done);
-        window.setTimeout(() => setCopied(false), 2000);
-      })
-      .catch(() => setCopied(false));
+// A key as a connection card of Sonarr's Settings › Connect: it opens its modal,
+// and the delete there asks first
+function ApiKeyCard({ apiKey }: { apiKey: ApiKey }) {
+  const remove = useDeleteApiKey();
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
   return (
-    <span className={styles.key}>
-      <code ref={codeRef} className={styles.code}>
-        {apiKey.key}
-      </code>
-      <IconButton
-        name={copied ? icons.CHECK : icons.CLIPBOARD}
-        title={copied ? 'Copied' : 'Copy the key'}
-        onPress={handleCopy}
+    <SettingsCard
+      name={apiKey.name}
+      aria-label={`Edit API Key, ${apiKey.name}`}
+      onPress={() => setIsEditModalOpen(true)}
+    >
+      <SettingsCardStatus
+        dot={apiKey.enabled ? 'active' : 'muted'}
+        segments={[
+          translate(apiKey.enabled ? 'Enabled' : 'Disabled'),
+          count(apiKey.successCount, 'success', 'successes'),
+          count(apiKey.errorCount, 'error', 'errors'),
+        ]}
       />
-    </span>
+
+      {remove.error ? <Alert kind={kinds.DANGER}>Unable to delete the API key: {remove.error.message}</Alert> : null}
+
+      <EditApiKeyModal
+        isOpen={isEditModalOpen}
+        apiKey={apiKey}
+        onModalClose={() => setIsEditModalOpen(false)}
+        onDeleteApiKeyPress={() => {
+          setIsEditModalOpen(false);
+          setIsDeleteModalOpen(true);
+        }}
+      />
+
+      <ConfirmModal
+        isOpen={isDeleteModalOpen}
+        kind={kinds.DANGER}
+        title="Delete API Key"
+        message={`Are you sure you want to delete the API key '${apiKey.name}'? What uses it can no longer log in.`}
+        confirmLabel={translate('Delete')}
+        onConfirm={() => {
+          setIsDeleteModalOpen(false);
+          remove.mutate(apiKey.id);
+        }}
+        onCancel={() => setIsDeleteModalOpen(false)}
+      />
+    </SettingsCard>
   );
 }
 
 function ApiKeysPage() {
-  const { data, isLoading, error } = useApiKeys();
-  const add = useAddApiKey();
-  const setEnabled = useSetApiKeyEnabled();
-  const remove = useDeleteApiKey();
-  const [name, setName] = useState('');
-  const [toDelete, setToDelete] = useState<ApiKey | null>(null);
-
-  const handleAdd = (event: FormEvent) => {
-    event.preventDefault();
-
-    if (name.trim()) {
-      add.mutate(name.trim(), { onSuccess: () => setName('') });
-    }
-  };
-
-  const changeError = add.error ?? setEnabled.error ?? remove.error;
+  const { data, isFetching, isFetched, error } = useApiKeys();
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
   return (
-    <PageContent title="API Keys">
+    <SettingsPage title="API Keys" showSave={false}>
       <PageContentBody>
-        <PageHeading scope="Settings" title="API Keys" />
+        <div className={styles.section}>
+          <PageHeading scope="Settings" title="API Keys" />
 
-        <div className={styles.hint}>
-          Prowlarr, Sonarr and Radarr log in to XG with a key. A new key starts disabled: enable it
-          first.
+          <div className={styles.pageSection}>
+            <SectionHeading
+              title="API Keys"
+              description="Prowlarr, Sonarr and Radarr log in to XG with a key. A new key starts disabled: enable it first."
+            />
+
+            <PageSectionContent
+              errorMessage="Unable to load API keys"
+              error={error}
+              isFetching={isFetching}
+              isPopulated={isFetched}
+            >
+              <div className={settingsCardStyles.grid}>
+                {(data ?? []).map((apiKey) => (
+                  <ApiKeyCard key={apiKey.id} apiKey={apiKey} />
+                ))}
+
+                <AddCard label="Add API Key" onPress={() => setIsAddModalOpen(true)} />
+              </div>
+
+              <EditApiKeyModal isOpen={isAddModalOpen} onModalClose={() => setIsAddModalOpen(false)} />
+            </PageSectionContent>
+          </div>
         </div>
-        <form className={styles.addForm} onSubmit={handleAdd}>
-          <input
-            className={styles.addInput}
-            type="text"
-            placeholder="Name, e.g. Prowlarr"
-            aria-label="Name of the new key"
-            maxLength={100}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-          <Button kind={kinds.PRIMARY} type="submit" isDisabled={!name.trim() || add.isPending}>
-            Add
-          </Button>
-        </form>
-
-        {isLoading ? <LoadingIndicator /> : null}
-        {error ? <Alert kind={kinds.DANGER}>Could not load the API keys: {error.message}</Alert> : null}
-        {changeError ? (
-          <Alert kind={kinds.DANGER}>Could not change the API keys: {changeError.message}</Alert>
-        ) : null}
-        {data && data.length === 0 ? <div className={styles.muted}>No API key yet.</div> : null}
-        {data && data.length > 0 ? (
-          <Table columns={columns}>
-            <TableBody>
-              {data.map((apiKey) => (
-                <TableRow key={apiKey.id}>
-                  <TableRowCell data-cell="name">{apiKey.name}</TableRowCell>
-                  <TableRowCell data-cell="wide">
-                    <KeyCell apiKey={apiKey} />
-                  </TableRowCell>
-                  <TableRowCell data-label="Successes">{apiKey.successCount}</TableRowCell>
-                  <TableRowCell data-label="Errors">{apiKey.errorCount}</TableRowCell>
-                  <TableRowCell data-cell="actions">
-                    <IconButton
-                      name={apiKey.enabled ? icons.CHECK_SQUARE : icons.SQUARE}
-                      title={apiKey.enabled ? 'Enabled: click to disable' : 'Disabled: click to enable'}
-                      isDisabled={setEnabled.isPending}
-                      onPress={() => setEnabled.mutate({ id: apiKey.id, enabled: !apiKey.enabled })}
-                    />
-                    <IconButton
-                      name={icons.DELETE}
-                      title="Delete"
-                      isDisabled={remove.isPending}
-                      onPress={() => setToDelete(apiKey)}
-                    />
-                  </TableRowCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        ) : null}
       </PageContentBody>
-
-      <ConfirmModal
-        isOpen={!!toDelete}
-        kind={kinds.DANGER}
-        title="Delete API Key"
-        message={`Are you sure you want to delete the API key '${toDelete?.name ?? ''}'? What uses it can no longer log in.`}
-        confirmLabel="Delete"
-        onConfirm={() => {
-          if (toDelete) {
-            remove.mutate(toDelete.id);
-          }
-
-          setToDelete(null);
-        }}
-        onCancel={() => setToDelete(null)}
-      />
-    </PageContent>
+    </SettingsPage>
   );
 }
 

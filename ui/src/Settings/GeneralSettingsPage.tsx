@@ -1,4 +1,4 @@
-import React, { FormEvent, ReactNode, useEffect, useState } from 'react';
+import React, { ReactNode, useCallback, useState } from 'react';
 import { useConfig, useSaveConfig } from 'Api/hooks';
 import { ConfigUpdate, FileHandler, FileHandlerProcess, XgConfig } from 'Api/types';
 import Alert from 'Components/Alert';
@@ -9,15 +9,14 @@ import FormLabel from 'Components/Form/FormLabel';
 import FormRow from 'Components/Form/FormRow';
 import PasswordInput from 'Components/Form/PasswordInput';
 import TextInput from 'Components/Form/TextInput';
-import Button from 'Components/Link/Button';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
-import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
 import PageHeading from 'Components/Page/PageHeading';
 import { kinds } from 'Helpers/Props';
+import translate from 'Utilities/String/translate';
+import { useShowAdvancedSettings } from './advancedSettingsStore';
+import SettingsPage from './SettingsPage';
 import styles from './Settings.module.css';
-
-const RESTART = 'XG uses it after a restart.';
 
 // The fields of the form. Left out on purpose: useWebserver (off, XG would start without
 // this interface and without the API of Prowlarr, Sonarr and Radarr).
@@ -96,21 +95,29 @@ interface SettingProps {
   name: string;
   label: string;
   help?: string;
-  warning?: string;
+  requiresRestart?: boolean;
+  isAdvanced?: boolean;
   error?: string;
   children: ReactNode;
 }
 
-function Setting({ name, label, help, warning, error, children }: SettingProps) {
+// A row as Sonarr's: label, help and warning on the left; the input, and its error under it, on the right
+function Setting({ name, label, help, requiresRestart, isAdvanced, error, children }: SettingProps) {
+  const showAdvancedSettings = useShowAdvancedSettings();
+
   return (
-    <FormRow>
+    <FormRow advancedSettings={showAdvancedSettings} isAdvanced={isAdvanced}>
       <FormLabel name={name} hasError={!!error}>
         {label}
       </FormLabel>
       <FormInputHelpText text={help} />
-      <FormInputHelpText text={warning} isWarning={true} />
-      <FormInputHelpText text={error} isError={true} />
-      <div>{children}</div>
+      {requiresRestart ? (
+        <FormInputHelpText text={translate('RestartRequiredHelpTextWarning')} isWarning={true} />
+      ) : null}
+      <div>
+        {children}
+        <FormInputHelpText text={error} isError={true} />
+      </div>
     </FormRow>
   );
 }
@@ -130,15 +137,15 @@ function processesOf(handler: FileHandler) {
 function FileHandlers({ handlers }: { handlers: FileHandler[] }) {
   return (
     <FieldSet
-      legend="File handlers"
+      legend="File Handlers"
       caption={
         <>
-          They run commands on every finished file whose name matches. Change them in{' '}
-          <a href="/">the old interface</a>.
+          Commands XG runs on every finished file whose name matches, changed in{' '}
+          <a href="/">the old interface</a>
         </>
       }
     >
-      {handlers.length === 0 ? <div className={styles.muted}>None.</div> : null}
+      {handlers.length === 0 ? <div className={styles.muted}>None</div> : null}
       {handlers.map((handler, index) => (
         <div key={index} className={styles.handler}>
           <div>
@@ -160,144 +167,169 @@ function FileHandlers({ handlers }: { handlers: FileHandler[] }) {
   );
 }
 
-function ConfigForm({ config }: { config: XgConfig }) {
-  const [draft, setDraft] = useState(() => draftOf(config));
-  // a fresh config (after a save, or changed in the old interface) replaces the draft: never save old values back
-  useEffect(() => setDraft(draftOf(config)), [config]);
+function GeneralSettingsPage() {
+  const { data: config, isFetching, isFetched, error } = useConfig();
   const save = useSaveConfig();
-  const { update, errors } = changesOf(config, draft);
-  const hasChanges = Object.keys(update).length > 0;
-  const hasErrors = Object.keys(errors).length > 0;
+  const showAdvancedSettings = useShowAdvancedSettings();
+  // what was typed, over the settings as XG has them (Sonarr's pending changes)
+  const [edits, setEdits] = useState<Partial<Draft>>({});
 
-  const change = ({ name, value }: { name: string; value: string | boolean }) => {
-    save.reset();
-    setDraft((d) => ({ ...d, [name]: value }));
-  };
+  const draft = config ? { ...draftOf(config), ...edits } : null;
+  const { update, errors } = config && draft ? changesOf(config, draft) : { update: {}, errors: {} };
+  const hasErrors = Object.keys(errors).length > 0;
+  const hasPendingChanges = Object.keys(update).length > 0 || hasErrors;
+  const { mutate, reset } = save;
+
+  const change = useCallback(
+    ({ name, value }: { name: string; value: string | boolean }) => {
+      reset();
+      setEdits((current) => ({ ...current, [name]: value }));
+    },
+    [reset]
+  );
+
+  const handleSavePress = useCallback(() => {
+    if (!hasErrors && Object.keys(update).length > 0) {
+      mutate(update, { onSuccess: () => setEdits({}) });
+    }
+  }, [hasErrors, update, mutate]);
 
   const text = (name: TextField | NumberField, type: 'text' | 'number' = 'text') => (
     <TextInput
       id={name}
       name={name}
       type={type}
-      value={draft[name]}
+      value={draft?.[name] ?? ''}
       hasError={!!errors[name]}
       onChange={change}
     />
   );
 
-  const handleSubmit = (event: FormEvent) => {
-    event.preventDefault();
-
-    if (hasChanges && !hasErrors) {
-      save.mutate(update);
-    }
-  };
-
   return (
-    <form onSubmit={handleSubmit} noValidate={true}>
-      <FieldSet legend="Downloads">
-        <Setting name="tempPath" label="Temporary folder" help={`Where the parts of the downloads are. ${RESTART}`}>
-          {text('tempPath')}
-        </Setting>
-        <Setting
-          name="readyPath"
-          label="Download folder"
-          help={`Where finished files go, for Sonarr and Radarr to import. ${RESTART}`}
-        >
-          {text('readyPath')}
-        </Setting>
-        <Setting
-          name="maxDownloadSpeedInKB"
-          label="Speed limit"
-          help="Of each download, in kB/s; 0 for none."
-          error={errors.maxDownloadSpeedInKB}
-        >
-          {text('maxDownloadSpeedInKB', 'number')}
-        </Setting>
-        <Setting name="maxDownloads" label="Downloads at once" help="0 for no limit." error={errors.maxDownloads}>
-          {text('maxDownloads', 'number')}
-        </Setting>
-      </FieldSet>
-
-      <FieldSet legend="IRC">
-        <Setting name="ircNick" label="Nick" help="XG's nick on every network." error={errors.ircNick}>
-          {text('ircNick')}
-        </Setting>
-        <Setting
-          name="ircPassword"
-          label="NickServ password"
-          help={
-            config.ircPasswordSet
-              ? 'Set. Leave it empty to keep it.'
-              : 'Not set. Networks that ask for one refuse the nick.'
-          }
-        >
-          <PasswordInput
-            id="ircPassword"
-            name="ircPassword"
-            type="password"
-            value={draft.ircPassword}
-            placeholder={config.ircPasswordSet ? 'Set' : 'Not set'}
-            onChange={change}
-          />
-        </Setting>
-        <Setting name="ircRegisterEmail" label="NickServ email" help="For registering the nick.">
-          {text('ircRegisterEmail')}
-        </Setting>
-        <Setting name="autoRegisterNickserv" label="Register the nick" help="When NickServ asks, with the password and email above.">
-          <CheckInput
-            id="autoRegisterNickserv"
-            name="autoRegisterNickserv"
-            value={draft.autoRegisterNickserv}
-            onChange={change}
-          />
-        </Setting>
-      </FieldSet>
-
-      <FieldSet
-        legend="Web server"
-        caption="The password of the web interface is changed in the old interface."
-      >
-        <Setting
-          name="webserverPort"
-          label="Port"
-          help={RESTART}
-          warning="The port the container publishes must change with it."
-          error={errors.webserverPort}
-        >
-          {text('webserverPort', 'number')}
-        </Setting>
-      </FieldSet>
-
-      <FileHandlers handlers={config.fileHandlers ?? []} />
-
-      {save.error ? <Alert kind={kinds.DANGER}>Could not save the settings: {save.error.message}</Alert> : null}
-      {save.isSuccess ? <Alert kind={kinds.SUCCESS}>Saved.</Alert> : null}
-      <div className={styles.buttons}>
-        <Button kind={kinds.PRIMARY} type="submit" isDisabled={!hasChanges || hasErrors || save.isPending}>
-          Save
-        </Button>
-        <Button isDisabled={(!hasChanges && !hasErrors) || save.isPending} onPress={() => setDraft(draftOf(config))}>
-          Undo the changes
-        </Button>
-      </div>
-    </form>
-  );
-}
-
-function GeneralSettingsPage() {
-  const { data, isLoading, error } = useConfig();
-
-  return (
-    <PageContent title="General Settings">
+    <SettingsPage
+      title={translate('GeneralSettings')}
+      hasPendingChanges={hasPendingChanges}
+      hasErrors={hasErrors}
+      isSaving={save.isPending}
+      onSavePress={handleSavePress}
+    >
       <PageContentBody>
-        <PageHeading scope="Settings" title="General" />
+        <div className={styles.section}>
+          <PageHeading scope="Settings" title="General" />
 
-        {isLoading ? <LoadingIndicator /> : null}
-        {error ? <Alert kind={kinds.DANGER}>Unable to load General settings</Alert> : null}
-        {data ? <ConfigForm config={data} /> : null}
+          {isFetching && !isFetched ? <LoadingIndicator /> : null}
+
+          {!isFetching && error ? (
+            <Alert kind={kinds.DANGER}>{translate('GeneralSettingsLoadError')}</Alert>
+          ) : null}
+
+          {save.error ? (
+            <Alert kind={kinds.DANGER}>Unable to save General settings: {save.error.message}</Alert>
+          ) : null}
+
+          {config && draft && !error ? (
+            <div id="generalSettings">
+              <FieldSet legend="Downloads" caption="Where XG keeps the downloads, and how many it fetches at once">
+                <Setting
+                  name="readyPath"
+                  label="Download Folder"
+                  help="Where finished files go, for Sonarr and Radarr to import"
+                  requiresRestart={true}
+                >
+                  {text('readyPath')}
+                </Setting>
+                <Setting
+                  name="tempPath"
+                  label="Temporary Folder"
+                  help="Where the parts of the downloads are until they are complete"
+                  requiresRestart={true}
+                  isAdvanced={true}
+                >
+                  {text('tempPath')}
+                </Setting>
+                <Setting
+                  name="maxDownloadSpeedInKB"
+                  label="Speed Limit"
+                  help="Of each download, in kB/s; 0 for none"
+                  error={errors.maxDownloadSpeedInKB}
+                >
+                  {text('maxDownloadSpeedInKB', 'number')}
+                </Setting>
+                <Setting
+                  name="maxDownloads"
+                  label="Maximum Downloads"
+                  help="Downloads at once; 0 for no limit"
+                  error={errors.maxDownloads}
+                >
+                  {text('maxDownloads', 'number')}
+                </Setting>
+              </FieldSet>
+
+              <FieldSet legend="IRC" caption="The nick XG uses on every network, and its NickServ registration">
+                <Setting name="ircNick" label="Nick" help="XG's nick on every network" error={errors.ircNick}>
+                  {text('ircNick')}
+                </Setting>
+                <Setting
+                  name="ircPassword"
+                  label="NickServ Password"
+                  help={
+                    config.ircPasswordSet
+                      ? 'Set; leave it empty to keep it'
+                      : 'Not set; networks that ask for one refuse the nick'
+                  }
+                >
+                  <PasswordInput
+                    id="ircPassword"
+                    name="ircPassword"
+                    type="password"
+                    value={draft.ircPassword}
+                    placeholder={config.ircPasswordSet ? 'Set' : 'Not set'}
+                    onChange={change}
+                  />
+                </Setting>
+                <Setting name="ircRegisterEmail" label="NickServ Email" help="For registering the nick" isAdvanced={true}>
+                  {text('ircRegisterEmail')}
+                </Setting>
+                <Setting
+                  name="autoRegisterNickserv"
+                  label="Register Nick"
+                  help="When NickServ asks, with the password and email above"
+                  isAdvanced={true}
+                >
+                  <CheckInput
+                    id="autoRegisterNickserv"
+                    name="autoRegisterNickserv"
+                    value={draft.autoRegisterNickserv}
+                    onChange={change}
+                  />
+                </Setting>
+              </FieldSet>
+
+              {/* only an advanced row: the section goes with it, as Sonarr's Updates */}
+              {showAdvancedSettings ? (
+                <FieldSet
+                  legend="Web Server"
+                  caption="The port of this interface and of the API; the password is changed in the old interface"
+                >
+                  <Setting
+                    name="webserverPort"
+                    label="Port Number"
+                    help="The port the container publishes must change with it"
+                    requiresRestart={true}
+                    isAdvanced={true}
+                    error={errors.webserverPort}
+                  >
+                    {text('webserverPort', 'number')}
+                  </Setting>
+                </FieldSet>
+              ) : null}
+
+              <FileHandlers handlers={config.fileHandlers ?? []} />
+            </div>
+          ) : null}
+        </div>
       </PageContentBody>
-    </PageContent>
+    </SettingsPage>
   );
 }
 

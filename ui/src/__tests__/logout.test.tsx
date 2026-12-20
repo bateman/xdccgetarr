@@ -1,9 +1,9 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
-import { MemoryRouter } from 'react-router-dom';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
-import { AppRoutes, createQueryClient } from 'App/App';
+import { createQueryClient, ROUTES } from 'App/App';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -29,9 +29,7 @@ it('shows the login page after logging out', async () => {
   );
   render(
     <QueryClientProvider client={createQueryClient()}>
-      <MemoryRouter initialEntries={['/system/status']}>
-        <AppRoutes />
-      </MemoryRouter>
+      <RouterProvider router={createMemoryRouter(ROUTES, { initialEntries: ['/system/status'] })} />
     </QueryClientProvider>
   );
   await screen.findByText('Uptime');

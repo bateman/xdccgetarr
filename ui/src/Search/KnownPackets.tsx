@@ -22,7 +22,7 @@ import styles from './SearchPage.module.css';
 
 const PAGE_SIZE = 50;
 
-// The sort keys /api/v1/packets accepts (ApiV1Module.SortKeys); any other is a 400
+// The sort keys /api/v1/packets accepts (PacketHandler.SortKeys); any other is a 400
 export const PACKET_SORT_KEYS = ['name', 'id', 'size', 'lastUpdated', 'lastMentioned'];
 
 export const packetColumns: Column[] = [

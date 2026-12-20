@@ -48,7 +48,7 @@ code=$(negotiate messages "$cookie")
 [[ $code == 200 ]] || { echo "FAIL: the messages hub refuses the login cookie (HTTP $code)"; exit 1; }
 echo "ok   the messages hub connects with the login only"
 
-# The web interface (UiModule): its files from the ui folder next to XG, its
+# The web interface (UiHandler): its files from the ui folder next to XG, its
 # index.html for every other path (the pages of the single-page app), nothing
 # outside that folder, and never for the paths of the APIs and the hubs, which
 # keep their own answers. /v2, where it was served next to the old interface,

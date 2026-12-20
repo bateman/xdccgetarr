@@ -16,3 +16,16 @@
     display: none;
   }
 }
+
+/* the bot count of a channel opens its bots */
+.botCount {
+  composes: link from 'Components/Link/Link.module.css';
+
+  color: var(--linkColor);
+  font-variant-numeric: tabular-nums;
+
+  &:hover {
+    color: var(--linkHoverColor);
+    text-decoration: underline;
+  }
+}

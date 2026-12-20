@@ -277,6 +277,20 @@ namespace XG.Business.Helper
 			}
 		}
 
+		/// <summary>
+		/// How long a file handler's regex may take: the owner writes it, the bot the file name.
+		/// </summary>
+		public static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(2);
+
+		/// <summary>
+		/// Whether a file handler runs on a file: its regex against the file's full path, ignoring case.
+		/// </summary>
+		/// <exception cref="RegexMatchTimeoutException">after RegexTimeout</exception>
+		public static bool HandlerMatches(string aPath, string aRegex)
+		{
+			return Regex.IsMatch(aPath, aRegex, RegexOptions.IgnoreCase, RegexTimeout);
+		}
+
 		static void HandleFile(string aFile)
 		{
 			if (!String.IsNullOrEmpty(aFile))
@@ -285,8 +299,7 @@ namespace XG.Business.Helper
 				{
 					try
 					{
-						Match tMatch = Regex.Match(aFile, handler.Regex, RegexOptions.IgnoreCase);
-						if (tMatch.Success)
+						if (HandlerMatches(aFile, handler.Regex))
 						{
 							RunFileHandlerProcess(handler.Process, aFile);
 						}

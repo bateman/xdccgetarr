@@ -26,12 +26,15 @@ The components, styles and helpers under `src/Components`, `src/Content`,
 `src/Filters`, `src/Helpers`, `src/Styles`, `src/typings` and `src/Utilities`
 come from the frontend of [Sonarr](https://github.com/Sonarr/Sonarr)
 (`frontend/src`, branch `develop`, commit
-`5c6c271fdabaf3f6dda17511672f1f2ad7596ec5`), as do `src/App/ModelBase.ts`,
+`5c6c271fdabaf3f6dda17511672f1f2ad7596ec5`), as do
 the Activity files named as Sonarr's (`RemoveQueueItemModal`,
 `HistoryEventTypeCell`, `HistoryDetails`, `HistoryDetailsModal`), the
 Settings files named as Sonarr's (`Settings`, `SettingsPage`,
 `SettingsSaveItems`, `useSettingsSave`, `AdvancedSettingsButton`,
-`advancedSettingsStore`, `Settings.module.css`), `src/Search/ReleaseActions` and
+`advancedSettingsStore`, `Settings.module.css`), `src/Search/ReleaseActions`,
+`src/Search/SearchFilterModal` and `src/Search/SavedSearchModalContent` (Sonarr's
+`FilterModal` and `FilterBuilderModalContent`, a saved search for its custom filter),
+`src/Settings/EditFileHandlerModal.module.css` (the rows of Sonarr's filter builder) and
 `src/Search/SearchPage.module.css` (Sonarr's `AddNewSeries.module.css`), the login
 page (`src/Login`, from Sonarr's `login.html`) and `postcss.config.cjs`.
 

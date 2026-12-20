@@ -55,6 +55,8 @@ namespace XG.Plugin.Webserver.V1
 		public int? ErrorCode { get; set; }
 		public int BotCount { get; set; }
 		public bool AskForVersion { get; set; }
+		/// <summary>what XG sends to the channel after it joined it, null for nothing</summary>
+		public string MessageAfterConnect { get; set; }
 	}
 
 	public class BotResource
@@ -258,7 +260,8 @@ namespace XG.Plugin.Webserver.V1
 				Topic = aChannel.Topic,
 				ErrorCode = aChannel.ErrorCode == 0 ? (int?)null : aChannel.ErrorCode,
 				BotCount = aChannel.ChildCount,
-				AskForVersion = aChannel.AskForVersion
+				AskForVersion = aChannel.AskForVersion,
+				MessageAfterConnect = string.IsNullOrWhiteSpace(aChannel.MessageAfterConnect) ? null : aChannel.MessageAfterConnect
 			};
 		}
 

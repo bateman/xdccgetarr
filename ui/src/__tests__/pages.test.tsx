@@ -170,6 +170,109 @@ describe('SearchPage', () => {
     expect(requests(fetchMock, '/packets').at(-1)?.searchParams.get('offline')).toBe('true');
   });
 
+  describe('saved searches', () => {
+    const saved = [
+      { guid: 'q1', name: 'example 2026', size: 0 },
+      { guid: 'q2', name: 'example 2026', size: 1073741824 },
+    ];
+    const savedApi = (list: unknown[]) => (method: string, path: string, body?: unknown) => {
+      if (method === 'GET' && path === '/searches') return list;
+      if (method === 'GET' && path.startsWith('/packets?')) return packets([packet]);
+      if (method === 'POST' && path === '/searches') return { guid: 'q9', ...(body as object) };
+      if (method === 'PUT' && path === '/searches/q1') return { guid: 'q1', ...(body as object) };
+      if (method === 'DELETE' && path === '/searches/q1') return new Response(null, { status: 204 });
+      return undefined;
+    };
+    const openFilter = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Filter' }));
+      return screen.findByRole('menu');
+    };
+
+    it('are the custom filters of the menu, also before a term is typed, and run with their size', async () => {
+      const fetchMock = mockApi(savedApi(saved));
+      const router = renderRouterAt('/');
+      let menu = await openFilter();
+      // the size tells two of a term apart
+      expect(within(menu).getByRole('menuitemradio', { name: 'example 2026' })).toBeTruthy();
+      fireEvent.click(await within(menu).findByRole('menuitemradio', { name: 'example 2026 (> 1 GiB)' }));
+
+      expect(await screen.findByText('1 Result · Larger than 1 GiB')).toBeTruthy();
+      expect(router.state.location.search).toBe('?term=example+2026&size=1073741824');
+      expect((screen.getByLabelText('Search term') as HTMLInputElement).value).toBe('example 2026');
+      expect(requests(fetchMock, '/packets').at(-1)?.searchParams.get('size')).toBe('1073741824');
+
+      // the one on the page is checked, next to the bots filter
+      menu = await openFilter();
+      expect(within(menu).getByRole('menuitemradio', { name: 'example 2026 (> 1 GiB)' }).getAttribute('aria-checked')).toBe('true');
+      expect(within(menu).getByRole('menuitemradio', { name: 'example 2026' }).getAttribute('aria-checked')).toBe('false');
+      expect(within(menu).getByRole('menuitemradio', { name: 'Exclude Offline Bots' }).getAttribute('aria-checked')).toBe('true');
+      fireEvent.keyDown(menu, { key: 'Escape' });
+
+      // typing is a new search, of any size
+      await type('example 2026 1080p');
+      await vi.waitFor(() => expect(router.state.location.search).toBe('?term=example+2026+1080p'));
+      expect(await screen.findByText('1 Result')).toBeTruthy();
+      expect(requests(fetchMock, '/packets').at(-1)?.searchParams.get('size')).toBeNull();
+    });
+
+    it('saves the search on the page from Custom Filters, with a size', async () => {
+      const fetchMock = mockApi(savedApi([]));
+      const router = renderRouterAt('/?term=example+2026');
+      await screen.findByText('Example.2026.mkv');
+      fireEvent.click(within(await openFilter()).getByText('Custom Filters'));
+
+      // none yet: the builder at once, with the term of the page
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText('Custom Filter')).toBeTruthy();
+      expect((within(dialog).getByLabelText('Term') as HTMLInputElement).value).toBe('example 2026');
+      const sizeInput = within(dialog).getByLabelText('Larger Than');
+      fireEvent.change(sizeInput, { target: { value: '700 megs' } });
+      expect(within(dialog).getByText('A size, e.g. 700 MB or 1.5 GB')).toBeTruthy();
+      expect((within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.change(sizeInput, { target: { value: '700 MB' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      await vi.waitFor(() => expect(bodies(fetchMock, '/searches', 'POST')).toEqual([{ name: 'example 2026', size: 734003200 }]));
+      // closed, and the saved one runs
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(router.state.location.search).toBe('?term=example+2026&size=734003200');
+    });
+
+    it('edits and removes saved searches in Custom Filters, as Sonarr its custom filters', async () => {
+      const fetchMock = mockApi(savedApi(saved));
+      renderAt('/');
+      fireEvent.click(within(await openFilter()).getByText('Custom Filters'));
+      let dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText('Custom Filters')).toBeTruthy();
+      expect(within(dialog).getByText('example 2026 (> 1 GiB)')).toBeTruthy();
+
+      fireEvent.click(within(dialog).getByLabelText('Edit Custom Filter, example 2026'));
+      dialog = await screen.findByRole('dialog');
+      const term = within(dialog).getByLabelText('Term') as HTMLInputElement;
+      expect(term.value).toBe('example 2026');
+      // a term is required
+      fireEvent.change(term, { target: { value: ' ' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+      expect(within(dialog).getByText('Term is required')).toBeTruthy();
+      fireEvent.change(term, { target: { value: 'example 2027' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+      // the size untouched: its bytes, not the rounded text
+      await vi.waitFor(() => expect(bodies(fetchMock, '/searches/q1', 'PUT')).toEqual([{ name: 'example 2027', size: 0 }]));
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+      fireEvent.click(within(await openFilter()).getByText('Custom Filters'));
+      dialog = await screen.findByRole('dialog');
+      fireEvent.click(within(dialog).getByLabelText('Remove Custom Filter, example 2026'));
+      await vi.waitFor(() =>
+        expect(requests(fetchMock, '/searches', 'DELETE').map((url) => url.pathname)).toEqual(['/api/v1/searches/q1'])
+      );
+      // back to the list from the builder
+      fireEvent.click(within(dialog).getByText('Add Custom Filter'));
+      fireEvent.click(within(await screen.findByRole('dialog')).getByText('Cancel'));
+      expect(within(await screen.findByRole('dialog')).getByText('Add Custom Filter')).toBeTruthy();
+    });
+  });
+
   it('sorts the known packets through XG, the age by when the bot started to offer them', async () => {
     const fetchMock = mockApi((method, path) =>
       method === 'GET' && path.startsWith('/packets?') ? packets([packet]) : undefined
@@ -594,6 +697,22 @@ describe('packet columns', () => {
   });
 });
 
+describe('parseSize', () => {
+  it('reads sizes with binary units as Sonarr, empty for any', async () => {
+    const { parseSize } = await import('Search/SavedSearchModalContent');
+    expect(parseSize('')).toBe(0);
+    expect(parseSize(' 734003200 ')).toBe(734003200);
+    expect(parseSize('700 MB')).toBe(734003200);
+    expect(parseSize('700MiB')).toBe(734003200);
+    expect(parseSize('1.5 GB')).toBe(1610612736);
+    expect(parseSize('1,5g')).toBe(1610612736);
+    expect(parseSize('2 kb')).toBe(2048);
+    expect(parseSize('-1')).toBeNull();
+    expect(parseSize('700 megs')).toBeNull();
+    expect(parseSize('99999999 TB')).toBeNull();
+  });
+});
+
 describe('formatAge', () => {
   it('writes minutes under 2 hours, hours under 2 days, else days, as Sonarr', async () => {
     const { default: formatAge } = await import('Utilities/Number/formatAge');
@@ -860,7 +979,8 @@ describe('GeneralSettingsPage', () => {
     await screen.findByLabelText('Nick');
     expect(screen.queryByLabelText('Temporary Folder')).toBeNull();
     expect(screen.queryByLabelText('Port Number')).toBeNull();
-    expect(screen.queryByText('Web Server')).toBeNull();
+    // the section stays for the password
+    expect(screen.getByText('Web Server')).toBeTruthy();
 
     fireEvent.click(screen.getByTitle('Hidden, click to show'));
     expect((screen.getByLabelText('Temporary Folder') as HTMLInputElement).value).toBe('/config/temp/');
@@ -943,6 +1063,108 @@ describe('GeneralSettingsPage', () => {
     expect(await screen.findByText('Unable to save General settings: not found')).toBeTruthy();
     // the change is still there to try again
     expect(save().textContent).toBe('Save Changes');
+  });
+
+  it('changes the password in its modal, with the current one, and stays logged in', async () => {
+    const fetchMock = mockApi((method, path, body) => {
+      if (method === 'PUT' && path === '/password') {
+        return (body as { currentPassword: string }).currentPassword === 'xgisgreat'
+          ? new Response(null, { status: 204 })
+          : new Response(JSON.stringify({ message: 'The current password is wrong' }), { status: 400 });
+      }
+      return configApi(method, path, body);
+    });
+    renderAt('/settings/general');
+    // not an advanced setting
+    fireEvent.click(await screen.findByRole('button', { name: 'Change Password' }));
+    const dialog = await screen.findByRole('dialog');
+    const saveButton = within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+    expect(saveButton.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText('Current Password'), { target: { value: 'wrong' } });
+    fireEvent.change(within(dialog).getByLabelText('New Password'), { target: { value: 'new one' } });
+    fireEvent.change(within(dialog).getByLabelText('Password Confirmation'), { target: { value: 'new two' } });
+    expect(within(dialog).getByText('Must match the new password')).toBeTruthy();
+    expect(saveButton.disabled).toBe(true);
+
+    fireEvent.change(within(dialog).getByLabelText('Password Confirmation'), { target: { value: 'new one' } });
+    fireEvent.click(saveButton);
+    // XG's 400 in the modal; a 401 would have meant the login page
+    expect(await within(dialog).findByText('The current password is wrong')).toBeTruthy();
+    expect(screen.getByLabelText('Nick')).toBeTruthy();
+
+    fireEvent.change(within(dialog).getByLabelText('Current Password'), { target: { value: 'xgisgreat' } });
+    fireEvent.click(saveButton);
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(bodies(fetchMock, '/password', 'PUT')).toEqual([
+      { currentPassword: 'wrong', newPassword: 'new one' },
+      { currentPassword: 'xgisgreat', newPassword: 'new one' },
+    ]);
+    // nothing for the page's Save Changes, and no password in the settings
+    expect(save().textContent).toBe('No Changes');
+    expect(bodies(fetchMock, '/config', 'PUT')).toHaveLength(0);
+  });
+
+  it('adds, edits and deletes file handlers, saved at once', async () => {
+    const fetchMock = mockApi((method, path, body) =>
+      method === 'PUT' && path === '/config/filehandlers' ? { ...config, ...(body as object) } : configApi(method, path, body)
+    );
+    renderAt('/settings/general');
+    const card = await screen.findByLabelText('Edit File Handler, \\.rar$');
+    expect(within(card.parentElement as HTMLElement).getByText('1 command')).toBeTruthy();
+
+    // a new one: required fields first
+    fireEvent.click(screen.getByLabelText('Add File Handler'));
+    let dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Add File Handler')).toBeTruthy();
+    expect(within(dialog).getByText(/never hand it to a shell/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(within(dialog).getByText('Required')).toBeTruthy();
+    expect(bodies(fetchMock, '/config/filehandlers', 'PUT')).toHaveLength(0);
+
+    fireEvent.change(within(dialog).getByLabelText('Full Path Regex'), { target: { value: '\\.mkv$' } });
+    fireEvent.change(within(dialog).getByLabelText('Command 1'), { target: { value: ' /bin/echo ' } });
+    fireEvent.change(within(dialog).getByLabelText('Arguments 1'), { target: { value: '%PATH%' } });
+    fireEvent.click(within(dialog).getByLabelText('Add a command'));
+    fireEvent.change(within(dialog).getByLabelText('Command 2'), { target: { value: '/bin/touch' } });
+    fireEvent.change(within(dialog).getByLabelText('Arguments 2'), { target: { value: '%FOLDER%done' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(bodies(fetchMock, '/config/filehandlers', 'PUT')).toEqual([
+      {
+        fileHandlers: [
+          config.fileHandlers[0],
+          {
+            regex: '\\.mkv$',
+            process: { command: '/bin/echo', arguments: '%PATH%', next: { command: '/bin/touch', arguments: '%FOLDER%done', next: null } },
+          },
+        ],
+      },
+    ]);
+    // the card of the new one, from XG's answer
+    expect(within((await screen.findByLabelText('Edit File Handler, \\.mkv$')).parentElement as HTMLElement).getByText('2 commands')).toBeTruthy();
+
+    // one changed, the rest kept
+    fireEvent.click(screen.getByLabelText('Edit File Handler, \\.mkv$'));
+    dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByLabelText('Remove command 1'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(bodies(fetchMock, '/config/filehandlers', 'PUT')).toHaveLength(2));
+    expect(bodies(fetchMock, '/config/filehandlers', 'PUT')[1].fileHandlers[1]).toEqual({
+      regex: '\\.mkv$',
+      process: { command: '/bin/touch', arguments: '%FOLDER%done', next: null },
+    });
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    // deleted after the warning
+    fireEvent.click(screen.getByLabelText('Edit File Handler, \\.rar$'));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+    dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Delete File Handler')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await vi.waitFor(() => expect(bodies(fetchMock, '/config/filehandlers', 'PUT')).toHaveLength(3));
+    expect(bodies(fetchMock, '/config/filehandlers', 'PUT')[2].fileHandlers.map((h: { regex: string }) => h.regex)).toEqual(['\\.mkv$']);
+    // none of it for the page's Save Changes
+    expect(save().textContent).toBe('No Changes');
   });
 
   it('says so when the settings do not load', async () => {
@@ -1131,10 +1353,22 @@ describe('ChannelsPage', () => {
     { guid: 'c1', serverGuid: 's1', name: '#example', enabled: true, connected: true, userCount: 214, topic: 'Welcome to #example', errorCode: null, botCount: 31, askForVersion: false },
     { guid: 'c2', serverGuid: 's1', name: '#example-vip', enabled: true, connected: false, userCount: 0, topic: null, errorCode: 474, botCount: 0, askForVersion: false },
   ];
+  const bot = {
+    guid: 'b1', channelGuid: 'c1', name: 'EX|Film|01', enabled: true, connected: true, state: 'active', queuePosition: 0, queueTime: 0,
+    speed: 2400000, packetCount: 42, lastMessage: null, lastMessageTime: null, lastContact: new Date().toISOString(),
+    infoSpeedCurrent: 0, infoSpeedMax: 3145728, infoSlotCurrent: 2, infoSlotTotal: 5, infoQueueCurrent: 3, infoQueueTotal: 20,
+    hasNetworkProblems: false, offersPassiveDccOnly: false,
+  };
+  const bots = [
+    bot,
+    { ...bot, guid: 'b2', name: 'EX|Serie|01', state: 'waiting', speed: 0, queuePosition: 3, queueTime: 1260, lastMessage: 'Queued 21m, in position 3 of 20' },
+    { ...bot, guid: 'b3', name: 'EX|Doc|01', connected: false, state: 'idle', speed: 0, lastContact: null, infoSlotTotal: 0, infoQueueTotal: 0, offersPassiveDccOnly: true },
+  ];
   const channelsApi = (method: string, path: string, body?: unknown) => {
     if (path === '/servers') return [server];
     if (path === '/servers/s1' && method === 'PUT') return { ...server, ...(body as object) };
     if (path === '/channels?server=s1') return channels;
+    if (path === '/bots?channel=c1') return bots;
     if (path.startsWith('/channels/') && method === 'PUT') return { ...channels[0], ...(body as object) };
     if (method === 'POST' || method === 'DELETE') return {};
     if (path === '/networks') return [];
@@ -1157,6 +1391,32 @@ describe('ChannelsPage', () => {
     await vi.waitFor(() => expect(bodies(fetchMock, '/channels/c1', 'PUT')).toEqual([{ enabled: false }]));
   });
 
+  it('shows the bots of a channel in a modal, from its bot count', async () => {
+    const fetchMock = mockApi(channelsApi);
+    renderAt('/networks/s1');
+    fireEvent.click(await screen.findByLabelText('Bots of #example'));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Bots')).toBeTruthy();
+    expect(within(dialog).getByText('#example')).toBeTruthy();
+    const row = (name: string) => within(dialog).getByText(name).closest('tr') as HTMLElement;
+    expect(await within(dialog).findByText('EX|Film|01')).toBeTruthy();
+    expect(requests(fetchMock, '/bots')[0].searchParams.get('channel')).toBe('c1');
+
+    // what XG does with it, and what the bot announced
+    expect(within(row('EX|Film|01')).getByText('Downloading 2.3 MiB/s')).toBeTruthy();
+    expect(within(row('EX|Film|01')).getByText('42')).toBeTruthy();
+    expect(within(row('EX|Film|01')).getByText('2 of 5 free')).toBeTruthy();
+    expect(within(row('EX|Film|01')).getByText('3 of 20')).toBeTruthy();
+    expect(within(row('EX|Film|01')).getByText('record 3 MiB/s')).toBeTruthy();
+    expect(within(row('EX|Serie|01')).getByText('Queued #3 · 00:21:00')).toBeTruthy();
+    expect(within(row('EX|Serie|01')).getByText('Queued 21m, in position 3 of 20')).toBeTruthy();
+    expect(within(row('EX|Doc|01')).getByText('Offline')).toBeTruthy();
+    expect(within(row('EX|Doc|01')).getByText('Passive DCC only')).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByText('Close'));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('adds a channel from the dashed row', async () => {
     const fetchMock = mockApi(channelsApi);
     renderAt('/networks/s1');
@@ -1170,6 +1430,50 @@ describe('ChannelsPage', () => {
       expect(bodies(fetchMock, '/channels', 'POST')).toEqual([{ serverGuid: 's1', name: '#example-new' }])
     );
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('adds a channel with a message after join, and edits the message', async () => {
+    const fetchMock = mockApi((method, path, body) =>
+      path === '/channels?server=s1'
+        ? [{ ...channels[0], messageAfterConnect: '!rules' }, channels[1]]
+        : channelsApi(method, path, body)
+    );
+    renderAt('/networks/s1');
+    await screen.findByText('#example');
+    fireEvent.click(screen.getByText('Add Channel'));
+    let dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Channel'), { target: { value: '#example-new' } });
+    const message = within(dialog).getByLabelText('Message After Join');
+    // one IRC line: bytes, not characters
+    fireEvent.change(message, { target: { value: 'à'.repeat(201) } });
+    expect(within(dialog).getByText('At most 400 bytes: an accent counts 2, an emoji 4')).toBeTruthy();
+    expect((within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(message, { target: { value: '!list' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() =>
+      expect(bodies(fetchMock, '/channels', 'POST')).toEqual([{ serverGuid: 's1', name: '#example-new', messageAfterConnect: '!list' }])
+    );
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    // the name stays, the message changes; empty clears it
+    fireEvent.click(screen.getByLabelText('Edit Channel, #example'));
+    dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Edit Channel')).toBeTruthy();
+    expect((within(dialog).getByLabelText('Channel') as HTMLInputElement).readOnly).toBe(true);
+    expect((within(dialog).getByLabelText('Message After Join') as HTMLInputElement).value).toBe('!rules');
+    fireEvent.change(within(dialog).getByLabelText('Message After Join'), { target: { value: '' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(bodies(fetchMock, '/channels/c1', 'PUT')).toEqual([{ messageAfterConnect: '' }]));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('refuses a message IRC would take for more than one line', async () => {
+    const { messageError } = await import('Network/EditChannelModal');
+    expect(messageError('!list')).toBeUndefined();
+    expect(messageError('a\r\nQUIT')).toBe('One line, without control characters');
+    expect(messageError('\u0001VERSION\u0001')).toBe('One line, without control characters');
+    expect(messageError('a'.repeat(400))).toBeUndefined();
+    expect(messageError('😀'.repeat(101))).toBeTruthy();
   });
 
   it('deletes a channel only when confirmed', async () => {

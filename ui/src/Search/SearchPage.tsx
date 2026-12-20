@@ -1,28 +1,40 @@
 // The search of XG, after Sonarr's AddSeries/AddNewSeries/AddNewSeries.tsx: the
 // packets XG knows are searched as the term is typed; the networks only when asked,
 // as Sonarr's interactive search asks the indexers. The term, and the networks
-// when asked, are in the URL (?term=…&mode=networks).
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+// when asked, are in the URL (?term=…&mode=networks); a saved search adds its size
+// (&size=, bytes), until the term is typed again.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { query } from 'Api/client';
-import { useAskNetworks, useIsAskingNetworks } from 'Api/hooks';
+import { useAskNetworks, useIsAskingNetworks, useSavedSearches } from 'Api/hooks';
 import TextInput from 'Components/Form/TextInput';
 import Icon from 'Components/Icon';
 import SpinnerButton from 'Components/Link/SpinnerButton';
 import IconButton from 'Components/Link/IconButton';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
+import FilterMenu from 'Components/Menu/FilterMenu';
+import PageMenuButton from 'Components/Menu/PageMenuButton';
 import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
 import PageHeading from 'Components/Page/PageHeading';
+import { CustomFilter } from 'Filters/Filter';
 import useDebounce from 'Helpers/Hooks/useDebounce';
-import { icons } from 'Helpers/Props';
+import { align, icons } from 'Helpers/Props';
 import { InputChanged } from 'typings/inputs';
-import KnownPackets from './KnownPackets';
+import formatBytes from 'Utilities/Number/formatBytes';
+import KnownPackets, { FILTERS } from './KnownPackets';
 import NetworkResults from './NetworkResults';
+import SearchFilterModal from './SearchFilterModal';
+import { setSearchOptions, useSearchOptions } from './searchOptionsStore';
 import styles from './SearchPage.module.css';
 
 // one letter matches nearly every packet
 const MIN_TERM_LENGTH = 2;
+
+// a size of the URL: whole bytes, anything else is no size
+function sizeOf(text: string | null) {
+  return text && /^\d{1,15}$/.test(text) ? Number(text) : 0;
+}
 
 function SearchPage() {
   const askNetworks = useAskNetworks();
@@ -31,6 +43,7 @@ function SearchPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const term = (searchParams.get('term') ?? '').trim();
+  const size = sizeOf(searchParams.get('size'));
   const isNetworksMode = searchParams.get('mode') === 'networks';
   const [text, setText] = useState(term);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -40,6 +53,21 @@ function SearchPage() {
   const debouncedTerm = useDebounce(typed, typed ? 300 : 0);
   // the term this page last put in the URL, or found there
   const urlTerm = useRef(term);
+  const { selectedFilterKey } = useSearchOptions();
+  const { data: savedSearches } = useSavedSearches();
+
+  // the saved searches as Sonarr's custom filters; the size tells two of a term apart
+  const customFilters = useMemo<CustomFilter[]>(
+    () =>
+      (savedSearches ?? []).map((search) => ({
+        id: search.guid,
+        label: search.size > 0 ? `${search.name} (> ${formatBytes(search.size)})` : search.name,
+        term: search.name,
+        size: search.size,
+      })),
+    [savedSearches]
+  );
+  const selectedCustomFilter = customFilters.find((filter) => filter.term === term && filter.size === size);
 
   // Back, Forward or the sidebar's link changed the URL: the box follows it
   useEffect(() => {
@@ -49,7 +77,7 @@ function SearchPage() {
     }
   }, [term]);
 
-  // the typing paused: the known packets are searched for the new term
+  // the typing paused: the known packets are searched for the new term, of any size
   useEffect(() => {
     if (debouncedTerm !== urlTerm.current) {
       urlTerm.current = debouncedTerm;
@@ -65,6 +93,29 @@ function SearchPage() {
     setText('');
     searchInputRef.current?.focus();
   }, []);
+
+  // a saved search: its term in the box, and a history entry, as asking the networks
+  const handleSavedSearchSelect = useCallback(
+    (savedTerm: string, savedSize: number) => {
+      urlTerm.current = savedTerm;
+      setText(savedTerm);
+      navigate({ search: query({ term: savedTerm, size: savedSize || undefined }) });
+    },
+    [navigate]
+  );
+
+  const handleFilterSelect = useCallback(
+    (key: string | number) => {
+      const saved = customFilters.find((filter) => filter.id === key);
+
+      if (saved) {
+        handleSavedSearchSelect(saved.term, saved.size);
+      } else {
+        setSearchOptions({ selectedFilterKey: String(key) });
+      }
+    },
+    [customFilters, handleSavedSearchSelect]
+  );
 
   const canSearch = typed.length >= MIN_TERM_LENGTH;
 
@@ -105,7 +156,12 @@ function SearchPage() {
     results = <NetworkResults term={term} onAskNetworksPress={handleAskNetworksPress} />;
   } else {
     results = (
-      <KnownPackets key={term} term={term} onAskNetworksPress={handleAskNetworksPress} />
+      <KnownPackets
+        key={`${term}\n${size}`}
+        term={term}
+        size={size}
+        onAskNetworksPress={handleAskNetworksPress}
+      />
     );
   }
 
@@ -116,13 +172,34 @@ function SearchPage() {
           scope="XDCC"
           title="Search"
           actions={
-            <SpinnerButton
-              isSpinning={isAsking}
-              isDisabled={!canSearch}
-              onPress={handleAskNetworksPress}
-            >
-              Ask the networks
-            </SpinnerButton>
+            <>
+              {/* the known packets' filters and the saved searches; the networks' answer has its own */}
+              {isNetworksMode ? null : (
+                <FilterMenu
+                  alignMenu={align.RIGHT}
+                  selectedFilterKey={selectedFilterKey}
+                  selectedCustomFilterKey={selectedCustomFilter?.id}
+                  filters={FILTERS}
+                  customFilters={customFilters}
+                  buttonComponent={PageMenuButton}
+                  filterModalConnectorComponent={SearchFilterModal}
+                  filterModalConnectorComponentProps={{
+                    term: canSearch ? typed : '',
+                    size,
+                    onSavedSearchSelect: handleSavedSearchSelect,
+                  }}
+                  onFilterSelect={handleFilterSelect}
+                />
+              )}
+
+              <SpinnerButton
+                isSpinning={isAsking}
+                isDisabled={!canSearch}
+                onPress={handleAskNetworksPress}
+              >
+                Ask the networks
+              </SpinnerButton>
+            </>
           }
         />
 

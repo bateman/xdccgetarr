@@ -24,8 +24,11 @@
 //  
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Microsoft.AspNet.SignalR.Hubs;
 using Microsoft.AspNet.SignalR;
+using XG.Plugin.Webserver.SignalR.Hub.Model;
 
 namespace XG.Plugin.Webserver.SignalR.Hub
 {
@@ -45,7 +48,33 @@ namespace XG.Plugin.Webserver.SignalR.Hub
 
 		static bool LoggedIn (IRequest request)
 		{
-			return request.Cookies.ContainsKey(V1.Auth.CookieName) && V1.Auth.IsLoggedIn(request.Cookies[V1.Auth.CookieName].Value, Helper.PasswortHash);
+			return V1.Auth.IsLoggedIn(HubAudience.CookieOf(request), Helper.PasswortHash);
+		}
+	}
+
+	/// <summary>
+	/// Who gets what the hubs push. SignalR asks HubAuthorize only on a connect and on a call, so a
+	/// connection keeps the cookie it connected with and gets nothing once the password changed.
+	/// </summary>
+	public static class HubAudience
+	{
+		/// <summary>the xg.password cookie of a request, null without one</summary>
+		public static string CookieOf (IRequest aRequest)
+		{
+			Cookie cookie;
+			return aRequest.Cookies.TryGetValue(V1.Auth.CookieName, out cookie) ? cookie.Value : null;
+		}
+
+		/// <summary>the clients of the old hubs that connected with the password XG has now</summary>
+		public static List<Client> Current (IEnumerable<Client> aClients, string aPasswordHash)
+		{
+			return aClients.Where(client => V1.Auth.IsLoggedIn(client.Hash, aPasswordHash)).ToList();
+		}
+
+		/// <summary>the ids of the connections, by the cookie they connected with, of the password XG has now</summary>
+		public static List<string> Current (IEnumerable<KeyValuePair<string, string>> aCookiesById, string aPasswordHash)
+		{
+			return aCookiesById.Where(connection => V1.Auth.IsLoggedIn(connection.Value, aPasswordHash)).Select(connection => connection.Key).ToList();
 		}
 	}
 }

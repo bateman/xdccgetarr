@@ -55,6 +55,8 @@ export interface Channel {
   errorCode?: number | null;
   botCount: number;
   askForVersion: boolean;
+  // what XG says in the channel after every join, null for nothing
+  messageAfterConnect?: string | null;
 }
 
 export interface Packet {
@@ -161,7 +163,7 @@ export interface XgNotification {
 }
 
 // A file handler runs its processes, one after the other, on every finished file whose
-// name matches the regex. Shown only: they are changed in the old interface.
+// full path matches the regex; PUT /config/filehandlers replaces all of them.
 export interface FileHandlerProcess {
   command?: string | null;
   arguments?: string | null;
@@ -222,4 +224,45 @@ export interface NetworkDefinition {
   search: boolean;
   // the same for every network: the settings have one NickServ password
   hasNickServPassword: boolean;
+}
+
+// A saved search of XG (the old interface's): the term, and the size in bytes a
+// packet must be larger than, 0 for any
+export interface SavedSearch {
+  guid: string;
+  name: string;
+  size: number;
+}
+
+// A bot of a channel (GET /bots?channel=): what XG knows of it, and what the bot
+// itself announced (the info* fields, 0 while it said nothing)
+export interface Bot {
+  guid: string;
+  channelGuid: string;
+  name: string;
+  enabled: boolean;
+  // in the channel now
+  connected: boolean;
+  // XG downloads from it (active), or waits in its queue (waiting)
+  state: 'idle' | 'active' | 'waiting';
+  // XG's place in the bot's queue, and the seconds the bot said it would take
+  queuePosition: number;
+  queueTime: number;
+  // bytes per second of XG's downloads from it
+  speed: number;
+  packetCount: number;
+  lastMessage?: string | null;
+  lastMessageTime?: string | null;
+  lastContact?: string | null;
+  // bytes per second the bot sends to everybody, and its record
+  infoSpeedCurrent: number;
+  infoSpeedMax: number;
+  // free slots of all, queued downloads of the queue's length
+  infoSlotCurrent: number;
+  infoSlotTotal: number;
+  infoQueueCurrent: number;
+  infoQueueTotal: number;
+  hasNetworkProblems: boolean;
+  // XG cannot take a passive DCC transfer
+  offersPassiveDccOnly: boolean;
 }

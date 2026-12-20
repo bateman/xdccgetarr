@@ -1,3 +1,4 @@
+/* modified for XDCCGetarr on 2026-12-20: the custom filters (saved searches) have a selection of their own, next to the one of the filters; sorted on a copy. */
 import React from 'react';
 import { CustomFilter, Filter } from 'Filters/Filter';
 import sortByProp from 'Utilities/Array/sortByProp';
@@ -9,6 +10,7 @@ import MenuItemSeparator from './MenuItemSeparator';
 
 interface FilterMenuContentProps {
   selectedFilterKey: string | number;
+  selectedCustomFilterKey?: string | number;
   filters: Filter[];
   customFilters: CustomFilter[];
   showCustomFilters: boolean;
@@ -18,6 +20,7 @@ interface FilterMenuContentProps {
 
 function FilterMenuContent({
   selectedFilterKey,
+  selectedCustomFilterKey = selectedFilterKey,
   filters,
   customFilters,
   showCustomFilters = false,
@@ -42,12 +45,12 @@ function FilterMenuContent({
 
       {customFilters.length > 0 ? <MenuItemSeparator /> : null}
 
-      {customFilters.sort(sortByProp('label')).map((filter) => {
+      {[...customFilters].sort(sortByProp('label')).map((filter) => {
         return (
           <FilterMenuItem
             key={filter.id}
             filterKey={filter.id}
-            selectedFilterKey={selectedFilterKey}
+            selectedFilterKey={selectedCustomFilterKey}
             onPress={onFilterSelect}
           >
             {filter.label}

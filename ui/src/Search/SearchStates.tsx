@@ -3,10 +3,11 @@
 import React from 'react';
 import styles from './SearchPage.module.css';
 
-export function ResultsLabel({ count }: { count: number }) {
+// detail: what else the results match, e.g. the size of a saved search
+export function ResultsLabel({ count, detail }: { count: number; detail?: string }) {
   return (
     <div className={styles.resultsLabel}>
-      {count === 1 ? `${count} Result` : `${count} Results`}
+      {`${count === 1 ? `${count} Result` : `${count} Results`}${detail ? ` · ${detail}` : ''}`}
     </div>
   );
 }

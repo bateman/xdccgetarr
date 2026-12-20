@@ -17,8 +17,38 @@ const channels = [
   ['s2', '#example-help', true, false, 0, 0, null],
 ].map(([serverGuid, name, enabled, connected, userCount, botCount, topic, errorCode = null], i) => ({
   guid: `c${i}`, serverGuid, name, enabled, connected, userCount, topic, errorCode, botCount, askForVersion: i === 3,
+  messageAfterConnect: i === 1 ? '!rules' : null,
 }));
 const withCount = (server) => ({ ...server, channelCount: channels.filter((c) => c.serverGuid === server.guid).length });
+
+// the bots of a channel, as many as its botCount: one XG downloads from, one it waits
+// for, some offline, one with free slots and one without
+function botsOf(channel) {
+  const kinds = ['Film', 'Serie', 'Doc'];
+  return Array.from({ length: channel.botCount }, (_, i) => ({
+    guid: `${channel.guid}b${i}`,
+    channelGuid: channel.guid,
+    name: `EX|${String(i + 1).padStart(2, '0')}|${kinds[i % 3]}`,
+    enabled: true,
+    connected: i % 7 !== 3,
+    state: i === 0 ? 'active' : i === 1 ? 'waiting' : 'idle',
+    queuePosition: i === 1 ? 3 : 0,
+    queueTime: i === 1 ? 1260 : 0,
+    speed: i === 0 ? 2_400_000 : 0,
+    packetCount: 12 + ((i * 37) % 180),
+    lastMessage: i === 1 ? 'Queued 3h0m for "Example.Show.1x05", in position 3 of 20. 21m remaining.' : i === 2 ? '** All Slots Full, Added you to the main queue in position 1' : null,
+    lastMessageTime: i < 3 ? new Date(Date.now() - (i + 1) * 120_000).toISOString() : null,
+    lastContact: i % 7 === 3 && i > 10 ? null : new Date(Date.now() - (i * i + 1) * 300_000).toISOString(),
+    infoSpeedCurrent: i % 4 === 2 ? 0 : 180_000 + i * 41_000,
+    infoSpeedMax: 3_200_000 + i * 97_000,
+    infoSlotCurrent: i === 2 ? 0 : (i % 3) + 1,
+    infoSlotTotal: i % 5 === 4 ? 0 : 5,
+    infoQueueCurrent: i % 4,
+    infoQueueTotal: i % 5 === 4 ? 0 : 20,
+    hasNetworkProblems: i === 10,
+    offersPassiveDccOnly: i === 5,
+  }));
+}
 
 // the network definitions XG read at start
 const networks = [
@@ -113,7 +143,8 @@ const notifications = Array.from({ length: 74 }, (_, i) => {
 const config = {
   autoRegisterNickserv: false,
   fileHandlers: [
-    { regex: '\\.(rar|zip)$', process: { command: '/usr/bin/unrar', arguments: 'x %PATH%%FILE% %PATH%', next: { command: '/bin/rm', arguments: '%PATH%%FILE%', next: null } } },
+    { regex: '\\.(rar|zip)$', process: { command: '/usr/bin/unrar', arguments: 'x "%PATH%" "%FOLDER%/"', next: { command: '/bin/rm', arguments: '"%PATH%"', next: null } } },
+    { regex: '\\.mkv$', process: { command: '/usr/local/bin/notify-arr', arguments: '%FILENAME%', next: null } },
   ],
   ircNick: 'xg-example', ircPasswordSet: true, ircRegisterEmail: 'xg@example.org',
   maxDownloadSpeedInKB: 0, readyPath: '/downloads/', tempPath: '/config/temp/',
@@ -127,6 +158,24 @@ const apiKeys = [
   { id: 'k3', name: 'Sonarr', key: 'c4e7a1b2-9d8f-4e6c-a5b3-f1e2d3c4b5a6', enabled: false, successCount: 0, errorCount: 12 },
 ];
 
+// the saved searches: a term and the size a packet must exceed (bytes)
+const searches = [
+  { guid: 'q1', name: 'example movie', size: 0 },
+  { guid: 'q2', name: 'example movie', size: 2_147_483_648 },
+  { guid: 'q3', name: 'example show 1x05', size: 0 },
+];
+
+
+// as XG (ChannelMessage): one line of at most 400 bytes, empty for none
+function channelMessage(body) {
+  const message = body?.messageAfterConnect;
+  if (message === undefined || message === null) return {};
+  // eslint-disable-next-line no-control-regex
+  if (typeof message !== 'string' || /[\u0000-\u001f\u007f-\u009f]/.test(message) || Buffer.byteLength(message) > 400) {
+    return { status: 400, message: 'messageAfterConnect must be one line of at most 400 bytes in UTF-8, without control characters' };
+  }
+  return { value: message.trim() ? message : null };
+}
 
 function paged(records, params, sortKey, sortDirection = 'descending') {
   const page = Number(params.get('page') ?? 1);
@@ -208,7 +257,9 @@ export function fixtures(method, route, body) {
     if (!name.replace(/^#/, '') || /\s/.test(name)) return { status: 400, message: 'name is required, without spaces' };
     const channelName = name.startsWith('#') ? name : `#${name}`;
     if (channels.some((c) => c.serverGuid === body.serverGuid && c.name === channelName)) return { status: 400, message: 'The server has this channel already' };
-    const added = { guid: `c${Date.now()}`, serverGuid: body.serverGuid, name: channelName, enabled: true, connected: false, userCount: 0, topic: null, errorCode: null, botCount: 0, askForVersion: false };
+    const message = channelMessage(body);
+    if (message.status) return message;
+    const added = { guid: `c${Date.now()}`, serverGuid: body.serverGuid, name: channelName, enabled: true, connected: false, userCount: 0, topic: null, errorCode: null, botCount: 0, askForVersion: false, messageAfterConnect: message.value ?? null };
     channels.push(added);
     return added;
   }
@@ -217,14 +268,22 @@ export function fixtures(method, route, body) {
     const found = channels.find((c) => c.guid === channel[1]);
     if (!found) return undefined;
     if (method === 'PUT') {
+      // checked before anything changes, as XG
+      const message = channelMessage(body);
+      if (message.status) return message;
       if (typeof body?.enabled === 'boolean') found.enabled = body.enabled;
       if (typeof body?.askForVersion === 'boolean') found.askForVersion = body.askForVersion;
+      if ('value' in message) found.messageAfterConnect = message.value;
     }
     if (method === 'DELETE') {
       channels.splice(channels.indexOf(found), 1);
       return { status: 204 };
     }
     return found;
+  }
+  if (method === 'GET' && path === '/bots') {
+    const found = channels.find((c) => c.guid === params.get('channel'));
+    return found ? botsOf(found).sort((a, b) => a.name.localeCompare(b.name)) : undefined;
   }
   if (method === 'GET' && path === '/networks') return networks;
   if (method === 'GET' && path === '/packets') {
@@ -233,7 +292,7 @@ export function fixtures(method, route, body) {
     if (!['name', 'id', 'size', 'lastUpdated', 'lastMentioned'].includes(sortKey)) return { status: 400, message: 'sortKey must be one of name, id, size, lastUpdated, lastMentioned' };
     const page = Number(params.get('page') ?? 1);
     const pageSize = Number(params.get('pageSize') ?? 50);
-    const found = matching(params).filter((p) => p.connected || params.get('offline') === 'true');
+    const found = matching(params).filter((p) => (p.connected || params.get('offline') === 'true') && p.size > Number(params.get('size') ?? 0));
     const direction = params.get('sortDirection') === 'descending' ? -1 : 1;
     found.sort((a, b) => (a[sortKey] < b[sortKey] ? -1 : a[sortKey] > b[sortKey] ? 1 : 0) * direction);
     return { page, pageSize, totalRecords: found.length, records: found.slice((page - 1) * pageSize, page * pageSize) };
@@ -286,6 +345,42 @@ export function fixtures(method, route, body) {
     Object.assign(config, rest);
     if (ircPassword) config.ircPasswordSet = true;
     return config;
+  }
+  // as XG (FileHandlerUpdate): a regex and commands with arguments, replacing all of them
+  if (method === 'PUT' && path === '/config/filehandlers') {
+    const handlers = body?.fileHandlers;
+    const steps = (process) => (process ? [process, ...steps(process.next)] : []);
+    if (!Array.isArray(handlers)) return { status: 400, message: 'fileHandlers is required, a list' };
+    const wrong = handlers.findIndex((h) => !h?.regex?.trim() || !h.process || steps(h.process).some((p) => !p.command?.trim() || !p.arguments?.trim()));
+    if (wrong >= 0) return { status: 400, message: `fileHandlers[${wrong}] needs a regex and commands with arguments` };
+    config.fileHandlers = handlers;
+    return config;
+  }
+  // the login of the mock stays "test", for the next pass of the screenshots
+  if (method === 'PUT' && path === '/password') {
+    if (body?.currentPassword !== 'test') return { status: 400, message: 'The current password is wrong' };
+    return body?.newPassword?.trim() ? { status: 204 } : { status: 400, message: 'newPassword must not be empty' };
+  }
+  if (method === 'GET' && path === '/searches') return [...searches].sort((a, b) => a.name.localeCompare(b.name));
+  // as XG (SavedSearches): a term, the same term and size only once
+  if ((method === 'POST' && path === '/searches') || (method === 'PUT' && path.startsWith('/searches/'))) {
+    const found = method === 'PUT' ? searches.find((s) => `/searches/${s.guid}` === path) : null;
+    if (method === 'PUT' && !found) return undefined;
+    const name = String(body?.name ?? found?.name ?? '').trim();
+    const size = body?.size ?? found?.size ?? 0;
+    if (!name) return { status: 400, message: 'name is required' };
+    const same = searches.find((s) => s.name === name && s.size === size);
+    if (same && same !== found) return method === 'POST' ? same : { status: 400, message: 'There is a saved search with this term and size already' };
+    const search = found ?? { guid: `q${Date.now()}` };
+    Object.assign(search, { name, size });
+    if (!found) searches.push(search);
+    return search;
+  }
+  if (method === 'DELETE' && path.startsWith('/searches/')) {
+    const found = searches.findIndex((s) => `/searches/${s.guid}` === path);
+    if (found < 0) return undefined;
+    searches.splice(found, 1);
+    return { status: 204 };
   }
   if (method === 'GET' && path === '/apikeys') return [...apiKeys].sort((a, b) => a.name.localeCompare(b.name));
   if (method === 'POST' && path === '/apikeys') {

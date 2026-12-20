@@ -10,15 +10,18 @@ import {
 import { api, query } from './client';
 import {
   ApiKey,
+  Bot,
   Channel,
   ConfigUpdate,
   DiskSpace,
+  FileHandler,
   HealthItem,
   HistoryItem,
   NetworkDefinition,
   Packet,
   Paged,
   Release,
+  SavedSearch,
   Server,
   SystemStatus,
   XgConfig,
@@ -138,8 +141,9 @@ export function useAddChannel() {
   const invalidate = useInvalidateChannels();
 
   return useMutation({
-    mutationFn: ({ serverGuid, name }: { serverGuid: string; name: string }) =>
-      api<Channel>('POST', '/channels', { serverGuid, name }),
+    // the message only when there is one: XG keeps none by default
+    mutationFn: (channel: { serverGuid: string; name: string; messageAfterConnect?: string }) =>
+      api<Channel>('POST', '/channels', channel),
     onSuccess: invalidate,
   });
 }
@@ -148,7 +152,16 @@ export function useUpdateChannel() {
   const invalidate = useInvalidateChannels();
 
   return useMutation({
-    mutationFn: ({ guid, ...change }: { guid: string; enabled?: boolean; askForVersion?: boolean }) =>
+    // an empty message clears it
+    mutationFn: ({
+      guid,
+      ...change
+    }: {
+      guid: string;
+      enabled?: boolean;
+      askForVersion?: boolean;
+      messageAfterConnect?: string;
+    }) =>
       api<Channel>('PUT', `/channels/${guid}`, change),
     onSuccess: invalidate,
   });
@@ -177,12 +190,15 @@ export interface PacketQuery {
   sortKey: string;
   sortDirection: 'ascending' | 'descending';
   offline: boolean;
+  // bytes a packet must be larger than, as a saved search has it; 0 for any
+  size?: number;
 }
 
 export function usePackets(params: PacketQuery) {
   return useQuery({
     queryKey: ['packets', params],
-    queryFn: () => api<Paged<Packet>>('GET', `/packets${query({ ...params })}`),
+    queryFn: () =>
+      api<Paged<Packet>>('GET', `/packets${query({ ...params, size: params.size || undefined })}`),
     enabled: params.term.trim().length > 1,
     // a page, a sort or the bots filter keep the rows until the new ones come (a
     // new term mounts the list again, with its loading indicator)
@@ -393,5 +409,66 @@ export function useDeleteApiKey() {
   return useMutation({
     mutationFn: (id: string) => api<void>('DELETE', `/apikeys/${encodeURIComponent(id)}`),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['apikeys'] }),
+  });
+}
+
+// The saved searches, the custom filters of the Search page (Sonarr's useCustomFilters)
+export function useSavedSearches() {
+  return useQuery({
+    queryKey: ['searches'],
+    queryFn: () => api<SavedSearch[]>('GET', '/searches'),
+    staleTime: 30 * 1000,
+  });
+}
+
+// A new one (guid null) or a change; XG answers a search it has already with it
+export function useSaveSavedSearch(guid: string | null) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (search: { name: string; size: number }) =>
+      guid === null
+        ? api<SavedSearch>('POST', '/searches', search)
+        : api<SavedSearch>('PUT', `/searches/${guid}`, search),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['searches'] }),
+  });
+}
+
+export function useDeleteSavedSearch(guid: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: () => api<void>('DELETE', `/searches/${guid}`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['searches'] }),
+  });
+}
+
+// Takes effect at once: XG answers with the cookie of the new password, so this
+// browser stays logged in; every other one has to log in again
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: (change: { currentPassword: string; newPassword: string }) =>
+      api<void>('PUT', '/password', change),
+  });
+}
+
+// Replaces every file handler: commands XG runs on the finished files
+export function useSaveFileHandlers() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (fileHandlers: FileHandler[]) =>
+      api<XgConfig>('PUT', '/config/filehandlers', { fileHandlers }),
+    onSuccess: (config) => queryClient.setQueryData(['config'], config),
+  });
+}
+
+// The bots of a channel, while its modal is open: their state changes, as the queue's
+export function useBots(channelGuid: string, isOpen: boolean) {
+  return useQuery({
+    queryKey: ['bots', channelGuid],
+    queryFn: () => api<Bot[]>('GET', `/bots${query({ channel: channelGuid })}`),
+    enabled: isOpen,
+    refetchInterval: isOpen ? 5000 : false,
   });
 }

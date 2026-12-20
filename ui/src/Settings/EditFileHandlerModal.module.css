@@ -1,0 +1,63 @@
+/* The commands of a file handler, after Sonarr's Components/Filter/Builder/FilterBuilderModalContent.module.css
+   and FilterBuilderRow.module.css (GPL-3.0-or-later), modified for XDCCGetarr on 2026-12-20: a command and its
+   arguments per row. */
+.label {
+  margin-bottom: 5px;
+  color: var(--inkMuted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 500;
+  font-size: 12px;
+}
+
+.bordered {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  margin-bottom: 8px;
+  border: 1px solid var(--borderColor);
+  border-radius: 12px;
+  background-color: var(--paperWarm);
+}
+
+.filterRow {
+  display: flex;
+  padding: 8px 12px;
+  border-top: 1px solid var(--borderColor);
+
+  &:first-child {
+    border-top: none;
+  }
+
+  &:hover {
+    background-color: var(--tableRowHoverBackgroundColor);
+  }
+}
+
+.inputContainer {
+  flex: 0 1 200px;
+  min-width: 0;
+  margin-right: 10px;
+}
+
+.valueInputContainer {
+  flex: 1 1 300px;
+  min-width: 0;
+  margin-right: 10px;
+}
+
+.actionsContainer {
+  display: flex;
+}
+
+@media (--breakpointSmall) {
+  .filterRow {
+    display: block;
+  }
+
+  .inputContainer,
+  .valueInputContainer {
+    margin-right: 0;
+    margin-bottom: 10px;
+  }
+}

@@ -1,4 +1,4 @@
-/* modified for XDCCGetarr on 2026-12-20: the file handlers of the General settings (muted, code, handler, processes) after Sonarr's classes. */
+/* modified for XDCCGetarr on 2026-12-20: the commands of the file handler cards of the General settings (code, processes) after Sonarr's classes. */
 .body {
   composes: contentBody from 'Components/Page/PageContentBody.module.css';
 }
@@ -122,19 +122,10 @@
   }
 }
 
-.muted {
-  color: var(--inkMuted);
-}
-
 .code {
   font-family: var(--monoSpaceFontFamily);
   font-size: 13px;
   overflow-wrap: anywhere;
-}
-
-.handler + .handler {
-  padding-top: 16px;
-  border-top: 1px solid var(--borderColor);
 }
 
 .processes {

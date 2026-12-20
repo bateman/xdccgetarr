@@ -1,0 +1,26 @@
+/* Copied from Sonarr's Components/Filter/Builder/FilterBuilderModalContent.module.css (GPL-3.0-or-later),
+   modified for XDCCGetarr on 2026-12-20: the inputs fit a phone; no bordered filter rows. */
+.labelContainer {
+  margin-bottom: 20px;
+}
+
+.label {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--inkMuted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 500;
+  font-size: 12px;
+}
+
+.labelInputContainer {
+  max-width: 100%;
+  width: 300px;
+}
+
+.error {
+  composes: alert from 'Components/Alert.module.css';
+
+  margin-bottom: 20px;
+}

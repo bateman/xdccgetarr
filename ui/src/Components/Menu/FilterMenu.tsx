@@ -1,3 +1,4 @@
+/* modified for XDCCGetarr on 2026-12-20: passes the selection of the custom filters (saved searches) to the menu. */
 import React, { useCallback, useState } from 'react';
 import { CustomFilter, Filter } from 'Filters/Filter';
 import { icons } from 'Helpers/Props';
@@ -12,6 +13,7 @@ interface FilterMenuProps {
   alignMenu: 'left' | 'right';
   isDisabled?: boolean;
   selectedFilterKey: string | number;
+  selectedCustomFilterKey?: string | number;
   filters: Filter[];
   customFilters: CustomFilter[];
   buttonComponent?: React.ElementType;
@@ -24,6 +26,7 @@ function FilterMenu({
   className = styles.filterMenu,
   isDisabled = false,
   selectedFilterKey,
+  selectedCustomFilterKey,
   filters,
   customFilters,
   buttonComponent: ButtonComponent = ToolbarMenuButton,
@@ -56,6 +59,7 @@ function FilterMenu({
 
         <FilterMenuContent
           selectedFilterKey={selectedFilterKey}
+          selectedCustomFilterKey={selectedCustomFilterKey}
           filters={filters}
           customFilters={customFilters}
           showCustomFilters={showCustomFilters}
@@ -69,6 +73,7 @@ function FilterMenu({
           {...filterModalConnectorComponentProps}
           isOpen={isFilterModalOpen}
           selectedFilterKey={selectedFilterKey}
+          selectedCustomFilterKey={selectedCustomFilterKey}
           filters={filters}
           customFilters={customFilters}
           onFilterSelect={onFilterSelect}

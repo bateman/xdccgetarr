@@ -86,6 +86,7 @@ namespace XG.Plugin.Webserver.V1
 
 			Get["/searches"] = _ => Run(() => Ok(WebHelper.Searches.All.OrderBy(s => s.Name).Select(Map.Search).ToList()));
 			Post["/searches"] = _ => Run(AddSearch);
+			Put["/searches/{guid}"] = p => { string guid = (string)p.guid; return Run(() => UpdateSearch(guid)); };
 			Delete["/searches/{guid}"] = p => { string guid = (string)p.guid; return Run(() => DeleteSearch(guid)); };
 
 			Get["/apikeys"] = _ => Run(() => Ok(WebHelper.ApiKeys.All.OrderBy(k => k.Name).Select(Map.ApiKey).ToList()));
@@ -100,6 +101,9 @@ namespace XG.Plugin.Webserver.V1
 
 			Get["/config"] = _ => Run(() => Ok(ConfigResource.From(Settings.Default)));
 			Put["/config"] = _ => Run(UpdateConfig);
+			// commands XG runs: behind the login and the CSRF header, as every other change
+			Put["/config/filehandlers"] = _ => Run(UpdateFileHandlers);
+			Put["/password", true] = async (_, ct) => await RunAsync(ChangePassword);
 
 			Get["/release"] = _ => Run(SearchReleases);
 			Post["/release"] = _ => Run(DownloadRelease);
@@ -291,6 +295,8 @@ namespace XG.Plugin.Webserver.V1
 			var reader = new BodyReader(body, errors);
 			var serverGuid = reader.ReadGuid("serverGuid");
 			string name = reader.String("name", 200);
+			bool hasMessage;
+			string message = ChannelMessage.Read(body, errors, out hasMessage);
 			if (errors.Count == 0 && serverGuid == null)
 			{
 				errors.Add("serverGuid is required");
@@ -315,7 +321,7 @@ namespace XG.Plugin.Webserver.V1
 				name = "#" + name;
 			}
 			// like the old web interface
-			var channel = new Channel { Name = name, Enabled = true };
+			var channel = new Channel { Name = name, Enabled = true, MessageAfterConnect = message };
 			if (!server.AddChannel(channel))
 			{
 				return Error(HttpStatusCode.BadRequest, "The server has this channel already");
@@ -336,9 +342,11 @@ namespace XG.Plugin.Webserver.V1
 			var reader = new BodyReader(body, errors);
 			bool? enabled = reader.Bool("enabled");
 			bool? askForVersion = reader.Bool("askForVersion");
-			if (errors.Count == 0 && enabled == null && askForVersion == null)
+			bool hasMessage;
+			string message = ChannelMessage.Read(body, errors, out hasMessage);
+			if (errors.Count == 0 && enabled == null && askForVersion == null && !hasMessage)
 			{
-				errors.Add("enabled or askForVersion is required");
+				errors.Add("enabled, askForVersion or messageAfterConnect is required");
 			}
 			if (errors.Count > 0)
 			{
@@ -348,8 +356,13 @@ namespace XG.Plugin.Webserver.V1
 			if (askForVersion.HasValue)
 			{
 				channel.AskForVersion = askForVersion.Value;
-				channel.Commit();
 			}
+			if (hasMessage)
+			{
+				// sent the next time XG joins the channel
+				channel.MessageAfterConnect = message;
+			}
+			channel.Commit();
 			if (enabled.HasValue)
 			{
 				channel.Enabled = enabled.Value;
@@ -557,29 +570,48 @@ namespace XG.Plugin.Webserver.V1
 
 		Response AddSearch()
 		{
-			var errors = new List<string>();
-			var body = ReadBody(errors);
-			var reader = new BodyReader(body, errors);
-			string name = reader.String("name", 255);
-			Int64? size = reader.Long("size", 0, Int64.MaxValue);
-			if (errors.Count == 0 && (name == null || name.Trim().Length == 0))
-			{
-				errors.Add("name is required");
-			}
+			string name;
+			Int64? size;
+			var errors = ReadSearch(true, out name, out size);
 			if (errors.Count > 0)
 			{
 				return Invalid(errors);
 			}
+			bool created;
+			var search = SavedSearches.Add(WebHelper.Searches, name, size ?? 0, out created);
+			return Ok(Map.Search(search), created ? HttpStatusCode.Created : HttpStatusCode.OK);
+		}
 
-			// like the search hub, a search that exists is not added again
-			var search = WebHelper.Searches.WithParameters(name, size ?? 0);
-			if (search != null)
+		Response UpdateSearch(string aGuid)
+		{
+			Response error;
+			var search = Find(aGuid, WebHelper.Searches.WithGuid, out error);
+			if (search == null)
 			{
-				return Ok(Map.Search(search));
+				return error;
 			}
-			search = new XG.Model.Domain.Search { Name = name, Size = size ?? 0 };
-			WebHelper.Searches.Add(search);
-			return Ok(Map.Search(search), HttpStatusCode.Created);
+			string name;
+			Int64? size;
+			var errors = ReadSearch(false, out name, out size);
+			if (errors.Count > 0)
+			{
+				return Invalid(errors);
+			}
+			string refused = SavedSearches.Update(WebHelper.Searches, search, name, size);
+			return refused != null ? Error(HttpStatusCode.BadRequest, refused) : Ok(Map.Search(search));
+		}
+
+		List<string> ReadSearch(bool aNameRequired, out string aName, out Int64? aSize)
+		{
+			var errors = new List<string>();
+			var body = ReadBody(errors);
+			aName = null;
+			aSize = null;
+			if (body != null)
+			{
+				SavedSearches.Read(body, aNameRequired, errors, out aName, out aSize);
+			}
+			return errors;
 		}
 
 		Response DeleteSearch(string aGuid)
@@ -693,9 +725,56 @@ namespace XG.Plugin.Webserver.V1
 				return Invalid(errors);
 			}
 			update.ApplyTo(Settings.Default);
-			Settings.Default.Save();
+			Settings.Default.SaveOrUndo();
 			Log.Info("UpdateConfig() saved the settings");
 			return Ok(ConfigResource.From(Settings.Default));
+		}
+
+		Response UpdateFileHandlers()
+		{
+			var errors = new List<string>();
+			var body = ReadBody(errors);
+			var handlers = errors.Count == 0 ? FileHandlerUpdate.Parse(body, errors) : null;
+			if (errors.Count > 0)
+			{
+				return Invalid(errors);
+			}
+			Settings.Default.SetFileHandlers(handlers);
+			Settings.Default.SaveOrUndo();
+			// who changed what XG runs, for the owner to find later
+			Log.Warn("UpdateFileHandlers() " + Request.UserHostAddress + " saved " + handlers.Count + " file handlers");
+			return Ok(ConfigResource.From(Settings.Default));
+		}
+
+		/// <summary>
+		/// Takes effect at once: this browser gets the cookie of the new password, every other
+		/// session (other browsers, the old interface, its hubs) has to log in again.
+		/// </summary>
+		async Task<Response> ChangePassword()
+		{
+			var errors = new List<string>();
+			var body = ReadBody(errors);
+			var change = errors.Count == 0 ? PasswordChange.Parse(body, errors) : null;
+			if (errors.Count > 0)
+			{
+				return Invalid(errors);
+			}
+			// a 400, not a 401: the browser is still logged in. Slow, as a wrong login
+			if (!change.IsCurrent(WebHelper.Salt, WebHelper.PasswortHash))
+			{
+				Log.Warn("ChangePassword() wrong current password from " + Request.UserHostAddress);
+				await Task.Delay(Auth.FailedLoginDelay);
+				return Error(HttpStatusCode.BadRequest, PasswordChange.WrongCurrent);
+			}
+
+			string hash = change.ApplyTo(Settings.Default, WebHelper.Salt, Settings.Default.Save);
+			WebHelper.PasswortHash = hash;
+			SignalR.Hub.Helper.PasswortHash = hash;
+			Log.Warn("ChangePassword() " + Request.UserHostAddress + " changed the web password");
+
+			var response = new Response { StatusCode = HttpStatusCode.NoContent };
+			response.Headers["Set-Cookie"] = Auth.LoginCookie(hash, Header(Request, "X-Forwarded-Proto"));
+			return response;
 		}
 
 		#endregion
@@ -948,6 +1027,19 @@ namespace XG.Plugin.Webserver.V1
 			try
 			{
 				return aAction();
+			}
+			catch (Exception ex)
+			{
+				Log.Error("api v1 request failed", ex);
+				return Error(HttpStatusCode.InternalServerError, "Internal error");
+			}
+		}
+
+		static async Task<Response> RunAsync(Func<Task<Response>> aAction)
+		{
+			try
+			{
+				return await aAction();
 			}
 			catch (Exception ex)
 			{

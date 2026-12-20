@@ -330,7 +330,7 @@ namespace XG.Business.Helper
 		/// <summary>
 		/// The arguments of a file handler's command for a finished file. Mono splits them at whitespace
 		/// and quotes: the file's name has neither (Helper.RemoveBadCharsFromFileName), its folder may,
-		/// and a name XG had to rename ends in " (1)", so the owner puts the placeholders in quotes.
+		/// so the owner puts the placeholders in quotes.
 		/// </summary>
 		public static string FillPlaceholders(string aArguments, string aPath)
 		{

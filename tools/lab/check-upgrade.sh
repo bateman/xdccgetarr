@@ -16,10 +16,10 @@
 #  3. it starts again with the network down and answers v1 lists, Newznab
 #     (offline bots included, so that the publish dates are the stored ones) and
 #     SABnzbd requests;
-#  4. the new build starts on the folder, with an xgobjects.db4o next to
-#     xgobjects.sqlite as 3.4 leaves it, the network still down: it must seed
-#     neither the lab's server nor its key again, say once that xgobjects.db4o
-#     can be deleted and leave it as it is, and give the same lists and the same
+#  4. the new build starts on the folder, with an xgobjects.db4o put next to
+#     xgobjects.sqlite, the network still down: it must seed
+#     neither the lab's server nor its key again, warn once that the xgobjects.db4o
+#     next to it was never imported (3.4 started the store empty) and leave it as it is, and give the same lists and the same
 #     answers, byte for byte;
 #  5. restarted with the network up: the answers of check-compat.sh are the
 #     recorded ones (compat/), the packets keep their GUIDs, a second XG on the
@@ -223,7 +223,10 @@ start_xg "$NEW"
 lists "$OUT/upgrade"
 offline_asks "$OUT/upgrade/raw"
 [[ $(count_log "LAB seeded") == 0 ]] || fail "the lab server was seeded again: the new build lost it"
-[[ $(count_log "xgobjects.db4o is no longer used, its data is in xgobjects.sqlite: it can be deleted") == 1 ]] || fail "the new build did not say once that xgobjects.db4o can be deleted"
+# 3.4 started this store empty, so the xgobjects.db4o put next to it was never imported: XG must
+# warn so, and never say that it can be deleted
+[[ $(count_log "xgobjects.db4o was never imported into xgobjects.sqlite, which XG started empty") == 1 ]] || fail "the new build did not warn once that xgobjects.db4o was never imported"
+[[ $(count_log "it can be deleted") == 0 ]] || fail "the new build said that an xgobjects.db4o it never imported can be deleted"
 [[ $(sha256sum <"$DATA/xgobjects.db4o") == "$db4o_sum" ]] || fail "xgobjects.db4o changed"
 # the same lists, but for what runs and is not stored (a connection, a download's speed)
 python3 - "$OUT/3.4" "$OUT/upgrade" <<'PY' || fail "the web API v1 lists differ after the upgrade (above)"
@@ -253,7 +256,7 @@ for body in "$OUT/3.4/raw"/*.body; do
 	[[ $(head -1 "${body%.body}.headers") == $(head -1 "$OUT/upgrade/raw/$(basename "${body%.body}").headers") ]] || fail "$name: another status after the upgrade"
 done
 stop_xg
-echo "ok   the new build starts on 3.4's xgobjects.sqlite, says once that xgobjects.db4o can be deleted and leaves it, and lists and answers the same, publish dates included"
+echo "ok   the new build starts on 3.4's xgobjects.sqlite, warns once that the xgobjects.db4o next to it was never imported and leaves it, and lists and answers the same, publish dates included"
 
 # --- 5. restarted, with the network up ---
 start_irc

@@ -1,0 +1,19 @@
+/* modified for XDCCGetarr on 2026-12-20: the error of a folder whose space is not known, and no fixed width on phones, where rows are cards. */
+.space {
+  composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
+
+  width: 150px;
+}
+
+.error {
+  composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
+
+  color: var(--dangerColor);
+}
+
+/* a card's line of its own on phones: as wide as the card */
+@media (--breakpointSmall) {
+  .space {
+    width: auto;
+  }
+}

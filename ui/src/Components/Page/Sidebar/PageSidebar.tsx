@@ -4,6 +4,8 @@
 // with the name and a close button, a click outside closes it, it slides), state
 // from Page instead of the app store, the ref instead of findDOMNode, a fixed
 // height for the scroller in the overlay only, the name closes it as the items do.
+// modified for XDCCGetarr on 2026-12-20: Sonarr's status components, the health
+// badge on System › Status, shown on System while its children are folded.
 import classNames from 'classnames';
 import React, {
   Fragment,
@@ -13,6 +15,7 @@ import React, {
   useRef,
 } from 'react';
 import { useLocation } from 'react-router-dom';
+import HealthStatus from 'System/Status/HealthStatus';
 import { IconName } from 'Components/Icon';
 import IconButton from 'Components/Link/IconButton';
 import Link from 'Components/Link/Link';
@@ -29,7 +32,7 @@ interface SidebarItem {
   iconName: IconName;
   title: string;
   to: string;
-  children?: { title: string; to: string }[];
+  children?: { title: string; to: string; statusComponent?: React.ElementType }[];
 }
 
 interface SidebarGroup {
@@ -68,7 +71,7 @@ export const GROUPS: SidebarGroup[] = [
         title: 'System',
         to: '/system/status',
         children: [
-          { title: 'Status', to: '/system/status' },
+          { title: 'Status', to: '/system/status', statusComponent: HealthStatus },
           { title: 'Events', to: '/system/events' },
         ],
       },
@@ -218,6 +221,10 @@ function PageSidebar({
                 const hasActiveChild = !!item.children?.some(
                   (child) => child.to === pathname
                 );
+                const isActiveParent = activeParent === item.to;
+                const childStatusComponent = item.children?.find(
+                  (child) => !!child.statusComponent
+                )?.statusComponent;
 
                 return (
                   <PageSidebarItem
@@ -226,11 +233,12 @@ function PageSidebar({
                     title={item.title}
                     to={item.to}
                     isActive={pathname === item.to && !hasActiveChild}
-                    isActiveParent={activeParent === item.to}
+                    isActiveParent={isActiveParent}
                     isParentItem={!!item.children}
+                    statusComponent={isActiveParent ? undefined : childStatusComponent}
                     onPress={handleItemPress}
                   >
-                    {item.children && activeParent === item.to
+                    {item.children && isActiveParent
                       ? item.children.map((child) => (
                           <PageSidebarItem
                             key={child.to}
@@ -238,6 +246,7 @@ function PageSidebar({
                             to={child.to}
                             isActive={pathname === child.to}
                             isChildItem={true}
+                            statusComponent={child.statusComponent}
                             onPress={handleItemPress}
                           />
                         ))

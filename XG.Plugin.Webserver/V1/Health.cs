@@ -1,0 +1,129 @@
+//
+//  Health.cs
+//  This file is part of XG - XDCC Grabscher
+//  http://www.larsformella.de/lang/en/portfolio/programme-software/xg
+//
+//  This program is free software; you can redistribute it and/or modify
+//  it under the terms of the GNU General Public License as published by
+//  the Free Software Foundation; either version 2 of the License, or
+//  (at your option) any later version.
+//
+//  This program is distributed in the hope that it will be useful,
+//  but WITHOUT ANY WARRANTY; without even the implied warranty of
+//  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+//  GNU General Public License for more details.
+//
+//  You should have received a copy of the GNU General Public License
+//  along with this program; if not, write to the Free Software
+//  Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
+//
+
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using XG.Model.Domain;
+
+namespace XG.Plugin.Webserver.V1
+{
+	/// <summary>
+	/// The problems GET /health lists, as Sonarr's health checks: what keeps XG from searching
+	/// or downloading. Only what XG already knows, so it is cheap to ask often.
+	/// </summary>
+	public static class Health
+	{
+		public const string Warning = "warning";
+		public const string Error = "error";
+
+		public const string ServerCheck = "ServerCheck";
+		public const string ChannelCheck = "ChannelCheck";
+		public const string ApiKeyCheck = "ApiKeyCheck";
+		public const string FolderCheck = "FolderCheck";
+
+		/// <param name="aServers">the servers, with their channels</param>
+		/// <param name="aApiKeys">the API keys</param>
+		/// <param name="aFolders">the folders XG writes to, by their name (Temporary Folder) and path</param>
+		public static List<HealthResource> Check(IEnumerable<Server> aServers, IEnumerable<ApiKey> aApiKeys, IEnumerable<KeyValuePair<string, string>> aFolders)
+		{
+			var problems = new List<HealthResource>();
+			var servers = aServers.ToList();
+			var enabled = servers.Where(s => s.Enabled).ToList();
+			var notConnected = enabled.Where(s => !s.Connected).ToList();
+
+			if (enabled.Count == 0)
+			{
+				problems.Add(Problem(ServerCheck, Warning, "No server is enabled: XG neither searches nor downloads"));
+			}
+			else if (notConnected.Count == enabled.Count)
+			{
+				problems.Add(Problem(ServerCheck, Error, "No server is connected: " + Names(notConnected)));
+			}
+			else if (notConnected.Count > 0)
+			{
+				problems.Add(Problem(ServerCheck, Warning, "Servers not connected: " + Names(notConnected)));
+			}
+
+			// a channel is joined again after a while; until then its bots are out of reach
+			var refused = (from server in enabled
+			               from channel in server.Channels
+			               where channel.Enabled && !channel.Connected && channel.ErrorCode != 0
+			               select channel.Name + " on " + server.Name + " (" + JoinError(channel.ErrorCode) + ")").ToList();
+			if (refused.Count > 0)
+			{
+				problems.Add(Problem(ChannelCheck, Warning, "Channels that refused the join: " + string.Join(", ", refused)));
+			}
+
+			if (!aApiKeys.Any(k => k.Enabled))
+			{
+				problems.Add(Problem(ApiKeyCheck, Warning, "No API key is enabled: Prowlarr, Sonarr and Radarr cannot log in"));
+			}
+
+			foreach (var folder in aFolders)
+			{
+				string name = folder.Key.ToLowerInvariant();
+				if (string.IsNullOrWhiteSpace(folder.Value))
+				{
+					problems.Add(Problem(FolderCheck, Error, "The " + name + " is not set"));
+				}
+				else if (!Directory.Exists(folder.Value))
+				{
+					problems.Add(Problem(FolderCheck, Error, "The " + name + " " + folder.Value + " does not exist"));
+				}
+			}
+
+			return problems;
+		}
+
+		static HealthResource Problem(string aSource, string aType, string aMessage)
+		{
+			return new HealthResource { Source = aSource, Type = aType, Message = aMessage };
+		}
+
+		static string Names(IEnumerable<Server> aServers)
+		{
+			return string.Join(", ", aServers.Select(s => s.ErrorCode == SocketErrorCode.None ? s.Name : s.Name + " (" + CamelCase(s.ErrorCode.ToString()) + ")"));
+		}
+
+		static string CamelCase(string aName)
+		{
+			return aName.Length == 0 ? aName : char.ToLowerInvariant(aName[0]) + aName.Substring(1);
+		}
+
+		/// <summary>
+		/// The IRC numerics a server refuses a join with, in words.
+		/// </summary>
+		public static string JoinError(int aReplyCode)
+		{
+			switch (aReplyCode)
+			{
+				case 403: return "no such channel";
+				case 405: return "too many channels";
+				case 471: return "the channel is full";
+				case 473: return "invite only";
+				case 474: return "banned";
+				case 475: return "needs a key";
+				case 477: return "needs a registered nick";
+				default: return "IRC error " + aReplyCode;
+			}
+		}
+	}
+}

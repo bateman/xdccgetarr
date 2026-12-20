@@ -13,7 +13,7 @@ It still reports itself as **XG 3.3.3.2**.
 
 ### XDCCGetarr (in progress)
 
-- A **new web interface** under `/v2/`, built on Sonarr's components and styles (React, Vite; source and its notice in [ui/](ui/README.md)). It grows page by page, and the old interface at `/` stays until the new one does everything it does. Today: login, Search (known packets, or asking the networks as a Prowlarr search does), Queue, Networks, System status
+- A **new web interface** under `/v2/`, built on Sonarr's components and styles (React, Vite; source and its notice in [ui/](ui/README.md)). It grows page by page, and the old interface at `/` stays until the new one does everything it does. Today: login, Search (known packets, or asking the networks as a Prowlarr search does), Queue, History, Networks and their channels, Settings (general, API keys), System status (health, disk space) and events
 - A JSON API under `/api/v1`, with a SignalR hub `messages`, for the new interface ([Web API v1](#web-api-v1-for-the-new-ui)). SABnzbd jobs now remember which application added them (its User-Agent name)
 - Packets sorted by name are sorted by the whole name: the old interface sorted them by one of the words in it
 - Newtonsoft.Json 13 and log4net 3 (were 6 and 2): both had known vulnerabilities. A `log4net.xml` in the config folder works as before
@@ -410,6 +410,8 @@ A JSON API below `/api/v1` for the new web interface, next to the old one, which
 | Route | Answer |
 | --- | --- |
 | `GET /system/status` | `{version, startTime, uptimeSeconds, runtime}` |
+| `GET /health` | the problems XG knows of, as Sonarr's health checks: `[{source, type, message}]`, `type` `warning` or `error`, `source` the check: `ServerCheck` (no server enabled, an enabled server not connected; an error when none is), `ChannelCheck` (an enabled channel that refused the join, with the reason), `ApiKeyCheck` (no API key enabled), `FolderCheck` (the temporary or download folder missing). `[]` when all is well |
+| `GET /diskspace` | `[{path, label, freeSpace, totalSpace, error}]` for the temporary and the download folder of the settings: `label` `Temporary Folder` or `Download Folder`, sizes in bytes of the file system the folder is on (`freeSpace` what XG may still write); `error` says why they are `null` (the folder does not exist, not set, or the system did not tell), `null` otherwise |
 | `GET /servers`, `POST /servers` `{name, port?}`, `PUT /servers/{guid}` `{enabled}`, `DELETE /servers/{guid}` | `{guid, name, port, enabled, connected, errorCode, channelCount}`; the port defaults to 6667, 6697 for `ircs://`; `errorCode` is the socket error of the last connection (`connectionRefused`), `null` while there is none |
 | `GET /channels?server={guid}`, `POST /channels` `{serverGuid, name}`, `PUT /channels/{guid}` `{enabled?, askForVersion?}`, `DELETE /channels/{guid}` | `{guid, serverGuid, name, enabled, connected, userCount, topic, errorCode, botCount, askForVersion}`; `errorCode` is the IRC numeric of the last refusal (474 banned), `null` while there is none |
 | `GET /bots?channel={guid}` | `{guid, channelGuid, name, enabled, connected, state, queuePosition, queueTime, speed, packetCount, lastMessage, lastMessageTime, lastContact, infoSpeedMax, infoSpeedCurrent, infoSlotTotal, infoSlotCurrent, infoQueueTotal, infoQueueCurrent, hasNetworkProblems, offersPassiveDccOnly}` |

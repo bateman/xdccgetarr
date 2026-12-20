@@ -30,6 +30,10 @@ the Activity files named as Sonarr's (`RemoveQueueItemModal`,
 > contributors; 2010-2014 Mark McDowall, Keivan Beigi and contributors.
 > Licensed under the GNU General Public License, version 3 or later.
 
+The files of `src/System/Status` come from Sonarr's `System/Status` too (its
+`Health`, `DiskSpace`, `About` and `MoreInfo` folders in one), as does
+`src/System/StatusPage.tsx` (Sonarr's `Status.tsx`).
+
 Files changed for XDCCGetarr say so in a comment at their top, with the date.
 The rest is XDCCGetarr's own code. All of it is distributed under the
 GNU General Public License, version 3 or later (`../LICENSE`). The Sonarr name

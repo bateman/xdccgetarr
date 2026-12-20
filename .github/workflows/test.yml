@@ -48,10 +48,14 @@ jobs:
           unzip -q "$RUNNER_TEMP/runners.zip" -d "$RUNNER_TEMP/NUnit.Runners.2.6.4"
 
       - name: Test
+        # bash with pipefail: the exit code is NUnit's, through tee
+        shell: bash
         run: |
           docker run --rm -v "$PWD:/src" -v "$RUNNER_TEMP:/ci" -w /src mono:6.12 sh -euc '
             mono /ci/NUnit.Runners.2.6.4/tools/nunit-console.exe XG.Test/bin/Build.Mono/XG.Test.dll -nologo -run=XG.Test.Plugin.Webserver,XG.Test.Plugin.Irc.Networks,XG.Test.Plugin.Irc.ChannelTextTest,XG.Test.Plugin.Irc.IrcConnection,XG.Test.Plugin.Irc.Parser.Types.Info,XG.Test.Business.Helper.ElisionTest,XG.Test.Plugin.SchedulerTest,XG.Test.SmartIrc4net,XG.Test.DB.Sqlite
-          '
+          ' | tee "$RUNNER_TEMP/nunit.log"
+          # NUnit 2.6 exits with 0 when -run= matches nothing
+          grep -q "Tests run: [1-9]" "$RUNNER_TEMP/nunit.log" || { echo "::error::no test ran"; exit 1; }
 
   sqlite-arm64:
     # The published arm64 image is built on amd64 and nothing runs in it there.
@@ -82,6 +86,7 @@ jobs:
           unzip -q "$RUNNER_TEMP/runners.zip" -d "$RUNNER_TEMP/NUnit.Runners.2.6.4"
 
       - name: Test
+        shell: bash
         run: |
           # HOME: NUnit keeps its settings there, and /config is not writable here
           docker run --rm -e HOME=/tmp -v "$PWD/XG.Test/bin/Build.Mono:/tests:ro" -v "$RUNNER_TEMP/NUnit.Runners.2.6.4:/nunit:ro" \
@@ -92,4 +97,5 @@ jobs:
               cp /tests/XG.Test.dll /tests/XG.Test.dll.config /tests/nunit.framework.dll /tmp/xg/
               cd /tmp/xg
               mono /nunit/tools/nunit-console.exe XG.Test.dll -nologo -noresult -run=XG.Test.DB.Sqlite
-            '
+            ' | tee "$RUNNER_TEMP/nunit.log"
+          grep -q "Tests run: [1-9]" "$RUNNER_TEMP/nunit.log" || { echo "::error::no test ran"; exit 1; }

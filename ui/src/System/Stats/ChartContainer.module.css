@@ -1,0 +1,65 @@
+.container {
+  /* a grid or flex child that can be narrower than its chart */
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--borderColor);
+  border-radius: 12px;
+  background-color: var(--cardBackgroundColor);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-bottom: 12px;
+}
+
+.title {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 500;
+  font-size: 15px;
+}
+
+.description {
+  color: var(--inkMuted);
+  font-size: 13px;
+}
+
+.chart {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 12px 0 0;
+  padding: 0;
+  color: var(--inkMuted);
+  list-style: none;
+  font-size: 12px;
+}
+
+.key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+@media (--breakpointSmall) {
+  .container {
+    padding: 12px;
+  }
+}

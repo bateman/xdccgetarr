@@ -1,0 +1,82 @@
+.stats {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.tile {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--borderColor);
+  border-radius: 12px;
+  background-color: var(--cardBackgroundColor);
+}
+
+.tileValue {
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  font-size: 22px;
+  font-family: var(--monoSpaceFontFamily);
+  line-height: 1.3;
+}
+
+.tileLabel {
+  margin-top: 2px;
+  color: var(--inkMuted);
+  font-size: 13px;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 20px;
+}
+
+/* Day, Week, Month as one control */
+.ranges {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--defaultBorderColor);
+  border-radius: 8px;
+}
+
+.range {
+  padding: 6px 14px;
+  border: 0;
+  background-color: var(--defaultBackgroundColor);
+  color: var(--defaultButtonTextColor);
+  font-size: 13px;
+  cursor: pointer;
+
+  & + & {
+    border-left: 1px solid var(--defaultBorderColor);
+  }
+
+  &:hover {
+    background-color: var(--defaultHoverBackgroundColor);
+  }
+
+  &[aria-pressed=true] {
+    background-color: var(--primaryBackgroundColor);
+    color: var(--primaryButtonColor);
+  }
+}
+
+@media (--breakpointSmall) {
+  .tiles {
+    gap: 8px;
+  }
+
+  .tileValue {
+    font-size: 18px;
+  }
+}

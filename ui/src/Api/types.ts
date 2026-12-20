@@ -266,3 +266,27 @@ export interface Bot {
   // XG cannot take a passive DCC transfer
   offersPassiveDccOnly: boolean;
 }
+
+// GET /stats: the samples XG takes every 5 minutes while it runs; a gap is time XG was off
+export interface StatsNetwork {
+  guid: string;
+  name: string | null;
+  connected: boolean;
+}
+
+export interface StatsSample {
+  time: string;
+  // bytes received since the sample before
+  bytesReceived: number;
+  botsOnline: number;
+  packets: number;
+  // the networks enabled at the time: a disabled one is missing
+  networks: StatsNetwork[];
+}
+
+export interface Stats {
+  from: string;
+  to: string;
+  intervalSeconds: number;
+  samples: StatsSample[];
+}

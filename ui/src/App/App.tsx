@@ -21,6 +21,7 @@ import ApiKeysPage from 'Settings/ApiKeysPage';
 import Settings from 'Settings/Settings';
 import GeneralSettingsPage from 'Settings/GeneralSettingsPage';
 import EventsPage from 'System/EventsPage';
+import StatsPage from 'System/StatsPage';
 import StatusPage from 'System/StatusPage';
 
 // The path XG serves the UI at, / (vite.config.ts)
@@ -78,6 +79,7 @@ export function AppRoutes() {
         <Route path="/settings/apikeys" element={<ApiKeysPage />} />
         <Route path="/system/status" element={<StatusPage />} />
         <Route path="/system/events" element={<EventsPage />} />
+        <Route path="/system/stats" element={<StatsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </Page>

@@ -33,7 +33,6 @@ using Db4objects.Db4o.Config;
 using Db4objects.Db4o.Config.Encoding;
 using Db4objects.Db4o.Ext;
 using Db4objects.Db4o.TA;
-using XG.Config.Properties;
 using XG.Extensions;
 using XG.Model.Domain;
 using XG.Plugin;
@@ -67,8 +66,6 @@ namespace XG.DB
 		bool _commitPending;
 
 		#endregion
-
-		public Dao() : this(Settings.Default.GetAppDataPath() + "xgobjects.db4o", false) {}
 
 		/// <param name="aPath">the db4o file</param>
 		/// <param name="aReadOnly">only read it: nothing is written, not even the roots of a file without them</param>

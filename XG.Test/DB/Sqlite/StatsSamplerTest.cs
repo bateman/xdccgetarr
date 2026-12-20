@@ -29,8 +29,7 @@ using XG.Model.Domain;
 namespace XG.Test.DB.Sqlite
 {
 	/// <summary>
-	/// The samples of the Stats page: what one holds, the DCC bytes counted between two of them, and
-	/// how long they are kept.
+	/// The samples of the Stats page: what one holds, and the DCC bytes counted between two of them.
 	/// </summary>
 	[TestFixture]
 	[Timeout(120000)]
@@ -103,10 +102,10 @@ namespace XG.Test.DB.Sqlite
 				// what the DCC connections read since the sample before
 				ReceivedBytes.Add(1000);
 				ReceivedBytes.Add(234);
-				StatsSampler.Take(store, store.Servers, Noon, null);
+				StatsSampler.Take(store, store.Servers, Noon);
 				ReceivedBytes.Add(1);
-				StatsSampler.Take(store, store.Servers, Noon.AddMinutes(5), null);
-				StatsSampler.Take(store, store.Servers, Noon.AddMinutes(10), null);
+				StatsSampler.Take(store, store.Servers, Noon.AddMinutes(5));
+				StatsSampler.Take(store, store.Servers, Noon.AddMinutes(10));
 
 				var samples = store.Snapshots(Noon, Noon.AddMinutes(10));
 				Assert.AreEqual(3, samples.Count);
@@ -121,31 +120,10 @@ namespace XG.Test.DB.Sqlite
 				// a network that connects is seen by the next sample
 				two.Connected = true;
 				off.Enabled = true;
-				StatsSampler.Take(store, store.Servers, Noon.AddMinutes(15), null);
+				StatsSampler.Take(store, store.Servers, Noon.AddMinutes(15));
 				CollectionAssert.AreEqual(new[] { "irc.one True", "irc.two True", "irc.off False" },
 					store.Snapshots(Noon.AddMinutes(15), Noon.AddMinutes(15)).Single().Networks.Select(n => n.Name + " " + n.Connected).ToArray());
 			}
-		}
-
-		[Test]
-		public void RetentionTest()
-		{
-			using (var store = new SqliteStore(_path, "test", Never))
-			{
-				store.Servers.Add(new Server { Name = "irc.one", Enabled = true });
-				StatsSampler.Take(store, store.Servers, Noon.AddDays(-3), null);
-				StatsSampler.Take(store, store.Servers, Noon.AddDays(-1).AddMinutes(-1), null);
-				StatsSampler.Take(store, store.Servers, Noon.AddDays(-1), null);
-
-				// kept: a day back from the new sample, that moment included
-				StatsSampler.Take(store, store.Servers, Noon, TimeSpan.FromDays(1));
-				CollectionAssert.AreEqual(new[] { Noon.AddDays(-1), Noon },
-					store.Snapshots(Noon.AddYears(-1), Noon).Select(s => s.Time).ToArray());
-				Assert.AreEqual(2L, (long) Count("snapshot_network"), "the networks of the deleted samples go with them");
-			}
-
-			// no retention set yet: nothing is ever deleted
-			Assert.IsNull(StatsSampler.Retention);
 		}
 
 		[Test]
@@ -155,7 +133,7 @@ namespace XG.Test.DB.Sqlite
 			store.Dispose();
 			ReceivedBytes.Add(10);
 			// the sample that comes after the store is closed is dropped, quietly
-			Assert.DoesNotThrow(() => StatsSampler.Take(store, new Servers(), Noon, null));
+			Assert.DoesNotThrow(() => StatsSampler.Take(store, new Servers(), Noon));
 		}
 
 		object Count(string aTable)

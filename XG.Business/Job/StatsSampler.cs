@@ -20,12 +20,10 @@
 
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using XG.Business.Helper;
 using XG.DB;
 using XG.Model.Domain;
 using XG.Plugin;
-using log4net;
 
 namespace XG.Business.Job
 {
@@ -36,15 +34,7 @@ namespace XG.Business.Job
 	/// </summary>
 	public class StatsSampler : IJob
 	{
-		static readonly ILog Log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
-
 		public static readonly TimeSpan Interval = TimeSpan.FromMinutes(5);
-
-		/// <summary>
-		/// How long samples are kept; null keeps all of them. Not decided yet: a year is about 105,000
-		/// samples and one row per network and sample, a few MB.
-		/// </summary>
-		public static readonly TimeSpan? Retention = null;
 
 		public SqliteStore Store { get; set; }
 
@@ -52,13 +42,13 @@ namespace XG.Business.Job
 
 		public void Execute()
 		{
-			Take(Store, Servers, DateTime.UtcNow, Retention);
+			Take(Store, Servers, DateTime.UtcNow);
 		}
 
 		/// <summary>
-		/// Takes one sample at aNow and stores it, then drops the ones older than aRetention (null: none).
+		/// Takes one sample at aNow and stores it. Every sample is kept (about 10 MB a year with 5 networks).
 		/// </summary>
-		public static Snapshot Take(SqliteStore aStore, Servers aServers, DateTime aNow, TimeSpan? aRetention)
+		public static Snapshot Take(SqliteStore aStore, Servers aServers, DateTime aNow)
 		{
 			var snapshot = new Snapshot { Time = aNow };
 			// a bot in several channels of a network is one bot
@@ -100,14 +90,6 @@ namespace XG.Business.Job
 				throw;
 			}
 
-			if (aRetention != null)
-			{
-				int deleted = aStore.DeleteSnapshotsBefore(aNow - aRetention.Value);
-				if (deleted > 0)
-				{
-					Log.Info("Take() deleted " + deleted + " samples older than " + aRetention.Value.TotalDays + " days");
-				}
-			}
 			return snapshot;
 		}
 	}

@@ -1018,23 +1018,6 @@ CREATE TABLE snapshot_network (
 			return snapshots;
 		}
 
-		/// <summary>
-		/// Deletes the samples taken before aTime, with their networks; returns how many.
-		/// </summary>
-		public int DeleteSnapshotsBefore(DateTime aTime)
-		{
-			lock (_dbLock)
-			{
-				ThrowIfDisposed();
-				using (var command = _connection.CreateCommand())
-				{
-					command.CommandText = "DELETE FROM snapshot WHERE time < $0";
-					command.Parameters.AddWithValue("$0", ToUnixSeconds(aTime));
-					return command.ExecuteNonQuery();
-				}
-			}
-		}
-
 		static readonly DateTime Epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
 		static long ToUnixSeconds(DateTime aTime)

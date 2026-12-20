@@ -93,7 +93,8 @@ namespace XG.Model.Domain
 		/// The name XG stores a file under, from the name a bot sent: no folder, and nothing a command
 		/// line reads as syntax. File handlers get the name in one arguments string that Mono splits as
 		/// a shell would (whitespace, quotes, a backslash escapes), so a name keeps none of them, no
-		/// control character either, and no leading dash, which a command takes for an option.
+		/// control character either, no leading dash, which a command takes for an option, and never only
+		/// dots (or nothing), which name a folder.
 		/// </summary>
 		public static string RemoveBadCharsFromFileName(string aName)
 		{
@@ -103,7 +104,12 @@ namespace XG.Model.Domain
 			}
 			string name = Regex.Replace(aName, @"[?/:\\]", "");
 			name = Regex.Replace(name, @"[\s""'\p{Cc}]", "_");
-			return name.StartsWith("-", StringComparison.Ordinal) ? "_" + name.Substring(1) : name;
+			if (name.StartsWith("-", StringComparison.Ordinal))
+			{
+				name = "_" + name.Substring(1);
+			}
+			// "", "." or "..": the ready folder itself (or its parent) would be the file's path
+			return name.Trim('.').Length == 0 ? "_" + name : name;
 		}
 	}
 }

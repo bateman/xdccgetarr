@@ -129,7 +129,11 @@ namespace XG.Test.Business.Helper
 			"it's.mkv",
 			"a\\b.mkv",
 			"-x.mkv",
-			"\"\""
+			"\"\"",
+			"?",
+			"..",
+			".",
+			""
 		};
 
 		[Test]
@@ -146,6 +150,7 @@ namespace XG.Test.Business.Helper
 			foreach (string sent in Names)
 			{
 				string path = "/downloads/tv/" + new XG.Model.Domain.File(sent, 1).Name;
+				Assert.AreNotEqual(0, System.IO.Path.GetFileName(path).Trim('.').Length, sent + ": a file, not the folder");
 
 				var quoted = SplitLikeMono(XG.Business.Helper.FileActions.FillPlaceholders("x \"%PATH%\" \"%FOLDER%/\"", path));
 				CollectionAssert.AreEqual(new[] { "x", path, "/downloads/tv/" }, quoted, sent);
@@ -165,10 +170,11 @@ namespace XG.Test.Business.Helper
 		[Test]
 		public void AFolderWithSpacesNeedsTheQuotes()
 		{
-			// a renamed file ends in " (1)", the owner's folders may have spaces
-			const string path = "/downloads/my tv/Some.Show.S01E01 (1).mkv";
+			// the owner's folders may have spaces; a renamed file ends in "_(1)", without one
+			const string path = "/downloads/my tv/Some.Show.S01E01_(1).mkv";
 			CollectionAssert.AreEqual(new[] { "x", path, "/downloads/my tv/" }, SplitLikeMono(XG.Business.Helper.FileActions.FillPlaceholders("x \"%PATH%\" \"%FOLDER%/\"", path)));
-			Assert.AreEqual(6, SplitLikeMono(XG.Business.Helper.FileActions.FillPlaceholders("x %PATH% %FOLDER%/", path)).Count);
+			Assert.AreEqual(5, SplitLikeMono(XG.Business.Helper.FileActions.FillPlaceholders("x %PATH% %FOLDER%/", path)).Count);
+			CollectionAssert.AreEqual(new[] { "x", "/downloads/tv/Some.Show.S01E01_(1).mkv" }, SplitLikeMono(XG.Business.Helper.FileActions.FillPlaceholders("x %PATH%", "/downloads/tv/Some.Show.S01E01_(1).mkv")));
 		}
 	}
 }

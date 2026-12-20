@@ -61,6 +61,11 @@ namespace XG.Test.Model.Domain
 			Assert.AreEqual("_rf", XG.Model.Domain.Helper.RemoveBadCharsFromFileName("-rf"));
 			Assert.AreEqual("_rf", XG.Model.Domain.Helper.RemoveBadCharsFromFileName("?-rf"));
 			Assert.AreEqual("a-b.mkv", XG.Model.Domain.Helper.RemoveBadCharsFromFileName("a-b.mkv"));
+			Assert.AreEqual("_", XG.Model.Domain.Helper.RemoveBadCharsFromFileName("?"));
+			Assert.AreEqual("_", XG.Model.Domain.Helper.RemoveBadCharsFromFileName(""));
+			Assert.AreEqual("_..", XG.Model.Domain.Helper.RemoveBadCharsFromFileName(".."));
+			Assert.AreEqual("_.", XG.Model.Domain.Helper.RemoveBadCharsFromFileName("/."));
+			Assert.AreEqual(".hidden.mkv", XG.Model.Domain.Helper.RemoveBadCharsFromFileName(".hidden.mkv"));
 			// what the bots send most of the time stays as it is
 			Assert.AreEqual("Some.Show.S01E01.720p.WEB-DL.x264-GRP.mkv", XG.Model.Domain.Helper.RemoveBadCharsFromFileName("Some.Show.S01E01.720p.WEB-DL.x264-GRP.mkv"));
 			Assert.AreEqual("[Grp]_Show_-_01_(1080p).mkv", XG.Model.Domain.Helper.RemoveBadCharsFromFileName("[Grp]_Show_-_01_(1080p).mkv"));

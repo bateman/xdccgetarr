@@ -31,7 +31,9 @@ permissions:
 jobs:
   lab:
     name: Lab
-    # the 22.04 image comes with Mono 6.12 and Python 3, which the lab needs
+    # the 22.04 image comes with Python 3, which the lab needs, and Mono 6.12,
+    # which only builds and runs 3.4 for the upgrade check: the build of this
+    # branch runs on .NET 10 from setup-dotnet
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:

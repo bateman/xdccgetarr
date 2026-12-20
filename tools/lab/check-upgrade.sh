@@ -86,7 +86,7 @@ start_xg() {
 stop_xg() {
 	echo quit >>"$STATE/cmd"
 	for i in $(seq 1 60); do
-		pgrep -f XgLab.exe >/dev/null || return 0
+		pgrep -f "XgLab\.(exe|dll)" >/dev/null || return 0
 		sleep 1
 	done
 	fail "XG did not stop"
@@ -159,11 +159,13 @@ count_log() {
 	grep -c "$1" "$STATE/xg.log" || true
 }
 
-# lab_xg <home> <log>: the new build's XgLab.exe alone on <home>, on its own
+# lab_xg <home> <log>: the new build's XgLab alone on <home>, on its own
 # ports, for a minute at most; its exit code in $code
 lab_xg() {
 	set +e
-	(cd "$NEW" && HOME="$1" XDG_CONFIG_HOME="$1/.config" timeout 60 mono XgLab.exe 127.0.0.1 16667 "#lab" "$K" 15557 </dev/null >"$2" 2>&1)
+	local launch=(mono XgLab.exe)
+	[[ -f "$NEW/XgLab.dll" ]] && launch=(dotnet XgLab.dll)
+	(cd "$NEW" && HOME="$1" XDG_CONFIG_HOME="$1/.config" timeout 60 "${launch[@]}" 127.0.0.1 16667 "#lab" "$K" 15557 </dev/null >"$2" 2>&1)
 	code=$?
 	set -e
 }

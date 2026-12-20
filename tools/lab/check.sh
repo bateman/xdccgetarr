@@ -37,8 +37,7 @@ sleep 5
 # The messages hub needs the login, the password cookie of the browser.
 # The lab keeps the default password.
 negotiate() {
-	curl -sS -o /dev/null -w '%{http_code}' ${2:+-b "xg.password=$2"} \
-		"$U/signalr/negotiate?clientProtocol=1.4&connectionData=%5B%7B%22name%22%3A%22$1%22%7D%5D"
+	curl -sS -o /dev/null -w '%{http_code}' -X POST ${2:+-b "xg.password=$2"} "$U/signalr/$1/negotiate?negotiateVersion=1"
 }
 cookie=$(curl -sS -o /dev/null -D - -H 'Content-Type: application/json' -d '{"password":"xgisgreat"}' "$U/api/v1/login" | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: *xg\.password=\([0-9a-f]*\);.*/\1/p')
 [[ -n "$cookie" ]] || { echo "FAIL: no v1 login cookie"; exit 1; }
@@ -71,7 +70,7 @@ echo "ok   / serves the UI's files and its index.html for every page, nothing ou
 for path in /api/nonexistent /api/v1/nonexistent /sabnzbd/nonexistent /newznab/nonexistent /signalr/nonexistent; do
 	answer=$(curl -sS -w '\n%{http_code}' "$U$path")
 	[[ $answer != *lab-ui* ]] || fail "$path answers with the UI's index.html"
-	# SignalR answers its own paths itself
+	# the hub's paths need the login first (401)
 	[[ $path == /signalr/* || $(tail -1 <<<"$answer") == 404 ]] || fail "$path is no 404: $answer"
 done
 answer=$(curl -sS -w '\n%{http_code} %{content_type}' "$U/sabnzbd/api?mode=version&output=json")
@@ -151,11 +150,12 @@ config=$(curl -sS -b "xg.password=$cookie" -H "X-Requested-With: lab" "$V/config
 if grep -qiE 'xgisgreat|password123|"(password|ircPasswort|ircPassword)"' <<<"$config"; then fail "v1 config shows a password: $config"; fi
 echo "ok   v1 config holds no password"
 
-# the messages hub sends what changes, as v1 resources
+# the messages hub sends what changes, as v1 resources: ASP.NET Core SignalR's JSON
+# protocol over long polling (negotiate, the handshake, then polls), as a browser falls back to
 python3 - "$U" "$cookie" <<'PY'
 import json, sys, threading, time, urllib.error, urllib.parse, urllib.request
-u, cookie, q = sys.argv[1], sys.argv[2], "clientProtocol=1.4"
-hubs = "&connectionData=" + urllib.parse.quote('[{"name":"messages"}]')
+u, cookie = sys.argv[1], sys.argv[2]
+RS = "\x1e"
 def call(path, data=None, method=None, headers=(), timeout=10):
     request = urllib.request.Request(u + path, data, method=method)
     request.add_header("Cookie", "xg.password=" + cookie)
@@ -163,29 +163,29 @@ def call(path, data=None, method=None, headers=(), timeout=10):
         request.add_header(name, value)
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return response.status, response.read().decode()
-_, neg = call("/signalr/negotiate?" + q + hubs)
-base = "transport=longPolling&%s&connectionToken=%s%s" % (q, urllib.parse.quote(json.loads(neg)["ConnectionToken"], safe=""), hubs)
-cursor = [None]
-try:
-    cursor[0] = json.loads(call("/signalr/connect?" + base)[1]).get("C")
-    # protocol 1.4 runs the hub's OnConnected at start, as a real client sends it: XG only sends
-    # to the connections it saw connect, with the cookie of the current password
-    call("/signalr/start?" + base)
-except OSError:
-    pass
-received = []
+_, neg = call("/signalr/messages/negotiate?negotiateVersion=1", b"", "POST")
+neg = json.loads(neg)
+ok = "LongPolling" in [t["transport"] for t in neg.get("availableTransports", [])]
+path = "/signalr/messages?id=" + urllib.parse.quote(neg["connectionToken"], safe="")
+# the first poll answers at once, then the handshake: XG only sends to the connections it saw
+# connect (OnConnectedAsync), with the cookie of the current password
+call(path, timeout=10)
+call(path, (json.dumps({"protocol": "json", "version": 1}) + RS).encode(), "POST", (("Content-Type", "text/plain"),))
+received, frames = [], []
 def poll():
     deadline = time.time() + 25
     while time.time() < deadline and not any(m["name"] == "search" for m in received):
-        path = "/signalr/poll?" + base + ("&messageId=" + urllib.parse.quote(cursor[0], safe="") if cursor[0] else "")
         try:
-            answer = json.loads(call(path, b"", timeout=15)[1] or "{}")
+            status, body = call(path, timeout=30)
         except OSError:
             continue
-        cursor[0] = answer.get("C", cursor[0])
-        for m in answer.get("M", []):
-            if m.get("H", "").lower() == "messages" and m.get("M", "").lower() == "receivemessage":
-                received.append(m["A"][0])
+        if status == 204:
+            break
+        for frame in filter(None, body.split(RS)):
+            frame = json.loads(frame)
+            frames.append(frame)
+            if frame.get("type") == 1 and frame.get("target", "").lower() == "receivemessage":
+                received.append(frame["arguments"][0])
 poller = threading.Thread(target=poll)
 poller.start()
 time.sleep(1)
@@ -193,12 +193,13 @@ status, body = call("/api/v1/searches", json.dumps({"name": "lab v1 search", "si
                     (("Content-Type", "application/json"), ("X-Requested-With", "XMLHttpRequest")))
 search = json.loads(body)
 poller.join()
-ok = status == 201 and sorted(search) == ["guid", "name", "size"]
+ok = ok and frames[:1] == [{}] and status == 201 and sorted(search) == ["guid", "name", "size"]
 messages = [m for m in received if m["name"] == "search" and m["body"]["action"] == "added" and m["body"]["resource"].get("guid") == search.get("guid")]
 ok = ok and len(messages) == 1 and messages[0]["body"]["resource"] == search
 status, _ = call("/api/v1/searches/" + search.get("guid", "x"), None, "DELETE", (("X-Requested-With", "XMLHttpRequest"),))
 ok = ok and status == 204
-print(("ok   " if ok else "FAIL ") + "messages hub sends the added search as its v1 resource: " + json.dumps(received)[:300])
+call(path, None, "DELETE")
+print(("ok   " if ok else "FAIL ") + "messages hub sends the added search as its v1 resource: " + json.dumps(frames)[:300])
 sys.exit(0 if ok else 1)
 PY
 

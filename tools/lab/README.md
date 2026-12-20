@@ -9,9 +9,12 @@ also for passive transfers, and the server can drop XG's IRC connection. Lab
 builds run with passive DCC on ports 15600-15604 (`XG_PASSIVE_DCC_PORTS=` turns
 it off).
 
-Requirements: Mono (`mono-devel`), the dotnet SDK, Python 3 and access to
-`api.nuget.org`. No Docker needed. `build.sh` builds refs with the SDK-style
-projects (3.4 and later).
+Requirements: the dotnet SDK 10, Python 3 and access to `api.nuget.org`; Mono
+(`mono-devel`) only for refs of .NET Framework 4.8 (3.4 and 3.5, which
+check-upgrade.sh starts as the release before). No Docker needed. `build.sh`
+builds refs with the SDK-style projects (3.4 and later): a .NET ref with
+`dotnet publish` and `XgLab.dll`, which `run.sh` starts with `dotnet`, an older
+one with the Build.Mono configuration and `XgLab.exe` for Mono.
 
 ```bash
 # build any git ref into a runnable directory
@@ -26,7 +29,7 @@ echo "enable LAB-GOOD 1" >> /tmp/lab-state/cmd
 echo "packets" >> /tmp/lab-state/cmd
 
 # watch what happened
-grep -v SignalR /tmp/lab-state/xg.log | tail   # XG
+tail /tmp/lab-state/xg.log                     # XG
 tail /tmp/lab-state/irc.log                    # bots (JSON events)
 
 tools/lab/stop.sh /tmp/lab-state
@@ -87,7 +90,7 @@ When a change is meant to change an answer, record them again, read the diff and
 commit the new files with the change:
 
 ```bash
-# with Mono: writes tools/lab/compat/
+# writes tools/lab/compat/
 tools/lab/check-compat.sh --record /tmp/xg-head
 # or from the failed Lab run of the branch
 gh run download <run id> -R bateman/xdccgetarr -n compat-answers -D /tmp/compat-answers

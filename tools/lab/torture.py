@@ -139,7 +139,7 @@ class Lab:
                     cmdline = open("/proc/%s/cmdline" % pid, "rb").read().decode("utf-8", "replace")
                 except OSError:
                     continue
-                if marker in cmdline and cmdline.split("\0")[0] in ("mono", "python3", "/usr/bin/mono", "/usr/bin/python3"):
+                if marker in cmdline and os.path.basename(cmdline.split("\0")[0]) in ("mono", "dotnet", "python3"):
                     found.append(int(pid))
         return found
 
@@ -287,7 +287,7 @@ def main():
         time.sleep(6)
         queue = sab(mode="queue")["queue"]["slots"]
         check(any(s["status"] == "Downloading" for s in queue), "transfers running before the restart (%d downloading)" % sum(s["status"] == "Downloading" for s in queue))
-        lab.kill("XgLab.exe")
+        lab.kill("XgLab.")
         lab.start(xg_only=True)
         check(len(sab(mode="queue")["queue"]["slots"]) + len(sab(mode="history")["history"]["slots"]) >= len(ids), "jobs survived the restart")
         history = wait_jobs(list(ids.values()), 420)

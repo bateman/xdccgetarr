@@ -58,7 +58,7 @@ namespace XG.Plugin.Webserver.Nancy
 			base.ConfigureConventions(nancyConventions);
 
 			// the new UI's files (UiModule)
-			nancyConventions.StaticContentsConventions.Add(StaticContentConventionBuilder.AddDirectory(UiModule.BasePath, UiModule.Folder));
+			nancyConventions.StaticContentsConventions.Add(UiModule.Files);
 		}
 	}
 }

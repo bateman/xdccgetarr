@@ -21,6 +21,7 @@ export XG_CATEGORY_FOLDERS=tv
 U="http://127.0.0.1:15556"
 export NO_PROXY=127.0.0.1 no_proxy=127.0.0.1
 trap '"$LAB/stop.sh" "$STATE"' EXIT
+fail() { echo "FAIL: $*"; exit 1; }
 
 ready() {
 	for i in $(seq 1 30); do
@@ -51,26 +52,50 @@ code=$(negotiate messages "$cookie")
 [[ $code == 200 ]] || { echo "FAIL: the messages hub refuses the login cookie (HTTP $code)"; exit 1; }
 echo "ok   the messages hub connects with the login only"
 
-# The new web interface (UiModule): its files from the ui folder next to XG,
-# its index.html for every other /v2 path (the pages of the single-page app),
-# and nothing outside that folder.
+# The web interface (UiModule): its files from the ui folder next to XG, its
+# index.html for every other path (the pages of the single-page app), nothing
+# outside that folder, and never for the paths of the APIs and the hubs, which
+# keep their own answers. /v2, where it was served next to the old interface,
+# sends to the same page at /.
 mkdir -p "$XG/ui/assets"
 printf '<!doctype html><title>lab-ui</title>' >"$XG/ui/index.html"
 printf 'console.log("lab-asset")' >"$XG/ui/assets/lab.js"
 printf 'lab-outside' >"$XG/lab-outside.txt"
-for path in /v2 /v2/ /v2/networks /v2/settings/general; do
-	[[ $(curl -sS "$U$path") == *lab-ui* ]] || { echo "FAIL: $path does not answer with the UI's index.html"; exit 1; }
+mkdir -p "$XG/ui2"
+printf 'lab-outside' >"$XG/ui2/lab-outside.txt"
+for path in / /networks /settings/general; do
+	[[ $(curl -sS "$U$path") == *lab-ui* ]] || fail "$path does not answer with the UI's index.html"
 done
-[[ $(curl -sS "$U/v2/assets/lab.js") == *lab-asset* ]] || { echo "FAIL: /v2/assets/lab.js is not served"; exit 1; }
-for path in /v2/../lab-outside.txt /v2/..%2flab-outside.txt /v2/%2e%2e/lab-outside.txt /v2/assets/../../lab-outside.txt; do
-	[[ $(curl -sS --path-as-is "$U$path") != *lab-outside* ]] || { echo "FAIL: $path reads a file outside ui/"; exit 1; }
+[[ $(curl -sS -o /dev/null -w '%{http_code}' "$U/assets/missing.js") == 404 ]] || fail "a missing file of the UI is not a 404"
+[[ $(curl -sS "$U/assets/lab.js") == *lab-asset* ]] || fail "/assets/lab.js is not served"
+for path in /../lab-outside.txt /..%2flab-outside.txt /%2e%2e/lab-outside.txt /assets/../../lab-outside.txt /../ui2/lab-outside.txt; do
+	[[ $(curl -sS --path-as-is "$U$path") != *lab-outside* ]] || fail "$path reads a file outside ui/"
 done
-echo "ok   /v2 serves the new UI's files and its index.html for every page, nothing outside ui/"
+echo "ok   / serves the UI's files and its index.html for every page, nothing outside ui/"
+for path in /api/nonexistent /api/v1/nonexistent /sabnzbd/nonexistent /newznab/nonexistent /signalr/nonexistent; do
+	answer=$(curl -sS -w '\n%{http_code}' "$U$path")
+	[[ $answer != *lab-ui* ]] || fail "$path answers with the UI's index.html"
+	# SignalR answers its own paths itself
+	[[ $path == /signalr/* || $(tail -1 <<<"$answer") == 404 ]] || fail "$path is no 404: $answer"
+done
+answer=$(curl -sS -w '\n%{http_code} %{content_type}' "$U/sabnzbd/api?mode=version&output=json")
+[[ $answer == '{"version":"4.3.0"}'$'\n''200 application/json'* ]] || fail "SABnzbd version: $answer"
+answer=$(curl -sS -w '\n%{http_code} %{content_type}' "$U/newznab/api?t=caps&apikey=$K")
+[[ $answer == *'<caps>'*'<search available="yes"'*'</caps>'*$'\n''200 application/xml'* ]] || fail "Newznab caps: $answer"
+echo "ok   the APIs and the hubs never get the UI's index.html, SABnzbd and Newznab answer as before"
+for path in "/v2" "/v2/" "/v2/networks" "/v2/some/path?x=1" "/v2//lab.example/x"; do
+	expected="${path#/v2}"
+	expected="/${expected##/}"
+	[[ $path == "/v2//lab.example/x" ]] && expected=/lab.example/x
+	answer=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "$U$path")
+	[[ $answer == "302 $U$expected" ]] || fail "$path: $answer, not a 302 to $expected"
+done
+echo "ok   /v2 and every page below it send to the same page at /, never to another host"
+
 # The web API v1 of the new web interface: the same login, as a cookie the
 # page's scripts can not read; every write needs the X-Requested-With header;
 # the config it returns holds no password.
 V="$U/api/v1"
-fail() { echo "FAIL: $*"; exit 1; }
 json_post() { curl -sS -H 'Content-Type: application/json' "$@"; }
 code=$(json_post -o /dev/null -w '%{http_code}' -d '{"password":"wrong"}' "$V/login")
 [[ $code == 401 ]] || fail "v1 login with a wrong password answers HTTP $code"

@@ -94,7 +94,7 @@ namespace XG.Test.Plugin.Webserver.V1
 			var local = new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Local);
 			Assert.AreEqual(local.ToUniversalTime(), Json.Utc(local).Value);
 			Assert.AreEqual(DateTimeKind.Utc, Json.Utc(local).Value.Kind);
-			// what db4o gives back: a local time without its kind
+			// what 3.3 kept, imported by 3.4: a local time without its kind
 			Assert.AreEqual(local.ToUniversalTime(), Json.Utc(new DateTime(local.Ticks, DateTimeKind.Unspecified)).Value);
 			Assert.AreEqual(Time, Json.Utc(Time).Value);
 		}

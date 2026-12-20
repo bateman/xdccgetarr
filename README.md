@@ -7,7 +7,7 @@
 - **XG (XDCC Grabscher)** 3.3.0.0, created by **Lars Formella** (2012–2014). Its source files keep his copyright notices and still say "XG - XDCC Grabscher";
 - **xdcc-grabscher** 3.3.3.2 by CaptainEpix (2026), which revived XG for modern Mono and Docker. Its changes are listed below.
 
-It reports itself as **XG 3.4.0.0**.
+It reports itself as **XG 3.5.0.0**.
 
 **License:** GNU General Public License, version 3 or later ([LICENSE](LICENSE)). XG's files are licensed "version 2 or any later version", which allows it. The bundled IRC library SmartIrc4net (`Meebey.SmartIrc4net/`, LGPL-2.1 or later, see [its README](Meebey.SmartIrc4net/README.md)) keeps its own license. The web interface (`ui/`) includes code from Sonarr, also GPL-3.0-or-later ([ui/README.md](ui/README.md)).
 
@@ -15,8 +15,9 @@ It reports itself as **XG 3.4.0.0**.
 
 ### XDCCGetarr (in progress)
 
-- **3.4.0.0** keeps its objects (servers, channels, bots, packets, files, saved searches, API keys) in **SQLite**, `xgobjects.sqlite`, instead of db4o. The first start imports `xgobjects.db4o` once and never writes it again, so the previous image still starts on it ([Upgrading from 3.3](#upgrading-from-33-db4o))
-- A second XG on the same data folder stops at start instead of writing over the first one's changes
+- **3.5.0.0** no longer has db4o: it starts on `xgobjects.sqlite` only. 3.3's `xgobjects.db4o` is imported by 3.4.0.0, the bridge release: a data folder with only `xgobjects.db4o` stops XG with a FATAL that says to start 3.4 first ([Upgrading from 3.3](#upgrading-from-33-db4o)). The `XG_DB_IMPORT` variable is gone with the import
+- **3.4.0.0** keeps its objects (servers, channels, bots, packets, files, saved searches, API keys) in **SQLite**, `xgobjects.sqlite`, instead of db4o. Its first start imports `xgobjects.db4o` once and never writes it again, so the previous image still starts on it
+- A second XG on the same data folder stops at start, before it writes anything there (`xg.config` included), instead of writing over the first one's changes
 - A statistics sample every 5 minutes, for the coming Stats page: bytes received, bots online, packets known, and whether each enabled network is connected
 - A **new web interface** at `/`, built on Sonarr's components and styles (React, Vite; source and its notice in [ui/](ui/README.md)). It replaces the old Angular interface; `/v2`, where it was first served next to the old one, redirects to the same page at `/`. Today: login, Search (known packets, or asking the networks as a Prowlarr search does), Queue, History, Networks and their channels, Settings (general, API keys), System status (health, disk space), events and stats (downloads, networks and catalogue over a day, week or month)
 - A JSON API under `/api/v1`, with a SignalR hub `messages`, for the new interface ([Web API v1](#web-api-v1-for-the-new-ui)). SABnzbd jobs now remember which application added them (its User-Agent name)
@@ -84,7 +85,7 @@ Every commit to `mono-2026` is published to the GitHub Container Registry, for a
 
 ```text
 ghcr.io/bateman/xdccgetarr:latest
-ghcr.io/bateman/xdccgetarr:3.4.0.0-<commit>
+ghcr.io/bateman/xdccgetarr:3.5.0.0-<commit>
 ```
 
 `latest` follows the newest commit; a versioned tag stays fixed. Use either one instead of `xdccgetarr` in the examples below if you do not want to build the image yourself.
@@ -162,35 +163,36 @@ In the data folder, `/config/.config/XG/`:
 
 | File | What it holds |
 |---|---|
-| `xgobjects.sqlite` | servers, channels, bots, packets, files, saved searches and API keys, and the statistics samples (3.4) |
-| `xgobjects.db4o` | the same objects as XG 3.3 kept them; 3.4 imports it once and leaves it as it is |
-| `xg.lock` | an empty file, locked while XG runs: a second XG started on the same folder stops. The lock needs a file system that honours locks (a local disk or a Docker volume does; NFS without locking or CIFS with `nobrl` may not) |
+| `xgobjects.sqlite` | servers, channels, bots, packets, files, saved searches and API keys, and the statistics samples (since 3.4) |
+| `xgobjects.db4o` | the same objects as XG 3.3 kept them; 3.4 imports it once and leaves it as it is, 3.5 no longer reads it: once imported, it can be deleted |
+| `xg.lock` | an empty file, locked while XG runs: a second XG started on the same folder stops before it writes anything there. The lock needs a file system that honours locks (a local disk or a Docker volume does; NFS without locking or CIFS with `nobrl` may not) |
 | `arr-jobs.json` | the jobs of the SABnzbd API |
 | `xg.config` | the settings |
 
 ### Upgrading from 3.3 (db4o)
 
-The first start of 3.4 finds `xgobjects.db4o` and no `xgobjects.sqlite`: it copies the db4o file next to the new one (`xgobjects.sqlite.importing.db4o`) and reads the copy, so that db4o can finish a commit 3.3 was stopped in while `xgobjects.db4o` stays as it is, writes everything into `xgobjects.sqlite.importing` in one transaction, checks it (integrity, foreign keys, a row for every object, the GUIDs), and renames it to `xgobjects.sqlite`. Every GUID stays what it was: API keys, the packets of `arr-jobs.json` and of Prowlarr's cached results, and the packets' publish dates. The log says what it found and how long it took (these 100,000 packets took 8 s on a GitHub arm64 runner; a small NAS is slower):
+3.5 no longer reads `xgobjects.db4o`. From 3.3, go through **3.4.0.0**, which imports it into `xgobjects.sqlite`:
+
+1. Start the 3.4 image once on the data folder (any `ghcr.io/bateman/xdccgetarr:3.4.0.0-*` tag; the last one is the newest), and wait for its log to say that the import is done (about 8 s for 100,000 packets on a GitHub arm64 runner; a small NAS is slower):
+
+   ```text
+   INFO  Storage: Open() xgobjects.db4o (24005840 bytes, written 2026-12-20T15:01:58.4375036Z) imported into xgobjects.sqlite: 1 server, 10 channel, 100 bot, 100000 packet, 0 file, 0 search, 0 api_key in 7.9 s (...); integrity, foreign keys, row counts and the roots' GUIDs ok
+   ```
+
+   Every GUID stays what it was: API keys, the packets of `arr-jobs.json` and of Prowlarr's cached results, and the packets' publish dates. The import needs free space of about twice `xgobjects.db4o`; if it fails, 3.4 logs a FATAL with the reason and leaves `xgobjects.db4o` as it was. [3.4's README](https://github.com/bateman/xdccgetarr/blob/63343bb480922cf70fef3b025a1e0521443ece93/README.md#upgrading-from-33-db4o) describes the import and its `XG_DB_IMPORT` variable.
+2. Stop it and start this version on the same folder.
+
+Started on a folder with `xgobjects.db4o` and no `xgobjects.sqlite`, this version writes no `xgobjects.sqlite` and leaves `xgobjects.db4o` as it is, logs
 
 ```text
-INFO  Storage: Open() xgobjects.db4o (24005840 bytes, written 2026-12-20T15:01:58.4375036Z) imported into xgobjects.sqlite: 1 server, 10 channel, 100 bot, 100000 packet, 0 file, 0 search, 0 api_key in 7.9 s (read 3.5 s, written 4.2 s, checked 0.2 s); integrity, foreign keys, row counts and the roots' GUIDs ok
-INFO  Storage: Open() XG keeps its data in xgobjects.sqlite from now on and no longer writes xgobjects.db4o: ...
+FATAL Storage: Open() xgobjects.db4o is the data of XG 3.3, which this version no longer reads: start XG 3.4.0.0 (image any ghcr.io/bateman/xdccgetarr:3.4.0.0-* tag) once on /config/.config/XG/ to import it into xgobjects.sqlite, then this version again
 ```
 
-The import needs free space of about twice `xgobjects.db4o` in the data folder (the copy and the new file) while it runs.
+waits 5 minutes (so Docker does not restart it in a loop; a stop ends the wait) and exits with an error. Next to `xgobjects.sqlite`, `xgobjects.db4o` is not used: XG says at start that it can be deleted when 3.4 imported it, warns when it was never imported (move `xgobjects.sqlite` away and start 3.4 to import it), and leaves it either way. Keep a copy if you may want to go back to 3.3.
 
-If anything goes wrong, XG deletes the temporary file and the copy, logs a FATAL line with the reason, waits 5 minutes (so Docker does not restart it in a loop; a stop ends the wait) and exits with an error: it never starts empty next to data it could not read, and `xgobjects.db4o` is still as it was. A crash or a stop in the middle of the import leaves only the temporary files, which the next start deletes before it imports again.
+If 3.3 ran again after the import (a rollback to 3.3), XG warns at start that `xgobjects.db4o` changed after the import: what 3.3 changed is not in `xgobjects.sqlite`. Starting 3.4 with `XG_DB_IMPORT=force` imports it again (3.4 keeps the replaced `xgobjects.sqlite` next to it); deleting `xgobjects.db4o` keeps `xgobjects.sqlite` and ends the warning.
 
-**Rolling back** to the previous image (3.3.3.2) works: it starts on `xgobjects.db4o` as it was at the upgrade. What changed since (packets, searches, API keys) is only in `xgobjects.sqlite` and is not there: an API key deleted after the upgrade is valid again, delete it again. Starting 3.4 again later uses `xgobjects.sqlite` and logs a warning at every start that `xgobjects.db4o` changed after the import: `XG_DB_IMPORT=force` imports it again, and moving `xgobjects.db4o` out of the folder keeps `xgobjects.sqlite` and ends the warning.
-
-`XG_DB_IMPORT` changes the first start:
-
-| Value | What happens |
-|---|---|
-| `dry-run` | The import is done into the temporary file, checked, counted in the log and deleted. XG then runs on what it ran on before: `xgobjects.sqlite` if it is there, otherwise `xgobjects.db4o`, which it writes as 3.3 did. A dry run that fails logs an error and does not stop XG; a `xgobjects.db4o` that XG can not read at all still stops it, as without the variable. |
-| `force` | Imports `xgobjects.db4o` again over an existing `xgobjects.sqlite`, which is renamed to `xgobjects.sqlite.<yyyyMMddTHHmmssZ>` first, for example after a rollback that changed the db4o data. If `xgobjects.sqlite` was imported from this same `xgobjects.db4o` (same size and time), nothing is done and a warning says to remove the variable: left set, it would otherwise throw away everything changed since at every start. API keys deleted since the first import are valid again: delete them again. |
-
-Remove the variable afterwards.
+**Rolling back** to the 3.4 image works: it starts on the `xgobjects.sqlite` this version wrote, with what changed since. Going back to 3.3 means `xgobjects.db4o` as it was at the import, without anything changed since: an API key deleted after the upgrade is valid again there.
 
 ## Passive DCC
 
@@ -512,7 +514,7 @@ The legacy SignalR/Nowin stack used by XG does not provide working WebSocket sup
 Application version:
 
 ```text
-3.4.0.0
+3.5.0.0
 ```
 
 Compatibility release/tag:
@@ -627,10 +629,13 @@ If you want to shutdown XG, just ctrl+c the process or close the command window.
 # Upgrading XG
 If you are upgrading from version 2 to 3, you should finish your downloads and write down your servers and channels, because XG 3 is not able to load the data generated by previous versions.
 
-XG 3.2 kept its data in **xgobjects.db** (SQLite), XG 3.3 in **xgobjects.db4o**. XDCCGetarr no longer converts the 3.2 file: upgrade from 3.2 through XG 3.3.3.2 first.
+XG 3.2 kept its data in **xgobjects.db** (SQLite), XG 3.3 in **xgobjects.db4o**, XDCCGetarr since 3.4 in **xgobjects.sqlite**. XDCCGetarr no longer converts the 3.2 file, and since 3.5 no longer imports the 3.3 one: upgrade from 3.2 through XG 3.3.3.2, then from 3.3 through 3.4.0.0 ([Upgrading from 3.3](#upgrading-from-33-db4o)).
  
 ## Unnecessary Files
 Because XG changed some internal routines you can safely delete the following files in the config folder:
+
+### prior version 3.5
+* XG/xgobjects.db4o (once 3.4 has imported it into xgobjects.sqlite)
 
 ### prior version 3.4
 * XG/xgsnapshots.db

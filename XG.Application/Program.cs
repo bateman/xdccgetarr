@@ -108,14 +108,28 @@ namespace XG.Application
 				UnixSignal.WaitAny(signals.ToArray(), -1);
 				if (app == null)
 				{
-					// still opening its data (an import), or waiting after a FATAL: nothing to stop yet,
-					// and an import cut short leaves only its temporary file, deleted at the next start
+					// still opening its data, or waiting after a FATAL: nothing to stop yet
 					Environment.Exit(1);
 				}
 				app.Shutdown("UnixSignal");
 			}).Start();
 #endif
 #endif
+
+			// before anything is written to the data folder (xg.config below): a second XG on it would
+			// write its settings over those of the one that runs, then stop at the lock. App hands the
+			// lock to its storage, which keeps it while XG runs
+			XG.DB.InstanceLock instanceLock = null;
+			XG.DB.StorageException lockFailure = null;
+			try
+			{
+				instanceLock = XG.DB.Storage.Lock(Settings.Default.GetAppDataPath());
+			}
+			catch (XG.DB.StorageException ex)
+			{
+				// logged once the log is set up
+				lockFailure = ex;
+			}
 
 			if (string.IsNullOrWhiteSpace(Settings.Default.TempPath))
 			{
@@ -137,14 +151,17 @@ namespace XG.Application
 			}
 			new DirectoryInfo(Settings.Default.ReadyPath).Create();
 
-			try
+			if (lockFailure == null)
 			{
-				Settings.Default.Save();
-			}
-			catch (Exception ex)
-			{
-				// as before: XG starts with the settings it has; the log is not set up yet
-				Console.Error.WriteLine("Can not write the settings: " + ex.Message);
+				try
+				{
+					Settings.Default.Save();
+				}
+				catch (Exception ex)
+				{
+					// as before: XG starts with the settings it has; the log is not set up yet
+					Console.Error.WriteLine("Can not write the settings: " + ex.Message);
+				}
 			}
 
 			if (File.Exists(Settings.Default.GetAppDataPath() + "log4net.xml"))
@@ -191,19 +208,19 @@ namespace XG.Application
 			}
 #endif
 
+			if (lockFailure != null)
+			{
+				LogManager.GetLogger(typeof(Programm)).Fatal("Main() " + lockFailure.Message, lockFailure.InnerException);
+				WaitAndExit();
+			}
 			try
 			{
-				app = new App();
+				app = new App(instanceLock);
 			}
 			catch (XG.DB.StorageException)
 			{
-				// logged as FATAL: XG must not run without its data, nor start empty over it. Docker starts
-				// it again at once (restart: unless-stopped), so a cause that lasts would be a loop that
-				// imports, logs and exits every few seconds: wait first. A stop (SIGTERM) still ends it at
-				// once, through the signal thread (app is null)
-				LogManager.GetLogger(typeof(Programm)).Fatal("XG waits 5 minutes before it exits, so that a restart does not loop; a stop ends the wait");
-				System.Threading.Thread.Sleep(TimeSpan.FromMinutes(5));
-				Environment.Exit(1);
+				// logged as FATAL; the storage let the lock go
+				WaitAndExit();
 			}
 
 			app.AddPlugin(new Plugin.Irc.Plugin());
@@ -214,6 +231,19 @@ namespace XG.Application
 
 			app.OnShutdownComplete += delegate { Environment.Exit(0); };
 			app.Start(typeof(App).ToString());
+		}
+
+		/// <summary>
+		/// After a FATAL about its data: XG must not run without it, nor start empty over it. Docker
+		/// starts it again at once (restart: unless-stopped), so a cause that lasts would be a loop that
+		/// logs and exits every few seconds: wait first. A stop (SIGTERM) still ends it at once, through
+		/// the signal thread (app is null).
+		/// </summary>
+		static void WaitAndExit()
+		{
+			LogManager.GetLogger(typeof(Programm)).Fatal("XG waits 5 minutes before it exits, so that a restart does not loop; a stop ends the wait");
+			System.Threading.Thread.Sleep(TimeSpan.FromMinutes(5));
+			Environment.Exit(1);
 		}
 	}
 }

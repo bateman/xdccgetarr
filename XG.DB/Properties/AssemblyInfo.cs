@@ -19,9 +19,6 @@ using System.Runtime.InteropServices;
 // COM zugreifen müssen, legen Sie das ComVisible-Attribut für diesen Typ auf "true" fest.
 [assembly: ComVisible(false)]
 
-// the tests interrupt an import at its steps (Db4oImport.OnStep)
-[assembly: InternalsVisibleTo("XG.Test")]
-
 // Die folgende GUID bestimmt die ID der Typbibliothek, wenn dieses Projekt für COM verfügbar gemacht wird
 [assembly: Guid("d9e5978a-8a9f-4f50-9ef2-cee6bf2997c4")]
 
@@ -35,5 +32,5 @@ using System.Runtime.InteropServices;
 // Sie können alle Werte angeben oder die standardmäßigen Build- und Revisionsnummern 
 // übernehmen, indem Sie "*" eingeben:
 // [assembly: AssemblyVersion("1.0.*")]
-[assembly: AssemblyVersion(  "3.4.0.0")]
-[assembly: AssemblyFileVersion(  "3.4.0.0")]
+[assembly: AssemblyVersion(  "3.5.0.0")]
+[assembly: AssemblyFileVersion(  "3.5.0.0")]

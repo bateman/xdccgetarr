@@ -23,24 +23,22 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Reflection;
-using Db4objects.Db4o;
-using Db4objects.Db4o.Activation;
 using XG.Model.Domain;
 
 namespace XG.Test.DB.Sqlite
 {
 	/// <summary>
-	/// Reads and writes the model's fields by reflection, independently of the store: the fields db4o
-	/// stores are the ones without [Transient] (events and the tree itself aside), so a field added to
-	/// the model later is checked without anybody adding it here.
+	/// Reads and writes the model's fields by reflection, independently of the store: the stored fields
+	/// are the ones without [Transient] (events and the tree itself aside), so a field added to the
+	/// model later is checked without anybody adding it here.
 	/// </summary>
 	static class ModelDump
 	{
 		// the tree: the store keeps it as the parent GUID of a row
 		static readonly string[] Structure = { "_parent", "_parentGuid", "_children" };
 
-		// plumbing of db4o and of Commit(), neither state nor stored
-		static readonly string[] Plumbing = { "_activator", "_modifiedFields" };
+		// plumbing of Commit(), neither state nor stored
+		static readonly string[] Plumbing = { "_modifiedFields" };
 
 		static IEnumerable<FieldInfo> Fields(Type aType)
 		{
@@ -229,24 +227,6 @@ namespace XG.Test.DB.Sqlite
 					{
 						yield return grandChild;
 					}
-				}
-			}
-		}
-
-		/// <summary>
-		/// Activates every object of a tree db4o loaded, as XG's getters do one at a time, so that its
-		/// fields can be read.
-		/// </summary>
-		public static void ActivateAll(AObjects aRoot)
-		{
-			aRoot.Activate(ActivationPurpose.Read);
-			foreach (var child in aRoot.Children)
-			{
-				child.Activate(ActivationPurpose.Read);
-				var children = child as AObjects;
-				if (children != null)
-				{
-					ActivateAll(children);
 				}
 			}
 		}

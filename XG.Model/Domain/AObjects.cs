@@ -26,9 +26,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Db4objects.Db4o;
-using Db4objects.Db4o.Activation;
-using Db4objects.Db4o.Collections;
 using XG.Extensions;
 
 namespace XG.Model.Domain
@@ -37,7 +34,6 @@ namespace XG.Model.Domain
 	{
 		#region EVENTS
 
-		[Transient]
 		public event EventHandler<EventArgs<AObject, AObject>> OnAdded = delegate {};
 
 		protected void FireAdded(object aSender, EventArgs<AObject, AObject> aEventArgs)
@@ -45,7 +41,6 @@ namespace XG.Model.Domain
 			OnAdded(aSender, aEventArgs);
 		}
 
-		[Transient]
 		public event EventHandler<EventArgs<AObject, AObject>> OnRemoved = delegate {};
 
 		protected void FireRemoved(object aSender, EventArgs<AObject, AObject> aEventArgs)
@@ -56,7 +51,6 @@ namespace XG.Model.Domain
 		/// <summary>
 		/// Raised on the root of the tree only, with the object a field of which was written (see AObject.MarkDirty()).
 		/// </summary>
-		[Transient]
 		public event EventHandler<EventArgs<AObject>> OnWritten;
 
 		internal void FireWritten(AObject aObject)
@@ -72,14 +66,13 @@ namespace XG.Model.Domain
 
 		#region PROPERTIES
 
-		ICollection<AObject> _children = new ArrayList4<AObject>();
+		readonly List<AObject> _children = new List<AObject>();
 
 		public AObject[] Children
 		{
 			get
 			{
-				Activate(ActivationPurpose.Read);
-				// under the lock Add() and Remove() take: ArrayList4 throws when it changes during the copy
+				// under the lock Add() and Remove() take: the list throws when it changes during the copy
 				lock (_children)
 				{
 					return new HashSet<AObject>(_children).ToArray();
@@ -100,7 +93,6 @@ namespace XG.Model.Domain
 				{
 					if (!DuplicateChildExists(aObject))
 					{
-						Activate(ActivationPurpose.Write);
 						_children.Add(aObject);
 						result = true;
 					}
@@ -116,9 +108,9 @@ namespace XG.Model.Domain
 		}
 
 		/// <summary>
-		/// Adds a child the SQLite store loaded, as db4o does when it activates an object: without the
-		/// duplicate check, which scans all children for each one, and without OnAdded. A duplicate in
-		/// the store stays, as with db4o, for App to remove (Objects.CheckAndRemoveDuplicates).
+		/// Adds a child the SQLite store loaded: without the duplicate check, which scans all children
+		/// for each one, and without OnAdded. A duplicate in the store stays for App to remove
+		/// (Objects.CheckAndRemoveDuplicates).
 		/// </summary>
 		internal void AddLoaded(AObject aObject)
 		{
@@ -151,7 +143,6 @@ namespace XG.Model.Domain
 			{
 				lock (_children)
 				{
-					Activate(ActivationPurpose.Write);
 					result = _children.Remove(aObject);
 				}
 
@@ -223,7 +214,6 @@ namespace XG.Model.Domain
 		/// </summary>
 		protected AObject FindChild(Func<AObject, bool> aPredicate)
 		{
-			Activate(ActivationPurpose.Read);
 			lock (_children)
 			{
 				foreach (var child in _children)
@@ -244,7 +234,6 @@ namespace XG.Model.Domain
 		{
 			get
 			{
-				Activate(ActivationPurpose.Read);
 				lock (_children)
 				{
 					return _children.Count;
@@ -253,36 +242,6 @@ namespace XG.Model.Domain
 		}
 
 		protected abstract bool DuplicateChildExists(AObject aObject);
-
-		#endregion
-
-		#region DB4O
-
-		public new void ObjectOnActivate(IObjectContainer container)
-		{
-			base.ObjectOnActivate(container);
-
-			OnAdded = delegate {};
-			OnRemoved = delegate {};
-
-			foreach (var child in Children)
-			{
-				if (child == null)
-				{
-					_children.Remove(child);
-					continue;
-				}
-				child.OnEnabledChanged += FireEnabledChanged;
-				child.OnChanged += FireChanged;
-
-				var children = child as AObjects;
-				if (children != null)
-				{
-					children.OnAdded += FireAdded;
-					children.OnRemoved += FireRemoved;
-				}
-			}
-		}
 
 		#endregion
 	}

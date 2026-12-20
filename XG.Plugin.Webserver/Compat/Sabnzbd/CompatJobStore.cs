@@ -31,7 +31,7 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 {
 	/// <summary>
 	/// Persists the compatibility jobs as a small JSON file next to the XG database.
-	/// Kept separate from db4o on purpose: the jobs are an integration concern and a
+	/// Kept separate from the object store on purpose: the jobs are an integration concern and a
 	/// plain file is easy to inspect, back up or delete.
 	/// </summary>
 	public class CompatJobStore

@@ -50,12 +50,12 @@ namespace XG.Business
 		public bool ShutdownInProgress { get; private set; }
 
 		/// <summary>
-		/// The samples of the Stats page from aFrom to aTo (Job.StatsSampler); none while XG_DB_IMPORT=dry-run
-		/// keeps XG on db4o.
+		/// The samples of the Stats page from aFrom to aTo (Job.StatsSampler); none once XG has shut down.
 		/// </summary>
 		public IList<Snapshot> StatsSamples(DateTime aFrom, DateTime aTo)
 		{
-			return _storage.Store != null ? _storage.Store.Snapshots(aFrom, aTo) : new List<Snapshot>();
+			var store = _storage.Store;
+			return store != null ? store.Snapshots(aFrom, aTo) : new List<Snapshot>();
 		}
 
 		#endregion
@@ -73,12 +73,14 @@ namespace XG.Business
 
 		#region FUNCTIONS
 
-		public App()
+		/// <param name="aLock">the lock on the data folder if the caller took it already (Storage.Lock()),
+		/// kept until the shutdown; null takes it here</param>
+		public App(InstanceLock aLock = null)
 		{
 			Scheduler = new Scheduler();
 
-			// imports xgobjects.db4o the first time; throws a StorageException (logged) if XG must stop
-			_storage = Storage.Open(Settings.Default.GetAppDataPath(), Settings.Default.XgVersion, Environment.GetEnvironmentVariable(Storage.ImportVariable));
+			// throws a StorageException (logged) if XG must stop
+			_storage = Storage.Open(Settings.Default.GetAppDataPath(), Settings.Default.XgVersion, aLock);
 			LoadObjects();
 
 			FileActions.OnNotificationAdded += NotificationAdded;
@@ -137,12 +139,9 @@ namespace XG.Business
 			AddRepeatingJob(typeof(Job.BotWatchdog), "BotWatchdog", "Core", Settings.Default.BotOfflineCheckTime,
 				new JobItem("Servers", Servers));
 
-			// the Stats page's samples, kept in the store: none while XG_DB_IMPORT=dry-run keeps XG on db4o
-			if (_storage.Store != null)
-			{
-				AddRepeatingJob(typeof(Job.StatsSampler), "StatsSampler", "Core", Job.StatsSampler.Interval, Job.StatsSampler.Interval,
-					new JobItem("Store", _storage.Store), new JobItem("Servers", Servers));
-			}
+			// the Stats page's samples, kept in the store
+			AddRepeatingJob(typeof(Job.StatsSampler), "StatsSampler", "Core", Job.StatsSampler.Interval, Job.StatsSampler.Interval,
+				new JobItem("Store", _storage.Store), new JobItem("Servers", Servers));
 		}
 
 		void ClearOldDownloads()

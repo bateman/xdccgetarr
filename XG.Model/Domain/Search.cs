@@ -24,7 +24,6 @@
 //  
 
 using System;
-using Db4objects.Db4o;
 
 namespace XG.Model.Domain
 {

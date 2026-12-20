@@ -5,9 +5,9 @@ name: Lab
 # xdcc.eu page (check-index.sh), downloads through the SABnzbd API from good,
 # flaky, refusing, mute, passive and silent bots (check.sh), and a server that
 # drops XG's IRC connection, once in the middle of a transfer (check-drop.sh),
-# transfers that break and resume (check-resume.sh), and the upgrade from the
-# db4o release: the import into SQLite, its answers, a restart, a rollback
-# (check-upgrade.sh).
+# transfers that break and resume (check-resume.sh), and the upgrade from 3.4,
+# the release that imports 3.3's db4o data: 3.3's data alone stops XG, 3.4's
+# answers, a restart, a rollback (check-upgrade.sh).
 # check.sh and check-index.sh also try the web API v1 of the new web interface.
 # check-compat.sh compares what the Newznab and SABnzbd APIs answer with
 # tools/lab/compat/ and, when an answer differs, keeps all of them as the
@@ -75,18 +75,19 @@ jobs:
       - name: Resumed downloads
         run: tools/lab/check-resume.sh "$RUNNER_TEMP/xg"
 
-      - name: Build the db4o release
-        # the last commit that keeps XG's objects in xgobjects.db4o (3.3.3.2,
-        # merge of #35); the checkout is shallow, build.sh needs it in the clone
+      - name: Build 3.4
+        # the commit of the 3.4 image that XG's FATAL names for xgobjects.db4o
+        # (63343bb is a 3.4.0.0 commit); the checkout is shallow,
+        # build.sh needs it in the clone
         env:
-          XG_DB4O_RELEASE: 9699bdf05d5833cb3ae302d51276de5a60e0f3c7
+          XG_BRIDGE_RELEASE: 63343bb480922cf70fef3b025a1e0521443ece93
         run: |
-          git fetch -q --no-tags --depth=1 origin "$XG_DB4O_RELEASE"
-          tools/lab/build.sh "$XG_DB4O_RELEASE" "$RUNNER_TEMP/xg-db4o"
+          git fetch -q --no-tags --depth=1 origin "$XG_BRIDGE_RELEASE"
+          tools/lab/build.sh "$XG_BRIDGE_RELEASE" "$RUNNER_TEMP/xg-3.4"
 
-      - name: Upgrade from db4o
+      - name: Upgrade from 3.4
         id: upgrade
-        run: tools/lab/check-upgrade.sh "$RUNNER_TEMP/xg-db4o" "$RUNNER_TEMP/xg"
+        run: tools/lab/check-upgrade.sh "$RUNNER_TEMP/xg-3.4" "$RUNNER_TEMP/xg"
         env:
           XG_UPGRADE_OUT: ${{ runner.temp }}/upgrade
 

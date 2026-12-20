@@ -64,7 +64,7 @@ namespace XG.Plugin.Webserver.V1
 			{
 				return Error(HttpStatus.BadRequest, error);
 			}
-			// none while XG_DB_IMPORT=dry-run keeps XG on db4o: no samples then
+			// a web server started without App's samples (the tests) has none
 			var samples = State.StatsSamples;
 			return Ok(Stats.Create(samples != null ? samples(from, to) : new List<global::XG.DB.Snapshot>(), from, to));
 		}

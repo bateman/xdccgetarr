@@ -1,30 +1,32 @@
 #!/usr/bin/env bash
-# The upgrade from XG 3.3, which keeps its objects in xgobjects.db4o, to 3.4,
-# which imports them into xgobjects.sqlite at its first start.
+# The upgrade to this build, which no longer reads 3.3's xgobjects.db4o, from
+# 3.4, the release that imports it into xgobjects.sqlite: 3.3 goes through 3.4.
 #
-#   tools/lab/check-upgrade.sh <db4o build dir> <xg build dir>
+#   tools/lab/check-upgrade.sh <3.4 build dir> <xg build dir>
 #
-# The db4o build is the last commit before 3.4 (lab.yml builds it). On the
-# network of check-compat.sh (scenarios/compat.json), in one data folder:
-#  1. the db4o build collects state: the lab's server, channel and API key, two
-#     bots and their ten packets, a saved search, a second (disabled) API key and
-#     a SABnzbd job that downloads and completes;
-#  2. it starts again with the network down, as 3.3 sees its data after a
-#     restart, and answers v1 lists, Newznab (offline bots included, so that the
-#     publish dates are the stored ones) and SABnzbd requests;
-#  3. the new build starts on the folder with the network still down: it must
-#     import (one log line with the counts), leave xgobjects.db4o byte for byte
-#     as it was, keep xgobjects.sqlite and no temporary file, seed neither the
-#     lab's server nor its key again, and give the same lists and the same
+# The 3.4 build is the release the new build's FATAL names (lab.yml builds it).
+#  1. the new build on a folder with only xgobjects.db4o (3.3's data, never
+#     imported): it stops with a FATAL that names 3.4, writes no xgobjects.sqlite
+#     and leaves the file as it was.
+# Then, on the network of check-compat.sh (scenarios/compat.json), in one data
+# folder:
+#  2. 3.4 collects state: the lab's server, channel and API key, two bots and
+#     their ten packets, a saved search, a second (disabled) API key and a
+#     SABnzbd job that downloads and completes;
+#  3. it starts again with the network down and answers v1 lists, Newznab
+#     (offline bots included, so that the publish dates are the stored ones) and
+#     SABnzbd requests;
+#  4. the new build starts on the folder, with an xgobjects.db4o put next to
+#     xgobjects.sqlite, the network still down: it must seed
+#     neither the lab's server nor its key again, warn once that the xgobjects.db4o
+#     next to it was never imported (3.4 started the store empty) and leave it as it is, and give the same lists and the same
 #     answers, byte for byte;
-#  4. restarted with the network up: no second import, the answers of
-#     check-compat.sh are the recorded ones (compat/), the packets keep their
-#     GUIDs, a second XG on the folder stops at once, a change made now stays,
-#     and the first statistics sample, five minutes after the start, counts the
-#     bytes of a download, the bots online, the packets and the network;
-#  5. the db4o build again (a rollback): its data as it left it, without that
-#     change;
-#  6. the new build again: it says that xgobjects.db4o changed after the import.
+#  5. restarted with the network up: the answers of check-compat.sh are the
+#     recorded ones (compat/), the packets keep their GUIDs, a second XG on the
+#     folder stops at once, a change made now stays, and the first statistics
+#     sample, five minutes after the start, counts the bytes of a download, the
+#     bots online, the packets and the network;
+#  6. 3.4 again (a rollback): it starts on xgobjects.sqlite, with that change.
 #
 # Every run keeps the answers and the logs in $XG_UPGRADE_OUT (default: a new
 # temporary folder).
@@ -42,6 +44,7 @@ N="$U/newznab/api"
 S="$U/sabnzbd/api"
 export NO_PROXY=127.0.0.1 no_proxy=127.0.0.1
 export XG_CATEGORY_FOLDERS=tv
+# 3.4 reads XG_DB_IMPORT
 unset XG_DB_IMPORT XG_COMPAT_SILENT_BOT_SECONDS
 rm -rf "$OUT"
 mkdir -p "$OUT"
@@ -156,14 +159,31 @@ count_log() {
 	grep -c "$1" "$STATE/xg.log" || true
 }
 
-# --- 1. the db4o build collects state ---
+# lab_xg <home> <log>: the new build's XgLab.exe alone on <home>, on its own
+# ports, for a minute at most; its exit code in $code
+lab_xg() {
+	set +e
+	(cd "$NEW" && HOME="$1" XDG_CONFIG_HOME="$1/.config" timeout 60 mono XgLab.exe 127.0.0.1 16667 "#lab" "$K" 15557 </dev/null >"$2" 2>&1)
+	code=$?
+	set -e
+}
+
+# --- 1. 3.3's data alone: the new build stops and names 3.4 ---
+only="$STATE/db4o-only/.config/XG"
+mkdir -p "$only"
+head -c 65536 /dev/urandom >"$only/xgobjects.db4o"
+only_sum=$(sha256sum <"$only/xgobjects.db4o")
+lab_xg "$STATE/db4o-only" "$OUT/db4o-only.log"
+[[ $code != 0 && $code != 124 ]] || fail "the new build did not stop on xgobjects.db4o alone (exit $code): $(tail -5 "$OUT/db4o-only.log")"
+grep -q "FATAL.*xgobjects.db4o is the data of XG 3.3, which this version no longer reads: start XG 3.4.0.0 (image any ghcr.io/bateman/xdccgetarr:3.4.0.0-" "$OUT/db4o-only.log" \
+	|| fail "the new build gave another reason: $(grep -m1 FATAL "$OUT/db4o-only.log")"
+[[ ! -e "$only/xgobjects.sqlite" ]] || fail "the new build wrote xgobjects.sqlite next to xgobjects.db4o"
+[[ $(sha256sum <"$only/xgobjects.db4o") == "$only_sum" ]] || fail "xgobjects.db4o changed"
+echo "ok   on xgobjects.db4o alone the new build stops (exit $code) and says to $(grep -m1 -o 'start XG 3.4.0.0 (image [^)]*)' "$OUT/db4o-only.log") first"
+
+# --- 2. 3.4 collects state ---
 "$LAB/run.sh" "$OLD" "$SCENARIO" "$STATE" >/dev/null
-if ! ready; then
-	# the first start of a db4o build can crash creating xgsnapshots.db, the second works
-	"$LAB/stop.sh" "$STATE"
-	"$LAB/run.sh" "$OLD" "$SCENARIO" "$STATE" >/dev/null
-	ready || fail "the db4o build did not start"
-fi
+ready || fail "XG $(cat "$OLD/REVISION") did not start"
 login
 for i in $(seq 1 90); do
 	v1 "packets?offline=true&pageSize=500" >"$OUT/packets.json" || true
@@ -185,40 +205,31 @@ for i in $(seq 1 90); do
 done
 sab_history | grep -q '"status":"Completed"' || fail "Compat.Show.S01E01.720p.mkv did not download: $(sab_history)"
 stop_xg
-echo "ok   the db4o build collected servers, channels, bots, packets, a search, two API keys and a completed SABnzbd job"
+echo "ok   3.4 collected servers, channels, bots, packets, a search, two API keys and a completed SABnzbd job"
 
-# --- 2. what 3.3 sees after a restart ---
+# --- 3. what 3.4 answers after a restart ---
 stop_irc
 start_xg "$OLD"
-offline_asks "$OUT/db4o/raw"
-lists "$OUT/db4o"
+offline_asks "$OUT/3.4/raw"
+lists "$OUT/3.4"
 stop_xg
-[[ -f "$DATA/xgobjects.db4o" && ! -f "$DATA/xgobjects.sqlite" ]] || fail "the db4o build keeps $(data_files)"
-db4o_sum=$(sha256sum <"$DATA/xgobjects.db4o")
+[[ -f "$DATA/xgobjects.sqlite" && ! -e "$DATA/xgobjects.db4o" ]] || fail "3.4 keeps $(data_files)"
 
-# --- 3. the first start of the new build: the import ---
+# --- 4. the first start of the new build ---
+# what 3.4 leaves after its import: 3.3's file next to xgobjects.sqlite
+echo "3.3's data" >"$DATA/xgobjects.db4o"
+db4o_sum=$(sha256sum <"$DATA/xgobjects.db4o")
 start_xg "$NEW"
-lists "$OUT/import"
-offline_asks "$OUT/import/raw"
-imported=$(grep "imported into xgobjects.sqlite" "$STATE/xg.log" || true)
-[[ $(count_log "imported into xgobjects.sqlite") == 1 ]] || fail "no import in the log"
-echo "     $imported"
-expected=$(python3 - "$OUT/db4o" <<'PY'
-import json, os, sys
-d = sys.argv[1]
-def load(name):
-    data = json.load(open(os.path.join(d, name + ".json"), encoding="utf-8"))
-    return data["records"] if isinstance(data, dict) else data
-print("%d server, %d channel, %d bot, %d packet, %d file, %d search, %d api_key" % tuple(len(load(n)) for n in
-      ("servers", "channels", "bots", "packets", "files", "searches", "apikeys")))
-PY
-)
-[[ $imported == *": $expected in "* ]] || fail "the import counted something else than the db4o build listed: $expected"
-[[ $(count_log "LAB seeded") == 0 ]] || fail "the lab server was seeded again: the import lost it"
+lists "$OUT/upgrade"
+offline_asks "$OUT/upgrade/raw"
+[[ $(count_log "LAB seeded") == 0 ]] || fail "the lab server was seeded again: the new build lost it"
+# 3.4 started this store empty, so the xgobjects.db4o put next to it was never imported: XG must
+# warn so, and never say that it can be deleted
+[[ $(count_log "xgobjects.db4o was never imported into xgobjects.sqlite, which XG started empty") == 1 ]] || fail "the new build did not warn once that xgobjects.db4o was never imported"
+[[ $(count_log "it can be deleted") == 0 ]] || fail "the new build said that an xgobjects.db4o it never imported can be deleted"
 [[ $(sha256sum <"$DATA/xgobjects.db4o") == "$db4o_sum" ]] || fail "xgobjects.db4o changed"
-[[ ! -e "$DATA/xgobjects.sqlite.importing" && -f "$DATA/xgobjects.sqlite" && -f "$DATA/xg.lock" ]] || fail "the data folder has $(data_files)"
 # the same lists, but for what runs and is not stored (a connection, a download's speed)
-python3 - "$OUT/db4o" "$OUT/import" <<'PY' || fail "the web API v1 lists differ after the import (above)"
+python3 - "$OUT/3.4" "$OUT/upgrade" <<'PY' || fail "the web API v1 lists differ after the upgrade (above)"
 import json, os, sys
 RUNTIME = {"connected", "errorCode", "state", "queuePosition", "queueTime", "speed", "hasNetworkProblems",
            "offersPassiveDccOnly", "downloading", "progress", "timeMissing"}
@@ -227,7 +238,7 @@ def rows(d, name):
     records = data["records"] if isinstance(data, dict) else data
     return [{k: v for k, v in r.items() if k not in RUNTIME} for r in records]
 def same_fields(before, after):
-    # fields the db4o build does not have yet (added to the API since, e.g. messageAfterConnect) are left out
+    # fields 3.4 does not have yet (added to the API since) are left out
     return [json.dumps({k: v for k, v in a.items() if k in b}, sort_keys=True) for b, a in zip(before, after)]
 bad = False
 for name in ("servers", "channels", "bots", "packets", "files", "searches", "apikeys", "history"):
@@ -239,19 +250,18 @@ for name in ("servers", "channels", "bots", "packets", "files", "searches", "api
         print("%s before:\n  %s\nafter:\n  %s" % (name, "\n  ".join(before), "\n  ".join(after)))
 sys.exit(1 if bad else 0)
 PY
-for body in "$OUT/db4o/raw"/*.body; do
+for body in "$OUT/3.4/raw"/*.body; do
 	name=$(head -1 "${body%.body}.request")
-	cmp -s "$body" "$OUT/import/raw/$(basename "$body")" || { diff "$body" "$OUT/import/raw/$(basename "$body")" | head -20; fail "$name answers differently after the import"; }
-	[[ $(head -1 "${body%.body}.headers") == $(head -1 "$OUT/import/raw/$(basename "${body%.body}").headers") ]] || fail "$name: another status after the import"
+	cmp -s "$body" "$OUT/upgrade/raw/$(basename "$body")" || { diff "$body" "$OUT/upgrade/raw/$(basename "$body")" | head -20; fail "$name answers differently after the upgrade"; }
+	[[ $(head -1 "${body%.body}.headers") == $(head -1 "$OUT/upgrade/raw/$(basename "${body%.body}").headers") ]] || fail "$name: another status after the upgrade"
 done
 stop_xg
-echo "ok   the new build imported xgobjects.db4o once, left it as it was, and lists and answers the same, publish dates included"
+echo "ok   the new build starts on 3.4's xgobjects.sqlite, warns once that the xgobjects.db4o next to it was never imported and leaves it, and lists and answers the same, publish dates included"
 
-# --- 4. restarted, with the network up ---
+# --- 5. restarted, with the network up ---
 start_irc
 started=$(date +%s)
 start_xg "$NEW"
-[[ $(count_log "imported into xgobjects.sqlite") == 0 ]] || fail "a restart imported again"
 for i in $(seq 1 60); do
 	[[ $(v1 bots | grep -o '"connected":true' | wc -l) == 2 ]] && break
 	sleep 1
@@ -260,7 +270,7 @@ done
 # and announce their ten packets again, 2 s apart, a second after the join
 sleep 25
 v1 "packets?offline=true&pageSize=500" >"$OUT/packets.json"
-python3 - "$OUT/db4o/packets.json" "$OUT/packets.json" <<'PY' || fail "the packets have other GUIDs once the bots announce them again"
+python3 - "$OUT/3.4/packets.json" "$OUT/packets.json" <<'PY' || fail "the packets have other GUIDs once the bots announce them again"
 import json, sys
 guids = [sorted((r["botName"], r["id"], r["guid"]) for r in json.load(open(p, encoding="utf-8"))["records"]) for p in sys.argv[1:3]]
 sys.exit(0 if guids[0] == guids[1] else 1)
@@ -284,21 +294,18 @@ for answer in "$OUT/compat/answers"/*/*.txt; do
 	recorded="$LAB/compat/${answer#"$OUT/compat/answers/"}"
 	diff -u "$recorded" "$answer" || fail "${answer#"$OUT/compat/answers/"} is not the recorded answer (diff above)"
 done
-echo "ok   restarted without importing again: the $n answers of check-compat.sh are the recorded ones, the packets keep their GUIDs"
+echo "ok   restarted: the $n answers of check-compat.sh are the recorded ones, the packets keep their GUIDs"
 
 # a second XG on the same folder stops before it opens anything
 second_log="$OUT/second-xg.log"
-set +e
-(cd "$NEW" && HOME="$STATE/home" XDG_CONFIG_HOME="$STATE/home/.config" timeout 60 mono XgLab.exe 127.0.0.1 16667 "#lab" "$K" 15557 </dev/null >"$second_log" 2>&1)
-code=$?
-set -e
+lab_xg "$STATE/home" "$second_log"
 [[ $code != 0 && $code != 124 ]] || fail "a second XG on the same folder did not stop (exit $code): $(tail -5 "$second_log")"
 grep -q "another XG is running on" "$second_log" || fail "the second XG gave another reason: $(tail -5 "$second_log")"
 ready || fail "the first XG went away"
 echo "ok   a second XG on the same folder stops at once (exit $code)"
 
-# a change after the import, and a download for the statistics sample
-v1 searches -H 'Content-Type: application/json' -d '{"name":"after the import"}' >/dev/null
+# a change after the upgrade, and a download for the statistics sample
+v1 searches -H 'Content-Type: application/json' -d '{"name":"after the upgrade"}' >/dev/null
 curl -sS -m 10 -o "$OUT/second.nzb" "$second"
 curl -sS -m 10 -o /dev/null -F "name=@$OUT/second.nzb;type=application/x-nzb;filename=Compat.Show.S01E02.720p.mkv.nzb" "$S?mode=addfile&cat=tv&priority=-100&apikey=$K&output=json"
 for i in $(seq 1 90); do
@@ -328,18 +335,11 @@ PY
 stop_xg
 echo "ok   the first statistics sample counts the download, both bots, the 10 packets and the connected network"
 
-# --- 5. a rollback: the db4o build on its untouched data ---
+# --- 6. a rollback: 3.4 on what the new build wrote ---
 start_xg "$OLD"
 v1 searches >"$OUT/rollback-searches.json"
-grep -q '"Compat Show"' "$OUT/rollback-searches.json" || fail "the db4o build lost its search after the rollback"
-! grep -q '"after the import"' "$OUT/rollback-searches.json" || fail "the db4o build has a search made after the import"
-[[ $(v1 "packets?offline=true&pageSize=500" | grep -o '"guid"' | wc -l) == 10 ]] || fail "the db4o build lost packets after the rollback"
+grep -q '"Compat Show"' "$OUT/rollback-searches.json" || fail "3.4 lost its own search after the rollback"
+grep -q '"after the upgrade"' "$OUT/rollback-searches.json" || fail "3.4 does not have the search made after the upgrade"
+[[ $(v1 "packets?offline=true&pageSize=500" | grep -o '"guid"' | wc -l) == 10 ]] || fail "3.4 lost packets after the rollback"
 stop_xg
-echo "ok   a rollback to the db4o build starts on its data as it left it, without what changed after the import"
-
-# --- 6. the new build after the rollback ---
-start_xg "$NEW"
-[[ $(count_log "xgobjects.db4o changed after it was imported") == 1 ]] || fail "the new build did not say that xgobjects.db4o changed"
-v1 searches | grep -q '"after the import"' || fail "the new build lost what changed after the import"
-stop_xg
-echo "ok   back on the new build: its data, and a warning that xgobjects.db4o changed after the import"
+echo "ok   a rollback to 3.4 starts on xgobjects.sqlite, with what changed after the upgrade"

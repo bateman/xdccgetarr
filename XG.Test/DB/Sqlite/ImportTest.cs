@@ -417,10 +417,12 @@ namespace XG.Test.DB.Sqlite
 			}
 			Db4oImport.OnStep = null;
 
-			// a crash in the middle (the process killed) leaves the temporary file, and an old log of
-			// a deleted xgobjects.sqlite: the next start deletes them and imports
+			// a crash in the middle (the process killed) leaves the temporary file, the copy of
+			// xgobjects.db4o and an old log of a deleted xgobjects.sqlite: the next start deletes them
+			// and imports
 			System.IO.File.WriteAllText(_sqlite + Db4oImport.TempSuffix, "half");
 			System.IO.File.WriteAllText(_sqlite + Db4oImport.TempSuffix + "-wal", "half");
+			System.IO.File.WriteAllText(_sqlite + Db4oImport.TempSuffix + ".db4o", "half");
 			System.IO.File.WriteAllText(_sqlite + "-wal", "old");
 			using (var storage = Open())
 			{

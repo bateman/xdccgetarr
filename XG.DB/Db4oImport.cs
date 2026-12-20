@@ -31,14 +31,18 @@ namespace XG.DB
 {
 	/// <summary>
 	/// Copies xgobjects.db4o, XG 3.3's store, into a new SQLite store (Storage decides when). The db4o
-	/// file is opened read-only and never changed. Everything is written into a temporary file in one
-	/// transaction, checked (integrity, foreign keys, a row for every object db4o returned, the roots'
-	/// GUIDs) and only then renamed: an import that fails, or is cut short by a crash, leaves no
-	/// xgobjects.sqlite behind, so the next start does it again.
+	/// file is never changed: db4o opens a copy of it, as a writable file, so that it finishes a commit
+	/// 3.3 was killed in (db4o skips that in a file opened read-only). Everything is written into a
+	/// temporary file in one transaction, checked (integrity, foreign keys, a row for every object db4o
+	/// returned, the roots' GUIDs) and only then renamed: an import that fails, or is cut short by a
+	/// crash, leaves no xgobjects.sqlite behind, so the next start does it again.
 	/// </summary>
 	public static class Db4oImport
 	{
 		public const string TempSuffix = ".importing";
+
+		// the copy of xgobjects.db4o db4o opens, next to the temporary file
+		const string CopySuffix = ".db4o";
 
 		/// <summary>
 		/// What an import found and did.
@@ -167,7 +171,10 @@ namespace XG.DB
 				var watch = Stopwatch.StartNew();
 				var guids = Tables.ToDictionary(table => table.Value, table => new HashSet<Guid>());
 				Guid[] roots;
-				var dao = new Dao(aDb4o, true);
+				// db4o completes an interrupted commit only in a file it may write: it gets a copy
+				string copy = aTemp + CopySuffix;
+				System.IO.File.Copy(aDb4o, copy, true);
+				var dao = new Dao(copy, false);
 				try
 				{
 					dao.Open();
@@ -188,6 +195,7 @@ namespace XG.DB
 				finally
 				{
 					dao.Stop();
+					DeleteFile(copy);
 				}
 				foreach (var table in Tables)
 				{
@@ -347,11 +355,11 @@ namespace XG.DB
 		}
 
 		/// <summary>
-		/// Deletes the temporary file and its log.
+		/// Deletes the temporary file, its log and the copy of xgobjects.db4o.
 		/// </summary>
 		static void DeleteTemp(string aTemp)
 		{
-			foreach (string suffix in new[] { "", "-wal", "-shm", "-journal" })
+			foreach (string suffix in new[] { "", "-wal", "-shm", "-journal", CopySuffix })
 			{
 				DeleteFile(aTemp + suffix);
 			}

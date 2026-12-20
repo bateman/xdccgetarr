@@ -42,9 +42,9 @@ using log4net;
 namespace XG.DB
 {
 	/// <summary>
-	/// XG 3.3's store, xgobjects.db4o. XG 3.4 keeps its objects in SQLite (SqliteStore) and opens this
-	/// file only read-only, to import it (Db4oImport), or as 3.3 did while XG_DB_IMPORT=dry-run keeps
-	/// it there (Storage).
+	/// XG 3.3's store, xgobjects.db4o. XG 3.4 keeps its objects in SQLite (SqliteStore) and opens a
+	/// copy of this file to import it (Db4oImport), or the file itself as 3.3 did while
+	/// XG_DB_IMPORT=dry-run keeps it there (Storage).
 	/// </summary>
 	public class Dao : APlugin
 	{

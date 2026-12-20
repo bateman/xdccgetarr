@@ -23,7 +23,6 @@
 //  Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 //  
 
-using Quartz;
 
 namespace XG.Plugin.Irc.Job
 {
@@ -31,7 +30,7 @@ namespace XG.Plugin.Irc.Job
 	{
 		public Plugin Plugin { get; set; }
 
-		public void Execute (IJobExecutionContext context)
+		public void Execute()
 		{
 			Plugin.TriggerTimer();
 		}

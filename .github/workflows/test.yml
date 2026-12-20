@@ -39,5 +39,5 @@ jobs:
       - name: Test
         run: |
           docker run --rm -v "$PWD:/src" -v "$RUNNER_TEMP:/ci" -w /src mono:6.12 sh -euc '
-            mono /ci/NUnit.Runners.2.6.4/tools/nunit-console.exe XG.Test/bin/Build.Mono/XG.Test.dll -nologo -run=XG.Test.Plugin.Webserver,XG.Test.Plugin.Irc.Networks,XG.Test.Plugin.Irc.ChannelTextTest,XG.Test.Plugin.Irc.Parser.Types.Info,XG.Test.Business.Helper.ElisionTest
+            mono /ci/NUnit.Runners.2.6.4/tools/nunit-console.exe XG.Test/bin/Build.Mono/XG.Test.dll -nologo -run=XG.Test.Plugin.Webserver,XG.Test.Plugin.Irc.Networks,XG.Test.Plugin.Irc.ChannelTextTest,XG.Test.Plugin.Irc.Parser.Types.Info,XG.Test.Business.Helper.ElisionTest,XG.Test.Plugin.SchedulerTest
           '

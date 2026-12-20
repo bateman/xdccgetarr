@@ -18,13 +18,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Common.Logging" Version="2.1.2" />
     <PackageReference Include="log4net" Version="3.6.0" />
     <!-- to compile against; at run time Mono's own Mono.Posix is used -->
     <PackageReference Include="Mono.Posix-4.5" Version="4.5.0" ExcludeAssets="runtime" />
     <!-- Nancy.Serialization.JsonNet asks for any Newtonsoft.Json; older SDKs read that as a conflict with ours -->
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-    <PackageReference Include="Quartz" Version="2.2.4" />
   </ItemGroup>
 
   <ItemGroup>

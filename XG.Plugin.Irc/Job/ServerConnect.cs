@@ -26,7 +26,6 @@
 using System;
 using log4net;
 using System.Reflection;
-using Quartz;
 using XG.Model.Domain;
 
 namespace XG.Plugin.Irc.Job
@@ -36,7 +35,7 @@ namespace XG.Plugin.Irc.Job
 		public Plugin Plugin { get; set; }
 		public Server Server { get; set; }
 
-		public void Execute (IJobExecutionContext context)
+		public void Execute()
 		{
 			Plugin.TryServerConnect(Server);
 		}

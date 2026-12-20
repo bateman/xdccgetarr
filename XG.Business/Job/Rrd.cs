@@ -25,10 +25,10 @@
 
 using System;
 using System.Threading;
-using Quartz;
 using SharpRobin.Core;
 using XG.Business.Helper;
 using XG.Business.Model;
+using XG.Plugin;
 
 namespace XG.Business.Job
 {
@@ -36,7 +36,7 @@ namespace XG.Business.Job
 	{
 		public RrdDb RrdDB { get; set; }
 
-		public void Execute (IJobExecutionContext context)
+		public void Execute()
 		{
 			Thread.CurrentThread.Priority = ThreadPriority.Lowest;
 

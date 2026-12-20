@@ -28,7 +28,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using Quartz.Impl;
 using SharpRobin.Core;
 using XG.Config.Properties;
 using XG.DB;
@@ -78,7 +77,7 @@ namespace XG.Business
 
 		public App()
 		{
-			Scheduler = new StdSchedulerFactory().GetScheduler();
+			Scheduler = new Scheduler();
 
 			_dao = new Dao();
 			_dao.Scheduler = Scheduler;

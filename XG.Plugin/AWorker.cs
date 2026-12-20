@@ -27,7 +27,6 @@ using System;
 using System.Reflection;
 using System.Threading;
 using log4net;
-using Quartz;
 using System.Collections.Generic;
 
 namespace XG.Plugin
@@ -44,9 +43,10 @@ namespace XG.Plugin
 			get { return _allowRunning; }
 		}
 
-		public IScheduler Scheduler { get; set; }
+		public Scheduler Scheduler { get; set; }
 
-		readonly List<JobKey> _scheduledJobs = new List<JobKey>();
+		// name and group of the jobs this worker added, removed again by Stop()
+		readonly HashSet<Tuple<string, string>> _scheduledJobs = new HashSet<Tuple<string, string>>();
 
 		#endregion
 
@@ -116,68 +116,42 @@ namespace XG.Plugin
 
 		public void AddRepeatingJob(Type aType, string aName, string aGroup, int aSecondsToSleep, params JobItem[] aItems)
 		{
-			IJobDetail job = CreateAndAddJob(aType, aName, aGroup, aItems);
-			if (job == null)
-			{
-				return;
-			}
-
-			ITrigger trigger = TriggerBuilder.Create()
-				.WithIdentity(aName, aGroup)
-				.StartNow()
-				.WithSimpleSchedule(x => x.WithIntervalInSeconds(aSecondsToSleep).RepeatForever())
-				.Build();
-
-			Scheduler.ScheduleJob(job, trigger);
+			AddJob(aType, aName, aGroup, TimeSpan.Zero, TimeSpan.FromSeconds(aSecondsToSleep), aItems);
 		}
 
 		public void AddFutureJob(Type aType, string aName, string aGroup, int aRunInSeconds, params JobItem[] aItems)
 		{
-			IJobDetail job = CreateAndAddJob(aType, aName, aGroup, aItems);
-			if (job == null)
-			{
-				return;
-			}
-
-			ITrigger trigger = TriggerBuilder.Create()
-				.WithIdentity(aName, aGroup)
-				.StartAt(new DateTimeOffset(DateTime.Now.AddSeconds(aRunInSeconds)))
-				.Build();
-
-			Scheduler.ScheduleJob(job, trigger);
+			AddJob(aType, aName, aGroup, TimeSpan.FromSeconds(aRunInSeconds), null, aItems);
 		}
 
-		public IJobDetail CreateAndAddJob(Type aType, string aName, string aGroup, params JobItem[] aItems)
+		void AddJob(Type aType, string aName, string aGroup, TimeSpan aFirstRun, TimeSpan? aInterval, JobItem[] aItems)
 		{
-			var key = new JobKey(aName, aGroup);
-			if (Scheduler.GetJobDetail(key) != null)
+			if (!Scheduler.Add(aType, aName, aGroup, aFirstRun, aInterval, aItems))
 			{
-				Log.Error("CreateAndAddJob(" + aType.Name + ", " + aName + ", " + aGroup + ") already exists");
-				return null;
+				if (Scheduler.IsShutdown)
+				{
+					// XG is stopping: a disconnect must not schedule its reconnect
+					return;
+				}
+				Log.Error("AddJob(" + aType.Name + ", " + aName + ", " + aGroup + ") already exists");
+				return;
 			}
-			Log.Info("CreateAndAddJob(" + aType.Name + ", " + aName + ", " + aGroup + ")");
+			Log.Info("AddJob(" + aType.Name + ", " + aName + ", " + aGroup + ")");
 
-			_scheduledJobs.Add(key);
-
-			var data = new JobDataMap();
-			foreach (JobItem item in aItems)
+			lock (_scheduledJobs)
 			{
-				data.Add(item.Key, item.Value);
+				_scheduledJobs.Add(Tuple.Create(aName, aGroup));
 			}
-
-			IJobDetail job = JobBuilder.Create(aType)
-				.WithIdentity(key)
-				.UsingJobData(data)
-				.Build();
-
-			return job;
 		}
 
 		public void RemoveAllJobs()
 		{
-			if (_scheduledJobs.Count > 0 && !Scheduler.IsShutdown)
+			lock (_scheduledJobs)
 			{
-				Scheduler.DeleteJobs(_scheduledJobs);
+				foreach (var job in _scheduledJobs)
+				{
+					Scheduler.Remove(job.Item1, job.Item2);
+				}
 				_scheduledJobs.Clear();
 			}
 		}

@@ -27,10 +27,10 @@ using System;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
-using Quartz;
 using XG.Config.Properties;
 using XG.Model.Domain;
 using log4net;
+using XG.Plugin;
 
 namespace XG.Business.Job
 {
@@ -40,7 +40,7 @@ namespace XG.Business.Job
 
 		public Servers Servers { get; set; }
 
-		public void Execute (IJobExecutionContext context)
+		public void Execute()
 		{
 			Thread.CurrentThread.Priority = ThreadPriority.Lowest;
 

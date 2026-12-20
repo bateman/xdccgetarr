@@ -2,10 +2,10 @@
 // packets XG knows are searched as the term is typed; the networks only when asked,
 // as Sonarr's interactive search asks the indexers. The term, and the networks
 // when asked, are in the URL (?term=…&mode=networks).
-import { useQueryClient } from '@tanstack/react-query';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { query } from 'Api/client';
+import { useAskNetworks } from 'Api/hooks';
 import TextInput from 'Components/Form/TextInput';
 import Icon from 'Components/Icon';
 import Button from 'Components/Link/Button';
@@ -25,7 +25,7 @@ import styles from './SearchPage.module.css';
 const MIN_TERM_LENGTH = 2;
 
 function SearchPage() {
-  const queryClient = useQueryClient();
+  const askNetworks = useAskNetworks();
   // navigate, not setSearchParams: that one changes with the URL, and would run
   // the effect below again with the term from before Back
   const navigate = useNavigate();
@@ -72,14 +72,14 @@ function SearchPage() {
       return;
     }
 
-    queryClient.invalidateQueries({ queryKey: ['release', typed] });
+    askNetworks(typed);
 
     if (!isAskingNetworks || term !== typed) {
       urlTerm.current = typed;
       // a new history entry: Back shows the known packets again
       navigate({ search: query({ term: typed, mode: 'networks' }) });
     }
-  }, [canSearch, isAskingNetworks, navigate, queryClient, term, typed]);
+  }, [askNetworks, canSearch, isAskingNetworks, navigate, term, typed]);
 
   let results: React.ReactNode;
 
@@ -100,7 +100,7 @@ function SearchPage() {
     // as Sonarr's: loading from the first key, not only once the typing pauses
     results = <LoadingIndicator />;
   } else if (isAskingNetworks) {
-    results = <NetworkResults term={term} />;
+    results = <NetworkResults term={term} onAskNetworksPress={handleAskNetworksPress} />;
   } else {
     results = (
       <KnownPackets key={term} term={term} onAskNetworksPress={handleAskNetworksPress} />

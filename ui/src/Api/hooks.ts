@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import {
   MutationKey,
   useMutation,
@@ -191,15 +192,30 @@ export function usePackets(params: PacketQuery) {
   });
 }
 
-// Asks the networks (live search, xdcc.eu) like a Prowlarr search does:
-// only when asked, never on every keystroke
+// Asking the networks (live search, xdcc.eu) like a Prowlarr search does sends the
+// term to IRC bots and to xdcc.eu: only when the user presses the button, never on
+// every keystroke, nor because a link or a reload has ?mode=networks
+const releasesQuery = (term: string) => ({
+  queryKey: ['release', term],
+  queryFn: () => api<Release[]>('GET', `/release${query({ term })}`),
+});
+
+// What the networks answered, from the cache only: nothing until asked
 export function useReleases(term: string) {
-  return useQuery({
-    queryKey: ['release', term],
-    queryFn: () => api<Release[]>('GET', `/release${query({ term })}`),
-    enabled: term.trim().length > 1,
-    staleTime: 5 * 60 * 1000,
-  });
+  return useQuery({ ...releasesQuery(term), enabled: false });
+}
+
+// Asks them, again on every press: the bots may have answered more since. The
+// error stays in the query, where useReleases shows it
+export function useAskNetworks() {
+  const queryClient = useQueryClient();
+
+  return useCallback(
+    (term: string) => {
+      queryClient.fetchQuery({ ...releasesQuery(term), staleTime: 0 }).catch(() => undefined);
+    },
+    [queryClient]
+  );
 }
 
 // One per row, as Sonarr's useGrabRelease: each row spins, succeeds or fails

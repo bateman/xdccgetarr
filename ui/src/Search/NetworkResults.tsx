@@ -6,6 +6,7 @@ import { useGrabRelease, useReleases } from 'Api/hooks';
 import { Release } from 'Api/types';
 import Alert from 'Components/Alert';
 import TextInput from 'Components/Form/TextInput';
+import Button from 'Components/Link/Button';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import Column from 'Components/Table/Column';
 import Table from 'Components/Table/Table';
@@ -64,8 +65,13 @@ interface ReleaseSort {
   sortDirection: SortDirection;
 }
 
-function NetworkResults({ term }: { term: string }) {
-  const { data, error, isFetching, isPending } = useReleases(term);
+interface NetworkResultsProps {
+  term: string;
+  onAskNetworksPress: () => void;
+}
+
+function NetworkResults({ term, onAskNetworksPress }: NetworkResultsProps) {
+  const { data, error, isFetching, isPaused } = useReleases(term);
   const [filter, setFilter] = useState('');
   // as Sonarr's release store: for as long as the results are shown
   const [sort, setSort] = useState<ReleaseSort>({
@@ -91,13 +97,30 @@ function NetworkResults({ term }: { term: string }) {
     setFilter(value);
   }, []);
 
-  // fetching, or waiting to: TanStack pauses a query while the browser says it is offline
-  if (isFetching || isPending) {
+  // asking, or waiting to: TanStack pauses a query while the browser says it is offline
+  if (isFetching || isPaused) {
     return <LoadingIndicator />;
   }
 
-  if (!data) {
+  if (error && !data) {
     return <SearchError error={error} />;
+  }
+
+  // a link or a reload with ?mode=networks: the networks wait for the button
+  if (!data) {
+    return (
+      <div className={styles.emptyState}>
+        <div className={styles.emptyTitle}>Ask the networks for '{term}'</div>
+        <div className={styles.emptyBody}>
+          Their bots and xdcc.eu are asked only when you press the button.
+          <div className={styles.emptyAction}>
+            <Button kind={kinds.PRIMARY} onPress={onAskNetworksPress}>
+              Ask the networks
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   if (data.length === 0) {

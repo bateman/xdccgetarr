@@ -80,6 +80,11 @@ describe('SearchPage', () => {
   const type = async (value: string) =>
     fireEvent.change(await screen.findByLabelText('Search term'), { target: { value } });
   const row = (name: string) => screen.getByText(name).closest('tr') as HTMLElement;
+  // a link or a reload with ?mode=networks asks nothing until the button is pressed
+  const askFromLink = async (term: string) => {
+    const prompt = await screen.findByText(`Ask the networks for '${term}'`);
+    fireEvent.click(within(prompt.parentElement as HTMLElement).getByRole('button', { name: 'Ask the networks' }));
+  };
 
   it('shows what it can do until a term is typed', async () => {
     const fetchMock = mockApi(() => undefined);
@@ -209,6 +214,9 @@ describe('SearchPage', () => {
       return undefined;
     });
     const router = renderRouterAt('/?term=example&mode=networks');
+    expect(await screen.findByText("Ask the networks for 'example'")).toBeTruthy();
+    expect(requests(fetchMock, '/release')).toHaveLength(0);
+    await askFromLink('example');
     expect(await screen.findByText('Example.2026.mkv')).toBeTruthy();
     expect((screen.getByLabelText('Search term') as HTMLInputElement).value).toBe('example');
     expect(requests(fetchMock, '/release')).toHaveLength(1);
@@ -269,6 +277,7 @@ describe('SearchPage', () => {
         : undefined
     );
     renderAt('/?term=example&mode=networks');
+    await askFromLink('example');
     await screen.findByText('Example.A.mkv');
     const titles = () => [...document.querySelectorAll('tbody tr')].map((tr) => tr.querySelector('td')?.firstChild?.textContent);
     // XG's order until a column is picked
@@ -294,6 +303,7 @@ describe('SearchPage', () => {
       return undefined;
     });
     renderAt('/?term=nothing&mode=networks');
+    await askFromLink('nothing');
     expect(await screen.findByText("Couldn't find any results for 'nothing'")).toBeTruthy();
     expect(screen.getByText('No bot on the networks has it.')).toBeTruthy();
 

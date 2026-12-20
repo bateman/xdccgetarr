@@ -27,7 +27,8 @@ namespace XG.Plugin.Webserver.V1
 {
 	/// <summary>
 	/// The problems GET /health lists, as Sonarr's health checks: what keeps XG from searching
-	/// or downloading. Only what XG already knows, so it is cheap to ask often.
+	/// or downloading. Only what XG already knows, so it is cheap to ask often; a folder that hangs
+	/// gets FolderProbe.Timeout.
 	/// </summary>
 	public static class Health
 	{
@@ -81,9 +82,15 @@ namespace XG.Plugin.Webserver.V1
 			{
 				string name = folder.Key.ToLowerInvariant();
 				// XG fills both folders at start and never takes an empty one
-				if (!Directory.Exists(folder.Value))
+				string path = folder.Value;
+				bool exists;
+				if (!FolderProbe.TryLook("health:" + path, () => Directory.Exists(path), out exists))
 				{
-					problems.Add(Problem(FolderCheck, Error, "The " + name + " " + folder.Value + " does not exist"));
+					problems.Add(Problem(FolderCheck, Error, "The " + name + " " + path + " does not answer"));
+				}
+				else if (!exists)
+				{
+					problems.Add(Problem(FolderCheck, Error, "The " + name + " " + path + " does not exist"));
 				}
 			}
 

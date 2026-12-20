@@ -30,6 +30,8 @@
 }
 
 @media (--breakpointSmall) {
+  /* a card has room: no fixed width, or "Time Left" wraps over two lines */
+  .timeLeft,
   .progress {
     width: auto;
   }

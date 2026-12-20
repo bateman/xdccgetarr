@@ -21,6 +21,13 @@ jobs:
   publish:
     name: Build for amd64 and arm64
     runs-on: ubuntu-latest
+    # one run per branch at a time, in push order: two merges close together
+    # ran in parallel, and the one that pushed last owned :latest, even when it
+    # was the older commit. GitHub keeps only the newest waiting run, so a
+    # commit in between may get no :<version>-<commit> tag of its own.
+    concurrency:
+      group: publish-${{ github.ref }}
+      cancel-in-progress: false
     timeout-minutes: 30
     permissions:
       contents: read

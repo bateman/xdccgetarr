@@ -1,0 +1,22 @@
+GET /newznab/api?t=get&id={packet:LAB-COMPAT#1}&v=85de08e9aab1&apikey={apikey}
+HTTP 200
+Content-Type: application/x-nzb
+Content-Disposition: attachment; filename="Compat.Show.S01E01.720p.mkv.nzb"
+
+<?xml version="1.0" encoding="utf-8"?>
+<nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">
+  <head>
+    <meta type="name">Compat.Show.S01E01.720p.mkv</meta>
+    <meta type="xg-packet-guid">{packet:LAB-COMPAT#1}</meta>
+    <meta type="xg-title">Compat.Show.S01E01.720p.mkv</meta>
+    <meta type="xg-size">1048576</meta>
+  </head>
+  <file poster="XG &lt;xg@xg.invalid&gt;" date="0" subject="XG XDCC packet {packet:LAB-COMPAT#1} (1/1)">
+    <groups>
+      <group>xg.xdcc.compatibility</group>
+    </groups>
+    <segments>
+      <segment bytes="1" number="1">{packet:LAB-COMPAT#1}@xg.invalid</segment>
+    </segments>
+  </file>
+</nzb>

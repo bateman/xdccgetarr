@@ -1,0 +1,5 @@
+GET /sabnzbd/api?apikey={apikey}&output=json
+HTTP 200
+Content-Type: application/json; charset=utf-8
+
+{"status":false,"error":"Missing mode"}

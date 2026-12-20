@@ -1,0 +1,5 @@
+GET /sabnzbd/api?mode=addurl&name=http%3A%2F%2F127.0.0.1%3A15556%2Fnewznab%2Fapi%3Ft%3Dget%26id%3D{packet:LAB-COMPAT-SILENT#2}%26v%3De48bb5860e21%26apikey%3D{apikey}&cat=anime&priority=-100&apikey={apikey}&output=json
+HTTP 200
+Content-Type: application/json; charset=utf-8
+
+{"status":true,"nzo_ids":["{job:3}"]}

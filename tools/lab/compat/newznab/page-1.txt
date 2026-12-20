@@ -1,0 +1,33 @@
+GET /newznab/api?t=search&q=compat&apikey={apikey}&offset=0&limit=2
+HTTP 200
+Content-Type: application/xml; charset=utf-8
+
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">
+  <channel>
+    <title>XG</title>
+    <description>XG XDCC packets</description>
+    <link>http://127.0.0.1:15556/newznab/api</link>
+    <newznab:response offset="0" total="8" />
+    <item>
+      <title>Compat.Silent.S01E01.720p.mkv</title>
+      <guid isPermaLink="false">{packet:LAB-COMPAT-SILENT#2}</guid>
+      <link>http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT-SILENT#2}&amp;v=e48bb5860e21&amp;apikey={apikey}</link>
+      <pubDate>{date}</pubDate>
+      <description>XDCC #2 from LAB-COMPAT-SILENT in #lab on 127.0.0.1</description>
+      <enclosure url="http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT-SILENT#2}&amp;v=e48bb5860e21&amp;apikey={apikey}" length="1048576" type="application/x-nzb" />
+      <newznab:attr name="category" value="8000" />
+      <newznab:attr name="size" value="1048576" />
+    </item>
+    <item>
+      <title>Compat.Silent.Movie.2020.1080p.mkv</title>
+      <guid isPermaLink="false">{packet:LAB-COMPAT-SILENT#1}</guid>
+      <link>http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT-SILENT#1}&amp;v=c7109ab14cfb&amp;apikey={apikey}</link>
+      <pubDate>{date}</pubDate>
+      <description>XDCC #1 from LAB-COMPAT-SILENT in #lab on 127.0.0.1</description>
+      <enclosure url="http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT-SILENT#1}&amp;v=c7109ab14cfb&amp;apikey={apikey}" length="2097152" type="application/x-nzb" />
+      <newznab:attr name="category" value="8000" />
+      <newznab:attr name="size" value="2097152" />
+    </item>
+  </channel>
+</rss>

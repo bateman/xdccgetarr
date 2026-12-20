@@ -1,0 +1,5 @@
+GET /sabnzbd/api?mode=history&start=1&limit=1&apikey={apikey}&output=json
+HTTP 200
+Content-Type: application/json; charset=utf-8
+
+{"history":{"paused":false,"noofslots":2,"slots":[{"nzo_id":"{job:1}","name":"Compat.Show.S01E01.720p.mkv","nzb_name":"Compat.Show.S01E01.720p.mkv.nzb","category":"tv","bytes":1048576,"status":"Completed","fail_message":"","storage":"{state}/home/.config/XG/dl/tv/Compat.Show.S01E01.720p.mkv","download_time":{seconds},"completed":{unixtime}}]}}

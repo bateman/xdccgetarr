@@ -1,0 +1,33 @@
+GET /newznab/api?t=search&q=compat&apikey={apikey}&offset=2&limit=2
+HTTP 200
+Content-Type: application/xml; charset=utf-8
+
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">
+  <channel>
+    <title>XG</title>
+    <description>XG XDCC packets</description>
+    <link>http://127.0.0.1:15556/newznab/api</link>
+    <newznab:response offset="2" total="8" />
+    <item>
+      <title>Compat.Movie.2021.720p.CAM.mkv</title>
+      <guid isPermaLink="false">{packet:LAB-COMPAT#7}</guid>
+      <link>http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT#7}&amp;v=07edeb7ece09&amp;apikey={apikey}</link>
+      <pubDate>{date}</pubDate>
+      <description>XDCC #7 from LAB-COMPAT in #lab on 127.0.0.1</description>
+      <enclosure url="http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT#7}&amp;v=07edeb7ece09&amp;apikey={apikey}" length="1048576" type="application/x-nzb" />
+      <newznab:attr name="category" value="8000" />
+      <newznab:attr name="size" value="1048576" />
+    </item>
+    <item>
+      <title>Compat.Movie.2021.1080p.mkv</title>
+      <guid isPermaLink="false">{packet:LAB-COMPAT#6}</guid>
+      <link>http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT#6}&amp;v=f94a251316b6&amp;apikey={apikey}</link>
+      <pubDate>{date}</pubDate>
+      <description>XDCC #6 from LAB-COMPAT in #lab on 127.0.0.1</description>
+      <enclosure url="http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT#6}&amp;v=f94a251316b6&amp;apikey={apikey}" length="3145728" type="application/x-nzb" />
+      <newznab:attr name="category" value="8000" />
+      <newznab:attr name="size" value="3145728" />
+    </item>
+  </channel>
+</rss>

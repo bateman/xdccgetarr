@@ -1,0 +1,5 @@
+POST /sabnzbd/api?mode=addfile&cat=tv&apikey={apikey}&output=json [name=@unknown-packet.nzb]
+HTTP 200
+Content-Type: application/json; charset=utf-8
+
+{"status":false,"error":"Unknown XG packet, it may have been removed from the bot"}

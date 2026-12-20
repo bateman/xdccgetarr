@@ -1,0 +1,5 @@
+GET /sabnzbd/api?mode=retry&value=XG_unknown&apikey={apikey}&output=json
+HTTP 200
+Content-Type: application/json; charset=utf-8
+
+{"status":false,"error":"Unknown job"}

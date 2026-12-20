@@ -4,7 +4,9 @@ name: Lab
 # bots that only answer "xdcc search" (check-search.sh), the search on a fake
 # xdcc.eu page (check-index.sh), and downloads through the SABnzbd API from good,
 # flaky, refusing, mute, passive and silent bots (check.sh). check.sh and
-# check-index.sh also try the web API v1 of the new web interface.
+# check-index.sh also try the web API v1 of the new web interface. check-compat.sh
+# compares what the Newznab and SABnzbd APIs answer with tools/lab/compat/ and,
+# when an answer differs, keeps all of them as the compat-answers artifact.
 
 on:
   pull_request:
@@ -25,6 +27,20 @@ jobs:
 
       - name: Build
         run: tools/lab/build.sh HEAD "$RUNNER_TEMP/xg"
+
+      - name: Compatibility answers
+        id: compat
+        run: tools/lab/check-compat.sh "$RUNNER_TEMP/xg"
+        env:
+          XG_COMPAT_OUT: ${{ runner.temp }}/compat-answers
+
+      - name: Keep the answers
+        if: failure() && steps.compat.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: compat-answers
+          path: ${{ runner.temp }}/compat-answers/
+          retention-days: 14
 
       - name: Live search
         run: tools/lab/check-search.sh "$RUNNER_TEMP/xg"

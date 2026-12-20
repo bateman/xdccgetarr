@@ -1,0 +1,5 @@
+GET /sabnzbd/api?mode=queue&apikey=11111111-2222-4333-8444-555555555555&output=json
+HTTP 200
+Content-Type: application/json; charset=utf-8
+
+{"status":false,"error":"API Key Incorrect"}

@@ -1,0 +1,5 @@
+GET /sabnzbd/api?mode=history&start=0&limit=60&apikey={apikey}&output=json
+HTTP 200
+Content-Type: application/json; charset=utf-8
+
+{"history":{"paused":false,"noofslots":2,"slots":[{"nzo_id":"{job:2}","name":"Compat.Silent.Movie.2020.1080p.mkv","nzb_name":"Compat.Silent.Movie.2020.1080p.mkv.nzb","category":"movies","bytes":2097152,"status":"Failed","fail_message":"XG stopped the download (bot unavailable, request denied or disabled in XG). Last bot message: initial creation","storage":"","download_time":{seconds},"completed":{unixtime}},{"nzo_id":"{job:1}","name":"Compat.Show.S01E01.720p.mkv","nzb_name":"Compat.Show.S01E01.720p.mkv.nzb","category":"tv","bytes":1048576,"status":"Completed","fail_message":"","storage":"{state}/home/.config/XG/dl/tv/Compat.Show.S01E01.720p.mkv","download_time":{seconds},"completed":{unixtime}}]}}

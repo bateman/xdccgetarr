@@ -1,0 +1,5 @@
+POST /sabnzbd/api?mode=addfile&cat=tv&apikey={apikey}&output=json [name=@not-an-nzb.nzb]
+HTTP 200
+Content-Type: application/json; charset=utf-8
+
+{"status":false,"error":"Not an XG NZB: root element is not nzb"}

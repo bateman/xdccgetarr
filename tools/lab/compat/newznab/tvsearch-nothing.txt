@@ -1,0 +1,13 @@
+GET /newznab/api?t=tvsearch&q=Missing%20Show&season=1&ep=1&cat=5000&extended=1&apikey={apikey}&offset=0&limit=100
+HTTP 200
+Content-Type: application/xml; charset=utf-8
+
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">
+  <channel>
+    <title>XG</title>
+    <description>XG XDCC packets</description>
+    <link>http://127.0.0.1:15556/newznab/api</link>
+    <newznab:response offset="0" total="0" />
+  </channel>
+</rss>

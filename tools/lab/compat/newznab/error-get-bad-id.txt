@@ -1,0 +1,6 @@
+GET /newznab/api?t=get&id=nope&apikey={apikey}
+HTTP 200
+Content-Type: application/xml; charset=utf-8
+
+<?xml version="1.0" encoding="utf-8"?>
+<error code="201" description="Incorrect parameter (id)" />

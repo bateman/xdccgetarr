@@ -1,0 +1,23 @@
+GET /newznab/api?t=search&q=caf%C3%A9&apikey={apikey}
+HTTP 200
+Content-Type: application/xml; charset=utf-8
+
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">
+  <channel>
+    <title>XG</title>
+    <description>XG XDCC packets</description>
+    <link>http://127.0.0.1:15556/newznab/api</link>
+    <newznab:response offset="0" total="1" />
+    <item>
+      <title>Tom.&amp;.Jerry's.Café.2019.720p.mkv</title>
+      <guid isPermaLink="false">{packet:LAB-COMPAT#8}</guid>
+      <link>http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT#8}&amp;v=a69135e7d0b4&amp;apikey={apikey}</link>
+      <pubDate>{date}</pubDate>
+      <description>XDCC #8 from LAB-COMPAT in #lab on 127.0.0.1</description>
+      <enclosure url="http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT#8}&amp;v=a69135e7d0b4&amp;apikey={apikey}" length="1048576" type="application/x-nzb" />
+      <newznab:attr name="category" value="8000" />
+      <newznab:attr name="size" value="1048576" />
+    </item>
+  </channel>
+</rss>

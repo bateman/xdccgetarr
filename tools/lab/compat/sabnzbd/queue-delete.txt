@@ -1,0 +1,5 @@
+GET /sabnzbd/api?mode=queue&name=delete&value={job:3}&del_files=1&apikey={apikey}&output=json
+HTTP 200
+Content-Type: application/json; charset=utf-8
+
+{"status":true,"nzo_ids":["{job:3}"],"removed":1}

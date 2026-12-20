@@ -1,0 +1,103 @@
+GET /newznab/api?t=movie&cat=2000&extended=1&apikey={apikey}&offset=0&limit=100
+HTTP 200
+Content-Type: application/xml; charset=utf-8
+
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">
+  <channel>
+    <title>XG</title>
+    <description>XG XDCC packets</description>
+    <link>http://127.0.0.1:15556/newznab/api</link>
+    <newznab:response offset="0" total="9" />
+    <item>
+      <title>Compat.Silent.S01E01.720p.mkv</title>
+      <guid isPermaLink="false">{packet:LAB-COMPAT-SILENT#2}</guid>
+      <link>http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT-SILENT#2}&amp;v=e48bb5860e21&amp;apikey={apikey}</link>
+      <pubDate>{date}</pubDate>
+      <description>XDCC #2 from LAB-COMPAT-SILENT in #lab on 127.0.0.1</description>
+      <enclosure url="http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT-SILENT#2}&amp;v=e48bb5860e21&amp;apikey={apikey}" length="1048576" type="application/x-nzb" />
+      <newznab:attr name="category" value="2000" />
+      <newznab:attr name="size" value="1048576" />
+    </item>
+    <item>
+      <title>Compat.Silent.Movie.2020.1080p.mkv</title>
+      <guid isPermaLink="false">{packet:LAB-COMPAT-SILENT#1}</guid>
+      <link>http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT-SILENT#1}&amp;v=c7109ab14cfb&amp;apikey={apikey}</link>
+      <pubDate>{date}</pubDate>
+      <description>XDCC #1 from LAB-COMPAT-SILENT in #lab on 127.0.0.1</description>
+      <enclosure url="http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT-SILENT#1}&amp;v=c7109ab14cfb&amp;apikey={apikey}" length="2097152" type="application/x-nzb" />
+      <newznab:attr name="category" value="2000" />
+      <newznab:attr name="size" value="2097152" />
+    </item>
+    <item>
+      <title>Tom.&amp;.Jerry's.Café.2019.720p.mkv</title>
+      <guid isPermaLink="false">{packet:LAB-COMPAT#8}</guid>
+      <link>http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT#8}&amp;v=a69135e7d0b4&amp;apikey={apikey}</link>
+      <pubDate>{date}</pubDate>
+      <description>XDCC #8 from LAB-COMPAT in #lab on 127.0.0.1</description>
+      <enclosure url="http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT#8}&amp;v=a69135e7d0b4&amp;apikey={apikey}" length="1048576" type="application/x-nzb" />
+      <newznab:attr name="category" value="2000" />
+      <newznab:attr name="size" value="1048576" />
+    </item>
+    <item>
+      <title>Compat.Movie.2021.720p.CAM.mkv</title>
+      <guid isPermaLink="false">{packet:LAB-COMPAT#7}</guid>
+      <link>http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT#7}&amp;v=07edeb7ece09&amp;apikey={apikey}</link>
+      <pubDate>{date}</pubDate>
+      <description>XDCC #7 from LAB-COMPAT in #lab on 127.0.0.1</description>
+      <enclosure url="http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT#7}&amp;v=07edeb7ece09&amp;apikey={apikey}" length="1048576" type="application/x-nzb" />
+      <newznab:attr name="category" value="2000" />
+      <newznab:attr name="size" value="1048576" />
+    </item>
+    <item>
+      <title>Compat.Movie.2021.1080p.mkv</title>
+      <guid isPermaLink="false">{packet:LAB-COMPAT#6}</guid>
+      <link>http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT#6}&amp;v=f94a251316b6&amp;apikey={apikey}</link>
+      <pubDate>{date}</pubDate>
+      <description>XDCC #6 from LAB-COMPAT in #lab on 127.0.0.1</description>
+      <enclosure url="http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT#6}&amp;v=f94a251316b6&amp;apikey={apikey}" length="3145728" type="application/x-nzb" />
+      <newznab:attr name="category" value="2000" />
+      <newznab:attr name="size" value="3145728" />
+    </item>
+    <item>
+      <title>Compat.Show.2x02.ITA.mkv</title>
+      <guid isPermaLink="false">{packet:LAB-COMPAT#5}</guid>
+      <link>http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT#5}&amp;v=8cbbc4e10fed&amp;apikey={apikey}</link>
+      <pubDate>{date}</pubDate>
+      <description>XDCC #5 from LAB-COMPAT in #lab on 127.0.0.1</description>
+      <enclosure url="http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT#5}&amp;v=8cbbc4e10fed&amp;apikey={apikey}" length="2097152" type="application/x-nzb" />
+      <newznab:attr name="category" value="2000" />
+      <newznab:attr name="size" value="2097152" />
+    </item>
+    <item>
+      <title>Compat.Show.S02E01.1080p.mkv</title>
+      <guid isPermaLink="false">{packet:LAB-COMPAT#4}</guid>
+      <link>http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT#4}&amp;v=ce752c502a4d&amp;apikey={apikey}</link>
+      <pubDate>{date}</pubDate>
+      <description>XDCC #4 from LAB-COMPAT in #lab on 127.0.0.1</description>
+      <enclosure url="http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT#4}&amp;v=ce752c502a4d&amp;apikey={apikey}" length="2097152" type="application/x-nzb" />
+      <newznab:attr name="category" value="2000" />
+      <newznab:attr name="size" value="2097152" />
+    </item>
+    <item>
+      <title>Compat.Show.S01E02.720p.mkv</title>
+      <guid isPermaLink="false">{packet:LAB-COMPAT#2}</guid>
+      <link>http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT#2}&amp;v=9d4fe9f3d9ae&amp;apikey={apikey}</link>
+      <pubDate>{date}</pubDate>
+      <description>XDCC #2 from LAB-COMPAT in #lab on 127.0.0.1</description>
+      <enclosure url="http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT#2}&amp;v=9d4fe9f3d9ae&amp;apikey={apikey}" length="1048576" type="application/x-nzb" />
+      <newznab:attr name="category" value="2000" />
+      <newznab:attr name="size" value="1048576" />
+    </item>
+    <item>
+      <title>Compat.Show.S01E01.720p.mkv</title>
+      <guid isPermaLink="false">{packet:LAB-COMPAT#1}</guid>
+      <link>http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT#1}&amp;v=85de08e9aab1&amp;apikey={apikey}</link>
+      <pubDate>{date}</pubDate>
+      <description>XDCC #1 from LAB-COMPAT in #lab on 127.0.0.1</description>
+      <enclosure url="http://127.0.0.1:15556/newznab/api?t=get&amp;id={packet:LAB-COMPAT#1}&amp;v=85de08e9aab1&amp;apikey={apikey}" length="1048576" type="application/x-nzb" />
+      <newznab:attr name="category" value="2000" />
+      <newznab:attr name="size" value="1048576" />
+    </item>
+  </channel>
+</rss>

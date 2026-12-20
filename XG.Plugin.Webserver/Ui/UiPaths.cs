@@ -24,7 +24,7 @@ using System.Text;
 namespace XG.Plugin.Webserver.Ui
 {
 	/// <summary>
-	/// What a path below / is to the UI. Without Nancy, to be testable.
+	/// What a path below / is to the UI. Without the web server, to be testable.
 	/// </summary>
 	public static class UiPaths
 	{

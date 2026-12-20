@@ -23,11 +23,12 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using log4net;
-using Microsoft.AspNet.SignalR;
-using Microsoft.AspNet.SignalR.Hubs;
+using Microsoft.AspNetCore.SignalR;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using XG.Extensions;
 using XG.Model.Domain;
@@ -35,42 +36,30 @@ using XG.Model.Domain;
 namespace XG.Plugin.Webserver.V1
 {
 	/// <summary>
-	/// The hub of the new web interface. It has no methods: it only sends receiveMessage(message),
-	/// message = { name, body: { action, resource } }, to every logged in client (see MessageForwarder).
-	/// XG remembers the cookie each connection connected with (OnConnected, which SignalR 2.1 runs at
-	/// the client's start request) and sends to the connections of the password it has now, so a password change leaves the old ones without messages. Not by groups:
-	/// with long polling a client only stays in a group if it sends SignalR's groups token back.
+	/// The hub of the new web interface at /signalr/messages. It has no methods: it only sends
+	/// receiveMessage(message), message = { name, body: { action, resource } }, to every logged in
+	/// client (see MessageForwarder). XG remembers the cookie each connection connected with
+	/// (OnConnectedAsync) and sends to the connections of the password it has now, so a password
+	/// change leaves the old ones without messages. The login is HubAuthorize's.
 	/// </summary>
-	[HubName("messages")]
-	[HubAuthorize]
 	public class MessagesHub : Hub
 	{
+		public const string Path = "/signalr/messages";
+
 		/// <summary>the cookie of each connection, by its id</summary>
 		public static readonly ConcurrentDictionary<string, string> Cookies = new ConcurrentDictionary<string, string>();
 
-		public override Task OnConnected()
+		public override Task OnConnectedAsync()
 		{
-			Remember();
-			return base.OnConnected();
+			Cookies[Context.ConnectionId] = HubAudience.CookieOf(Context.GetHttpContext());
+			return base.OnConnectedAsync();
 		}
 
-		// a reconnect may bring the cookie of a new password
-		public override Task OnReconnected()
-		{
-			Remember();
-			return base.OnReconnected();
-		}
-
-		public override Task OnDisconnected(bool stopCalled)
+		public override Task OnDisconnectedAsync(Exception aException)
 		{
 			string cookie;
 			Cookies.TryRemove(Context.ConnectionId, out cookie);
-			return base.OnDisconnected(stopCalled);
-		}
-
-		void Remember()
-		{
-			Cookies[Context.ConnectionId] = HubAudience.CookieOf(Context.Request);
+			return base.OnDisconnectedAsync(aException);
 		}
 	}
 
@@ -98,7 +87,10 @@ namespace XG.Plugin.Webserver.V1
 		readonly Throttle<Message> _throttle = new Throttle<Message>(UpdateInterval, () => DateTime.UtcNow);
 		readonly ConcurrentQueue<Message> _queue = new ConcurrentQueue<Message>();
 		readonly AutoResetEvent _wake = new AutoResetEvent(false);
-		IHubContext _hub;
+		/// <summary>
+		/// The hub's clients, from the web server once it runs.
+		/// </summary>
+		public IHubContext<MessagesHub> Hub { get; set; }
 		DateTime _lastOverflowLog = DateTime.MinValue;
 
 		#region SENDING
@@ -167,11 +159,12 @@ namespace XG.Plugin.Webserver.V1
 
 		protected virtual void Deliver(IList<string> aConnectionIds, string aName, JObject aMessage)
 		{
-			if (_hub == null)
+			var hub = Hub;
+			if (hub == null)
 			{
-				_hub = GlobalHost.ConnectionManager.GetHubContext<MessagesHub>();
+				return;
 			}
-			Task task = ((IClientProxy)_hub.Clients.Clients(aConnectionIds)).Invoke("receiveMessage", aMessage);
+			Task task = hub.Clients.Clients(aConnectionIds.ToList()).SendAsync("receiveMessage", HubJson.ToElement(aMessage));
 			task.ContinueWith(t => Log.Warn("Send() " + aName + " failed: " + t.Exception.GetBaseException().Message), TaskContinuationOptions.OnlyOnFaulted);
 		}
 

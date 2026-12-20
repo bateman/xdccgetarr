@@ -19,6 +19,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using XG.Plugin.Webserver.Http;
 
@@ -97,7 +98,7 @@ namespace XG.Plugin.Webserver.V1
 
 	/// <summary>
 	/// The routes of the web API v1 and the login check in front of them, for whichever
-	/// web server hosts them (ApiV1Module for Nancy).
+	/// web server hosts them (KestrelHost).
 	/// </summary>
 	public class V1Router
 	{
@@ -212,6 +213,20 @@ namespace XG.Plugin.Webserver.V1
 				}
 			}
 			return Task.FromResult<HttpResponseData>(null);
+		}
+
+		/// <summary>
+		/// Whether a route has the path, with any method: a request no route answered is then a 405, not a 404.
+		/// </summary>
+		public bool HasPath(string aPath)
+		{
+			string path = aPath ?? "";
+			if (!path.StartsWith(BasePath, StringComparison.OrdinalIgnoreCase))
+			{
+				return false;
+			}
+			path = path.Substring(BasePath.Length);
+			return _routes.Any(route => route.Matches(route.Method, path, new Dictionary<string, string>()));
 		}
 
 		/// <summary>

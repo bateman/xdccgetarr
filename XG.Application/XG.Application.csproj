@@ -5,28 +5,18 @@
     <StartupObject>XG.Application.Programm</StartupObject>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
-    <DefineConstants>TRACE;DEBUG;WINDOWS</DefineConstants>
-  </PropertyGroup>
-
-  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
-    <DefineConstants>TRACE;WINDOWS</DefineConstants>
-  </PropertyGroup>
-
-  <PropertyGroup Condition="'$(Configuration)' == 'Build.Mono'">
-    <DefineConstants>TRACE;WINDOWS;__MonoCS__</DefineConstants>
+  <!-- The garbage collector for a container of 384M with a few busy threads, not a server:
+       the workstation collector keeps one small heap (the server one has a heap per core),
+       and without the background collection it keeps no second thread and no extra memory
+       for it; a full collection of XG's heap takes milliseconds. In a container .NET caps
+       the heap at 75% of its memory limit by itself. -->
+  <PropertyGroup>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="log4net" Version="3.6.0" />
-    <!-- to compile against; at run time Mono's own Mono.Posix is used -->
-    <PackageReference Include="Mono.Posix-4.5" Version="4.5.0" ExcludeAssets="runtime" />
-    <!-- Nancy.Serialization.JsonNet asks for any Newtonsoft.Json; older SDKs read that as a conflict with ours -->
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Reference Include="System.Xml" />
   </ItemGroup>
 
   <ItemGroup>

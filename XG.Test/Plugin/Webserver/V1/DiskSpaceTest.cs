@@ -54,20 +54,48 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.IsNotNull(DiskSpace.Measure("bad\0path", "Download Folder").Error);
 		}
 
-		// Mono lists no tmpfs mount among its drives: a folder there must get its own numbers, not
-		// those of the disk below it (statvfs of the folder, see DiskSpace)
+		// a folder on a mount of its own (tmpfs) gets the numbers of that mount, not those of the
+		// disk below it (statvfs of the folder, see DiskSpace)
 		[Test]
-		public void AMountMonoDoesNotList()
+		public void AMountOfItsOwn()
 		{
-			if (Type.GetType("Mono.Runtime") == null || !Directory.Exists("/dev/shm"))
+			if (!Directory.Exists("/dev/shm"))
 			{
-				Assert.Ignore("Mono on Linux only");
+				Assert.Ignore("Linux only");
 			}
 			var shm = DiskSpace.Measure("/dev/shm", "Temporary Folder");
 			var root = DiskSpace.Measure("/", "Download Folder");
 			Assert.IsNull(shm.Error);
 			Assert.IsNull(root.Error);
 			Assert.AreNotEqual(root.TotalSpace, shm.TotalSpace);
+		}
+
+		[Test]
+		public void AFolderThatHangs()
+		{
+			int result;
+			var hang = new System.Threading.ManualResetEventSlim();
+			try
+			{
+				var watch = System.Diagnostics.Stopwatch.StartNew();
+				Assert.IsFalse(FolderProbe.TryLook("test:hang", () => { hang.Wait(); return 1; }, TimeSpan.FromMilliseconds(100), out result));
+				// the look still hangs: no second one, no wait
+				Assert.IsFalse(FolderProbe.TryLook("test:hang", () => 2, TimeSpan.FromSeconds(10), out result));
+				Assert.Less(watch.Elapsed, TimeSpan.FromSeconds(5));
+				// another folder is not held up
+				Assert.IsTrue(FolderProbe.TryLook("test:other", () => 3, TimeSpan.FromSeconds(10), out result));
+				Assert.AreEqual(3, result);
+			}
+			finally
+			{
+				hang.Set();
+			}
+			// once it answered, the folder is looked at again
+			for (int i = 0; i < 100 && !FolderProbe.TryLook("test:hang", () => 4, TimeSpan.FromSeconds(10), out result); i++)
+			{
+				System.Threading.Thread.Sleep(50);
+			}
+			Assert.AreEqual(4, result);
 		}
 	}
 }

@@ -17,9 +17,8 @@
 //  along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
 
-using System;
-using System.Collections.Generic;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
 using NUnit.Framework;
 using XG.Plugin.Webserver;
 
@@ -28,30 +27,26 @@ namespace XG.Test.Plugin.Webserver
 	[TestFixture]
 	public class FrameGuardTest
 	{
-		static IDictionary<string, object> Request(IDictionary<string, string[]> aResponseHeaders)
-		{
-			return new Dictionary<string, object> { { "owin.ResponseHeaders", aResponseHeaders } };
-		}
-
 		[Test]
 		public void ForbidsFramingBeforeTheAnswer()
 		{
-			var headers = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
-			string[] seenByNext = null;
-			var app = FrameGuard.Middleware(aEnvironment =>
+			var context = new DefaultHttpContext();
+			var headers = context.Response.Headers;
+			string seenByNext = null;
+			var app = FrameGuard.Middleware(aContext =>
 			{
-				// what Nancy or SignalR find when they answer
-				seenByNext = headers.ContainsKey("X-Frame-Options") ? headers["X-Frame-Options"] : null;
-				headers["Content-Type"] = new[] { "text/html" };
-				return Task.FromResult(0);
+				// what the routes or SignalR find when they answer
+				seenByNext = headers.ContainsKey("X-Frame-Options") ? headers["X-Frame-Options"].ToString() : null;
+				headers["Content-Type"] = "text/html";
+				return Task.CompletedTask;
 			});
 
-			app(Request(headers)).Wait();
+			app(context).Wait();
 
-			Assert.AreEqual(new[] { "DENY" }, seenByNext);
-			Assert.AreEqual(new[] { "DENY" }, headers["X-Frame-Options"]);
-			Assert.AreEqual(new[] { "frame-ancestors 'none'" }, headers["Content-Security-Policy"]);
-			Assert.AreEqual(new[] { "text/html" }, headers["Content-Type"]);
+			Assert.AreEqual("DENY", seenByNext);
+			Assert.AreEqual(new[] { "DENY" }, headers["X-Frame-Options"].ToArray());
+			Assert.AreEqual(new[] { "frame-ancestors 'none'" }, headers["Content-Security-Policy"].ToArray());
+			Assert.AreEqual(new[] { "text/html" }, headers["Content-Type"].ToArray());
 		}
 	}
 }

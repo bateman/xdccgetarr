@@ -26,7 +26,7 @@ namespace XG.Plugin.Webserver.V1
 {
 	/// <summary>
 	/// The message XG sends to a channel after it joined it (Channel.MessageAfterConnect): IRC gets it
-	/// as it is, in a PRIVMSG, so a line break would send a command of its own. Without Nancy, to be testable.
+	/// as it is, in a PRIVMSG, so a line break would send a command of its own. Without the web server, to be testable.
 	/// </summary>
 	public static class ChannelMessage
 	{

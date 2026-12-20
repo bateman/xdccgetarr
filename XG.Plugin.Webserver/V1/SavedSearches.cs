@@ -27,7 +27,7 @@ namespace XG.Plugin.Webserver.V1
 {
 	/// <summary>
 	/// The saved searches of the old web interface: a term and the size a packet must exceed.
-	/// Without Nancy, to be testable.
+	/// Without the web server, to be testable.
 	/// </summary>
 	public static class SavedSearches
 	{

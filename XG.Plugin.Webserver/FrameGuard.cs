@@ -17,14 +17,11 @@
 //  along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
 
-using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
 
 namespace XG.Plugin.Webserver
 {
-	using AppFunc = Func<IDictionary<string, object>, Task>;
-
 	/// <summary>
 	/// No page of XG may be framed by another one. Every *.home.local host is the same
 	/// site for the SameSite=Strict cookie, so a page on another host could frame XG
@@ -41,24 +38,24 @@ namespace XG.Plugin.Webserver
 			{ "Content-Security-Policy", "frame-ancestors 'none'" }
 		};
 
-		public static void Add(IDictionary<string, string[]> aHeaders)
+		public static void Add(IHeaderDictionary aHeaders)
 		{
 			foreach (var header in Headers)
 			{
-				aHeaders[header.Key] = new[] { header.Value };
+				aHeaders[header.Key] = header.Value;
 			}
 		}
 
 		/// <summary>
-		/// The OWIN middleware, first in Startup: the headers are set before Nancy or
+		/// The middleware, first in KestrelHost: the headers are set before the routes or
 		/// SignalR answer, and they only add theirs.
 		/// </summary>
-		public static AppFunc Middleware(AppFunc aNext)
+		public static RequestDelegate Middleware(RequestDelegate aNext)
 		{
-			return aEnvironment =>
+			return aContext =>
 			{
-				Add((IDictionary<string, string[]>)aEnvironment["owin.ResponseHeaders"]);
-				return aNext(aEnvironment);
+				Add(aContext.Response.Headers);
+				return aNext(aContext);
 			};
 		}
 	}

@@ -7,7 +7,7 @@
 - **XG (XDCC Grabscher)** 3.3.0.0, created by **Lars Formella** (2012–2014). Its source files keep his copyright notices and still say "XG - XDCC Grabscher";
 - **xdcc-grabscher** 3.3.3.2 by CaptainEpix (2026), which revived XG for modern Mono and Docker. Its changes are listed below.
 
-It reports itself as **XG 3.5.0.0**.
+It reports itself as **XG 4.0.0.0**.
 
 **License:** GNU General Public License, version 3 or later ([LICENSE](LICENSE)). XG's files are licensed "version 2 or any later version", which allows it. The bundled IRC library SmartIrc4net (`Meebey.SmartIrc4net/`, LGPL-2.1 or later, see [its README](Meebey.SmartIrc4net/README.md)) keeps its own license. The web interface (`ui/`) includes code from Sonarr, also GPL-3.0-or-later ([ui/README.md](ui/README.md)).
 
@@ -15,6 +15,7 @@ It reports itself as **XG 3.5.0.0**.
 
 ### XDCCGetarr (in progress)
 
+- **4.0.0.0** runs on **.NET 10** instead of Mono: the image is `mcr.microsoft.com/dotnet/aspnet:10.0`, still as UID:GID 99:100 with `HOME=/config`, on the same data folder. The web server is **Kestrel** (ASP.NET Core) instead of Nancy 0.23 and Nowin on Microsoft.Owin 2.1, which had known vulnerabilities; the web interface, the web API v1 and the Newznab and SABnzbd APIs answer as before (the Lab pins the 72 answers Prowlarr, Sonarr and Radarr get, byte for byte). The hub `messages` moved to **ASP.NET Core SignalR** at `/signalr/messages`, with WebSockets ([Real time](#web-api-v1-for-the-new-ui)); a client of SignalR 2's protocol can no longer connect. `/health` and `/diskspace` give a folder that hangs (a network share that is gone) 2 seconds. With 100,000 packets XG runs in about 200 MB (Mono: 265–274 MB). Going back: the previous image, `ghcr.io/bateman/xdccgetarr:3.5.0.0-<commit>`, starts on what 4.0 wrote
 - **3.5.0.0** no longer has db4o: it starts on `xgobjects.sqlite` only. 3.3's `xgobjects.db4o` is imported by 3.4.0.0, the bridge release: a data folder with only `xgobjects.db4o` stops XG with a FATAL that says to start 3.4 first ([Upgrading from 3.3](#upgrading-from-33-db4o)). The `XG_DB_IMPORT` variable is gone with the import
 - **3.4.0.0** keeps its objects (servers, channels, bots, packets, files, saved searches, API keys) in **SQLite**, `xgobjects.sqlite`, instead of db4o. Its first start imports `xgobjects.db4o` once and never writes it again, so the previous image still starts on it
 - A second XG on the same data folder stops at start, before it writes anything there (`xg.config` included), instead of writing over the first one's changes
@@ -24,7 +25,7 @@ It reports itself as **XG 3.5.0.0**.
 - Removed the old web interface with its twelve SignalR hubs (all of `/signalr` but the hub `messages`), its `POST /login` and `POST /shutdown`, the REST API `/api/1.0` and the RRD statistics (`xgsnapshots.db`, written with SharpRobin for the old interface's graphs). The web API v1 and the statistics samples in `xgobjects.sqlite` replace them; an `xgsnapshots.db` left in the data folder can be deleted. The API keys stay for Newznab and SABnzbd
 - Packets sorted by name are sorted by the whole name: the old interface sorted them by one of the words in it
 - Newtonsoft.Json 13 and log4net 3 (were 6 and 2): both had known vulnerabilities. A `log4net.xml` in the config folder works as before
-- Built with the dotnet SDK (SDK-style projects for .NET Framework 4.8, NuGet PackageReference) and still run by Mono 6.12
+- Built with the dotnet SDK (SDK-style projects, NuGet PackageReference); since 4.0 for .NET 10, before for .NET Framework 4.8, run by Mono 6.12
 - The IRC library SmartIrc4net is built from its source ([Meebey.SmartIrc4net/](Meebey.SmartIrc4net/README.md)) instead of shipped as a binary, without the proxy support XG never used. It stops a connection's threads without `Thread.Abort()`, which .NET 10 does not have
 - Removed the Elasticsearch, Jabber and Import plugins, the Windows installer and the XG 3.2 (SQLite) database conversion, and the libraries only they used. Their old settings in `xg.config` are ignored
 
@@ -85,10 +86,10 @@ Every commit to `mono-2026` is published to the GitHub Container Registry, for a
 
 ```text
 ghcr.io/bateman/xdccgetarr:latest
-ghcr.io/bateman/xdccgetarr:3.5.0.0-<commit>
+ghcr.io/bateman/xdccgetarr:4.0.0.0-<commit>
 ```
 
-`latest` follows the newest commit; a versioned tag stays fixed. Use either one instead of `xdccgetarr` in the examples below if you do not want to build the image yourself.
+`latest` follows the newest commit; a versioned tag stays fixed. To roll back from 4.0 (.NET), start the previous tag, `3.5.0.0-<commit>` (Mono), on the same `/config`: the data folder is the same. Use either one instead of `xdccgetarr` in the examples below if you do not want to build the image yourself.
 
 The unRAID template in Community Applications (*XDCC-Grabscher*) installs CaptainEpix's image, not this one.
 
@@ -121,6 +122,10 @@ http://YOUR-SERVER:5556
 **Change the default XG web password (`xgisgreat`) after your first login** (new interface: Settings → General → Change Password).
 
 XG deliberately refuses to run as root. The Docker image therefore runs XG as UID/GID **99:100**.
+
+XG is sized for a memory limit of **384 MB** (`--memory 384m`, or `mem_limit: 384m` in Compose): .NET sizes its heap by the container's limit, and with 100,000 packets XG runs in about 200 MB, with a peak of about 345 MB while it builds its search index at start.
+
+The image has `curl`, for a health check such as `curl -fsS http://localhost:5556/sabnzbd/api?mode=version`.
 
 Make sure the directories mounted at `/config` and `/config/.config/XG/dl` are writable by that user. For example:
 
@@ -164,14 +169,14 @@ In the data folder, `/config/.config/XG/`:
 | File | What it holds |
 |---|---|
 | `xgobjects.sqlite` | servers, channels, bots, packets, files, saved searches and API keys, and the statistics samples (since 3.4) |
-| `xgobjects.db4o` | the same objects as XG 3.3 kept them; 3.4 imports it once and leaves it as it is, 3.5 no longer reads it: once imported, it can be deleted |
+| `xgobjects.db4o` | the same objects as XG 3.3 kept them; 3.4 imports it once and leaves it as it is, 3.5 and later no longer read it: once imported, it can be deleted |
 | `xg.lock` | an empty file, locked while XG runs: a second XG started on the same folder stops before it writes anything there. The lock needs a file system that honours locks (a local disk or a Docker volume does; NFS without locking or CIFS with `nobrl` may not) |
 | `arr-jobs.json` | the jobs of the SABnzbd API |
 | `xg.config` | the settings |
 
 ### Upgrading from 3.3 (db4o)
 
-3.5 no longer reads `xgobjects.db4o`. From 3.3, go through **3.4.0.0**, which imports it into `xgobjects.sqlite`:
+Since 3.5, XG no longer reads `xgobjects.db4o`. From 3.3, go through **3.4.0.0**, which imports it into `xgobjects.sqlite`:
 
 1. Start the 3.4 image once on the data folder (any `ghcr.io/bateman/xdccgetarr:3.4.0.0-*` tag; the last one is the newest), and wait for its log to say that the import is done (about 8 s for 100,000 packets on a GitHub arm64 runner; a small NAS is slower):
 
@@ -452,8 +457,8 @@ A JSON API below `/api/v1` for the web interface, next to the Newznab and SABnzb
 | Route | Answer |
 | --- | --- |
 | `GET /system/status` | `{version, startTime, uptimeSeconds, runtime}` |
-| `GET /health` | the problems XG knows of, as Sonarr's health checks: `[{source, type, message}]`, `type` `warning` or `error`, `source` the check: `ServerCheck` (no server enabled, an enabled server not connected; an error when none is), `ChannelCheck` (an enabled channel that refused the join, with the reason), `ApiKeyCheck` (no API key enabled), `FolderCheck` (the temporary or download folder missing). `[]` when all is well |
-| `GET /diskspace` | `[{path, label, freeSpace, totalSpace, error}]` for the temporary and the download folder of the settings: `label` `Temporary Folder` or `Download Folder`, sizes in bytes of the file system the folder is on (`freeSpace` what XG may still write); `error` says why they are `null` (the folder does not exist, not set, or the system did not tell), `null` otherwise |
+| `GET /health` | the problems XG knows of, as Sonarr's health checks: `[{source, type, message}]`, `type` `warning` or `error`, `source` the check: `ServerCheck` (no server enabled, an enabled server not connected; an error when none is), `ChannelCheck` (an enabled channel that refused the join, with the reason), `ApiKeyCheck` (no API key enabled), `FolderCheck` (the temporary or download folder missing, or not answering within 2 seconds). `[]` when all is well |
+| `GET /diskspace` | `[{path, label, freeSpace, totalSpace, error}]` for the temporary and the download folder of the settings: `label` `Temporary Folder` or `Download Folder`, sizes in bytes of the file system the folder is on (`freeSpace` what XG may still write); `error` says why they are `null` (the folder does not exist, does not answer within 2 seconds, not set, or the system did not tell), `null` otherwise |
 | `GET /servers`, `POST /servers` `{name, port?}`, `PUT /servers/{guid}` `{enabled}`, `DELETE /servers/{guid}` | `{guid, name, port, enabled, connected, errorCode, channelCount}`; the port defaults to 6667, 6697 for `ircs://`; `errorCode` is the socket error of the last connection (`connectionRefused`), `null` while there is none |
 | `GET /channels?server={guid}`, `POST /channels` `{serverGuid, name, messageAfterConnect?}`, `PUT /channels/{guid}` `{enabled?, askForVersion?, messageAfterConnect?}`, `DELETE /channels/{guid}` | `{guid, serverGuid, name, enabled, connected, userCount, topic, errorCode, botCount, askForVersion, messageAfterConnect}`; `errorCode` is the IRC numeric of the last refusal (474 banned), `null` while there is none; `messageAfterConnect` is what XG says in the channel a few seconds after every join, `null` for nothing: it goes to IRC as it is, so it must be one line of at most 400 bytes in UTF-8 without control characters (a line break, CTCP, colours), and an empty one clears it. A change is sent at the next join |
 | `GET /bots?channel={guid}` | `{guid, channelGuid, name, enabled, connected, state, queuePosition, queueTime, speed, packetCount, lastMessage, lastMessageTime, lastContact, infoSpeedMax, infoSpeedCurrent, infoSlotTotal, infoSlotCurrent, infoQueueTotal, infoQueueCurrent, hasNetworkProblems, offersPassiveDccOnly}` |
@@ -476,45 +481,28 @@ A page is `{page, pageSize, sortKey, sortDirection, totalRecords, records}`, `pa
 
 `GET /release` is the Prowlarr search: it asks the bots of the networks with a live search, or xdcc.eu, with all their limits and caches, and waits up to a minute for them. Each search with a new title costs the same messages to the bots and requests to xdcc.eu as one from Prowlarr.
 
-**Real time.** The SignalR hub `messages` (needs the cookie) calls `receiveMessage(message)` on every client, with `message = {name, body: {action, resource}}`: `name` is `server`, `channel`, `bot`, `file`, `search`, `apikey`, `notification` or `packet`, `action` `added`, `updated` or `deleted`, `resource` the object as the routes above answer it (only `{guid}` when deleted). An object is updated at most once a second, the last state always comes. Packets are only sent while they are downloaded, or when their download is asked for or cancelled; a new or removed packet updates its bot's `packetCount`.
+**Real time.** The ASP.NET Core SignalR hub at `/signalr/messages` (every request below `/signalr` needs the cookie, else 401: negotiate, the WebSocket, every poll) calls `receiveMessage(message)` on every client, with `message = {name, body: {action, resource}}`: `name` is `server`, `channel`, `bot`, `file`, `search`, `apikey`, `notification` or `packet`, `action` `added`, `updated` or `deleted`, `resource` the object as the routes above answer it (only `{guid}` when deleted). An object is updated at most once a second, the last state always comes. Packets are only sent while they are downloaded, or when their download is asked for or cancelled; a new or removed packet updates its bot's `packetCount`.
 
 ## Security warning
 
-XG is an old application and still depends on an old web stack, including legacy versions of Nancy, SignalR and other libraries.
+XG is an old application. Since 4.0 its web stack is ASP.NET Core (Kestrel, SignalR) on .NET 10, but its login is a single password and the Newznab and SABnzbd APIs only an API key.
 
 **Do not expose the XG web interface directly to the public Internet.**
 
 For normal use, keep it accessible only on a trusted LAN. If remote access is required, place it behind an appropriately secured reverse proxy with authentication and TLS.
 
-Modernizing the dependency stack is outside the scope of this initial compatibility release.
-
 ## Known issues
-
-### SignalR I/O warnings under Mono
-
-The container log may occasionally contain warnings similar to:
-
-```text
-SignalR exception thrown by Task: System.AggregateException:
-One or more errors occurred. (I/O error occurred.)
-```
-
-These appear to be associated with SignalR long-poll connection turnover under Mono. During testing they have not interrupted the web interface, searches, IRC connectivity, or XDCC downloads.
-
-### Truncated API answers under very heavy load
-
-At a few hundred requests per second the embedded web server (Nowin) now and then cuts an answer off after 8 KB, about once in 20,000 requests in the lab's torture test. Prowlarr, Sonarr and Radarr send a few requests per minute and simply ask again on their next poll.
 
 ### WebSockets
 
-The legacy SignalR/Nowin stack used by XG does not provide working WebSocket support under the current Mono environment. This fork explicitly uses SignalR long polling instead.
+Before 4.0, the SignalR 2 stack on Mono had no working WebSockets and XG used long polling. ASP.NET Core SignalR offers WebSockets, Server-Sent Events and long polling; the client picks.
 
 ## Release naming
 
 Application version:
 
 ```text
-3.5.0.0
+4.0.0.0
 ```
 
 Compatibility release/tag:

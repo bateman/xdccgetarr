@@ -7,15 +7,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Reference Include="System.ComponentModel.DataAnnotations" />
-    <Reference Include="System.Data" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Include="SQLitePCLRaw.batteries_v2.dll.config" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\XG.Config\XG.Config.csproj" />
     <ProjectReference Include="..\XG.Extensions\XG.Extensions.csproj" />
     <ProjectReference Include="..\XG.Model\XG.Model.csproj" />

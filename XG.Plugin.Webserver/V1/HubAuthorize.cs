@@ -21,45 +21,107 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Microsoft.AspNet.SignalR;
-using Microsoft.AspNet.SignalR.Hubs;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.SignalR;
 
 namespace XG.Plugin.Webserver.V1
 {
 	/// <summary>
-	/// The login of the messages hub: the xg.password cookie of the web API v1.
+	/// The login of the messages hub: the xg.password cookie of the web API v1, checked for every
+	/// HTTP request below /signalr (negotiate, the WebSocket's upgrade, every poll and send of long
+	/// polling), when a connection starts and for every call of a hub method.
 	/// </summary>
-	public class HubAuthorizeAttribute : Attribute, IAuthorizeHubConnection, IAuthorizeHubMethodInvocation
+	public class HubAuthorize : IHubFilter
 	{
-		// SignalR asks AuthorizeHubConnection only for the hubs a connection names: a connection
-		// naming none is let in and can call any hub, so every call is checked as well
-		public virtual bool AuthorizeHubMethodInvocation(IHubIncomingInvokerContext hubIncomingInvokerContext, bool appliesToMethod)
+		public const string BasePath = "/signalr";
+
+		readonly WebState _state;
+
+		public HubAuthorize(WebState aState)
 		{
-			return LoggedIn(hubIncomingInvokerContext.Hub.Context.Request);
+			_state = aState;
 		}
 
-		public virtual bool AuthorizeHubConnection(HubDescriptor hubDescriptor, IRequest request)
+		bool LoggedIn(HttpContext aContext)
 		{
-			return LoggedIn(request);
+			return Auth.IsLoggedIn(HubAudience.CookieOf(aContext), _state.PasswortHash);
 		}
 
-		static bool LoggedIn(IRequest request)
+		/// <summary>
+		/// The middleware in front of SignalR: a 401 without the login, before SignalR sees the request.
+		/// </summary>
+		public RequestDelegate Middleware(RequestDelegate aNext)
 		{
-			return Auth.IsLoggedIn(HubAudience.CookieOf(request), WebState.Current.PasswortHash);
+			return aContext =>
+			{
+				if (aContext.Request.Path.StartsWithSegments(BasePath, StringComparison.OrdinalIgnoreCase))
+				{
+					if (!SameOrigin(aContext.Request))
+					{
+						// a page of another origin of the same site (another *.home.lan host) gets the cookie
+						// too (SameSite counts sites), and SignalR takes a WebSocket without negotiate: it must
+						// not read what the hub pushes (the API keys among it)
+						aContext.Response.StatusCode = StatusCodes.Status403Forbidden;
+						return Task.CompletedTask;
+					}
+					if (!LoggedIn(aContext))
+					{
+						aContext.Response.StatusCode = StatusCodes.Status401Unauthorized;
+						return Task.CompletedTask;
+					}
+				}
+				return aNext(aContext);
+			};
+		}
+
+		/// <summary>
+		/// No Origin header (not a browser page, or a same-origin request that sends none), or one whose
+		/// host and port are this request's Host.
+		/// </summary>
+		public static bool SameOrigin(HttpRequest aRequest)
+		{
+			string origin = aRequest.Headers.Origin.ToString();
+			if (string.IsNullOrEmpty(origin))
+			{
+				return true;
+			}
+			Uri originUri, hostUri;
+			return Uri.TryCreate(origin, UriKind.Absolute, out originUri) &&
+				Uri.TryCreate(originUri.Scheme + "://" + aRequest.Host.Value, UriKind.Absolute, out hostUri) &&
+				string.Equals(originUri.Authority, hostUri.Authority, StringComparison.OrdinalIgnoreCase);
+		}
+
+		public Task OnConnectedAsync(HubLifetimeContext aContext, Func<HubLifetimeContext, Task> aNext)
+		{
+			if (!LoggedIn(aContext.Context.GetHttpContext()))
+			{
+				throw new HubException("Not logged in");
+			}
+			return aNext(aContext);
+		}
+
+		// the hub has no methods today; a call is checked all the same, with the cookie of its connection
+		public ValueTask<object> InvokeMethodAsync(HubInvocationContext aContext, Func<HubInvocationContext, ValueTask<object>> aNext)
+		{
+			if (!LoggedIn(aContext.Context.GetHttpContext()))
+			{
+				throw new HubException("Not logged in");
+			}
+			return aNext(aContext);
 		}
 	}
 
 	/// <summary>
-	/// Who gets what the hub pushes. SignalR asks HubAuthorize only on a connect and on a call, so a
-	/// connection keeps the cookie it connected with and gets nothing once the password changed.
+	/// Who gets what the hub pushes. A WebSocket stays open after its login was checked, so a connection
+	/// keeps the cookie it connected with and gets nothing once the password changed.
 	/// </summary>
 	public static class HubAudience
 	{
 		/// <summary>the xg.password cookie of a request, null without one</summary>
-		public static string CookieOf(IRequest aRequest)
+		public static string CookieOf(HttpContext aContext)
 		{
-			Cookie cookie;
-			return aRequest.Cookies.TryGetValue(Auth.CookieName, out cookie) ? cookie.Value : null;
+			return aContext != null ? aContext.Request.Cookies[Auth.CookieName] : null;
 		}
 
 		/// <summary>the ids of the connections, by the cookie they connected with, of the password XG has now</summary>

@@ -63,18 +63,12 @@ namespace XG.Test.Plugin.Webserver.V1
 		[Test]
 		public void HubMessagesKeepTheirJsonUnderSignalRSettings()
 		{
-			// what Startup registers for SignalR
-			var signalR = new JsonSerializerSettings
-			{
-				DateFormatHandling = DateFormatHandling.MicrosoftDateFormat,
-				DateParseHandling = DateParseHandling.DateTime,
-				DateTimeZoneHandling = DateTimeZoneHandling.RoundtripKind
-			};
-			signalR.Converters.Add(new XG.Plugin.Webserver.DoubleConverter());
-
 			var resource = Json.ToJObject(new NotificationResource { Type = Notification.Types.FileCompleted, Time = Time, ObjectName1 = "Some.File.mkv" });
 			var packet = Json.ToJObject(new PacketResource { Progress = 12.5, LastUpdated = Time });
-			string text = JsonConvert.SerializeObject(new JObject { { "a", resource }, { "b", packet } }, signalR);
+			// what the hub sends: Json.NET's text under the hub's settings, as System.Text.Json writes it again
+			var message = new JObject { { "a", resource }, { "b", packet } };
+			string text = HubJson.ToElement(message).GetRawText();
+			Assert.AreEqual(HubJson.Text(message), text);
 
 			StringAssert.Contains("\"time\":\"2026-12-19T10:30:00Z\"", text);
 			StringAssert.Contains("\"type\":\"fileCompleted\"", text);

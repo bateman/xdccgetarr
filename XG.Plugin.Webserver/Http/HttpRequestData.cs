@@ -20,6 +20,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Net;
 using System.Text;
 
 namespace XG.Plugin.Webserver.Http
@@ -61,6 +62,11 @@ namespace XG.Plugin.Webserver.Http
 
 		/// <summary>the address of the client, for the log</summary>
 		public string RemoteAddress { get; set; }
+
+		/// <summary>
+		/// the address of the client's TCP connection (IPv4 as IPv4), which no header can change; null when the host does not know it
+		/// </summary>
+		public IPAddress RemoteIp { get; set; }
 
 		/// <summary>the parts of the path a route names, like guid in /servers/{guid}</summary>
 		public IDictionary<string, string> RouteValues { get; private set; }

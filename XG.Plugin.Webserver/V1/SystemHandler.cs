@@ -20,7 +20,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using XG.Business.Helper;
 using XG.Model.Domain;
 using XG.Plugin.Webserver.Http;
@@ -114,20 +113,8 @@ namespace XG.Plugin.Webserver.V1
 
 		static string RuntimeName()
 		{
-			try
-			{
-				var mono = Type.GetType("Mono.Runtime");
-				var displayName = mono != null ? mono.GetMethod("GetDisplayName", BindingFlags.NonPublic | BindingFlags.Static) : null;
-				if (displayName != null)
-				{
-					return "Mono " + displayName.Invoke(null, null);
-				}
-			}
-			catch (Exception)
-			{
-				// only informative
-			}
-			return ".NET " + Environment.Version;
+			// like ".NET 10.0.1"
+			return System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription;
 		}
 	}
 }

@@ -35,7 +35,7 @@ namespace XG.Plugin.Webserver.V1
 
 	/// <summary>
 	/// The login of the web API v1: the cookie xg.password with the salted password hash, which the
-	/// messages hub accepts too. Without Nancy, to be testable.
+	/// messages hub accepts too. Without the web server, to be testable.
 	/// </summary>
 	public static class Auth
 	{

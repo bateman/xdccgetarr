@@ -11,6 +11,6 @@ done
 DIR="$( cd -P "$( dirname "$SOURCE" )" && pwd )"
 
 cd $DIR
-mono XG.Application.exe > log.txt & pid=$!
+dotnet XG.Application.dll > log.txt & pid=$!
 echo $pid > pid
 

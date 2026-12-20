@@ -86,7 +86,7 @@ start_xg() {
 stop_xg() {
 	echo quit >>"$STATE/cmd"
 	for i in $(seq 1 60); do
-		pgrep -f XgLab.exe >/dev/null || return 0
+		pgrep -f "XgLab\.(exe|dll)" >/dev/null || return 0
 		sleep 1
 	done
 	fail "XG did not stop"
@@ -155,15 +155,22 @@ data_files() {
 	(cd "$DATA" && find . -maxdepth 1 -type f ! -name '*.log' -printf '%f\n' | sort | tr '\n' ' ')
 }
 
+# the status code of a response kept by ask
+status() {
+	head -1 "$1" | tr -d '\r' | awk '{print $2}'
+}
+
 count_log() {
 	grep -c "$1" "$STATE/xg.log" || true
 }
 
-# lab_xg <home> <log>: the new build's XgLab.exe alone on <home>, on its own
+# lab_xg <home> <log>: the new build's XgLab alone on <home>, on its own
 # ports, for a minute at most; its exit code in $code
 lab_xg() {
 	set +e
-	(cd "$NEW" && HOME="$1" XDG_CONFIG_HOME="$1/.config" timeout 60 mono XgLab.exe 127.0.0.1 16667 "#lab" "$K" 15557 </dev/null >"$2" 2>&1)
+	local launch=(mono XgLab.exe)
+	[[ -f "$NEW/XgLab.dll" ]] && launch=(dotnet XgLab.dll)
+	(cd "$NEW" && HOME="$1" XDG_CONFIG_HOME="$1/.config" timeout 60 "${launch[@]}" 127.0.0.1 16667 "#lab" "$K" 15557 </dev/null >"$2" 2>&1)
 	code=$?
 	set -e
 }
@@ -253,7 +260,8 @@ PY
 for body in "$OUT/3.4/raw"/*.body; do
 	name=$(head -1 "${body%.body}.request")
 	cmp -s "$body" "$OUT/upgrade/raw/$(basename "$body")" || { diff "$body" "$OUT/upgrade/raw/$(basename "$body")" | head -20; fail "$name answers differently after the upgrade"; }
-	[[ $(head -1 "${body%.body}.headers") == $(head -1 "$OUT/upgrade/raw/$(basename "${body%.body}").headers") ]] || fail "$name: another status after the upgrade"
+	# the status code: Nowin (3.4) sends no reason phrase, Kestrel does
+	[[ $(status "${body%.body}.headers") == $(status "$OUT/upgrade/raw/$(basename "${body%.body}").headers") ]] || fail "$name: another status after the upgrade"
 done
 stop_xg
 echo "ok   the new build starts on 3.4's xgobjects.sqlite, warns once that the xgobjects.db4o next to it was never imported and leaves it, and lists and answers the same, publish dates included"

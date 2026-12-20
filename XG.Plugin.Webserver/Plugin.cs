@@ -28,8 +28,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
-using Microsoft.Owin.Hosting;
-using Nowin;
 using XG.Business.Helper;
 using XG.Config.Properties;
 using XG.Extensions;
@@ -43,7 +41,7 @@ namespace XG.Plugin.Webserver
 	{
 		#region VARIABLES
 
-		IDisposable _server;
+		Kestrel.KestrelHost _server;
 		V1.MessageForwarder _messageForwarder;
 		CompatJobTracker _compatJobTracker;
 		System.Threading.Timer _silentBotTimer;
@@ -71,6 +69,9 @@ namespace XG.Plugin.Webserver
 		{
 			Search.Packets.Servers = Servers;
 			Search.Packets.Initialize();
+			// indexing every packet leaves a heap of garbage, and the collector keeps the memory it
+			// grew to: collect it now and give it back, before XG runs for weeks
+			GC.Collect(2, GCCollectionMode.Aggressive, true, true);
 
 			StartCompat();
 
@@ -90,13 +91,11 @@ namespace XG.Plugin.Webserver
 			WebState.Current.StartTime = DateTime.UtcNow;
 			WebState.Current.StatsSamples = StatsSamples;
 
-			var options = new StartOptions("http://*:" + Settings.Default.WebserverPort)
-			{
-				ServerFactory = "Nowin"
-			};
-			_server = WebApp.Start<Startup>(options);
+			_server = new Kestrel.KestrelHost(Settings.Default.WebserverPort, WebState.Current);
+			_server.Start();
 
 			_messageForwarder = new V1.MessageForwarder();
+			_messageForwarder.Hub = _server.Messages;
 			_messageForwarder.Servers = Servers;
 			_messageForwarder.Files = Files;
 			_messageForwarder.Searches = Searches;
@@ -151,12 +150,12 @@ namespace XG.Plugin.Webserver
 			var interval = TimeSpan.FromSeconds(Math.Max(5, Math.Min(60, _compatJobTracker.SilentBotTimeout.TotalSeconds / 4)));
 			_silentBotTimer = new System.Threading.Timer(CheckSilentBots, null, interval, interval);
 
-			Nancy.Compat.SabnzbdModule.Handler = new SabnzbdHandler(_compatJobTracker, CompatApiKeys.IsValid, () => Settings.Default.ReadyPath);
+			WebState.Current.Sabnzbd = new SabnzbdHandler(_compatJobTracker, CompatApiKeys.IsValid, () => Settings.Default.ReadyPath);
 		}
 
 		void StopCompat()
 		{
-			Nancy.Compat.SabnzbdModule.Handler = null;
+			WebState.Current.Sabnzbd = null;
 			WebState.Current.CompatJobTracker = null;
 			if (_silentBotTimer != null)
 			{

@@ -68,7 +68,7 @@ namespace XG.Config
 
 		public virtual string GetAppPath()
 		{
-			string appDataPath = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+			string appDataPath = global::XG.Config.Properties.Extensions.AppData();
 			appDataPath = appDataPath + (appDataPath.EndsWith("" + Path.DirectorySeparatorChar) ? "" : "" + Path.DirectorySeparatorChar) + "XG";
 			return appDataPath;
 		}

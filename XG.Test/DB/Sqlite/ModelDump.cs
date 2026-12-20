@@ -24,7 +24,6 @@ using System.Linq;
 using System.Net;
 using System.Reflection;
 using Db4objects.Db4o;
-using Db4objects.Db4o.Activation;
 using XG.Model.Domain;
 
 namespace XG.Test.DB.Sqlite
@@ -229,24 +228,6 @@ namespace XG.Test.DB.Sqlite
 					{
 						yield return grandChild;
 					}
-				}
-			}
-		}
-
-		/// <summary>
-		/// Activates every object of a tree db4o loaded, as XG's getters do one at a time, so that its
-		/// fields can be read.
-		/// </summary>
-		public static void ActivateAll(AObjects aRoot)
-		{
-			aRoot.Activate(ActivationPurpose.Read);
-			foreach (var child in aRoot.Children)
-			{
-				child.Activate(ActivationPurpose.Read);
-				var children = child as AObjects;
-				if (children != null)
-				{
-					ActivateAll(children);
 				}
 			}
 		}

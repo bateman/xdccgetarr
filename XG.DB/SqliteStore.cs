@@ -31,13 +31,13 @@ using log4net;
 namespace XG.DB
 {
 	/// <summary>
-	/// Keeps the objects Dao keeps in db4o (Servers → Channels → Bots → Packets, Files, Searches,
-	/// ApiKeys) in a SQLite file, and the statistics snapshots. It loads the whole tree when it is
+	/// Keeps XG's objects (Servers → Channels → Bots → Packets, Files, Searches, ApiKeys) in a
+	/// SQLite file, and the statistics snapshots. It loads the whole tree when it is
 	/// created and then follows the model's events: a change is written by one writer thread in
 	/// batches, a batch every BatchDelay at most, in one transaction, so that a crash loses the last
 	/// batch at most and never leaves half of one. The threads that change the model only note what
 	/// changed; they never wait for the disk. Dispose() writes what is left.
-	/// The stored fields are the ones db4o stores: none marked [Transient].
+	/// The stored fields are the model's fields but those marked [Transient].
 	/// </summary>
 	public sealed class SqliteStore : IDisposable
 	{
@@ -839,58 +839,7 @@ CREATE TABLE snapshot_network (
 
 		#endregion
 
-		#region IMPORT
-
-		/// <summary>
-		/// Writes another tree into this new, empty store in one transaction, for the import of
-		/// xgobjects.db4o (Db4oImport): every object below the four roots in the order they are listed,
-		/// and the roots' GUIDs. A child is written where it is listed, whatever its parent field says;
-		/// an object listed twice gets one row, where it is listed last. The values are read from the
-		/// fields, so db4o must have activated every object. The objects are only read: they stay where
-		/// they are, and this store's own tree stays empty. Open the file again to use them.
-		/// </summary>
-		public void WriteTree(Servers aServers, Files aFiles, Searches aSearches, ApiKeys aApiKeys)
-		{
-			if (_roots.Any(root => root.ChildCount > 0))
-			{
-				throw new InvalidOperationException("WriteTree() needs an empty store");
-			}
-			lock (_dbLock)
-			{
-				using (var transaction = _connection.BeginTransaction())
-				{
-					SetMeta("servers_guid", aServers.Guid.ToString(), transaction);
-					SetMeta("files_guid", aFiles.Guid.ToString(), transaction);
-					SetMeta("searches_guid", aSearches.Guid.ToString(), transaction);
-					SetMeta("api_keys_guid", aApiKeys.Guid.ToString(), transaction);
-					foreach (AObjects root in new AObjects[] { aServers, aFiles, aSearches, aApiKeys })
-					{
-						WriteChildren(root, transaction);
-					}
-					transaction.Commit();
-				}
-			}
-		}
-
-		void WriteChildren(AObjects aParent, SqliteTransaction aTransaction)
-		{
-			foreach (var child in aParent.Children)
-			{
-				// db4o's lists can hold empty entries
-				if (child == null)
-				{
-					continue;
-				}
-				// a parent before its children: the foreign keys
-				Table table = TableOfType[child.GetType()];
-				Run(_commands[table].Upsert, aTransaction, table.Values(child, aParent.Guid));
-				var children = child as AObjects;
-				if (children != null)
-				{
-					WriteChildren(children, aTransaction);
-				}
-			}
-		}
+		#region META
 
 		/// <summary>
 		/// The meta table of a store file, without opening it as a store.

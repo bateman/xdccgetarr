@@ -24,6 +24,7 @@
 //  
 
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using System.Threading;
 using Db4objects.Db4o;
@@ -215,17 +216,11 @@ namespace XG.DB
 
 		/// <summary>
 		/// The first stored object of a root type, as 3.3 took it, or a new one, stored unless the file is
-		/// only read.
+		/// only read, if the file has none.
 		/// </summary>
 		T LoadRoot<T>() where T : AObjects, new()
 		{
-			T root = null;
-			try
-			{
-				root = _db.Query<T>(typeof(T))[0];
-			}
-			catch (InvalidOperationException) {}
-			catch (Db4oRecoverableException) {}
+			T root = FirstRoot(_db.Query<T>(typeof(T)), _path);
 			if (root == null)
 			{
 				root = new T();
@@ -238,6 +233,25 @@ namespace XG.DB
 			// activates it, and Add() locks that list first (3.3 got away with it because App and the
 			// web interface read every root at start)
 			root.Activate(ActivationPurpose.Read);
+			return root;
+		}
+
+		/// <summary>
+		/// The first object a root query found, or null if the file has none. A root that is there but
+		/// can not be read throws: 3.3 replaced it with an empty one (it caught db4o's errors, which also
+		/// say "no object"), and the import would keep that empty list as XG's data.
+		/// </summary>
+		internal static T FirstRoot<T>(IList<T> aFound, string aPath) where T : class
+		{
+			if (aFound.Count == 0)
+			{
+				return null;
+			}
+			T root = aFound[0];
+			if (root == null)
+			{
+				throw new InvalidOperationException(aPath + " has a " + typeof(T).Name + " that db4o can not read");
+			}
 			return root;
 		}
 

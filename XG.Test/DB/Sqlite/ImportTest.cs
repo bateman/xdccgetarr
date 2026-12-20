@@ -25,6 +25,10 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using Db4objects.Db4o;
+using Db4objects.Db4o.Config;
+using Db4objects.Db4o.Config.Encoding;
+using Db4objects.Db4o.TA;
 using log4net.Appender;
 using log4net.Core;
 using log4net.Repository.Hierarchy;
@@ -342,6 +346,48 @@ namespace XG.Test.DB.Sqlite
 			using (var lockAgain = InstanceLock.TryAcquire(_dir + Storage.LockFile))
 			{
 				Assert.IsNotNull(lockAgain);
+			}
+		}
+
+		[Test]
+		public void UnreadableRootTest()
+		{
+			// a root db4o lists but can not read stops the import; it is never taken for an empty list.
+			// db4o returns null (or throws) for one, which only a damaged file shows: the choice alone here
+			Assert.IsNull(Dao.FirstRoot(new List<Servers>(), _db4o));
+			var servers = new Servers();
+			Assert.AreSame(servers, Dao.FirstRoot(new List<Servers> { servers, new Servers() }, _db4o));
+			var ex = Assert.Throws<InvalidOperationException>(() => Dao.FirstRoot(new List<Servers> { null }, _db4o));
+			StringAssert.Contains("has a Servers that db4o can not read", ex.Message);
+		}
+
+		[Test]
+		public void MissingRootsTest()
+		{
+			// a file without some roots (one written before XG kept saved searches and API keys): they
+			// start empty, the others come over
+			IEmbeddedConfiguration config = Db4oEmbedded.NewConfiguration();
+			config.Common.StringEncoding = StringEncodings.Utf8();
+			config.Common.Add(new TransparentActivationSupport());
+			config.Common.Add(new TransparentPersistenceSupport());
+			IObjectContainer db = Db4oEmbedded.OpenFile(config, _db4o);
+			try
+			{
+				var servers = new Servers();
+				Assert.IsTrue(servers.Add(new Server { Name = "irc.old", Port = 6667 }));
+				db.Store(servers);
+				db.Commit();
+			}
+			finally
+			{
+				db.Close();
+			}
+
+			using (var storage = Open())
+			{
+				Assert.IsNotNull(storage.Servers.Server("irc.old"));
+				Assert.AreEqual(0, storage.Files.ChildCount + storage.Searches.ChildCount + storage.ApiKeys.ChildCount);
+				StringAssert.Contains("1 server, 0 channel, 0 bot, 0 packet, 0 file, 0 search, 0 api_key", Messages(Level.Info).Single(m => m.Contains("imported into")));
 			}
 		}
 

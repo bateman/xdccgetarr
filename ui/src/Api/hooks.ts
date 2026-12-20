@@ -98,7 +98,8 @@ export function useStats(range: StatsRange) {
       return { bounds, stats };
     },
     placeholderData: (previous) => previous,
-    refetchInterval: 5 * 60 * 1000,
+    // a new sample every 5 minutes; week and month (a few MB) are asked again only hourly
+    refetchInterval: range === 'day' ? 5 * 60 * 1000 : 60 * 60 * 1000,
   });
 }
 

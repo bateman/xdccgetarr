@@ -32,9 +32,9 @@ namespace XG.Plugin.Webserver.V1
 	public static class Stats
 	{
 		/// <summary>
-		/// A month view and a bit; 92 days of samples are about 26,500 of them.
+		/// The month view (30 days) and a bit: 35 days are about 10,000 samples, a few MB of JSON.
 		/// </summary>
-		public static readonly TimeSpan MaxRange = TimeSpan.FromDays(92);
+		public static readonly TimeSpan MaxRange = TimeSpan.FromDays(35);
 
 		public static readonly TimeSpan DefaultRange = TimeSpan.FromDays(1);
 
@@ -94,7 +94,8 @@ namespace XG.Plugin.Webserver.V1
 			{
 				return false;
 			}
-			return DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out aTime);
+			// nothing before 1970: there are no samples, and a default range before it would not exist
+			return DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out aTime) && aTime >= Epoch;
 		}
 
 		public static StatsResource Create(IEnumerable<Snapshot> aSnapshots, DateTime aFrom, DateTime aTo)
@@ -106,7 +107,7 @@ namespace XG.Plugin.Webserver.V1
 				IntervalSeconds = (int)global::XG.Business.Job.StatsSampler.Interval.TotalSeconds,
 				Samples = aSnapshots.Select(s => new StatsSampleResource
 				{
-					Time = DateTime.SpecifyKind(s.Time, DateTimeKind.Utc),
+					Time = s.Time,
 					BytesReceived = s.BytesReceived,
 					BotsOnline = s.BotsOnline,
 					Packets = s.Packets,

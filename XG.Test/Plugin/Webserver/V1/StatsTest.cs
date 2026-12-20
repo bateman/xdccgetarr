@@ -85,8 +85,10 @@ namespace XG.Test.Plugin.Webserver.V1
 		public void RangeIsCapped()
 		{
 			DateTime from, to;
-			Assert.IsNull(Parse(Now.AddDays(-92).ToString("o"), null, out from, out to));
-			Assert.IsNotNull(Parse(Now.AddDays(-92).AddSeconds(-1).ToString("o"), null, out from, out to));
+			Assert.IsNull(Parse(Now.AddDays(-35).ToString("o"), null, out from, out to));
+			Assert.IsNotNull(Parse(Now.AddDays(-35).AddSeconds(-1).ToString("o"), null, out from, out to));
+			// before 1970: a 400, not a range that can not be computed
+			Assert.IsNotNull(Parse(null, "0001-01-01", out from, out to));
 			Assert.IsNotNull(Parse("0", null, out from, out to));
 		}
 

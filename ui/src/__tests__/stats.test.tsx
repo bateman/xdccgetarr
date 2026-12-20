@@ -218,8 +218,8 @@ describe('StatsPage', () => {
   });
 
   it('shows why the stats could not be loaded', async () => {
-    mockStats(() => new Response(JSON.stringify({ message: 'the range must not be longer than 92 days' }), { status: 400 }));
+    mockStats(() => new Response(JSON.stringify({ message: 'the range must not be longer than 35 days' }), { status: 400 }));
     renderAt('/system/stats');
-    expect(await screen.findByText(/Could not load the stats: the range must not be longer than 92 days/)).toBeTruthy();
+    expect(await screen.findByText(/Could not load the stats: the range must not be longer than 35 days/)).toBeTruthy();
   });
 });

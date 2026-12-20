@@ -274,7 +274,7 @@ export function fixtures(method, route, body) {
     if (Number.isNaN(to)) return { status: 400, message: 'to must be unix seconds or an ISO 8601 date' };
     if (Number.isNaN(from)) return { status: 400, message: 'from must be unix seconds or an ISO 8601 date' };
     if (from > to) return { status: 400, message: 'from must not be after to' };
-    if (to - from > 92 * 24 * 3600 * 1000) return { status: 400, message: 'the range must not be longer than 92 days' };
+    if (to - from > 35 * 24 * 3600 * 1000) return { status: 400, message: 'the range must not be longer than 35 days' };
     const samples = stats.filter((s) => Date.parse(s.time) >= from && Date.parse(s.time) <= to);
     return { from: new Date(from).toISOString(), to: new Date(to).toISOString(), intervalSeconds: STATS_INTERVAL, samples };
   }

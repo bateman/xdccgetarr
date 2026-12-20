@@ -108,8 +108,8 @@ namespace XG.Application
 				UnixSignal.WaitAny(signals.ToArray(), -1);
 				if (app == null)
 				{
-					// still opening its data (an import): nothing to stop yet, and an import cut short
-					// leaves only its temporary file, deleted at the next start
+					// still opening its data (an import), or waiting after a FATAL: nothing to stop yet,
+					// and an import cut short leaves only its temporary file, deleted at the next start
 					Environment.Exit(1);
 				}
 				app.Shutdown("UnixSignal");
@@ -189,7 +189,11 @@ namespace XG.Application
 			}
 			catch (XG.DB.StorageException)
 			{
-				// logged as FATAL: XG must not run without its data, nor start empty over it
+				// logged as FATAL: XG must not run without its data, nor start empty over it. Docker starts
+				// it again at once (restart: unless-stopped), so a cause that lasts would be a loop that
+				// imports, logs and exits every few seconds: wait first. A stop (SIGTERM) still ends it at
+				// once, through the signal thread (app is null)
+				System.Threading.Thread.Sleep(TimeSpan.FromMinutes(5));
 				Environment.Exit(1);
 			}
 

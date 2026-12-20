@@ -19,6 +19,7 @@
 
 using System;
 using Nancy;
+using XG.Plugin.Webserver.Http;
 using Nancy.Conventions;
 using XG.Plugin.Webserver.Ui;
 
@@ -37,7 +38,8 @@ namespace XG.Plugin.Webserver.Nancy
 		public UiModule()
 		{
 			Get["/"] = _ => NancyHttp.ToNancy(Handler.Index());
-			Get["/{path*}"] = _ => NancyHttp.ToNancy(Handler.Page(NancyHttp.ToData(Request, 0)));
+			// only the path and the query: a page never needs the body
+			Get["/{path*}"] = _ => NancyHttp.ToNancy(Handler.Page(new HttpRequestData { Method = Request.Method, Path = Request.Path ?? "", QueryString = Request.Url.Query ?? "" }));
 		}
 
 		/// <summary>

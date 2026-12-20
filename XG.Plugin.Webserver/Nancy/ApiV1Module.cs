@@ -22,6 +22,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Nancy;
+using XG.Plugin.Webserver.Http;
 using XG.Plugin.Webserver.V1;
 
 namespace XG.Plugin.Webserver.Nancy
@@ -34,7 +35,7 @@ namespace XG.Plugin.Webserver.Nancy
 	{
 		public const string BasePath = V1Router.BasePath;
 
-		// one for every request: Nancy creates a module for each
+		// one for all requests (Nancy creates a module for each): it keeps no state of a request
 		static readonly V1Router Router = new V1Router(WebState.Current);
 
 		public ApiV1Module() : base(BasePath)
@@ -70,8 +71,18 @@ namespace XG.Plugin.Webserver.Nancy
 
 		async Task<Response> Answer(V1Route aRoute, DynamicDictionary aParameters)
 		{
-			var request = NancyHttp.ToData(Request, V1Handler.MaxBodyBytes);
-			NancyHttp.Copy(aParameters, request.RouteValues);
+			HttpRequestData request;
+			try
+			{
+				request = NancyHttp.ToData(Request, V1Handler.MaxBodyBytes);
+				NancyHttp.Copy(aParameters, request.RouteValues);
+			}
+			catch (Exception ex)
+			{
+				// a body that can not be read (the client went away): the API's 500, as for a handler
+				V1Handler.Log.Error("api v1 request failed", ex);
+				return NancyHttp.ToNancy(V1Handler.Error(HttpStatus.InternalServerError, "Internal error"));
+			}
 			return NancyHttp.ToNancy(await Router.Invoke(aRoute, request));
 		}
 	}

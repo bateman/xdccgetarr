@@ -34,6 +34,8 @@ namespace XG.Test.Plugin.Webserver.V1
 {
 	/// <summary>
 	/// The web API v1 through its router, without Nancy: what the browser sends, what it gets.
+	/// The router matches the routes itself here (Dispatch), as the Kestrel host of PR 14 will; on
+	/// Nancy today, Nancy matches them and calls Invoke, so the matching cases test the router only.
 	/// </summary>
 	public abstract class V1RouterFixture
 	{

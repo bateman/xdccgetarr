@@ -6,6 +6,7 @@
 // height for the scroller in the overlay only, the name closes it as the items do.
 // modified for XDCCGetarr on 2026-12-20: Sonarr's status components, the health
 // badge on System › Status, shown on System while its children are folded.
+// modified for XDCCGetarr on 2026-12-20: the logo before the name in the overlay's header.
 import classNames from 'classnames';
 import React, {
   Fragment,
@@ -19,6 +20,7 @@ import HealthStatus from 'System/Status/HealthStatus';
 import { IconName } from 'Components/Icon';
 import IconButton from 'Components/Link/IconButton';
 import Link from 'Components/Link/Link';
+import Logo from 'Components/Page/Logo';
 import Scroller from 'Components/Scroller/Scroller';
 import { icons } from 'Helpers/Props';
 import dimensions from 'Styles/Variables/dimensions';
@@ -183,6 +185,7 @@ function PageSidebar({
         <div className={styles.sidebarHeader}>
           <div className={styles.logoContainer}>
             <Link className={styles.logoLink} to="/" onPress={handleItemPress}>
+              <Logo className={styles.logo} />
               <span className={styles.brandName}>XDCCGetarr</span>
             </Link>
           </div>

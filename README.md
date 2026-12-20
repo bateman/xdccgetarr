@@ -1,3 +1,5 @@
+<img src="ui/public/favicon.svg" alt="XDCCGetarr logo" width="112" align="right">
+
 # XDCCGetarr
 
 **XDCCGetarr** (still **XG** for short) downloads from XDCC bots on IRC and works as an indexer and download client for Prowlarr, Sonarr and Radarr. It is a hard fork, developed on its own since 2026-12-19, of:

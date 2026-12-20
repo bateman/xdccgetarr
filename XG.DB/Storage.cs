@@ -257,7 +257,8 @@ namespace XG.DB
 			if (meta.TryGetValue("imported_at", out importedAt) && !ImportedFrom(aSqlite, aDb4o))
 			{
 				Log.Warn("Open() " + Db4oFile + " changed after it was imported on " + importedAt + " (3.3 ran again?): XG uses " + SqliteFile +
-					", without those changes. " + ImportVariable + "=force imports it again");
+					", without those changes. " + ImportVariable + "=force imports it again; to keep " + SqliteFile +
+					" and stop this warning, move " + Db4oFile + " out of the folder");
 			}
 		}
 

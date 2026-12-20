@@ -178,7 +178,7 @@ INFO  Storage: Open() XG keeps its data in xgobjects.sqlite from now on and no l
 
 If anything goes wrong, XG deletes the temporary file, logs a FATAL line with the reason and exits with an error: it never starts empty next to data it could not read, and `xgobjects.db4o` is still as it was. A crash or a stop in the middle of the import leaves only the temporary file, which the next start deletes before it imports again.
 
-**Rolling back** to the previous image (3.3.3.2) works: it starts on `xgobjects.db4o` as it was at the upgrade. What changed since (packets, searches, API keys) is only in `xgobjects.sqlite` and is not there. Starting 3.4 again later uses `xgobjects.sqlite` and logs a warning that `xgobjects.db4o` changed after the import.
+**Rolling back** to the previous image (3.3.3.2) works: it starts on `xgobjects.db4o` as it was at the upgrade. What changed since (packets, searches, API keys) is only in `xgobjects.sqlite` and is not there. Starting 3.4 again later uses `xgobjects.sqlite` and logs a warning at every start that `xgobjects.db4o` changed after the import: `XG_DB_IMPORT=force` imports it again, and moving `xgobjects.db4o` out of the folder keeps `xgobjects.sqlite` and ends the warning.
 
 `XG_DB_IMPORT` changes the first start:
 

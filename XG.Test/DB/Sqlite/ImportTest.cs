@@ -508,6 +508,7 @@ namespace XG.Test.DB.Sqlite
 			{
 				Assert.IsNull(storage.Servers.Server("irc.after.rollback"));
 				StringAssert.Contains("xgobjects.db4o changed after it was imported", Messages(Level.Warn).Single());
+				StringAssert.Contains("move xgobjects.db4o out of the folder", Messages(Level.Warn).Single());
 			}
 
 			// force imports it again and keeps the replaced file

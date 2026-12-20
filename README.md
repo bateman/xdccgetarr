@@ -178,14 +178,14 @@ INFO  Storage: Open() XG keeps its data in xgobjects.sqlite from now on and no l
 
 If anything goes wrong, XG deletes the temporary file, logs a FATAL line with the reason and exits with an error: it never starts empty next to data it could not read, and `xgobjects.db4o` is still as it was. A crash or a stop in the middle of the import leaves only the temporary file, which the next start deletes before it imports again.
 
-**Rolling back** to the previous image (3.3.3.2) works: it starts on `xgobjects.db4o` as it was at the upgrade. What changed since (packets, searches, API keys) is only in `xgobjects.sqlite` and is not there. Starting 3.4 again later uses `xgobjects.sqlite` and logs a warning at every start that `xgobjects.db4o` changed after the import: `XG_DB_IMPORT=force` imports it again, and moving `xgobjects.db4o` out of the folder keeps `xgobjects.sqlite` and ends the warning.
+**Rolling back** to the previous image (3.3.3.2) works: it starts on `xgobjects.db4o` as it was at the upgrade. What changed since (packets, searches, API keys) is only in `xgobjects.sqlite` and is not there: an API key deleted after the upgrade is valid again, delete it again. Starting 3.4 again later uses `xgobjects.sqlite` and logs a warning at every start that `xgobjects.db4o` changed after the import: `XG_DB_IMPORT=force` imports it again, and moving `xgobjects.db4o` out of the folder keeps `xgobjects.sqlite` and ends the warning.
 
 `XG_DB_IMPORT` changes the first start:
 
 | Value | What happens |
 |---|---|
 | `dry-run` | The import is done into the temporary file, checked, counted in the log and deleted. XG then runs on what it ran on before: `xgobjects.sqlite` if it is there, otherwise `xgobjects.db4o`, which it writes as 3.3 did. A dry run that fails logs an error and does not stop XG. |
-| `force` | Imports `xgobjects.db4o` again over an existing `xgobjects.sqlite`, which is renamed to `xgobjects.sqlite.<yyyyMMddTHHmmssZ>` first, for example after a rollback that changed the db4o data. If `xgobjects.sqlite` was imported from this same `xgobjects.db4o` (same size and time), nothing is done and a warning says to remove the variable: left set, it would otherwise throw away everything changed since at every start. |
+left set, it would otherwise throw away everything changed since at every start. API keys deleted since the first import are valid again: delete them again. || `force` | Imports `xgobjects.db4o` again over an existing `xgobjects.sqlite`, which is renamed to `xgobjects.sqlite.<yyyyMMddTHHmmssZ>` first, for example after a rollback that changed the db4o data. If `xgobjects.sqlite` was imported from this same `xgobjects.db4o` (same size and time), nothing is done and a warning says to remove the variable: left set, it would otherwise throw away everything changed since at every start. |
 
 Remove the variable afterwards.
 

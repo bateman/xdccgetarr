@@ -77,7 +77,7 @@ namespace XG.Plugin.Webserver.SignalR.Hub
 			Settings.Default.UseWebserver = aConfig.UseWebserver;
 			Settings.Default.WebserverPort = aConfig.WebserverPort;
 			Settings.Default.MaxDownloads = aConfig.MaxDownloads;
-			Settings.Default.Save();
+			Settings.Default.SaveOrUndo();
 		}
 
 		// file names are appended to these folders as strings, so they need the trailing separator that Program adds on startup

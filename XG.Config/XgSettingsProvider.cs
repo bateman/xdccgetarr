@@ -98,7 +98,19 @@ namespace XG.Config
 			string file = Path.Combine(GetAppPath(), GetSettingsFilename());
 			try
 			{
-				XmlConfig.Save(file);
+				// XmlDocument.Save empties the file before it writes: a full disk would leave it cut
+				// off, and the next start would take every default (the password included). Written
+				// next to it and moved over it instead
+				string temp = file + ".tmp";
+				XmlConfig.Save(temp);
+				if (File.Exists(file))
+				{
+					File.Replace(temp, file, null);
+				}
+				else
+				{
+					File.Move(temp, file);
+				}
 			}
 			catch (Exception ex)
 			{

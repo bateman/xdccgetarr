@@ -725,7 +725,7 @@ namespace XG.Plugin.Webserver.V1
 				return Invalid(errors);
 			}
 			update.ApplyTo(Settings.Default);
-			Settings.Default.Save();
+			Settings.Default.SaveOrUndo();
 			Log.Info("UpdateConfig() saved the settings");
 			return Ok(ConfigResource.From(Settings.Default));
 		}
@@ -740,7 +740,7 @@ namespace XG.Plugin.Webserver.V1
 				return Invalid(errors);
 			}
 			Settings.Default.SetFileHandlers(handlers);
-			Settings.Default.Save();
+			Settings.Default.SaveOrUndo();
 			// who changed what XG runs, for the owner to find later
 			Log.Warn("UpdateFileHandlers() " + Request.UserHostAddress + " saved " + handlers.Count + " file handlers");
 			return Ok(ConfigResource.From(Settings.Default));

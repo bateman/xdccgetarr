@@ -93,5 +93,26 @@ namespace XG.Test.Config
 			provider.Folder = _folder;
 			Assert.AreEqual("old", Read(provider));
 		}
+
+		[Test]
+		public void AWriteThatFailsLeavesTheFileWhole()
+		{
+			var provider = new InFolder { Folder = _folder };
+			provider.SetPropertyValues(null, Values("old"));
+			string file = Path.Combine(_folder, provider.GetSettingsFilename());
+			string written = File.ReadAllText(file);
+
+			// the write fails where the new file goes (as on a full disk): the settings file is untouched
+			Directory.CreateDirectory(file + ".tmp");
+			Assert.Catch(() => provider.SetPropertyValues(null, Values("new")));
+			Assert.AreEqual(written, File.ReadAllText(file));
+			Assert.AreEqual("old", Read(new InFolder { Folder = _folder }));
+
+			// and a write that works replaces it, leaving nothing next to it
+			Directory.Delete(file + ".tmp");
+			provider.SetPropertyValues(null, Values("new"));
+			Assert.AreEqual("new", Read(new InFolder { Folder = _folder }));
+			Assert.IsFalse(File.Exists(file + ".tmp"));
+		}
 	}
 }

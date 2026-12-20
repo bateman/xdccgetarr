@@ -51,5 +51,29 @@ namespace XG.Test.Plugin.Webserver
 				Settings.Default.IrcPasswort = ircPassword;
 			}
 		}
+
+		[Test]
+		public void SavingWhatLoadSentKeepsThePasswords()
+		{
+			// the old dialog sends back what Load gave it, without the passwords: they stay as they are
+			string password = Settings.Default.Password, ircPassword = Settings.Default.IrcPasswort;
+			try
+			{
+				Settings.Default.Password = "web secret";
+				Settings.Default.IrcPasswort = "nickserv secret";
+
+				var hub = new ConfigHub();
+				hub.Save(hub.Load());
+
+				Assert.AreEqual("web secret", Settings.Default.Password);
+				Assert.AreEqual("nickserv secret", Settings.Default.IrcPasswort);
+			}
+			finally
+			{
+				Settings.Default.Password = password;
+				Settings.Default.IrcPasswort = ircPassword;
+				Settings.Default.Save();
+			}
+		}
 	}
 }

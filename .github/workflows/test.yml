@@ -9,7 +9,7 @@ name: Tests
 # of the new web interface (its tests are in XG.Test.Plugin.Webserver.V1), and the
 # SQLite store, what XG starts on (also: not on 3.3's xgobjects.db4o alone) and
 # the statistics samples (XG.Test.DB.Sqlite). The SQLite tests run a second time
-# on arm64, inside the image itself, which then starts on 100,000 packets.
+# on arm64, where the image then starts on 100,000 packets.
 
 on:
   pull_request:
@@ -54,49 +54,33 @@ jobs:
 
   sqlite-arm64:
     # The published arm64 image is built on amd64 and nothing runs in it there.
-    # This job builds the image on an arm64 runner and runs the SQLite tests with
-    # the image's own XG (its XG.DB and SQLitePCLRaw's linux-arm64 libe_sqlite3.so)
-    # under the image's Mono 6.12; only XG.Test.dll and NUnit come from outside.
-    name: SQLite in the arm64 image
+    # This job runs the SQLite tests on an arm64 runner, with SQLitePCLRaw's
+    # linux-arm64 libe_sqlite3.so (the one the image keeps), then builds the image
+    # there and starts its XG on what the tests wrote.
+    name: SQLite on arm64 and in the arm64 image
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
       - name: Check out
         uses: actions/checkout@v6
 
-      - name: Build the image
-        run: docker build -t xdccgetarr:arm64-check .
-
       - name: Set up the dotnet SDK
         uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
 
-      - name: Build the tests
-        run: dotnet build XG.Test/XG.Test.csproj -c Build.Mono -nologo -v minimal
-
-      - name: Download the NUnit 2.6.4 console
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/runners.zip" https://api.nuget.org/v3-flatcontainer/nunit.runners/2.6.4/nunit.runners.2.6.4.nupkg
-          unzip -q "$RUNNER_TEMP/runners.zip" -d "$RUNNER_TEMP/NUnit.Runners.2.6.4"
-
       - name: Test
         shell: bash
         run: |
-          # the 100,000 packets' xgobjects.sqlite comes out for the next step
+          test "$(uname -m)" = aarch64
+          # the 100,000 packets' xgobjects.sqlite comes out for the next steps
           mkdir -p "$RUNNER_TEMP/out" && chmod 777 "$RUNNER_TEMP/out"
-          # HOME: NUnit keeps its settings there, and /config is not writable here
-          docker run --rm -e HOME=/tmp -e XG_TEST_KEEP_SQLITE=/out/xgobjects.sqlite -v "$RUNNER_TEMP/out:/out" \
-            -v "$PWD/XG.Test/bin/Build.Mono:/tests:ro" -v "$RUNNER_TEMP/NUnit.Runners.2.6.4:/nunit:ro" \
-            --entrypoint sh xdccgetarr:arm64-check -euc '
-              test "$(uname -m)" = aarch64
-              mkdir /tmp/xg
-              cp -R /app/. /tmp/xg/
-              cp /tests/XG.Test.dll /tests/XG.Test.dll.config /tests/nunit.framework.dll /tmp/xg/
-              cd /tmp/xg
-              mono /nunit/tools/nunit-console.exe XG.Test.dll -nologo -noresult -run=XG.Test.DB.Sqlite
-            ' | tee "$RUNNER_TEMP/nunit.log"
-          grep -q "Tests run: [1-9]" "$RUNNER_TEMP/nunit.log" || { echo "::error::no test ran"; exit 1; }
+          XG_TEST_KEEP_SQLITE="$RUNNER_TEMP/out/xgobjects.sqlite" \
+            dotnet test XG.Test/XG.Test.csproj -c Release -nologo --filter "FullyQualifiedName~XG.Test.DB.Sqlite." | tee "$RUNNER_TEMP/test.log"
+          grep -Eq "Total: +[1-9]" "$RUNNER_TEMP/test.log" || { echo "::error::no test ran"; exit 1; }
+
+      - name: Build the image
+        run: docker build -t xdccgetarr:arm64-check .
 
       - name: Start XG on 100,000 packets
         # XG itself, from the image, on the xgobjects.sqlite of the test above,
@@ -118,7 +102,8 @@ jobs:
           loaded_line='SqliteStore: Load\(\) [1-9][0-9]* objects'
           for start in first second; do
             begin=$(date +%s.%N)
-            docker run -d --name "xg-$start" -v "$config:/config" xdccgetarr:arm64-check >/dev/null
+            # in 384M, the limit XG is sized for: .NET sizes its heap by it, and an OOM kill fails the exit code check
+            docker run -d --name "xg-$start" --memory=384m -v "$config:/config" xdccgetarr:arm64-check >/dev/null
             # the logs into a variable first: grep -q on a pipe ends it early, and pipefail fails the step
             for i in $(seq 1 1500); do
               log=$(docker logs "xg-$start" 2>&1)

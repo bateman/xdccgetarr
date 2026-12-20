@@ -3,11 +3,17 @@
   <ItemGroup>
     <PackageReference Include="db4o-devel" Version="8.1.184.15492" />
     <PackageReference Include="log4net" Version="3.6.0" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.16" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14" />
   </ItemGroup>
 
   <ItemGroup>
     <Reference Include="System.ComponentModel.DataAnnotations" />
     <Reference Include="System.Data" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="SQLitePCLRaw.batteries_v2.dll.config" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

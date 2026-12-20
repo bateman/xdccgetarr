@@ -652,7 +652,7 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 				foreach (var job in _jobs.Where(j => j.State == CompatJobState.Active && guids.Contains(j.PacketGuid)))
 				{
 					job.Finishing = true;
-					job.FileName = aFile.Name;
+					job.FileName = XG.Model.Domain.Helper.RemoveBadCharsFromFileName(aFile.Name);
 					job.Size = aFile.Size;
 					changed = true;
 					Log.Info("FileFinishing() " + job.Id + " downloaded, moving " + aFile.Name);

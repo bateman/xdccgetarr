@@ -48,5 +48,27 @@ namespace XG.Test.Model.Domain
 
 			Assert.AreEqual("Icontainbad#cha-rs.txt", result);
 		}
+
+		[Test]
+		public void NoCommandLineSyntaxInAFileNameTest()
+		{
+			// whitespace, quotes and control characters split or change a command line: file handlers get the name
+			Assert.AreEqual("a__b_c", XG.Model.Domain.Helper.RemoveBadCharsFromFileName("a\"\tb'c"));
+			Assert.AreEqual("Some_Show_S01E01.mkv", XG.Model.Domain.Helper.RemoveBadCharsFromFileName("Some Show S01E01.mkv"));
+			Assert.AreEqual("a_b_c_d.mkv", XG.Model.Domain.Helper.RemoveBadCharsFromFileName("a\u000bb\u000cc\u00a0d.mkv"));
+			Assert.AreEqual("a_b.mkv", XG.Model.Domain.Helper.RemoveBadCharsFromFileName("a\u0001b.mkv"));
+			// a leading dash is an option to the command
+			Assert.AreEqual("_rf", XG.Model.Domain.Helper.RemoveBadCharsFromFileName("-rf"));
+			Assert.AreEqual("_rf", XG.Model.Domain.Helper.RemoveBadCharsFromFileName("?-rf"));
+			Assert.AreEqual("a-b.mkv", XG.Model.Domain.Helper.RemoveBadCharsFromFileName("a-b.mkv"));
+			Assert.AreEqual("_", XG.Model.Domain.Helper.RemoveBadCharsFromFileName("?"));
+			Assert.AreEqual("_", XG.Model.Domain.Helper.RemoveBadCharsFromFileName(""));
+			Assert.AreEqual("_..", XG.Model.Domain.Helper.RemoveBadCharsFromFileName(".."));
+			Assert.AreEqual("_.", XG.Model.Domain.Helper.RemoveBadCharsFromFileName("/."));
+			Assert.AreEqual(".hidden.mkv", XG.Model.Domain.Helper.RemoveBadCharsFromFileName(".hidden.mkv"));
+			// what the bots send most of the time stays as it is
+			Assert.AreEqual("Some.Show.S01E01.720p.WEB-DL.x264-GRP.mkv", XG.Model.Domain.Helper.RemoveBadCharsFromFileName("Some.Show.S01E01.720p.WEB-DL.x264-GRP.mkv"));
+			Assert.AreEqual("[Grp]_Show_-_01_(1080p).mkv", XG.Model.Domain.Helper.RemoveBadCharsFromFileName("[Grp]_Show_-_01_(1080p).mkv"));
+		}
 	}
 }

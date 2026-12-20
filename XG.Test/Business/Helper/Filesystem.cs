@@ -69,14 +69,14 @@ namespace XG.Test.Business.Helper
 				Assert.AreEqual(path, FileSystem.FreeFileName(path));
 
 				File.Create(path).Close();
-				Assert.AreEqual(Path.Combine(folder, "Show.S01E01 (1).mkv"), FileSystem.FreeFileName(path));
+				Assert.AreEqual(Path.Combine(folder, "Show.S01E01_(1).mkv"), FileSystem.FreeFileName(path));
 
-				File.Create(Path.Combine(folder, "Show.S01E01 (1).mkv")).Close();
+				File.Create(Path.Combine(folder, "Show.S01E01_(1).mkv")).Close();
 				Assert.AreEqual(Path.Combine(folder, "Show.S01E01 (2).mkv"), FileSystem.FreeFileName(path));
 
 				string noExtension = Path.Combine(folder, "pack");
 				Directory.CreateDirectory(noExtension);
-				Assert.AreEqual(Path.Combine(folder, "pack (1)"), FileSystem.FreeFileName(noExtension));
+				Assert.AreEqual(Path.Combine(folder, "pack_(1)"), FileSystem.FreeFileName(noExtension));
 			}
 			finally
 			{

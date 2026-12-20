@@ -41,7 +41,7 @@ It still reports itself as **XG 3.3.3.2**.
   - refused or silent DCC connections are retried instead of giving up on the first try
   - stale offers are cancelled, and offers are matched to packets by file name
   - a broken transfer is never finished as complete, and parts are resumed, also from another bot
-  - finished files never replace existing ones (saved as `name (1).ext`)
+  - finished files never replace existing ones (saved as `name_(1).ext`)
   - the next packet from a bot, or a bot waiting for a free slot, is requested within seconds instead of up to 4 minutes
   - bots that never answer or send unusable offers end the request, so the *Arr can try another release
 - Stability and security:
@@ -387,7 +387,7 @@ Packets you start yourself in the XG web interface have no category and stay in 
 | Job failed: *its public address is unknown* | XG could not look up its public address. Set `XG_PASSIVE_DCC_IP`. |
 | Job failed: *XG could not open the file transfer from the bot* | The bot's DCC port refused the connection or sent nothing, even after XG asked again 3 times. Usually a problem on the bot's side; try another bot. |
 | Job stays *queued* for a long time | The bot answered with a queue position. XG waits as long as the bot keeps it queued; the XG web interface shows the bot's last message. |
-| A downloaded file ends in `(1)` | A file with that name already existed in the target folder. XG never overwrites finished files. |
+| A downloaded file ends in `_(1)` | A file with that name already existed in the target folder. XG never overwrites finished files. |
 
 The XG log (`docker logs xdccgetarr`) shows what happened to each grab: the request to the bot, its offer, and why a transfer failed.
 
@@ -426,7 +426,7 @@ A JSON API below `/api/v1` for the new web interface, next to the old one, which
 | `GET /networks` | the loaded [network definitions](#network-definitions-and-search): `{id, file, name, host, port, tls, channels, xdccEu, search, hasNickServPassword}`; `hasNickServPassword` says whether the settings have one, the same for every network |
 | `GET /notifications?page=&pageSize=&sortDirection=descending&level=all`, `DELETE /notifications` | a page, by time (newest first by default), of `{guid, type, level, time, objectName1, parentName1, objectName2, parentName2}`; `level` is `info`, `warning`, `error` or `debug` (a channel parted, listed only with `level=all`), and the `level` parameter `all`, `info`, `warning` or `error`. `DELETE` removes every event (204) |
 | `GET /config`, `PUT /config` | the settings without secrets: `{autoRegisterNickserv, fileHandlers, ircNick, ircPasswordSet, ircRegisterEmail, maxDownloadSpeedInKB, readyPath, tempPath, useWebserver, webserverPort, maxDownloads}`. A `PUT` takes the same object: a field left out keeps its value, `ircPassword` sets the IRC password and keeps it when empty. `fileHandlers` is ignored in a `PUT /config`, and the web password is no field of it: each has its own route below |
-| `PUT /config/filehandlers` `{fileHandlers}` | replaces every file handler, answers the settings as `GET /config`. A handler is `{regex, process}`, `process` `{command, arguments, next}` with the next command in `next` (`null` after the last), as `GET /config` sends them: on every finished file whose full path matches `regex` (case-insensitive, at most 2 seconds per match) XG runs `command` with `arguments`, where `%PATH%` is the file's full path, `%FOLDER%` its folder, `%FILE%` its name, `%FILENAME%` the name without extension and `%EXTENSION%` the extension, then the next command if this one wrote nothing to its error output. XG splits the arguments at spaces and quotes: put each placeholder in double quotes, as in `x "%PATH%" "%FOLDER%/"` (a file XG had to rename ends in ` (1)`). Each handler needs a regex that compiles and at least one command, each command a `command` and `arguments`; at most 50 handlers of 20 commands, no control characters. The command runs as XG's user without a shell, and the file name comes from the bot: never hand `%FILE%` to `sh -c`. Logged, with the address it came from |
+| `PUT /config/filehandlers` `{fileHandlers}` | replaces every file handler, answers the settings as `GET /config`. A handler is `{regex, process}`, `process` `{command, arguments, next}` with the next command in `next` (`null` after the last), as `GET /config` sends them: on every finished file whose full path matches `regex` (case-insensitive, at most 2 seconds per match) XG runs `command` with `arguments`, where `%PATH%` is the file's full path, `%FOLDER%` its folder, `%FILE%` its name, `%FILENAME%` the name without extension and `%EXTENSION%` the extension, then the next command if this one wrote nothing to its error output. XG splits the arguments at spaces and quotes: put each placeholder in double quotes, as in `x "%PATH%" "%FOLDER%/"` (a folder you chose may have spaces). Each handler needs a regex that compiles and at least one command, each command a `command` and `arguments`; at most 50 handlers of 20 commands, no control characters. The command runs as XG's user without a shell, and the file name comes from the bot: never hand `%FILE%` to `sh -c`. Logged, with the address it came from |
 | `PUT /password` `{currentPassword, newPassword}` | changes the web password at once and answers 204 with the cookie of the new one, so this browser stays logged in; every other browser, the old interface and its hubs have to log in again. A `/signalr/messages` connection opened before the change, this browser's included, gets no more messages until it reconnects. A wrong `currentPassword` is a 400 after a second (not a 401: the browser is still logged in), and is logged; `newPassword` must not be empty |
 | `GET /release?term=&season=&ep=` | `[{guid, title, size, botName, channelName, serverName, packetId, age}]`, `age` in seconds, `null` if XG does not know |
 | `POST /release` `{guid}` | downloads the packet, like `PUT /packets/{guid}` `{"enabled": true}` |
@@ -537,7 +537,7 @@ You can use different placeholders in your arguments:
 * __%FILENAME%__ = just the file name, like __file_complete__
 * __%EXTENSION%__ = just the file extension, like __rar__
 
-XG splits the arguments at spaces and quotes, so put each placeholder in double quotes, like __x "%PATH%" "%FOLDER%/"__: a folder can have spaces, and a file XG had to rename ends in __ (1)__.
+XG splits the arguments at spaces and quotes, so put each placeholder in double quotes, like __x "%PATH%" "%FOLDER%/"__: a folder you chose may have spaces.
 
 ### Change settings manually
 If you want to change the settings manually, you have to change the file named __xg.config__ located in your user folder:

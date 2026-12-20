@@ -54,7 +54,7 @@ namespace XG.Business.Helper
 		}
 
 		/// <summary>
-		/// Returns aPath, or "name (n).ext" next to it if aPath is already taken, so a finished download never replaces an existing file.
+		/// Returns aPath, or "name_(n).ext" next to it (no space: file handlers split their arguments at spaces) if aPath is already taken, so a finished download never replaces an existing file.
 		/// </summary>
 		public static string FreeFileName(string aPath)
 		{
@@ -67,7 +67,7 @@ namespace XG.Business.Helper
 			string extension = Path.GetExtension(aPath);
 			for (int i = 1; ; i++)
 			{
-				string path = Path.Combine(folder, name + " (" + i + ")" + extension);
+				string path = Path.Combine(folder, name + "_(" + i + ")" + extension);
 				if (!File.Exists(path) && !Directory.Exists(path))
 				{
 					return path;

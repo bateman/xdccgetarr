@@ -45,7 +45,6 @@ namespace XG.Plugin.Webserver
 		#region VARIABLES
 
 		IDisposable _server;
-		SignalR.EventForwarder _eventForwarder;
 		V1.MessageForwarder _messageForwarder;
 		CompatJobTracker _compatJobTracker;
 		System.Threading.Timer _silentBotTimer;
@@ -90,14 +89,6 @@ namespace XG.Plugin.Webserver
 			string salt = Hash();
 			string passwortHash = Hash(salt + Settings.Default.Password + salt);
 
-			SignalR.Hub.Helper.Servers = Servers;
-			SignalR.Hub.Helper.Files = Files;
-			SignalR.Hub.Helper.Searches = Searches;
-			SignalR.Hub.Helper.Notifications = Notifications;
-			SignalR.Hub.Helper.RrdDb = RrdDB;
-			SignalR.Hub.Helper.ApiKeys = ApiKeys;
-			SignalR.Hub.Helper.PasswortHash = passwortHash;
-
 			Nancy.Helper.Servers = Servers;
 			Nancy.Helper.Files = Files;
 			Nancy.Helper.Searches = Searches;
@@ -114,14 +105,6 @@ namespace XG.Plugin.Webserver
 			};
 			_server = WebApp.Start<Startup>(options);
 
-			_eventForwarder = new SignalR.EventForwarder();
-			_eventForwarder.Servers = Servers;
-			_eventForwarder.Files = Files;
-			_eventForwarder.Searches = Searches;
-			_eventForwarder.Notifications = Notifications;
-			_eventForwarder.ApiKeys = ApiKeys;
-			_eventForwarder.Start(typeof(SignalR.EventForwarder).ToString());
-
 			_messageForwarder = new V1.MessageForwarder();
 			_messageForwarder.Servers = Servers;
 			_messageForwarder.Files = Files;
@@ -131,7 +114,6 @@ namespace XG.Plugin.Webserver
 			_messageForwarder.Start(typeof(V1.MessageForwarder).ToString());
 
 			var settings = new RemoteSettings { Version = new Version(), ExternalSearch = new ExternalSearch { Enabled = false } };
-			SignalR.Hub.Helper.RemoteSettings = settings;
 			Nancy.Helper.RemoteSettings = settings;
 		}
 
@@ -139,10 +121,6 @@ namespace XG.Plugin.Webserver
 		{
 			Nancy.Helper.OnShutdown -= FireShutdown;
 			// StartRun runs on its own thread: XG can stop before it started the web server
-			if (_eventForwarder != null)
-			{
-				_eventForwarder.Stop();
-			}
 			if (_messageForwarder != null)
 			{
 				_messageForwarder.Stop();

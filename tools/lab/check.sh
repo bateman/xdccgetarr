@@ -37,9 +37,8 @@ if ! ready; then
 fi
 sleep 5
 
-# The web interface's hubs need its login, the password cookie of the browser.
-# The config hub most of all: it returns every password, and the file handlers
-# it saves are run as commands. The lab keeps the default password.
+# The messages hub needs the login, the password cookie of the browser.
+# The lab keeps the default password.
 negotiate() {
 	curl -sS -o /dev/null -w '%{http_code}' ${2:+-b "xg.password=$2"} \
 		"$U/signalr/negotiate?clientProtocol=1.4&connectionData=%5B%7B%22name%22%3A%22$1%22%7D%5D"
@@ -56,13 +55,11 @@ for asset in Resources/index.html Resources/favicon.ico Scripts/require.js Scrip
 	[[ $size == 200\ [1-9]* ]] || { echo "FAIL: old interface file $asset: $size"; exit 1; }
 done
 echo "ok   the old interface's files are served"
-for hub in confighub externalhub packethub messages; do
-	code=$(negotiate "$hub")
-	[[ $code == 401 || $code == 403 ]] || { echo "FAIL: $hub connects without login (HTTP $code)"; exit 1; }
-	code=$(negotiate "$hub" "$cookie")
-	[[ $code == 200 ]] || { echo "FAIL: $hub refuses the login cookie (HTTP $code)"; exit 1; }
-done
-echo "ok   no hub connects without login, all with it"
+code=$(negotiate messages)
+[[ $code == 401 || $code == 403 ]] || { echo "FAIL: the messages hub connects without login (HTTP $code)"; exit 1; }
+code=$(negotiate messages "$cookie")
+[[ $code == 200 ]] || { echo "FAIL: the messages hub refuses the login cookie (HTTP $code)"; exit 1; }
+echo "ok   the messages hub connects with the login only"
 
 # The new web interface (UiModule): its files from the ui folder next to XG,
 # its index.html for every other /v2 path (the pages of the single-page app),
@@ -79,41 +76,6 @@ for path in /v2/../lab-outside.txt /v2/..%2flab-outside.txt /v2/%2e%2e/lab-outsi
 	[[ $(curl -sS --path-as-is "$U$path") != *lab-outside* ]] || { echo "FAIL: $path reads a file outside ui/"; exit 1; }
 done
 echo "ok   /v2 serves the new UI's files and its index.html for every page, nothing outside ui/"
-# A connection that names no hub is not asked for the login by SignalR; its
-# hub calls must be refused all the same. With the login, a call works.
-python3 - "$U" "$cookie" <<'PY'
-import json, sys, urllib.error, urllib.parse, urllib.request
-u, cookie, q = sys.argv[1], sys.argv[2], "clientProtocol=1.4"
-def get(path, data=None, timeout=10, login=False):
-    request = urllib.request.Request(u + path, data)
-    if login:
-        request.add_header("Cookie", "xg.password=" + cookie)
-    try:
-        return urllib.request.urlopen(request, timeout=timeout).read().decode()
-    except urllib.error.HTTPError as e:
-        return "HTTP %d" % e.code
-    except OSError as e:
-        return "error %s" % e
-def load(hubs, login):
-    neg = get("/signalr/negotiate?" + q + hubs, login=login)
-    if not neg.startswith("{"):
-        return "negotiate: " + neg
-    base = "transport=longPolling&%s&connectionToken=%s%s" % (q, urllib.parse.quote(json.loads(neg)["ConnectionToken"], safe=""), hubs)
-    get("/signalr/connect?" + base, login=login)
-    call = urllib.parse.urlencode({"data": json.dumps({"H": "confighub", "M": "Load", "A": [], "I": 0})}).encode()
-    answer = get("/signalr/send?" + base, call, login=login)
-    if '"R"' not in answer:
-        answer += " | poll: " + get("/signalr/poll?" + base, timeout=15, login=login)
-    return answer
-answer = load("", False)
-if "IrcPasswort" in answer:
-    print("FAIL: a connection without hubs and login called confighub.Load: " + answer[:160]); sys.exit(1)
-answer = load("&connectionData=" + urllib.parse.quote('[{"name":"confighub"}]'), True)
-if "IrcPasswort" not in answer:
-    print("FAIL: confighub.Load does not work with the login: " + answer[:160]); sys.exit(1)
-print("ok   no hub call runs without login, with it confighub.Load works")
-PY
-
 # The web API v1 of the new web interface: the same login, as a cookie the
 # page's scripts can not read; every write needs the X-Requested-With header;
 # the config it returns holds no password.

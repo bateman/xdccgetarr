@@ -110,7 +110,7 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.IsNull(SavedSearches.Update(searches, alice, "alice 1080p", null));
 			Assert.AreEqual("alice 1080p", alice.Name);
 			Assert.AreEqual(0, alice.Size);
-			// committed: the hubs tell the clients
+			// committed: the messages hub tells the clients
 			CollectionAssert.Contains(changed, "Name");
 
 			Assert.IsNull(SavedSearches.Update(searches, alice, null, 500));

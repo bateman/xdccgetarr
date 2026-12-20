@@ -155,6 +155,11 @@ data_files() {
 	(cd "$DATA" && find . -maxdepth 1 -type f ! -name '*.log' -printf '%f\n' | sort | tr '\n' ' ')
 }
 
+# the status code of a response kept by ask
+status() {
+	head -1 "$1" | tr -d '\r' | awk '{print $2}'
+}
+
 count_log() {
 	grep -c "$1" "$STATE/xg.log" || true
 }
@@ -255,7 +260,8 @@ PY
 for body in "$OUT/3.4/raw"/*.body; do
 	name=$(head -1 "${body%.body}.request")
 	cmp -s "$body" "$OUT/upgrade/raw/$(basename "$body")" || { diff "$body" "$OUT/upgrade/raw/$(basename "$body")" | head -20; fail "$name answers differently after the upgrade"; }
-	[[ $(head -1 "${body%.body}.headers") == $(head -1 "$OUT/upgrade/raw/$(basename "${body%.body}").headers") ]] || fail "$name: another status after the upgrade"
+	# the status code: Nowin (3.4) sends no reason phrase, Kestrel does
+	[[ $(status "${body%.body}.headers") == $(status "$OUT/upgrade/raw/$(basename "${body%.body}").headers") ]] || fail "$name: another status after the upgrade"
 done
 stop_xg
 echo "ok   the new build starts on 3.4's xgobjects.sqlite, warns once that the xgobjects.db4o next to it was never imported and leaves it, and lists and answers the same, publish dates included"

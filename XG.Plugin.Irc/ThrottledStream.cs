@@ -37,7 +37,7 @@ namespace XG.Plugin.Irc
 		long _byteCount;
 		long _start;
 
-		protected long CurrentMilliseconds
+		protected virtual long CurrentMilliseconds
 		{
 			get
 			{
@@ -143,9 +143,10 @@ namespace XG.Plugin.Irc
 
 		public override int Read(byte[] buffer, int offset, int count)
 		{
-			Throttle(count);
-
-			return _baseStream.Read(buffer, offset, count);
+			// a read may return less than asked for: count what arrived
+			int read = _baseStream.Read(buffer, offset, count);
+			Throttle(read);
+			return read;
 		}
 
 		public override long Seek(long offset, SeekOrigin origin)
@@ -200,7 +201,7 @@ namespace XG.Plugin.Irc
 					{
 						try
 						{
-							Thread.Sleep(toSleep);
+							Sleep(toSleep);
 						}
 						catch (ThreadAbortException) {}
 						finally
@@ -210,6 +211,11 @@ namespace XG.Plugin.Irc
 					}
 				}
 			}
+		}
+
+		protected virtual void Sleep(int aMilliseconds)
+		{
+			Thread.Sleep(aMilliseconds);
 		}
 
 		protected void Reset()

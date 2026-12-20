@@ -68,6 +68,8 @@ function QueuePage() {
   const [isTableOptionsModalOpen, setIsTableOptionsModalOpen] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isRemovingSelected, setIsRemovingSelected] = useState(false);
+  // the mutation follows only its latest call: a selection's first failure is kept here
+  const [removeSelectedError, setRemoveSelectedError] = useState<Error | null>(null);
   const remove = useRemoveFile();
   const removing = usePendingGuids(REMOVE_FILE);
 
@@ -122,13 +124,18 @@ function QueuePage() {
     }
 
     if (removeTarget.isSelection) {
-      // one DELETE per file; a failure shows above the table, as a single one's
+      // one DELETE per file; the first failure shows above the table, as a single one's
       setIsRemovingSelected(true);
-      Promise.allSettled(removeTarget.files.map((file) => remove.mutateAsync(file.guid))).finally(
-        () => setIsRemovingSelected(false)
-      );
+      setRemoveSelectedError(null);
+      Promise.allSettled(removeTarget.files.map((file) => remove.mutateAsync(file.guid)))
+        .then((results) => {
+          const failed = results.find((result) => result.status === 'rejected');
+          setRemoveSelectedError(failed ? (failed.reason as Error) : null);
+        })
+        .finally(() => setIsRemovingSelected(false));
       unselectAll();
     } else {
+      setRemoveSelectedError(null);
       remove.mutate(removeTarget.files[0].guid);
     }
 
@@ -197,8 +204,10 @@ function QueuePage() {
 
         {isLoading ? <LoadingIndicator /> : null}
         {error && !data ? <Alert kind={kinds.DANGER}>Failed to load Queue</Alert> : null}
-        {remove.error ? (
-          <Alert kind={kinds.DANGER}>Could not remove the download: {remove.error.message}</Alert>
+        {removeSelectedError ?? remove.error ? (
+          <Alert kind={kinds.DANGER}>
+            Could not remove the download: {(removeSelectedError ?? remove.error)?.message}
+          </Alert>
         ) : null}
         {data && data.length === 0 ? <Alert kind={kinds.INFO}>Queue is empty</Alert> : null}
         {records.length > 0 ? (

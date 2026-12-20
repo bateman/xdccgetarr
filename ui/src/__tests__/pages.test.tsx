@@ -239,6 +239,22 @@ describe('QueuePage', () => {
     expect(checkbox('Example.Show.1x05.mkv').checked).toBe(false);
   });
 
+  it('shows a failed removal of the selection, not only the last one', async () => {
+    mockApi((method, path) => {
+      if (method === 'GET' && path === '/files') return three;
+      // the first DELETE fails, the last one succeeds
+      if (method === 'DELETE' && path === '/files/f3') return {};
+      return undefined;
+    });
+    renderAt('/activity/queue');
+    await screen.findByText('Example.2026.mkv');
+    fireEvent.click(checkbox('Example.2026.mkv'));
+    fireEvent.click(checkbox('Example.Show.1x06.mkv'));
+    fireEvent.click(screen.getByTitle('Remove Selected'));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove' }));
+    expect(await screen.findByText(/Could not remove the download/)).toBeTruthy();
+  });
+
   it('selects all rows, and a range with shift', async () => {
     mockApi((method, path) => (method === 'GET' && path === '/files' ? three : undefined));
     renderAt('/activity/queue');
@@ -385,7 +401,7 @@ describe('HistoryPage', () => {
     expect(within(dialog).getByText('Download Failed')).toBeTruthy();
     expect(within(dialog).getByText('Grab ID').nextSibling?.textContent).toBe('b');
     expect(within(dialog).getByText('Message').nextSibling?.textContent).toBe('The bot only offers passive DCC transfers');
-    expect(within(dialog).queryByText('Imported To')).toBeNull();
+    expect(within(dialog).queryByText('Source')).toBeNull();
     fireEvent.click(within(dialog).getByText('Close'));
     expect(screen.queryByRole('dialog')).toBeNull();
 
@@ -398,7 +414,7 @@ describe('HistoryPage', () => {
     expect(value('Client')).toBe('Sonarr');
     expect(value('Size')).toBe('1 GiB');
     expect(value('Added')).toMatch(/December 19 2026 \d\d:\d\d:\d\d$/);
-    expect(value('Imported To')).toBe('/downloads/sonarr/Example.Show.1x01.mkv');
+    expect(value('Source')).toBe('/downloads/sonarr/Example.Show.1x01.mkv');
     expect(within(dialog).queryByText('Grab ID')).toBeNull();
   });
 

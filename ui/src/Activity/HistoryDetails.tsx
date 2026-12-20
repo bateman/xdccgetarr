@@ -61,7 +61,7 @@ function HistoryDetails({ item }: HistoryDetailsProps) {
         {storage ? (
           <DescriptionListItem
             descriptionClassName={styles.description}
-            title="Imported To"
+            title="Source"
             data={storage}
           />
         ) : null}

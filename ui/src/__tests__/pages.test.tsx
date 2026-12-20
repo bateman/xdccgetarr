@@ -1121,7 +1121,7 @@ describe('GeneralSettingsPage', () => {
     expect(within(dialog).getByText('Required')).toBeTruthy();
     expect(bodies(fetchMock, '/config/filehandlers', 'PUT')).toHaveLength(0);
 
-    fireEvent.change(within(dialog).getByLabelText('File Name Regex'), { target: { value: '\\.mkv$' } });
+    fireEvent.change(within(dialog).getByLabelText('Full Path Regex'), { target: { value: '\\.mkv$' } });
     fireEvent.change(within(dialog).getByLabelText('Command 1'), { target: { value: ' /bin/echo ' } });
     fireEvent.change(within(dialog).getByLabelText('Arguments 1'), { target: { value: '%PATH%' } });
     fireEvent.click(within(dialog).getByLabelText('Add a command'));

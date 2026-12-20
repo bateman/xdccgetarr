@@ -143,7 +143,7 @@ const notifications = Array.from({ length: 74 }, (_, i) => {
 const config = {
   autoRegisterNickserv: false,
   fileHandlers: [
-    { regex: '\\.(rar|zip)$', process: { command: '/usr/bin/unrar', arguments: 'x %PATH% %FOLDER%', next: { command: '/bin/rm', arguments: '%PATH%', next: null } } },
+    { regex: '\\.(rar|zip)$', process: { command: '/usr/bin/unrar', arguments: 'x "%PATH%" "%FOLDER%/"', next: { command: '/bin/rm', arguments: '"%PATH%"', next: null } } },
     { regex: '\\.mkv$', process: { command: '/usr/local/bin/notify-arr', arguments: '%FILENAME%', next: null } },
   ],
   ircNick: 'xg-example', ircPasswordSet: true, ircRegisterEmail: 'xg@example.org',

@@ -75,7 +75,7 @@ function FileHandlers({ handlers }: { handlers: FileHandler[] }) {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
   return (
-    <FieldSet legend="File Handlers" caption="Commands XG runs on every finished file whose name matches">
+    <FieldSet legend="File Handlers" caption="Commands XG runs on every finished file whose full path matches">
       <div className={settingsCardStyles.grid}>
         {handlers.map((_, index) => (
           // XG names them by their place only

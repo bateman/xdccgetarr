@@ -114,9 +114,9 @@ function EditFileHandlerModalContent({ handlers, index, onModalClose, onDeletePr
 
         <FormRow>
           <FormLabel name="regex" hasError={showErrors && isRegexMissing}>
-            File Name Regex
+            Full Path Regex
           </FormLabel>
-          <FormInputHelpText text="The files it runs on: a .NET regular expression, without regard to case, e.g. \.(rar|zip)$" />
+          <FormInputHelpText text="The files it runs on: a .NET regular expression, without regard to case, matched against the full path, e.g. \.(rar|zip)$ or ^/downloads/tv/" />
           <div>
             <TextInput
               id="regex"
@@ -155,7 +155,7 @@ function EditFileHandlerModalContent({ handlers, index, onModalClose, onDeletePr
                 <TextInput
                   name={`arguments${row}`}
                   value={command.arguments}
-                  placeholder="Arguments, e.g. x %PATH% %FOLDER%"
+                  placeholder={'Arguments, e.g. x "%PATH%" "%FOLDER%/"'}
                   aria-label={`Arguments ${row + 1}`}
                   hasError={showErrors && !command.arguments.trim()}
                   onChange={({ value }) => changeCommand(row, { arguments: value })}
@@ -191,7 +191,7 @@ function EditFileHandlerModalContent({ handlers, index, onModalClose, onDeletePr
           }
           isError={true}
         />
-        <FormInputHelpText text="One after the other, the next one only when the one before wrote nothing to its error output. In the arguments %PATH% is the file's full path, %FOLDER% its folder, %FILE% its name, %FILENAME% the name without extension, %EXTENSION% the extension." />
+        <FormInputHelpText text={'One after the other, the next one only when the one before wrote nothing to its error output. In the arguments %PATH% is the file\'s full path, %FOLDER% its folder, %FILE% its name, %FILENAME% the name without extension, %EXTENSION% the extension. Put each in double quotes: XG splits the arguments at spaces, and a file it had to rename ends in " (1)".'} />
         <FormInputHelpText
           text="XG runs the command as its own user, without a shell. The file name comes from the bot: never hand it to a shell (sh -c)."
           isWarning={true}

@@ -16,7 +16,10 @@ author built from his fork of the library.
   (upstream's, unchanged). Every file keeps its upstream header.
 - **Left out**, because XG does not use them: `src/IrcFeatures/` (the library's
   own DCC and CTCP handling; XG has its own), the empty
-  `src/IrcConnection/IrcProperties.cs`, the examples, tests and build files.
+  `src/IrcConnection/IrcProperties.cs`, the examples, tests and build files, and
+  the SOCKS/HTTP proxy support (`ProxyType.cs` and the `Proxy*` properties of
+  `IrcConnection`), which needed the StarkSoftProxy library, also a binary in
+  `packages/smartirc4net.0.5.0/`. XG never set a proxy.
 - **Built** like upstream's Release configuration: without `LOG4NET`, so the
   library's own log lines stay compiled out, as they were in the binary.
 

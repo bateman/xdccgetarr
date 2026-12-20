@@ -3,10 +3,4 @@
   <!-- SmartIrc4net 0.5.0, LGPL-2.1: the source of the Meebey.SmartIrc4net.dll XG used to ship
        as a binary, see README.md -->
 
-  <ItemGroup>
-    <Reference Include="StarkSoftProxy">
-      <HintPath>..\packages\smartirc4net.0.5.0\StarkSoftProxy.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-
 </Project>

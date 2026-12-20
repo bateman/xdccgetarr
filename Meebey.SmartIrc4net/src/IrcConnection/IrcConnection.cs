@@ -38,7 +38,6 @@ using System.Text;
 using System.Security.Cryptography.X509Certificates;
 using System.Security.Authentication;
 using System.Threading;
-using Starksoft.Net.Proxy;
 
 namespace Meebey.SmartIrc4net
 {
@@ -83,11 +82,6 @@ namespace Meebey.SmartIrc4net
         private DateTime         _LastPingSent;
         private DateTime         _LastPongReceived;
         private TimeSpan         _Lag;
-        private string           _ProxyHost;
-        private int              _ProxyPort;
-        private ProxyType        _ProxyType = ProxyType.None;
-        private string           _ProxyUsername;
-        private string           _ProxyPassword;
         
         /// <event cref="OnReadLine">
         /// Raised when a \r\n terminated line is read from the socket
@@ -452,69 +446,6 @@ namespace Meebey.SmartIrc4net
                 return _Lag;
             }
         }
-
-        
-        /// <summary>
-        /// If you want to use a Proxy, set the ProxyHost to Host of the Proxy you want to use.
-        /// </summary>
-        public string ProxyHost {
-            get {
-                return _ProxyHost;
-            }
-            set {
-                _ProxyHost = value;
-            }
-        }
-
-        /// <summary>
-        /// If you want to use a Proxy, set the ProxyPort to Port of the Proxy you want to use.
-        /// </summary>
-        public int ProxyPort {
-            get {
-                return _ProxyPort;
-            }
-            set {
-                _ProxyPort = value;
-            }
-        }
-        
-        /// <summary>
-        /// Standard Setting is to use no Proxy Server, if you Set this to any other value,
-        /// you have to set the ProxyHost and ProxyPort aswell (and give credentials if needed)
-        /// Default: ProxyType.None
-        /// </summary>
-        public ProxyType ProxyType {
-            get {
-                return _ProxyType;
-            }
-            set {
-                _ProxyType = value;
-            }
-        }
-        
-        /// <summary>
-        /// Username to your Proxy Server
-        /// </summary>
-        public string ProxyUsername {
-            get {
-                return _ProxyUsername;
-            }
-            set {
-                _ProxyUsername = value;
-            }
-        }
-        
-        /// <summary>
-        /// Password to your Proxy Server
-        /// </summary>
-        public string ProxyPassword {
-            get {
-                return _ProxyPassword;
-            }
-            set {
-                _ProxyPassword = value;
-            }
-        }
         
         /// <summary>
         /// Initializes the message queues, read and write thread
@@ -589,35 +520,7 @@ namespace Meebey.SmartIrc4net
                 _TcpClient.ReceiveTimeout = _SocketReceiveTimeout * 1000;
                 _TcpClient.SendTimeout = _SocketSendTimeout * 1000;
                 
-                if (_ProxyType != ProxyType.None) {
-                    IProxyClient proxyClient = null;
-                    ProxyClientFactory proxyFactory = new ProxyClientFactory();
-                    // HACK: map our ProxyType to Starksoft's ProxyType
-                    Starksoft.Net.Proxy.ProxyType proxyType = 
-                        (Starksoft.Net.Proxy.ProxyType) Enum.Parse(
-                            typeof(ProxyType), _ProxyType.ToString(), true
-                        );
-                    
-                    if (_ProxyUsername == null && _ProxyPassword == null) {
-                        proxyClient = proxyFactory.CreateProxyClient(
-                            proxyType
-                        );
-                    } else {
-                        proxyClient = proxyFactory.CreateProxyClient(
-                            proxyType,
-                            _ProxyHost,
-                            _ProxyPort,
-                            _ProxyUsername,
-                            _ProxyPassword
-                        );
-                    }
-                    
-                    _TcpClient.Connect(_ProxyHost, _ProxyPort);
-                    proxyClient.TcpClient = _TcpClient;
-                    proxyClient.CreateConnection(Address, port);
-                } else {
-                    _TcpClient.Connect(Address, port);
-                }
+                _TcpClient.Connect(Address, port);
                 
                 Stream stream = _TcpClient.GetStream();
                 if (_UseSsl) {

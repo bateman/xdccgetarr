@@ -52,7 +52,7 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npm run mock &
-          for i in $(seq 1 20); do curl -fs http://localhost:5558/v2/ >/dev/null && break; sleep 0.5; done
+          for i in $(seq 1 20); do curl -fs http://localhost:5558/ >/dev/null && break; sleep 0.5; done
           mkdir -p screenshots
           node mock/screenshots.mjs
 

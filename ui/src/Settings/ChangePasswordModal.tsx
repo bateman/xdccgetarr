@@ -65,7 +65,7 @@ function ChangePasswordModalContent({ onModalClose }: { onModalClose: () => void
 
         <FormRow>
           <FormLabel name="newPassword">New Password</FormLabel>
-          <FormInputHelpText text="Every other browser, and the old interface, will have to log in again" />
+          <FormInputHelpText text="Every other browser will have to log in again" />
           <PasswordInput id="newPassword" name="newPassword" value={password} onChange={edit(setPassword)} />
         </FormRow>
 

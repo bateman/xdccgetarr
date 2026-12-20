@@ -10,7 +10,7 @@ import { ApiError } from 'Api/client';
 import { useAuth } from 'Api/hooks';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import Page from 'Components/Page/Page';
-import PlaceholderPage from 'Components/Page/PlaceholderPage';
+import NotFoundPage from 'Components/Page/NotFoundPage';
 import LoginPage from 'Login/LoginPage';
 import HistoryPage from 'Activity/HistoryPage';
 import QueuePage from 'Activity/QueuePage';
@@ -23,7 +23,7 @@ import GeneralSettingsPage from 'Settings/GeneralSettingsPage';
 import EventsPage from 'System/EventsPage';
 import StatusPage from 'System/StatusPage';
 
-// The UI is served under /v2/ until it replaces the old one (vite.config.ts)
+// The path XG serves the UI at, / (vite.config.ts)
 export const BASENAME = import.meta.env.BASE_URL.replace(/\/$/, '');
 
 export function createQueryClient() {
@@ -78,7 +78,7 @@ export function AppRoutes() {
         <Route path="/settings/apikeys" element={<ApiKeysPage />} />
         <Route path="/system/status" element={<StatusPage />} />
         <Route path="/system/events" element={<EventsPage />} />
-        <Route path="*" element={<PlaceholderPage title="This page" />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </Page>
   );

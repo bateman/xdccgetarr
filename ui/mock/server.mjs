@@ -1,4 +1,4 @@
-// A stand-in for XG to look at the UI without IRC: serves dist/ under /v2/
+// A stand-in for XG to look at the UI without IRC: serves dist/ at /
 // and a fake /api/v1 (password "test"). For CI screenshots and `npm run mock`.
 // Never deployed: the image serves dist/ from XG itself.
 import fs from 'fs';
@@ -51,12 +51,8 @@ http.createServer((req, res) => {
     api(req, res, url.pathname.slice(7) + url.search).catch((e) => json(res, 500, { message: String(e) }));
     return;
   }
-  if (!url.pathname.startsWith('/v2/')) {
-    res.writeHead(302, { Location: '/v2/' });
-    return res.end();
-  }
-  const file = path.join(dist, path.normalize(url.pathname.slice(4)));
+  const file = path.join(dist, path.normalize(url.pathname));
   const target = file.startsWith(dist + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile() ? file : path.join(dist, 'index.html');
   res.writeHead(200, { 'Content-Type': types[path.extname(target)] ?? 'application/octet-stream' });
   fs.createReadStream(target).pipe(res);
-}).listen(port, () => console.log(`mock XG on http://localhost:${port}/v2/`));
+}).listen(port, () => console.log(`mock XG on http://localhost:${port}/`));

@@ -22,6 +22,8 @@
     <PackageReference Include="log4net" Version="2.0.3" />
     <!-- to compile against; at run time Mono's own Mono.Posix is used -->
     <PackageReference Include="Mono.Posix-4.5" Version="4.5.0" ExcludeAssets="runtime" />
+    <!-- Nancy.Serialization.JsonNet asks for any Newtonsoft.Json; older SDKs read that as a conflict with 6.0.6 -->
+    <PackageReference Include="Newtonsoft.Json" Version="6.0.6" />
     <PackageReference Include="Quartz" Version="2.2.4" />
   </ItemGroup>
 

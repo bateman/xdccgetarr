@@ -74,47 +74,6 @@ Global
 		{213E0EDE-6210-4353-BA21-D14417CF5905}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{213E0EDE-6210-4353-BA21-D14417CF5905}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
-	GlobalSection(MonoDevelopProperties) = preSolution
-		StartupItem = XG.Application\XG.Application.csproj
-		Policies = $0
-		$0.TextStylePolicy = $1
-		$1.FileWidth = 120
-		$1.TabsToSpaces = False
-		$1.inheritsSet = VisualStudio
-		$1.inheritsScope = text/plain
-		$0.DotNetNamingPolicy = $2
-		$2.DirectoryNamespaceAssociation = PrefixedHierarchical
-		$2.ResourceNamePolicy = FileFormatDefault
-		$0.TextStylePolicy = $3
-		$3.inheritsSet = null
-		$3.scope = text/x-csharp
-		$0.CSharpFormattingPolicy = $4
-		$4.IndentSwitchBody = True
-		$4.PropertyBraceStyle = NextLine
-		$4.PropertyGetBraceStyle = NextLine
-		$4.PropertySetBraceStyle = NextLine
-		$4.EventBraceStyle = NextLine
-		$4.EventAddBraceStyle = NextLine
-		$4.EventRemoveBraceStyle = NextLine
-		$4.StatementBraceStyle = NextLine
-		$4.ElseNewLinePlacement = NewLine
-		$4.CatchNewLinePlacement = NewLine
-		$4.FinallyNewLinePlacement = NewLine
-		$4.BeforeMethodDeclarationParentheses = False
-		$4.BeforeMethodCallParentheses = False
-		$4.BeforeConstructorDeclarationParentheses = False
-		$4.NewLineBeforeConstructorInitializerColon = SameLine
-		$4.NewLineAfterConstructorInitializerColon = SameLine
-		$4.BeforeIndexerDeclarationBracket = False
-		$4.BeforeDelegateDeclarationParentheses = False
-		$4.AfterDelegateDeclarationParameterComma = True
-		$4.NewParentheses = False
-		$4.SpacesBeforeBrackets = False
-		$4.BlankLinesBeforeUsings = 1
-		$4.inheritsSet = Mono
-		$4.inheritsScope = text/x-csharp
-		$4.scope = text/x-csharp
-	EndGlobalSection
 	GlobalSection(TestCaseManagementSettings) = postSolution
 		CategoryFile = XG.vsmdi
 	EndGlobalSection

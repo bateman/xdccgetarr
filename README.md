@@ -535,6 +535,8 @@ You can use different placeholders in your arguments:
 * __%FILENAME%__ = just the file name, like __file_complete__
 * __%EXTENSION%__ = just the file extension, like __rar__
 
+XG splits the arguments at spaces and quotes, so put each placeholder in double quotes, like __x "%PATH%" "%FOLDER%/"__: a folder can have spaces, and a file XG had to rename ends in __ (1)__.
+
 ### Change settings manually
 If you want to change the settings manually, you have to change the file named __xg.config__ located in your user folder:
 

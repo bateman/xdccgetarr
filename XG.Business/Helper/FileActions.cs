@@ -228,8 +228,10 @@ namespace XG.Business.Helper
 
 				string tmpPath = Settings.Default.TempPath + aFile.TmpName;
 				string readyFolder = ReadyFolder(aFile, matchedPackets.ToArray());
-				string readyPath = FileSystem.FreeFileName(readyFolder + aFile.Name);
-				if (readyPath != readyFolder + aFile.Name)
+				// cleaned again: a file stored before names were cleaned of command line syntax keeps its name
+				string name = XG.Model.Domain.Helper.RemoveBadCharsFromFileName(aFile.Name);
+				string readyPath = FileSystem.FreeFileName(readyFolder + name);
+				if (readyPath != readyFolder + name)
 				{
 					Log.Warn("FinishFile(" + aFile + ") " + aFile.Name + " already exists, saving as " + readyPath);
 				}
@@ -279,15 +281,6 @@ namespace XG.Business.Helper
 		{
 			if (!String.IsNullOrEmpty(aFile))
 			{
-				string folder = Path.GetDirectoryName(aFile);
-				string file = Path.GetFileName(aFile);
-				string fileName = Path.GetFileNameWithoutExtension(aFile);
-				string fileExtension = Path.GetExtension(aFile);
-				if (fileExtension != null && fileExtension.StartsWith(".", StringComparison.CurrentCulture))
-				{
-					fileExtension = fileExtension.Substring(1);
-				}
-
 				foreach (FileHandler handler in Settings.Default.GetFileHandlers())
 				{
 					try
@@ -295,7 +288,7 @@ namespace XG.Business.Helper
 						Match tMatch = Regex.Match(aFile, handler.Regex, RegexOptions.IgnoreCase);
 						if (tMatch.Success)
 						{
-							RunFileHandlerProcess(handler.Process, aFile, folder, file, fileName, fileExtension);
+							RunFileHandlerProcess(handler.Process, aFile);
 						}
 					}
 					catch (Exception ex)
@@ -306,26 +299,39 @@ namespace XG.Business.Helper
 			}
 		}
 
-		static void RunFileHandlerProcess(FileHandlerProcess aHandler, string aPath, string aFolder, string aFile, string aFileName, string aFileExtension)
+		static void RunFileHandlerProcess(FileHandlerProcess aHandler, string aPath)
 		{
 			if (aHandler == null || String.IsNullOrEmpty(aHandler.Command) || String.IsNullOrEmpty(aHandler.Arguments))
 			{
 				return;
 			}
 
-			string arguments = aHandler.Arguments;
-			arguments = arguments.Replace("%PATH%", aPath);
-			arguments = arguments.Replace("%FOLDER%", aFolder);
-			arguments = arguments.Replace("%FILE%", aFile);
-			arguments = arguments.Replace("%FILENAME%", aFileName);
-			arguments = arguments.Replace("%EXTENSION%", aFileExtension);
-
-			var p = new Process {Command = aHandler.Command, Arguments = arguments};
+			var p = new Process {Command = aHandler.Command, Arguments = FillPlaceholders(aHandler.Arguments, aPath)};
 
 			if (p.Run())
 			{
-				RunFileHandlerProcess(aHandler.Next, aPath, aFolder, aFile, aFileName, aFileExtension);
+				RunFileHandlerProcess(aHandler.Next, aPath);
 			}
+		}
+
+		/// <summary>
+		/// The arguments of a file handler's command for a finished file. Mono splits them at whitespace
+		/// and quotes: the file's name has neither (Helper.RemoveBadCharsFromFileName), its folder may,
+		/// and a name XG had to rename ends in " (1)", so the owner puts the placeholders in quotes.
+		/// </summary>
+		public static string FillPlaceholders(string aArguments, string aPath)
+		{
+			string extension = Path.GetExtension(aPath) ?? "";
+			if (extension.StartsWith(".", StringComparison.Ordinal))
+			{
+				extension = extension.Substring(1);
+			}
+			return aArguments
+				.Replace("%PATH%", aPath)
+				.Replace("%FOLDER%", Path.GetDirectoryName(aPath))
+				.Replace("%FILE%", Path.GetFileName(aPath))
+				.Replace("%FILENAME%", Path.GetFileNameWithoutExtension(aPath))
+				.Replace("%EXTENSION%", extension);
 		}
 
 		#endregion

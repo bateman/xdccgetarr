@@ -219,9 +219,9 @@ export function useAskNetworks() {
   );
 }
 
-// An ask of the networks is running, for any term
-export function useIsAskingNetworks() {
-  return useIsFetching({ queryKey: ['release'] }) > 0;
+// The networks are being asked for this term (another term's ask does not block it)
+export function useIsAskingNetworks(term: string) {
+  return useIsFetching({ queryKey: ['release', term] }) > 0;
 }
 
 // One per row, as Sonarr's useGrabRelease: each row spins, succeeds or fails

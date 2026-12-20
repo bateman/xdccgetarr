@@ -26,8 +26,6 @@ const MIN_TERM_LENGTH = 2;
 
 function SearchPage() {
   const askNetworks = useAskNetworks();
-  // the rows stay while the networks are asked again: the button spins instead
-  const isAsking = useIsAskingNetworks();
   // navigate, not setSearchParams: that one changes with the URL, and would run
   // the effect below again with the term from before Back
   const navigate = useNavigate();
@@ -37,6 +35,8 @@ function SearchPage() {
   const [text, setText] = useState(term);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const typed = text.trim();
+  // the rows stay while the networks are asked again: the button spins instead
+  const isAsking = useIsAskingNetworks(typed);
   const debouncedTerm = useDebounce(typed, typed ? 300 : 0);
   // the term this page last put in the URL, or found there
   const urlTerm = useRef(term);

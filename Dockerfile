@@ -1,24 +1,16 @@
-# Build XG with modern Mono. The output is CIL (every project is AnyCPU),
-# so this stage and the db4o one run on the builder's own platform and only
-# the runtime stage, which runs nothing, is taken per target platform:
-# arm64 needs no emulation.
-FROM --platform=$BUILDPLATFORM mono:6.12 AS build
+# Build XG (.NET Framework 4.8) with the dotnet SDK; Mono runs it. The output
+# is CIL (every project is AnyCPU), so this stage and the db4o one run on the
+# builder's own platform and only the runtime stage, which runs nothing, is
+# taken per target platform: arm64 needs no emulation.
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 
 WORKDIR /src
 
-# XG predates PackageReference, so restore its packages with NuGet.exe.
-ADD https://dist.nuget.org/win-x86-commandline/latest/nuget.exe /tmp/nuget.exe
-
 COPY . .
 
-RUN mono /tmp/nuget.exe restore XG.sln \
-      -PackagesDirectory packages \
-      -NonInteractive \
- && xbuild XG.Application/XG.Application.csproj \
-      /t:Rebuild \
-      /p:Configuration=Build.Mono \
- && cp packages/Nowin.0.12.1.0/lib/net45/Nowin.dll \
-      XG.Application/bin/Build.Mono/Nowin.dll
+RUN dotnet build XG.Application/XG.Application.csproj \
+      -c Build.Mono \
+      -nologo
 
 
 # Build the new web interface (ui/, served by XG under /v2). Its output is

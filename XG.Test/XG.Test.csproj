@@ -1,220 +1,35 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
-<Project ToolsVersion="4.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-  <PropertyGroup>
-    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
-    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
-    <ProjectGuid>{C86AD407-1D6B-4FE6-BC03-10E3AE87D215}</ProjectGuid>
-    <OutputType>Library</OutputType>
-    <AppDesignerFolder>Properties</AppDesignerFolder>
-    <RootNamespace>XG.Test</RootNamespace>
-    <AssemblyName>XG.Test</AssemblyName>
-    <TargetFrameworkVersion>v4.5</TargetFrameworkVersion>
-    <FileAlignment>512</FileAlignment>
-    <VisualStudioVersion Condition="'$(VisualStudioVersion)' == ''">10.0</VisualStudioVersion>
-    <VSToolsPath Condition="'$(VSToolsPath)' == ''">$(MSBuildExtensionsPath32)\Microsoft\VisualStudio\v$(VisualStudioVersion)</VSToolsPath>
-    <ReferencePath>$(ProgramFiles)\Common Files\microsoft shared\VSTT\$(VisualStudioVersion)\UITestExtensionPackages</ReferencePath>
-    <IsCodedUITest>False</IsCodedUITest>
-    <TestProjectType>UnitTest</TestProjectType>
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
-    <DebugSymbols>true</DebugSymbols>
-    <DebugType>full</DebugType>
-    <Optimize>false</Optimize>
-    <OutputPath>bin\Debug\</OutputPath>
-    <DefineConstants>DEBUG;TRACE</DefineConstants>
-    <ErrorReport>prompt</ErrorReport>
-    <WarningLevel>4</WarningLevel>
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
-    <DebugType>pdbonly</DebugType>
-    <Optimize>true</Optimize>
-    <OutputPath>bin\Release\</OutputPath>
-    <DefineConstants>TRACE</DefineConstants>
-    <ErrorReport>prompt</ErrorReport>
-    <WarningLevel>4</WarningLevel>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Build.Wix|AnyCPU'">
-    <OutputPath>bin\Build.Wix\</OutputPath>
-    <DefineConstants>TRACE</DefineConstants>
-    <Optimize>true</Optimize>
-    <DebugType>pdbonly</DebugType>
-    <PlatformTarget>AnyCPU</PlatformTarget>
-    <ErrorReport>prompt</ErrorReport>
-    <CodeAnalysisRuleSet>MinimumRecommendedRules.ruleset</CodeAnalysisRuleSet>
-    <WarningLevel>4</WarningLevel>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Build.Mono|AnyCPU'">
-    <OutputPath>bin\Build.Mono\</OutputPath>
-    <DefineConstants>TRACE</DefineConstants>
-    <Optimize>true</Optimize>
-    <DebugType>pdbonly</DebugType>
-    <PlatformTarget>AnyCPU</PlatformTarget>
-    <ErrorReport>prompt</ErrorReport>
-    <CodeAnalysisRuleSet>MinimumRecommendedRules.ruleset</CodeAnalysisRuleSet>
-    <WarningLevel>4</WarningLevel>
-  </PropertyGroup>
+<Project Sdk="Microsoft.NET.Sdk">
+
   <ItemGroup>
-    <Reference Include="Db4objects.Db4o.Data.Services">
-      <HintPath>..\packages\db4o-devel.8.1.184.15492\lib\net40\Db4objects.Db4o.Data.Services.dll</HintPath>
-    </Reference>
-    <Reference Include="Db4objects.Db4o.Linq">
-      <HintPath>..\packages\db4o-devel.8.1.184.15492\lib\net40\Db4objects.Db4o.Linq.dll</HintPath>
-    </Reference>
-    <Reference Include="log4net">
-      <HintPath>..\packages\log4net.2.0.3\lib\net40-full\log4net.dll</HintPath>
-    </Reference>
+    <PackageReference Include="Common.Logging" Version="2.1.2" />
+    <PackageReference Include="db4o-devel" Version="8.1.184.15492" />
+    <PackageReference Include="log4net" Version="2.0.3" />
+    <PackageReference Include="Newtonsoft.Json" Version="6.0.6" />
+    <PackageReference Include="NUnit" Version="2.6.3" />
+    <PackageReference Include="Quartz" Version="2.2.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System.ComponentModel.DataAnnotations" />
+    <Reference Include="System.Data" />
+    <Reference Include="System.Xml" />
     <Reference Include="Meebey.SmartIrc4net">
       <HintPath>..\packages\smartirc4net.0.5.0\Meebey.SmartIrc4net.dll</HintPath>
-    </Reference>
-    <Reference Include="Mono.Reflection">
-      <HintPath>..\packages\db4o-devel.8.1.184.15492\lib\net40\Mono.Reflection.dll</HintPath>
-    </Reference>
-    <Reference Include="nunit.framework">
-      <HintPath>..\packages\NUnit.2.6.3\lib\nunit.framework.dll</HintPath>
     </Reference>
     <Reference Include="StarkSoftProxy">
       <HintPath>..\packages\smartirc4net.0.5.0\StarkSoftProxy.dll</HintPath>
     </Reference>
-    <Reference Include="System" />
-    <Reference Include="System.Xml" />
-    <Reference Include="System.ComponentModel.DataAnnotations" />
-    <Reference Include="System.Data" />
-    <Reference Include="Db4objects.Db4o">
-      <HintPath>..\packages\db4o-devel.8.1.184.15492\lib\net40\Db4objects.Db4o.dll</HintPath>
-    </Reference>
-    <Reference Include="Quartz">
-      <HintPath>..\packages\Quartz.2.2.4\lib\net40\Quartz.dll</HintPath>
-    </Reference>
-    <Reference Include="Common.Logging">
-      <HintPath>..\packages\Common.Logging.2.1.2\lib\net40\Common.Logging.dll</HintPath>
-    </Reference>
-    <Reference Include="Newtonsoft.Json">
-      <HintPath>..\packages\Newtonsoft.Json.6.0.6\lib\net45\Newtonsoft.Json.dll</HintPath>
-    </Reference>
   </ItemGroup>
-  <Choose>
-    <When Condition="('$(VisualStudioVersion)' == '10.0' or '$(VisualStudioVersion)' == '') and '$(TargetFrameworkVersion)' == 'v3.5'">
-      <ItemGroup>
-        <Reference Include="Microsoft.VisualStudio.QualityTools.UnitTestFramework, Version=10.1.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a, processorArchitecture=MSIL" />
-      </ItemGroup>
-    </When>
-    <Otherwise />
-  </Choose>
+
   <ItemGroup>
-    <Compile Include="DB\Dao.cs" />
-    <Compile Include="Properties\AssemblyInfo.cs" />
-    <Compile Include="Model\Domain\Bot.cs" />
-    <Compile Include="Model\Domain\Server.cs" />
-    <Compile Include="Model\Domain\Servers.cs" />
-    <Compile Include="Model\Domain\Helper.cs" />
-    <Compile Include="Business\Helper\Filesystem.cs" />
-    <Compile Include="Business\Helper\PassiveDcc.cs" />
-    <Compile Include="Business\Helper\Elision.cs" />
-    <Compile Include="Business\Helper\Process.cs" />
-    <Compile Include="Plugin\Irc\Parser\AParser.cs" />
-    <Compile Include="Plugin\Irc\TimedList.cs" />
-    <Compile Include="Plugin\Irc\IrcConnection.cs" />
-    <Compile Include="Plugin\Irc\Parser\Types\Info\Bandwitdh.cs" />
-    <Compile Include="Plugin\Irc\Parser\Types\Info\Join.cs" />
-    <Compile Include="Plugin\Irc\Parser\Types\Info\Packet.cs" />
-    <Compile Include="Plugin\Irc\Parser\Types\Info\Status.cs" />
-    <Compile Include="Plugin\Irc\Parser\Types\XdccList.cs" />
-    <Compile Include="Config\Properties\Settings.cs" />
-    <Compile Include="Model\Extensions.cs" />
-    <Compile Include="Plugin\Irc\Parser\Types\Dcc\Version.cs" />
-    <Compile Include="Plugin\Irc\Parser\Types\Dcc\DownloadFromBot.cs" />
-    <Compile Include="Plugin\Irc\Parser\Types\Xdcc\DccPending.cs" />
-    <Compile Include="Plugin\Irc\Parser\Parser.cs" />
-    <Compile Include="Business\Helper\Objects.cs" />
-    <Compile Include="Plugin\Webserver\Search\Packets.cs" />
-    <Compile Include="Business\Helper\FileActions.cs" />
-    <Compile Include="Plugin\Webserver\Compat\CompatTestData.cs" />
-    <Compile Include="Plugin\Webserver\Compat\NewznabApi.cs" />
-    <Compile Include="Plugin\Webserver\Compat\NewznabLiveSearch.cs" />
-    <Compile Include="Plugin\Irc\Networks\BotSearchTest.cs" />
-    <Compile Include="Plugin\Irc\ChannelTextTest.cs" />
-    <Compile Include="Plugin\Irc\Networks\NetworkDefinitionTest.cs" />
-    <Compile Include="Plugin\Irc\Networks\SearchQueueTest.cs" />
-    <Compile Include="Plugin\Irc\Networks\XdccEuTest.cs" />
-    <Compile Include="Plugin\Webserver\Compat\SyntheticNzbTest.cs" />
-    <Compile Include="Plugin\Webserver\Compat\SabnzbdApi.cs" />
-    <Compile Include="Plugin\Webserver\V1\AuthTest.cs" />
-    <Compile Include="Plugin\Webserver\V1\ConfigTest.cs" />
-    <Compile Include="Plugin\Webserver\V1\JsonTest.cs" />
-    <Compile Include="Plugin\Webserver\V1\MapTest.cs" />
-    <Compile Include="Plugin\Webserver\V1\MessageForwarderTest.cs" />
-    <Compile Include="Plugin\Webserver\V1\PagingTest.cs" />
-    <Compile Include="Plugin\Webserver\V1\ThrottleTest.cs" />
+    <ProjectReference Include="..\XG.Business\XG.Business.csproj" />
+    <ProjectReference Include="..\XG.Config\XG.Config.csproj" />
+    <ProjectReference Include="..\XG.DB\XG.DB.csproj" />
+    <ProjectReference Include="..\XG.Extensions\XG.Extensions.csproj" />
+    <ProjectReference Include="..\XG.Model\XG.Model.csproj" />
+    <ProjectReference Include="..\XG.Plugin.Irc\XG.Plugin.Irc.csproj" />
+    <ProjectReference Include="..\XG.Plugin.Webserver\XG.Plugin.Webserver.csproj" />
+    <ProjectReference Include="..\XG.Plugin\XG.Plugin.csproj" />
   </ItemGroup>
-  <ItemGroup>
-    <None Include="app.config" />
-    <None Include="packages.config" />
-  </ItemGroup>
-  <ItemGroup>
-    <ProjectReference Include="..\XG.Business\XG.Business.csproj">
-      <Project>{56891BE8-B112-49A5-91C2-B250D36F80FE}</Project>
-      <Name>XG.Business</Name>
-    </ProjectReference>
-    <ProjectReference Include="..\XG.DB\XG.DB.csproj">
-      <Project>{5926AB35-FF4F-4ED4-9060-EC1EEAA8F529}</Project>
-      <Name>XG.DB</Name>
-    </ProjectReference>
-    <ProjectReference Include="..\XG.Model\XG.Model.csproj">
-      <Project>{20384A6F-DEBE-438D-9B38-AD2AC36F5B21}</Project>
-      <Name>XG.Model</Name>
-    </ProjectReference>
-    <ProjectReference Include="..\XG.Plugin.Irc\XG.Plugin.Irc.csproj">
-      <Project>{9BFA221A-262C-4474-81D1-BD0ABF84CA0E}</Project>
-      <Name>XG.Plugin.Irc</Name>
-    </ProjectReference>
-    <ProjectReference Include="..\XG.Plugin.Webserver\XG.Plugin.Webserver.csproj">
-      <Project>{E978DE8D-E01F-4F2D-B939-254A4308ED2B}</Project>
-      <Name>XG.Plugin.Webserver</Name>
-    </ProjectReference>
-    <ProjectReference Include="..\XG.Plugin\XG.Plugin.csproj">
-      <Project>{258B9C1A-AA53-4E23-8486-2BCA0FE65538}</Project>
-      <Name>XG.Plugin</Name>
-    </ProjectReference>
-    <ProjectReference Include="..\XG.Config\XG.Config.csproj">
-      <Project>{DD17AB20-C940-4EB9-9F2A-53A5914D7914}</Project>
-      <Name>XG.Config</Name>
-    </ProjectReference>
-    <ProjectReference Include="..\XG.Extensions\XG.Extensions.csproj">
-      <Project>{846CAB27-130D-4B2D-8823-93A3E8B34AEE}</Project>
-      <Name>XG.Extensions</Name>
-    </ProjectReference>
-  </ItemGroup>
-  <Choose>
-    <When Condition="'$(VisualStudioVersion)' == '10.0' And '$(IsCodedUITest)' == 'True'">
-      <ItemGroup>
-        <Reference Include="Microsoft.VisualStudio.QualityTools.CodedUITestFramework, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a, processorArchitecture=MSIL">
-          <Private>False</Private>
-        </Reference>
-        <Reference Include="Microsoft.VisualStudio.TestTools.UITest.Common, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a, processorArchitecture=MSIL">
-          <Private>False</Private>
-        </Reference>
-        <Reference Include="Microsoft.VisualStudio.TestTools.UITest.Extension, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a, processorArchitecture=MSIL">
-          <Private>False</Private>
-        </Reference>
-        <Reference Include="Microsoft.VisualStudio.TestTools.UITesting, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a, processorArchitecture=MSIL">
-          <Private>False</Private>
-        </Reference>
-      </ItemGroup>
-    </When>
-  </Choose>
-  <Import Project="$(VSToolsPath)\TeamTest\Microsoft.TestTools.targets" Condition="Exists('$(VSToolsPath)\TeamTest\Microsoft.TestTools.targets')" />
-  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
-  <!-- To modify your build process, add your task inside one of the targets below and uncomment it. 
-       Other similar extension points exist, see Microsoft.Common.targets.
-  <Target Name="BeforeBuild">
-  </Target>
-  <Target Name="AfterBuild">
-  </Target>
-  -->
-  <ItemGroup />
-  <ItemGroup />
-  <ItemGroup>
-    <Folder Include="Plugin\Webserver\" />
-    <Folder Include="Plugin\Webserver\Search\" />
-  </ItemGroup>
+
 </Project>

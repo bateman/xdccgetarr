@@ -48,6 +48,14 @@ page=$(curl -sS -o /dev/null -w '%{redirect_url}' "$U/")
 salt=$(curl -sS -H 'Accept-Language: en' "${page%index.html}js/config/config.js" | sed -n "s/.*'SALT', '\([0-9a-f]*\)'.*/\1/p")
 [[ -n "$salt" ]] || { echo "FAIL: no salt in config.js below $page"; exit 1; }
 cookie=$(printf '%s' "${salt}xgisgreat${salt}" | sha256sum | cut -d' ' -f1)
+# its files are resources of XG.Plugin.Webserver.dll, found by name: one of each
+# folder, angular-ui for the dash that MSBuild would have turned into an underscore
+for asset in Resources/index.html Resources/favicon.ico Scripts/require.js Scripts/angular-ui/ui-bootstrap-tpls.min.js \
+	Content/bootstrap.min.css fonts/glyphicons-halflings-regular.woff; do
+	size=$(curl -sS -o /dev/null -w '%{http_code} %{size_download}' "${page%Resources/index.html}$asset")
+	[[ $size == 200\ [1-9]* ]] || { echo "FAIL: old interface file $asset: $size"; exit 1; }
+done
+echo "ok   the old interface's files are served"
 for hub in confighub externalhub packethub messages; do
 	code=$(negotiate "$hub")
 	[[ $code == 401 || $code == 403 ]] || { echo "FAIL: $hub connects without login (HTTP $code)"; exit 1; }

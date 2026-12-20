@@ -8,7 +8,8 @@ dropped transfers, never answering); they support DCC RESUME like iroffer,
 also for passive transfers. Lab builds run with passive DCC on ports
 15600-15604 (`XG_PASSIVE_DCC_PORTS=` turns it off).
 
-Requirements: Mono (`mono-devel`, `mono-xbuild`), `gcc`, Python 3 and access to
+Requirements: Mono (`mono-devel`), the dotnet SDK (`mono-xbuild` instead for
+refs from before the SDK-style projects), `gcc`, Python 3 and access to
 `api.nuget.org`. No Docker needed.
 
 ```bash

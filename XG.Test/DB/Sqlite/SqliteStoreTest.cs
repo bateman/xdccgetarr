@@ -36,7 +36,7 @@ namespace XG.Test.DB.Sqlite
 	/// </summary>
 	[TestFixture]
 	// a test that hangs (a lock that never comes free) fails instead of stopping the CI job
-	[Timeout(120000)]
+	[HangTimeout(120000)]
 	public class SqliteStoreTest
 	{
 		// long enough that nothing is written behind a test's back: the tests call Flush()

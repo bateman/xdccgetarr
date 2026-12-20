@@ -96,7 +96,7 @@ namespace XG.Test.SmartIrc4net
 			}
 		}
 
-		[Test, Timeout(30000)]
+		[Test, HangTimeout(30000)]
 		public void DisconnectStopsTheThreadsTest()
 		{
 			var connection = new IrcConnection();
@@ -130,7 +130,7 @@ namespace XG.Test.SmartIrc4net
 			}
 		}
 
-		[Test, Timeout(30000)]
+		[Test, HangTimeout(30000)]
 		public void ServerDropStopsTheThreadsTest()
 		{
 			var connection = new IrcConnection();
@@ -166,7 +166,7 @@ namespace XG.Test.SmartIrc4net
 			}
 		}
 
-		[Test, Timeout(30000)]
+		[Test, HangTimeout(30000)]
 		public void ConnectAgainTest()
 		{
 			var connection = new IrcConnection();

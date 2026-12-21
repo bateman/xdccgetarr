@@ -38,8 +38,8 @@ namespace XG.Business.Helper
 	/// log4net.xml configures, through LogSecrets.
 	///
 	/// The Log Level of the settings or of XG__LOG__LEVEL sets log4net's root level; without one,
-	/// the level of log4net's own configuration stays and the files follow it. The console stays at
-	/// Info, as Sonarr's, whatever the level (a console that showed less keeps showing less).
+	/// the level of log4net's own configuration stays and the files follow it. The console and the
+	/// other appenders of log4net.xml show what they showed before, never below Info, as Sonarr's.
 	/// </summary>
 	public static class FileLogging
 	{
@@ -153,7 +153,7 @@ namespace XG.Business.Helper
 			foreach (var pair in Thresholds)
 			{
 				var appender = (AppenderSkeleton) pair.Key;
-				appender.Threshold = chosen != null && chosen < Level.Info && (pair.Value == null || pair.Value < Level.Info) ? Level.Info : pair.Value;
+				appender.Threshold = chosen != null ? Highest(Level.Info, pair.Value, _configuredLevel) : pair.Value;
 			}
 
 			Ensure(InfoFile, Level.Info, true);
@@ -187,9 +187,7 @@ namespace XG.Business.Helper
 					MaximumFileSize = _sizeLimit + "MB",
 					MaxSizeRollBackups = _rotate,
 					Threshold = aThreshold,
-					Layout = layout,
-					// the page reads a file while XG writes it
-					LockingModel = new FileAppender.MinimalLock()
+					Layout = layout
 				};
 				file.ActivateOptions();
 				Root.AddAppender(file);
@@ -290,6 +288,12 @@ namespace XG.Business.Helper
 				ApplyLocked(_chosen, _sizeLimit, _rotate);
 				return deleted;
 			}
+		}
+
+		// what an appender let through before, and never below Info: a Debug or Trace level is for the files
+		static Level Highest(params Level[] aLevels)
+		{
+			return aLevels.Where(l => l != null).Max();
 		}
 
 		static Level ToLevel(string aLevel)

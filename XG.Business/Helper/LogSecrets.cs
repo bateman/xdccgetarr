@@ -28,7 +28,9 @@ namespace XG.Business.Helper
 	/// <summary>
 	/// What the log files must never hold, as Sonarr's CleanseLogMessage: the current secrets
 	/// (the NickServ password, the API keys) wherever they appear, and the value of a password or
-	/// API key parameter of a URL or form.
+	/// API key parameter of a URL or form. Redact reads a snapshot only: it runs inside log4net's
+	/// lock, where reading the settings or the store would deadlock with a thread that logs while
+	/// it holds their lock. The owners of the secrets set them as they change.
 	/// </summary>
 	public static class LogSecrets
 	{
@@ -41,14 +43,17 @@ namespace XG.Business.Helper
 			RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
 		static readonly object Lock = new object();
-		static readonly List<Func<IEnumerable<string>>> Sources = new List<Func<IEnumerable<string>>>();
+		static readonly Dictionary<string, string[]> ByName = new Dictionary<string, string[]>();
+		static volatile string[] _snapshot = new string[0];
 
-		/// <summary>a source of secrets, read at every message: they change with the settings</summary>
-		public static void Add(Func<IEnumerable<string>> aSource)
+		/// <summary>the secrets of one owner (nickserv, apikeys), replacing what it set before</summary>
+		public static void Set(string aName, IEnumerable<string> aSecrets)
 		{
 			lock (Lock)
 			{
-				Sources.Add(aSource);
+				ByName[aName] = (aSecrets ?? new string[0]).Where(s => s != null && s.Length >= MinLength).ToArray();
+				// the longest first: a secret that contains another is masked whole
+				_snapshot = ByName.Values.SelectMany(v => v).Distinct().OrderByDescending(v => v.Length).ToArray();
 			}
 		}
 
@@ -57,7 +62,8 @@ namespace XG.Business.Helper
 		{
 			lock (Lock)
 			{
-				Sources.Clear();
+				ByName.Clear();
+				_snapshot = new string[0];
 			}
 		}
 
@@ -68,34 +74,11 @@ namespace XG.Business.Helper
 				return aText;
 			}
 			string text = Parameter.Replace(aText, Mask);
-			foreach (string secret in Secrets())
+			foreach (string secret in _snapshot)
 			{
 				text = text.Replace(secret, Mask, StringComparison.Ordinal);
 			}
 			return text;
-		}
-
-		static IEnumerable<string> Secrets()
-		{
-			Func<IEnumerable<string>>[] sources;
-			lock (Lock)
-			{
-				sources = Sources.ToArray();
-			}
-			var secrets = new List<string>();
-			foreach (var source in sources)
-			{
-				try
-				{
-					secrets.AddRange((source() ?? new string[0]).Where(s => s != null && s.Length >= MinLength));
-				}
-				catch (Exception)
-				{
-					// a source that fails (the store closing) hides nothing; the others still do
-				}
-			}
-			// the longest first: a secret that contains another is masked whole
-			return secrets.Distinct().OrderByDescending(s => s.Length);
 		}
 	}
 }

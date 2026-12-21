@@ -39,9 +39,7 @@ namespace XG.Test.Business.Helper
 		[Test]
 		public void RedactsTheSecretsAndTheParameters()
 		{
-			string password = "hunter22";
-			LogSecrets.Add(() => new[] { password, "abc", null });
-			LogSecrets.Add(() => throw new InvalidOperationException("closed"));
+			LogSecrets.Set("nickserv", new[] { "hunter22", "abc", null });
 
 			Assert.AreEqual("WriteLine(PRIVMSG Services :IDENTIFY [redacted])", LogSecrets.Redact("WriteLine(PRIVMSG Services :IDENTIFY hunter22)"));
 			// a secret of fewer than 4 characters would hide ordinary words
@@ -49,9 +47,10 @@ namespace XG.Test.Business.Helper
 			Assert.AreEqual("GET /api?t=search&apikey=[redacted]&q=x", LogSecrets.Redact("GET /api?t=search&apikey=0123-4567&q=x"));
 			Assert.AreEqual("password=[redacted] Pass=[redacted]", LogSecrets.Redact("password=s3cret Pass=other"));
 
-			// read at every message: a new password is redacted at once
-			password = "newpass1";
-			Assert.AreEqual("[redacted] hunter22", LogSecrets.Redact("newpass1 hunter22"));
+			// a new password replaces the old one of the same owner
+			LogSecrets.Set("nickserv", new[] { "newpass1" });
+			LogSecrets.Set("apikeys", new[] { "0f8fad5b-d9cb-469f-a165-70867728950e" });
+			Assert.AreEqual("[redacted] hunter22 [redacted]", LogSecrets.Redact("newpass1 hunter22 0f8fad5b-d9cb-469f-a165-70867728950e"));
 		}
 	}
 
@@ -135,9 +134,35 @@ namespace XG.Test.Business.Helper
 		}
 
 		[Test]
+		public void TheConsoleShowsNoMoreThanBefore()
+		{
+			var hierarchy = (log4net.Repository.Hierarchy.Hierarchy) LogManager.GetRepository();
+			var before = hierarchy.Root.Level;
+			var console = new log4net.Appender.MemoryAppender();
+			console.ActivateOptions();
+			hierarchy.Root.AddAppender(console);
+			hierarchy.Root.Level = log4net.Core.Level.Warn;
+			try
+			{
+				FileLogging.Start(_folder, "debug", 1, 50);
+				Log.Debug("for the debug file");
+				Log.Info("an info line");
+				Log.Warn("a warning");
+				CollectionAssert.AreEqual(new[] { "a warning" }, console.GetEvents().Select(e => e.RenderedMessage).ToArray());
+				StringAssert.Contains("for the debug file", Read("xg.debug.txt"));
+			}
+			finally
+			{
+				FileLogging.Stop();
+				hierarchy.Root.RemoveAppender(console);
+				hierarchy.Root.Level = before;
+			}
+		}
+
+		[Test]
 		public void TheFilesHoldNoSecrets()
 		{
-			LogSecrets.Add(() => new[] { "nickserv-pass" });
+			LogSecrets.Set("nickserv", new[] { "nickserv-pass" });
 			FileLogging.Start(_folder, "info", 1, 50);
 			Log.Info("WriteLine(PRIVMSG Services :IDENTIFY nickserv-pass)");
 			Log.Error("failed", new InvalidOperationException("apikey=0123456789"));

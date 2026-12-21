@@ -503,7 +503,7 @@ As in Sonarr, XG writes its log to files in `logs/` beside `xg.config` (`/config
 
 Each rolls at 1 MB (`LogSizeLimit` in `xg.config`, 1 to 10) into at most 50 numbered archives (`LogRotate`): `xg.1.txt` is the newest. System › Log Files lists them, newest first; a name opens the file in a new tab, Download saves it, Clear deletes them all. Only files named like `xg.txt` in that folder are served, and only after the login.
 
-The log level is `LogLevel` in `xg.config` (`info`, `debug` or `trace`), or the environment variable `XG__LOG__LEVEL`, which takes precedence; a wrong value of it is logged as an ERROR and the setting stays. Without either, the level of `log4net.xml` (or XG's own) stays. Debug and Trace never take the console below Info, as in Sonarr. XG has no Trace messages of its own yet: Trace writes what Debug does.
+The log level is `LogLevel` in `xg.config` (`info`, `debug` or `trace`), or the environment variable `XG__LOG__LEVEL`, which takes precedence; a wrong value of it is logged as an ERROR and the setting stays. Without either, the level of `log4net.xml` stays, or Info without one. Debug and Trace never make the console or the other appenders of `log4net.xml` show more than before, and never below Info, as in Sonarr. XG has no Trace messages of its own yet: Trace writes what Debug does.
 
 The log files never hold the NickServ password or an API key: they are replaced by `[redacted]` wherever they appear, as are the values of `apikey=`, `password=` and `token=` parameters. The console gets the same IRC lines with the credentials left out.
 

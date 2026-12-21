@@ -155,11 +155,20 @@ namespace XG.Application
 				lAppender.ActivateOptions();
 
 				root.AddAppender(lAppender);
+				// the log files from Info on: Debug only when the Log Level asks for it
+				root.Level = Level.Info;
 				root.Repository.Configured = true;
 			}
 
 			// the files of System → Log Files beside log4net's own appenders, without the secrets
-			LogSecrets.Add(() => new[] { Settings.Default.IrcPasswort });
+			LogSecrets.Set("nickserv", new[] { Settings.Default.IrcPasswort });
+			Settings.Default.PropertyChanged += (sender, e) =>
+			{
+				if (e.PropertyName == "IrcPasswort")
+				{
+					LogSecrets.Set("nickserv", new[] { Settings.Default.IrcPasswort });
+				}
+			};
 			string levelError;
 			string level = FileLogging.LevelFrom(Environment.GetEnvironmentVariable(FileLogging.LevelVariable), Settings.Default.LogLevel, out levelError);
 			try

@@ -190,7 +190,7 @@ In the data folder, `/config/.config/XG/`:
 
 ### Backups
 
-As in Sonarr, System › Backup makes a zip of XG's data and restores one. Unlike Sonarr's `sonarr_backup_v{version}_{yyyy.MM.dd_HH.mm.ss}.zip`, a backup is named `xg_{yyyy.MM.dd_HHmm}.zip` (e.g. `xg_2026.12.21_1206.zip`), shorter to read in the list and in a download folder; the version is only in its `INFO`, and nothing reads it from the name. The backups of older XGs, `xg_backup_v{version}_{yyyy.MM.dd_HH.mm.ss}.zip`, are still listed, downloaded, restored and deleted by the retention, in both folders; no other file there is taken for a backup:
+As in Sonarr, System › Backup makes a zip of XG's data and restores one. Unlike Sonarr's `sonarr_backup_v{version}_{yyyy.MM.dd_HH.mm.ss}.zip`, a backup is named `xg_{yyyy.MM.dd_HHmm}.zip` (e.g. `xg_2026.12.21_1206.zip`), shorter to read in the list and in a download folder; the version is only in its `INFO`, and nothing reads it from the name. The backups of older XGs, `xg_backup_v{version}_{yyyy.MM.dd_HH.mm.ss}.zip`, are still listed, downloaded and restored, and in `scheduled/` aged out by the retention; no other file there is taken for a backup:
 
 | In the zip | |
 |---|---|

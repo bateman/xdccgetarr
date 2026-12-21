@@ -131,3 +131,74 @@
   text-align: center;
   font-size: 13px;
 }
+
+/* modified for XDCCGetarr on 2026-12-21: Sonarr's Remember Me, its link to the reset, and its reset panels */
+.rememberMeContainer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.rememberMe {
+  color: var(--inkSoft);
+  font-size: 13px;
+}
+
+.forgotPassword {
+  margin-left: auto;
+  color: var(--inkMuted);
+  text-decoration: none;
+  font-size: 13px;
+
+  &:focus,
+  &:hover {
+    color: var(--ink);
+    text-decoration: underline;
+  }
+
+  &:visited {
+    color: var(--inkMuted);
+  }
+}
+
+.buttonDefault {
+  border-color: var(--defaultBorderColor);
+  background-color: var(--defaultBackgroundColor);
+  color: var(--defaultColor);
+
+  &:hover {
+    border-color: var(--defaultHoverBorderColor);
+    background-color: var(--defaultHoverBackgroundColor);
+    color: var(--defaultColor);
+  }
+}
+
+.resetNote {
+  margin-top: 15px;
+  color: var(--textColor);
+  font-size: 13px;
+  line-height: 1.4;
+
+  & code {
+    color: var(--accent);
+    white-space: nowrap;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+  }
+}
+
+/* Sonarr's --forgotPasswordColor is defined by no theme: the text's colour */
+.backToLogin {
+  display: block;
+  margin-top: 15px;
+  color: var(--textColor);
+  text-decoration: none;
+  text-align: center;
+  font-size: 13px;
+}
+
+.resetSucceeded {
+  margin-top: 20px;
+  color: var(--textColor);
+  font-size: 14px;
+}

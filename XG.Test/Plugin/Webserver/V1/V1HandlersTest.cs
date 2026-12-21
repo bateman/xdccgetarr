@@ -21,6 +21,7 @@ using System;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using XG.Business.Helper;
 using XG.Config.Properties;
 using XG.Plugin.Webserver.Http;
 using XG.Plugin.Webserver.V1;
@@ -178,6 +179,17 @@ namespace XG.Test.Plugin.Webserver.V1
 			var status = Body(Send("GET", "/api/v1/system/status"));
 			Assert.AreEqual(State.Settings.XgVersion, (string)status["version"]);
 			Assert.IsNotNull(status["runtime"]);
+			// Sonarr's About
+			Assert.IsTrue((bool)status["isNetCore"]);
+			Assert.AreEqual(".NET", (string)status["runtimeName"]);
+			Assert.AreEqual(Environment.Version.ToString(), (string)status["runtimeVersion"]);
+			Assert.AreEqual(Container.IsDocker, (bool)status["isDocker"]);
+			Assert.AreEqual(Container.IsContainerized, (bool)status["isContainerized"]);
+			Assert.AreEqual("sqLite", (string)status["databaseType"]);
+			StringAssert.StartsWith("3.", (string)status["databaseVersion"]);
+			Assert.AreEqual(global::XG.DB.SqliteStore.SchemaVersion, (int)status["migrationVersion"]);
+			Assert.AreEqual(AppContext.BaseDirectory.TrimEnd('/', '\\'), (string)status["startupPath"]);
+			Assert.AreEqual(State.Settings.GetAppDataPath(), (string)status["appData"]);
 
 			Assert.AreEqual(HttpStatus.OK, Send("GET", "/api/v1/stats").StatusCode);
 			AssertError(Send("GET", "/api/v1/stats?from=yesterday"), HttpStatus.BadRequest, "from must be unix seconds or an ISO 8601 date");

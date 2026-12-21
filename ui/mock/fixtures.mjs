@@ -131,11 +131,18 @@ const levels = {
   error: ['packetBroken', 'packetFileMismatch', 'fileFinishFailed', 'serverConnectFailed', 'channelJoinFailed', 'channelBanned', 'channelKicked', 'botConnectFailed', 'botSubmittedWrongData'],
 };
 const levelOf = (type) => Object.keys(levels).find((level) => levels[level].includes(type)) ?? 'debug';
+// what XG logged for the failures, as the events answer it
+const reasons = {
+  serverConnectFailed: 'Could not connect to: irc.example-net.it:6697 Connection refused',
+  botConnectFailed: 'attempt 3 of 3 failed (203.0.113.9:4021 Connection refused), disabling packet',
+  packetFileMismatch: 'rollback check failed: the 102400 bytes sent from 734003200 on differ from the part already downloaded',
+  fileFinishFailed: "cant move the file to /downloads/Example.Movie.1999.iTALiAN.720p.BluRay.x264-EX.mkv: Access to the path '/downloads/Example.Movie.1999.iTALiAN.720p.BluRay.x264-EX.mkv' is denied.",
+};
 const notifications = Array.from({ length: 74 }, (_, i) => {
   const [type, objectName1, parentName1 = null, objectName2 = null] = events[i % events.length];
   return {
     guid: `n${i}`, type, level: levelOf(type), time: new Date(Date.UTC(2026, 11, 19, 21, 30) - i * 11 * 60_000).toISOString(),
-    objectName1, parentName1, objectName2, parentName2: null,
+    objectName1, parentName1, objectName2, parentName2: null, reason: reasons[type] ?? null,
   };
 });
 

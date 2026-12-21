@@ -877,6 +877,42 @@ describe('EventsPage', () => {
     expect(level('Something new')?.getAttribute('title')).toBe('debug');
   });
 
+  it('opens the details of an event on a click: its message, and its reason when it has one', async () => {
+    mockApi((method, path) =>
+      method === 'GET' && path.startsWith('/notifications?')
+        ? {
+            page: 1, pageSize: 50, totalRecords: 2, records: [
+              {
+                guid: 'n1', type: 'botConnectFailed', level: 'error', time: '2026-12-19T20:00:00Z',
+                objectName1: 'Example.2026.mkv', parentName1: 'EX|Film|01',
+                reason: 'attempt 3 of 3 failed (203.0.113.9:4000 Connection refused), disabling packet',
+              },
+              { guid: 'n2', type: 'channelJoined', level: 'info', time: '2026-12-19T19:00:00Z', objectName1: '#example', parentName1: 'irc.example.org', reason: null },
+            ],
+          }
+        : undefined
+    );
+    renderAt('/system/events');
+    fireEvent.click(await screen.findByText('Packet could not be downloaded'));
+    let dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Details')).toBeTruthy();
+    // Sonarr's blocks: the message, then the reason where Sonarr has the exception
+    expect(within(dialog).getByText('Message')).toBeTruthy();
+    expect(within(dialog).getByText('Packet could not be downloaded: Example.2026.mkv (EX|Film|01)')).toBeTruthy();
+    expect(within(dialog).getByText('Reason')).toBeTruthy();
+    expect(
+      within(dialog).getByText('attempt 3 of 3 failed (203.0.113.9:4000 Connection refused), disabling packet')
+    ).toBeTruthy();
+    // the button of the footer, not the cross of the header
+    fireEvent.click(within(dialog).getByText('Close'));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(screen.getByText('Channel joined'));
+    dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Channel joined: #example (irc.example.org)')).toBeTruthy();
+    expect(within(dialog).queryByText('Reason')).toBeNull();
+  });
+
   it('says so when nothing happened, and reads again on Refresh', async () => {
     const fetchMock = mockApi((method, path) =>
       method === 'GET' && path.startsWith('/notifications?') ? { page: 1, pageSize: 50, totalRecords: 0, records: [] } : undefined

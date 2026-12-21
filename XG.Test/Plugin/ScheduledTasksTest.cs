@@ -469,5 +469,30 @@ namespace XG.Test.Plugin
 			Assert.That(scheduler.Tasks()[0].NextRunUtc.Value - start, Is.InRange(Hour, Hour + TimeSpan.FromSeconds(5)));
 			scheduler.Shutdown();
 		}
+
+		[Test]
+		public void AScheduleOfItsOwnWithAnEarlierFirstCheck()
+		{
+			// the backup's: the first check a minute after the start, then every hour
+			var scheduler = new Scheduler();
+			var gate = new Gate();
+			DateTime start = DateTime.UtcNow;
+			TimeSpan minute = TimeSpan.FromMinutes(1);
+			scheduler.Add(typeof(GateJob), "backup", "test", minute, Hour, new JobItem("Gate", gate));
+			DateTime? due = start + TimeSpan.FromHours(5.5);
+			scheduler.ListAsTask("backup", "test", "Backup", "Backup", true, new TaskSchedule
+			{
+				Interval = () => TimeSpan.FromDays(7),
+				DueUtc = () => due
+			});
+			// the check at or after it: a minute after the sixth hour
+			TimeSpan sixth = TimeSpan.FromHours(6) + minute;
+			Assert.That(scheduler.Tasks()[0].NextRunUtc.Value - start, Is.InRange(sixth, sixth + TimeSpan.FromSeconds(5)));
+
+			// none yet: the first check
+			due = null;
+			Assert.That(scheduler.Tasks()[0].NextRunUtc.Value - start, Is.InRange(minute, minute + TimeSpan.FromSeconds(5)));
+			scheduler.Shutdown();
+		}
 	}
 }

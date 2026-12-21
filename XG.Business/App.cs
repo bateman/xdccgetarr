@@ -160,7 +160,7 @@ namespace XG.Business
 			Scheduler.ListAsTask("StatsSampler", "Core", "StatsSample", "Stats Sample", false);
 
 			// System → Backup: the scheduled backups
-			AddRepeatingJob(typeof(Job.BackupJob), "Backup", "Core", Job.BackupJob.CheckInterval, Job.BackupJob.CheckInterval,
+			AddRepeatingJob(typeof(Job.BackupJob), "Backup", "Core", Job.BackupJob.FirstCheck, Job.BackupJob.CheckInterval,
 				new JobItem("Backups", Backups));
 			var backups = Backups;
 			Scheduler.ListAsTask("Backup", "Core", "Backup", "Backup", true, new TaskSchedule

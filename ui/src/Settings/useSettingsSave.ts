@@ -1,5 +1,5 @@
-/* modified for XDCCGetarr on 2026-12-20: no mousetrap: Ctrl+S (Cmd+S on a Mac) is a keydown listener on the window, in the fields too, as Sonarr's global saveSettings shortcut. */
 import { useEffect } from 'react';
+import useKeyboardShortcuts from 'Helpers/Hooks/useKeyboardShortcuts';
 import useUnsavedChanges from 'Helpers/Hooks/useUnsavedChanges';
 
 interface UseSettingsSaveOptions {
@@ -21,36 +21,28 @@ export default function useSettingsSave({
   hasPendingChanges = false,
   onSavePress,
 }: UseSettingsSaveOptions): UseSettingsSaveResult {
+  const { bindShortcut, unbindShortcut } = useKeyboardShortcuts();
   const { pendingChangesModalProps } = useUnsavedChanges({
     hasUnsavedChanges: hasPendingChanges,
   });
 
   useEffect(() => {
-    if (!onSavePress) {
-      return;
-    }
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (
-        (e.ctrlKey || e.metaKey) &&
-        !e.altKey &&
-        !e.shiftKey &&
-        e.key.toLowerCase() === 's'
-      ) {
+    bindShortcut(
+      'saveSettings',
+      (e) => {
         e.preventDefault();
 
         if (hasPendingChanges) {
-          onSavePress();
+          onSavePress?.();
         }
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
+      },
+      { isGlobal: true }
+    );
 
     return () => {
-      window.removeEventListener('keydown', handleKeyDown);
+      unbindShortcut('saveSettings');
     };
-  }, [hasPendingChanges, onSavePress]);
+  }, [hasPendingChanges, bindShortcut, unbindShortcut, onSavePress]);
 
   return {
     pendingChangesModalProps,

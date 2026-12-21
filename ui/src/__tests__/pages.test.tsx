@@ -1029,11 +1029,12 @@ describe('GeneralSettingsPage', () => {
     renderAt('/settings/general');
     const folder = await screen.findByLabelText('Download Folder');
     // nothing to save: the browser's own Ctrl+S is still kept from the page
-    expect(fireEvent.keyDown(folder, { key: 's', ctrlKey: true })).toBe(false);
+    expect(fireEvent.keyDown(folder, { key: 's', which: 83, ctrlKey: true })).toBe(false);
     expect(bodies(fetchMock, '/config', 'PUT')).toHaveLength(0);
 
     fireEvent.change(folder, { target: { value: '/downloads/xdcc/' } });
-    fireEvent.keyDown(folder, { key: 's', metaKey: true });
+    // mousetrap's mod: Ctrl, Cmd on a Mac
+    fireEvent.keyDown(folder, { key: 's', which: 83, ctrlKey: true });
     await vi.waitFor(() => expect(bodies(fetchMock, '/config', 'PUT')).toEqual([{ readyPath: '/downloads/xdcc/' }]));
   });
 
@@ -1181,7 +1182,7 @@ describe('GeneralSettingsPage', () => {
     fireEvent.change(trusted, { target: { value: '172.18.0.0/16, 10.0.0/33' } });
     expect(screen.getByText('Not a network like 192.168.0.0/16 or fd00::/8: 10.0.0/33')).toBeTruthy();
     expect(save().disabled).toBe(true);
-    fireEvent.keyDown(trusted, { key: 's', ctrlKey: true });
+    fireEvent.keyDown(trusted, { key: 's', which: 83, ctrlKey: true });
     expect(bodies(fetchMock, '/config', 'PUT')).toHaveLength(0);
 
     // the same networks written differently are no change

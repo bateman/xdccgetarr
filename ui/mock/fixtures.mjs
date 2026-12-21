@@ -149,7 +149,7 @@ const config = {
   ircNick: 'xg-example', ircPasswordSet: true, ircRegisterEmail: 'xg@example.org',
   maxDownloadSpeedInKB: 0, readyPath: '/downloads/', tempPath: '/config/temp/',
   useWebserver: true, webserverPort: 5556, maxDownloads: 3,
-  bindAddress: '*', urlBase: '', instanceName: 'XDCCGetarr',
+  bindAddress: '*', urlBase: '', instanceName: 'XDCCGetarr', logLevel: 'info', logSizeLimit: 1,
   authenticationMethod: 'forms', authenticationRequired: 'enabled',
   trustedNetworks: [],
   allowedHosts: [],
@@ -294,12 +294,33 @@ function sortBy(records, value, descending) {
   });
 }
 
+const logLine = (time, level, logger, message) => `${time}|${level}|${logger}|${message}\n`;
+const logFiles = [
+  {
+    filename: 'xg.txt',
+    lastWriteTime: '2026-12-21T07:34:43Z',
+    text:
+      logLine('2026-12-21 07:34:43.1', 'INFO', 'XG.Business.App', 'Load() 1008 objects') +
+      logLine('2026-12-21 07:34:44.0', 'INFO', 'XG.Plugin.Webserver.Kestrel.KestrelHost', 'Start() listening on * port 5556'),
+  },
+  {
+    filename: 'xg.1.txt',
+    lastWriteTime: '2026-12-20T23:59:12Z',
+    text: logLine('2026-12-20 23:59:12.4', 'INFO', 'XG.Business.App', 'OnShutdown() triggered by SIGTERM'),
+  },
+  {
+    filename: 'xg.debug.txt',
+    lastWriteTime: '2026-12-21T07:35:02Z',
+    text: logLine('2026-12-21 07:35:02.7', 'DEBUG', 'XG.Plugin.Irc.IrcConnection', 'WriteLine(NickServ [credentials redacted])'),
+  },
+];
+
 export function fixtures(method, route, body) {
   const [path, search = ''] = route.split('?');
   const params = new URLSearchParams(search);
 
   if (method === 'GET' && path === '/system/status') {
-    return { version: '4.0.0.0', startTime: '2026-12-19T18:49:45Z', uptimeSeconds: 93780, runtime: '.NET 10.0.6' };
+    return { version: '4.0.0.0', startTime: '2026-12-19T18:49:45Z', uptimeSeconds: 93780, runtime: '.NET 10.0.6', appData: '/config/.config/XG/' };
   }
   // what XG's checks find in the servers and channels above
   if (method === 'GET' && path === '/health') {
@@ -425,6 +446,18 @@ export function fixtures(method, route, body) {
     const values = { completed: (j) => j.completed, name: (j) => j.name, size: (j) => j.size };
     const jobs = history.filter((j) => filter.value === 'all' || j.status === filter.value);
     return paged(sortBy(jobs, values[sortKey.value], sortDirection.value === 'descending'), params, sortKey.value, sortDirection.value);
+  }
+  // System → Log Files: the current file, a rolled one, the debug file
+  if (method === 'GET' && path === '/log/file') {
+    return logFiles.map(({ text, ...file }) => ({ ...file, size: text.length }));
+  }
+  if (method === 'GET' && path.startsWith('/log/file/')) {
+    const file = logFiles.find((f) => f.filename === decodeURIComponent(path.slice('/log/file/'.length)));
+    return file ? { text: file.text } : { status: 404, message: 'no such log file' };
+  }
+  if (method === 'DELETE' && path === '/log/file') {
+    logFiles.splice(0, logFiles.length);
+    return { status: 204 };
   }
   if (method === 'GET' && path === '/notifications') {
     const sortDirection = choice(params, 'sortDirection', 'descending', ['ascending', 'descending']);

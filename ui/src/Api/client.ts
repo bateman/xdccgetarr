@@ -61,6 +61,20 @@ export async function api<T>(
   return (await response.json()) as T;
 }
 
+// A file of the API as it is (a log file): the same header and cookie as api()
+export async function apiBlob(path: string): Promise<Blob> {
+  const response = await fetch(API_ROOT + path, {
+    headers: { 'X-Requested-With': 'XDCCGetarr' },
+    credentials: 'same-origin',
+  });
+
+  if (!response.ok) {
+    throw new ApiError(response.status, response.statusText);
+  }
+
+  return response.blob();
+}
+
 export function query(params: Record<string, string | number | boolean | undefined>) {
   const search = new URLSearchParams();
 

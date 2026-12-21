@@ -357,12 +357,15 @@ namespace XG.Plugin.Irc
 			{
 				string commandForLog = aEventArgs.Value2;
 
-if (!String.IsNullOrEmpty(commandForLog) &&
-    (commandForLog.StartsWith("NickServ ", StringComparison.OrdinalIgnoreCase) ||
-     commandForLog.StartsWith("PRIVMSG NickServ :IDENTIFY ", StringComparison.OrdinalIgnoreCase)))
-{
-        commandForLog = "NickServ [credentials redacted]";
-}
+				// the services may have another name than NickServ: any line with the password
+				string password = Settings.Default.IrcPasswort;
+				if (!String.IsNullOrEmpty(commandForLog) &&
+					(commandForLog.StartsWith("NickServ ", StringComparison.OrdinalIgnoreCase) ||
+					commandForLog.StartsWith("PRIVMSG NickServ :IDENTIFY ", StringComparison.OrdinalIgnoreCase) ||
+					(!String.IsNullOrEmpty(password) && commandForLog.Contains(password, StringComparison.Ordinal))))
+				{
+					commandForLog = "NickServ [credentials redacted]";
+				}
 
 				_log.Info("WriteLine(" + commandForLog + ")");
 				_client.WriteLine(aEventArgs.Value2);

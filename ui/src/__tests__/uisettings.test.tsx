@@ -6,11 +6,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient, ROUTES } from 'App/App';
 import { DEFAULT_UI_SETTINGS, uiSettingsOf } from 'Settings/UI/uiSettings';
 import { UI_SETTINGS_KEY } from 'Settings/UI/UiSettingsProvider';
+import { getTimeZone, setTimeZone } from 'Utilities/Date/dateParts';
 
 const ui = {
   shortDateFormat: 'MMM D YYYY',
   longDateFormat: 'dddd, MMMM D YYYY',
   timeFormat: 'HH:mm',
+  timeZone: '',
   showRelativeDates: true,
   theme: 'auto',
   headerColor: 'fullColor',
@@ -21,13 +23,14 @@ describe('Settings › UI', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     window.localStorage.clear();
+    setTimeZone('');
     const root = document.documentElement;
     delete root.dataset.theme;
     delete root.dataset.colorImpaired;
     delete root.dataset.headerColor;
   });
 
-  function mockApi(initial: Record<string, unknown> = {}) {
+  function mockApi(initial: Record<string, unknown> = {}, logFileTime = new Date(2020, 1, 3, 17, 30).toISOString()) {
     let config: Record<string, unknown> = { logLevel: 'info', ...ui, ...initial };
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       const path = new URL(url, 'http://localhost').pathname.replace('/api/v1', '');
@@ -42,7 +45,7 @@ describe('Settings › UI', () => {
       }
       if (path === '/log/file') {
         return json([
-          { filename: 'xg.txt', lastWriteTime: new Date(2020, 1, 3, 17, 30).toISOString(), size: 120 },
+          { filename: 'xg.txt', lastWriteTime: logFileTime, size: 120 },
         ]);
       }
       if (path === '/system/task') {
@@ -113,17 +116,25 @@ describe('Settings › UI', () => {
     expect(screen.queryByText('Calendar')).toBeNull();
     expect(screen.queryByText('First Day of Week')).toBeNull();
     expect(screen.queryByText('UI Language')).toBeNull();
-    expect(screen.queryByText('Time Zone')).toBeNull();
 
     // Sonarr's sample day, March 25 2014
     expect(options('Short Date Format')).toEqual(['Mar 25 2014', '25 Mar 2014', '03/25/2014', '03/25/2014', '25/03/2014', '2014-03-25']);
     expect(options('Long Date Format')).toEqual(['Tuesday, March 25 2014', 'Tuesday, 25 March 2014']);
     expect(options('Time Format')).toEqual(['5pm/5:30pm', '17:00/17:30']);
+    // Sonarr's zones, after System default, below Time Format
+    const zones = options('Time Zone');
+    expect(zones.slice(0, 3)).toEqual(['System default', 'UTC', 'Africa/Abidjan']);
+    expect(zones).toContain('America/New_York (Eastern)');
+    expect(zones).toContain('Europe/Rome');
+    expect(zones).toHaveLength(133);
+    const labels = Array.from(document.querySelectorAll('label')).map((label) => label.textContent);
+    expect(labels.indexOf('Time Zone')).toBe(labels.indexOf('Time Format') + 1);
     expect(options('Theme')).toEqual(['Auto', 'Light', 'Dark']);
     expect(options('Header Color')).toEqual(['Full Color', 'Gradient']);
 
     expect(select('Short Date Format').value).toBe('MMM D YYYY');
     expect(select('Time Format').value).toBe('HH:mm');
+    expect(select('Time Zone').value).toBe('');
     expect(select('Theme').value).toBe('auto');
     expect((screen.getByLabelText('Show Relative Dates') as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText('Enable Color-Impaired Mode') as HTMLInputElement).checked).toBe(false);
@@ -171,6 +182,31 @@ describe('Settings › UI', () => {
     renderAt('/system/logs/files');
     const cell = await screen.findByText('2020-02-03');
     expect(cell.getAttribute('title')).toBe('Monday, 3 February 2020 5:30pm');
+  });
+
+  it('dates on every page are in the saved time zone', async () => {
+    mockApi({ shortDateFormat: 'YYYY-MM-DD', longDateFormat: 'dddd, D MMMM YYYY', timeZone: 'Asia/Tokyo' }, '2020-02-03T17:30:00Z');
+    renderAt('/system/logs/files');
+    // 17:30 UTC is 02:30 of the next day in Tokyo
+    const cell = await screen.findByText('2020-02-04');
+    expect(cell.getAttribute('title')).toBe('Tuesday, 4 February 2020 02:30');
+    expect(getTimeZone()).toBe('Asia/Tokyo');
+  });
+
+  it('saves the time zone, and System default as empty', async () => {
+    const fetchMock = mockApi();
+    renderAt('/settings/ui');
+    await screen.findByLabelText('Time Zone');
+    fireEvent.change(select('Time Zone'), { target: { value: 'Europe/Rome' } });
+    fireEvent.click(save());
+    await vi.waitFor(() => expect(puts(fetchMock)).toEqual([{ timeZone: 'Europe/Rome' }]));
+    await vi.waitFor(() => expect(getTimeZone()).toBe('Europe/Rome'));
+    await vi.waitFor(() => expect(save().textContent).toBe('No Changes'));
+
+    fireEvent.change(select('Time Zone'), { target: { value: '' } });
+    fireEvent.click(save());
+    await vi.waitFor(() => expect(puts(fetchMock)).toEqual([{ timeZone: 'Europe/Rome' }, { timeZone: '' }]));
+    await vi.waitFor(() => expect(getTimeZone()).toBe(''));
   });
 
   it('the dates of System › Tasks follow them too', async () => {
@@ -251,6 +287,8 @@ describe('Settings › UI', () => {
 
   it('takes a choice of the page only, the default else', () => {
     expect(uiSettingsOf(null)).toEqual(DEFAULT_UI_SETTINGS);
+    expect(uiSettingsOf({ timeZone: 'Mars/Olympus' }).timeZone).toBe('');
+    expect(uiSettingsOf({ timeZone: 'Europe/Rome' }).timeZone).toBe('Europe/Rome');
     expect(uiSettingsOf({ theme: 'blue', timeFormat: 'h(:mm)a', showRelativeDates: 'no', shortDateFormat: 'DD/MM/YYYY' })).toEqual({
       ...DEFAULT_UI_SETTINGS,
       timeFormat: 'h(:mm)a',

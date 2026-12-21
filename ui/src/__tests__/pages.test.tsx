@@ -945,7 +945,7 @@ const config = {
   ircNick: 'xg-example', ircPasswordSet: true, ircRegisterEmail: '',
   maxDownloadSpeedInKB: 0, readyPath: '/downloads/', tempPath: '/config/temp/',
   useWebserver: true, webserverPort: 5556, maxDownloads: 3,
-  bindAddress: '*', urlBase: '', instanceName: 'XDCCGetarr', logLevel: 'info', logSizeLimit: 1,
+  bindAddress: '*', urlBase: '', instanceName: 'XDCCGetarr', applicationUrl: '', logLevel: 'info', logSizeLimit: 1,
   authenticationMethod: 'forms', authenticationRequired: 'enabled', certificateValidation: 'enabled',
   trustedNetworks: ['172.18.0.0/16'],
   allowedHosts: [] as string[], fromEnvironment: [] as string[],
@@ -1323,6 +1323,26 @@ describe('GeneralSettingsPage', () => {
     fireEvent.click(save());
     await vi.waitFor(() =>
       expect(bodies(fetchMock, '/config', 'PUT')).toEqual([{ bindAddress: '192.168.1.5', urlBase: '/xg', instanceName: 'Den' }])
+    );
+  });
+
+  it('shows the Application URL with the advanced settings and saves it, in effect at once', async () => {
+    const fetchMock = mockApi(configApi);
+    renderAt('/settings/general');
+    await screen.findByLabelText('Nick');
+    expect(screen.queryByLabelText('Application URL')).toBeNull();
+    fireEvent.click(screen.getByTitle('Hidden, click to show'));
+    const url = screen.getByLabelText('Application URL') as HTMLInputElement;
+    expect(url.value).toBe('');
+    expect(screen.getByText("This application's external URL including http(s)://, port and URL base")).toBeTruthy();
+    // no restart: Connect reads it when it sends
+    const row = url.closest('.row') as HTMLElement;
+    expect(within(row).getByText('Application URL')).toBeTruthy();
+    expect(within(row).queryByText('Requires restart to take effect')).toBeNull();
+    fireEvent.change(url, { target: { value: 'https://xg.example.com/xg' } });
+    fireEvent.click(save());
+    await vi.waitFor(() =>
+      expect(bodies(fetchMock, '/config', 'PUT')).toEqual([{ applicationUrl: 'https://xg.example.com/xg' }])
     );
   });
 

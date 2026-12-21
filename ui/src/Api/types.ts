@@ -232,6 +232,8 @@ export interface XgConfig {
   bindAddress: string;
   urlBase: string;
   instanceName: string;
+  // in effect at once: empty, or XG's external URL, which Connect links to
+  applicationUrl: string;
   // Backups: relative to XG's data folder or absolute; days
   backupFolder: string;
   backupInterval: number;
@@ -252,6 +254,8 @@ export interface XgConfig {
   shortDateFormat: string;
   longDateFormat: string;
   timeFormat: string;
+  // an IANA zone of Sonarr's list (Utilities/Date/timeZones.json), '' for the browser's
+  timeZone: string;
   showRelativeDates: boolean;
   theme: 'auto' | 'light' | 'dark';
   headerColor: 'fullColor' | 'gradient';

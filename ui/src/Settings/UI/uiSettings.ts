@@ -1,18 +1,22 @@
 // Based on Sonarr's Settings/UI/UISettings.tsx and useUiSettings.ts (GPL-3.0-or-later),
-// modified for XDCCGetarr on 2026-12-21: the fields XG has (no calendar, time zone or
-// language), saved in xg.config through GET/PUT /config; the values reach the pages
-// through a context (UiSettingsProvider) instead of a query per component.
+// modified for XDCCGetarr on 2026-12-21: the fields XG has (no calendar or language),
+// saved in xg.config through GET/PUT /config; the values reach the pages through a
+// context (UiSettingsProvider) instead of a query per component. Sonarr's time zones are
+// in timeZones.json, which XG checks a PUT against too.
 import { createContext, useContext } from 'react';
 import { XgConfig } from 'Api/types';
 import { SelectInputOption } from 'Components/Form/SelectInput';
 import { DEFAULT_DATE_FORMATS, DateFormats } from 'Utilities/Date/dateFormats';
 import { formatDate } from 'Utilities/Date/dateParts';
+import timeZones from 'Utilities/Date/timeZones.json';
 import translate from 'Utilities/String/translate';
 
 export type Theme = 'auto' | 'light' | 'dark';
 export type HeaderColor = 'fullColor' | 'gradient';
 
 export interface UiSettings extends DateFormats {
+  // an IANA zone of timeZoneOptions, '' for the browser's
+  timeZone: string;
   theme: Theme;
   headerColor: HeaderColor;
   enableColorImpairedMode: boolean;
@@ -22,6 +26,7 @@ export const UI_SETTINGS_FIELDS = [
   'shortDateFormat',
   'longDateFormat',
   'timeFormat',
+  'timeZone',
   'showRelativeDates',
   'theme',
   'headerColor',
@@ -30,17 +35,18 @@ export const UI_SETTINGS_FIELDS = [
 
 export const DEFAULT_UI_SETTINGS: UiSettings = {
   ...DEFAULT_DATE_FORMATS,
+  timeZone: '',
   theme: 'auto',
   headerColor: 'fullColor',
   enableColorImpairedMode: false,
 };
 
-// Sonarr's sample day for its format choices
-const sample = new Date(2014, 2, 25);
+// Sonarr's sample day for its format choices, the same day in every zone
+const sample = Date.UTC(2014, 2, 25);
 
 const createDateFormatOption = (format: string): SelectInputOption => ({
   key: format,
-  value: formatDate(sample, format),
+  value: formatDate(sample, format, 'UTC'),
 });
 
 export const shortDateFormatOptions: SelectInputOption[] = [
@@ -61,6 +67,8 @@ export const timeFormatOptions: SelectInputOption[] = [
   { key: 'HH:mm', value: '17:00/17:30' },
 ];
 
+export const timeZoneOptions: SelectInputOption[] = [{ key: '', value: translate('SystemDefault') }, ...timeZones];
+
 // Must stay in sync with the theme selectors in Styles/Themes/themes.css.
 export const themeOptions: SelectInputOption[] = ['auto', 'light', 'dark'].map((theme) => ({
   key: theme,
@@ -76,6 +84,7 @@ const CHOICES: Record<string, SelectInputOption[]> = {
   shortDateFormat: shortDateFormatOptions,
   longDateFormat: longDateFormatOptions,
   timeFormat: timeFormatOptions,
+  timeZone: timeZoneOptions,
   theme: themeOptions,
   headerColor: headerColorOptions,
 };

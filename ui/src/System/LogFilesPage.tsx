@@ -7,6 +7,7 @@ import { useClearLogFiles, useLogFiles, useSystemStatus } from 'Api/hooks';
 import { LogFile } from 'Api/types';
 import Alert from 'Components/Alert';
 import Link from 'Components/Link/Link';
+import linkStyles from 'Components/Link/Link.module.css';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
@@ -139,7 +140,9 @@ function LogFilesPage() {
                     </TableRowCell>
                     <RelativeDateCell date={file.lastWriteTime} />
                     <TableRowCell className={styles.download}>
-                      <Link onPress={() => downloadFile(file)}>Download</Link>
+                      <Link className={linkStyles.to} onPress={() => downloadFile(file)}>
+                        Download
+                      </Link>
                     </TableRowCell>
                   </TableRow>
                 ))}

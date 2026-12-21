@@ -9,6 +9,7 @@ import Alert from 'Components/Alert';
 import Icon from 'Components/Icon';
 import IconButton from 'Components/Link/IconButton';
 import Link from 'Components/Link/Link';
+import linkStyles from 'Components/Link/Link.module.css';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import ConfirmModal from 'Components/Modal/ConfirmModal';
 import PageContent from 'Components/Page/PageContent';
@@ -64,7 +65,10 @@ function BackupRow({ backup }: { backup: Backup }) {
       </TableRowCell>
 
       <TableRowCell>
-        <Link onPress={() => setIsDownloadModalOpen(true)}>{name}</Link>
+        {/* link-coloured as Sonarr's <Link to>; it opens the password prompt first */}
+        <Link className={linkStyles.to} onPress={() => setIsDownloadModalOpen(true)}>
+          {name}
+        </Link>
       </TableRowCell>
 
       <TableRowCell>{formatBytes(size)}</TableRowCell>

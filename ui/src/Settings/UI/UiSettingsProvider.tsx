@@ -4,6 +4,7 @@
 // page goes by (it can not read the config yet).
 import React, { ReactNode, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useConfig } from 'Api/hooks';
+import { setTimeZone } from 'Utilities/Date/dateParts';
 import { Theme, UiSettings, UiSettingsContext, uiSettingsOf } from './uiSettings';
 
 // index.html reads it too
@@ -62,6 +63,10 @@ function UiSettingsProvider({ enabled, children }: UiSettingsProviderProps) {
   const [saved] = useState(readSaved);
   const settings = useMemo(() => (data ? uiSettingsOf(data) : saved), [data, saved]);
   const theme = useResolvedTheme(settings.theme);
+
+  // before the pages render, which format every date in it (Sonarr's moment.tz.setDefault);
+  // a new zone is a new settings value, which renders them again
+  setTimeZone(settings.timeZone);
 
   useEffect(() => {
     if (data) {

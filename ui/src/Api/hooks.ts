@@ -8,6 +8,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { api, apiBlob, apiUpload, query } from './client';
+import { useUiSettings } from 'Settings/UI/uiSettings';
 import { rangeBounds, StatsRange } from 'System/Stats/statsData';
 import {
   ApiKey,
@@ -94,8 +95,11 @@ export function useDiskSpace() {
 // The samples of a range up to now, with the bounds they were asked for; a new one
 // comes every 5 minutes
 export function useStats(range: StatsRange) {
+  // the days of week and month start at the zone's midnight: asked again in a new one
+  const { timeZone } = useUiSettings();
+
   return useQuery({
-    queryKey: ['stats', range],
+    queryKey: ['stats', range, timeZone],
     queryFn: async () => {
       const bounds = rangeBounds(range, Date.now());
       const search = query({ from: Math.floor(bounds.from / 1000), to: Math.floor(bounds.to / 1000) });

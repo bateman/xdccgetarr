@@ -252,6 +252,8 @@ export interface XgConfig {
   shortDateFormat: string;
   longDateFormat: string;
   timeFormat: string;
+  // an IANA zone of Sonarr's list (Utilities/Date/timeZones.json), '' for the browser's
+  timeZone: string;
   showRelativeDates: boolean;
   theme: 'auto' | 'light' | 'dark';
   headerColor: 'fullColor' | 'gradient';

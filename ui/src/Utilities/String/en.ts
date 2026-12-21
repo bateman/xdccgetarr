@@ -26,6 +26,8 @@ const strings: Record<string, string> = {
   "BindAddress": "Bind Address",
   "BindAddressHelpText": "Valid IP address, localhost or '*' for all interfaces",
   "Cancel": "Cancel",
+  "CertificateValidation": "Certificate Validation",
+  "CertificateValidationHelpText": "Change how strict certificate validation is for HTTPS and IRC over TLS. Do not change unless you understand the risks.",
   "Close": "Close",
   "CopiedToClipboard": "Copied to clipboard",
   "CopyToClipboard": "Copy to Clipboard",

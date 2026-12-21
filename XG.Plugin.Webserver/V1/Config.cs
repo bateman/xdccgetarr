@@ -69,6 +69,9 @@ namespace XG.Plugin.Webserver.V1
 		/// <summary>the hosts XG answers under; empty or *: any host. In effect at once, as the security settings</summary>
 		public IEnumerable<string> AllowedHosts { get; set; }
 
+		/// <summary>how strict the certificates of xdcc.eu, IRC on TLS, the IP lookup and the webhooks are checked; for the next connection</summary>
+		public CertificateValidationType CertificateValidation { get; set; }
+
 		// Logging: in effect at once
 		/// <summary>info, debug or trace: the level the log files are written at</summary>
 		public string LogLevel { get; set; }
@@ -109,6 +112,7 @@ namespace XG.Plugin.Webserver.V1
 			resource.AuthenticationRequired = aPolicy.Required;
 			resource.TrustedNetworks = aPolicy.TrustedNetworks.Select(n => n.ToString()).ToList();
 			resource.AllowedHosts = aPolicy.AllowedHosts.ToList();
+			resource.CertificateValidation = XG.Business.Helper.CertificateValidation.Mode;
 			var fields = (aEnvironment ?? SecurityEnvironment.None).Fields.ToList();
 			if (FileLogging.EnvironmentLevel != null)
 			{
@@ -218,6 +222,7 @@ namespace XG.Plugin.Webserver.V1
 		public AuthenticationRequired? AuthenticationRequired { get; private set; }
 		public List<IpNetwork> TrustedNetworks { get; private set; }
 		public List<string> AllowedHosts { get; private set; }
+		public CertificateValidationType? CertificateValidation { get; private set; }
 
 		/// <summary>a change of the security settings that needs a confirmation (SecurityChange) is saved with it only</summary>
 		public bool Confirm { get; private set; }
@@ -312,6 +317,19 @@ namespace XG.Plugin.Webserver.V1
 				else
 				{
 					aErrors.Add("authenticationRequired must be one of " + string.Join(", ", SecuritySettings.ApiNames<AuthenticationRequired>()));
+				}
+			}
+			text = reader.String("certificateValidation", 64);
+			if (text != null)
+			{
+				CertificateValidationType mode;
+				if (XG.Business.Helper.CertificateValidation.TryParse(text, out mode))
+				{
+					update.CertificateValidation = mode;
+				}
+				else
+				{
+					aErrors.Add("certificateValidation must be one of " + string.Join(", ", SecuritySettings.ApiNames<CertificateValidationType>()));
 				}
 			}
 			update.TrustedNetworks = Networks(reader, "trustedNetworks", aErrors);
@@ -446,6 +464,7 @@ namespace XG.Plugin.Webserver.V1
 			if (Theme != null) aSettings.Theme = Theme;
 			if (HeaderColor != null) aSettings.HeaderColor = HeaderColor;
 			if (EnableColorImpairedMode.HasValue) aSettings.EnableColorImpairedMode = EnableColorImpairedMode.Value;
+			if (CertificateValidation.HasValue) aSettings.CertificateValidation = CertificateValidation.Value.ToString();
 		}
 
 		static readonly ILog Log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);

@@ -220,7 +220,13 @@ namespace Meebey.SmartIrc4net
             get {
                 TcpClient client = _TcpClient;
                 try {
-                    return client != null && client.Client != null && client.Client.RemoteEndPoint != null ? client.Client.RemoteEndPoint.ToString() : "";
+                    IPEndPoint endPoint = client != null && client.Client != null ? client.Client.RemoteEndPoint as IPEndPoint : null;
+                    if (endPoint == null) {
+                        return "";
+                    }
+                    // a dual-mode socket names an IPv4 server as ::ffff:a.b.c.d
+                    IPAddress address = endPoint.Address.IsIPv4MappedToIPv6 ? endPoint.Address.MapToIPv4() : endPoint.Address;
+                    return new IPEndPoint(address, endPoint.Port).ToString();
                 } catch (ObjectDisposedException) {
                     return "";
                 }

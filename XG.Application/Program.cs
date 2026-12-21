@@ -113,8 +113,6 @@ namespace XG.Application
 
 			ConfigureLog();
 
-			LogRestore(restored);
-
 			// the files of System → Log Files beside log4net's own appenders, without the secrets
 			LogSecrets.Set("nickserv", new[] { Settings.Default.IrcPasswort });
 			Settings.Default.PropertyChanged += (sender, e) =>
@@ -142,6 +140,9 @@ namespace XG.Application
 			{
 				LogManager.GetLogger(typeof(Programm)).Error("Main() " + levelError);
 			}
+
+			// after the log files are open: what the restore did belongs in System › Log Files too
+			LogRestore(restored);
 
 			// Don't allow running as root on Linux or Mac
 			if ((OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()) && geteuid() == 0)

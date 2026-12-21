@@ -3,7 +3,7 @@
 // tiles. Times are milliseconds; days are local days.
 import { filesize } from 'filesize';
 import { Stats, StatsSample } from 'Api/types';
-import { DEFAULT_DATE_FORMATS, DateFormats } from 'Utilities/Date/dateFormats';
+import { DateFormats } from 'Utilities/Date/dateFormats';
 import { formatDate, formatShortWeekday } from 'Utilities/Date/dateParts';
 import formatDateTime from 'Utilities/Date/formatDateTime';
 import formatTime from 'Utilities/Date/formatTime';
@@ -298,7 +298,7 @@ export function timeTicks(bounds: Bounds): number[] {
 }
 
 // The time in the UI settings' format, whole hours as Sonarr's calendar has them ("5pm", "17:00")
-export function formatTick(bounds: Bounds, value: number, formats: DateFormats = DEFAULT_DATE_FORMATS) {
+export function formatTick(bounds: Bounds, value: number, formats: DateFormats) {
   const date = new Date(value);
 
   if (bounds.range === 'day') {
@@ -311,14 +311,14 @@ export function formatTick(bounds: Bounds, value: number, formats: DateFormats =
 }
 
 // The time of a point in a tooltip: the short date too, unless the range is the last day
-export function formatMoment(bounds: Bounds, value: number, formats: DateFormats = DEFAULT_DATE_FORMATS) {
+export function formatMoment(bounds: Bounds, value: number, formats: DateFormats) {
   return bounds.range === 'day'
     ? formatTime(value, formats.timeFormat, { includeMinuteZero: true })
     : formatDateTime(value, formats.shortDateFormat, formats.timeFormat);
 }
 
 // The day of a bar: its weekday and short date ("Mon, Dec 21 2026")
-export function formatDay(value: number, formats: DateFormats = DEFAULT_DATE_FORMATS) {
+export function formatDay(value: number, formats: DateFormats) {
   const date = new Date(value);
 
   return `${formatShortWeekday(date)}, ${formatDate(date, formats.shortDateFormat)}`;

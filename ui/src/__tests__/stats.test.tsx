@@ -18,6 +18,7 @@ import {
   summarize,
 } from 'System/Stats/statsData';
 import { gapLabel } from 'System/Stats/chartOptions';
+import { DEFAULT_DATE_FORMATS } from 'Utilities/Date/dateFormats';
 import { gapAt } from 'System/Stats/gapsPlugin';
 
 // jsdom has no canvas: a chart is its data, to read what it would draw
@@ -83,7 +84,7 @@ describe('statsData', () => {
     expect(gapAt(ranges, T0 + 30 * MINUTE)).toEqual(ranges[1]);
     expect(gapAt(ranges, T0 + 15 * MINUTE)).toBeUndefined();
     const bounds = rangeBounds('week', T0 + DAY);
-    expect(gapLabel(bounds, ranges[1])).toMatch(/^XG off: Dec 20 2026 .+ – Dec 20 2026 .+$/);
+    expect(gapLabel(bounds, ranges[1], DEFAULT_DATE_FORMATS)).toMatch(/^XG off: Dec 20 2026 .+ – Dec 20 2026 .+$/);
   });
 
   it('writes the times and days in the formats of Settings › UI', () => {
@@ -94,14 +95,14 @@ describe('statsData', () => {
     const week = rangeBounds('week', afternoon + DAY);
     // the axis: whole hours as Sonarr's calendar ("3pm"), or on 24 hours by default
     expect(formatTick(day, afternoon, formats)).toBe('3pm');
-    expect(formatTick(day, afternoon)).toBe('15:00');
+    expect(formatTick(day, afternoon, DEFAULT_DATE_FORMATS)).toBe('15:00');
     // a tooltip: the time of the last day, the short date and the time of a week or month
     expect(formatMoment(day, afternoon + 5 * MINUTE, formats)).toBe('3:05pm');
     expect(formatMoment(day, afternoon, formats)).toBe('3:00pm');
     expect(formatMoment(week, afternoon, formats)).toBe('2026-12-20 3:00pm');
-    expect(formatMoment(week, afternoon)).toBe('Dec 20 2026 15:00');
+    expect(formatMoment(week, afternoon, DEFAULT_DATE_FORMATS)).toBe('Dec 20 2026 15:00');
     expect(formatDay(afternoon, formats)).toBe('Sun, 2026-12-20');
-    expect(formatDay(afternoon)).toBe('Sun, Dec 20 2026');
+    expect(formatDay(afternoon, DEFAULT_DATE_FORMATS)).toBe('Sun, Dec 20 2026');
     expect(gapLabel(week, [afternoon, afternoon + HOUR], formats)).toBe('XG off: 2026-12-20 3:00pm – 2026-12-20 4:00pm');
   });
 

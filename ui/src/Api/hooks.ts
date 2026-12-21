@@ -373,21 +373,13 @@ export function useClearNotifications() {
   });
 }
 
-export function useConfig() {
+// options: Settings › UI on every page reads it once (staleTime Infinity), kept current by
+// the saves and the settings pages, and not before the login (enabled)
+export function useConfig(options: { staleTime?: number; enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ['config'],
     queryFn: () => api<XgConfig>('GET', '/config'),
-  });
-}
-
-// The config for Settings › UI on every page: read once, then kept current by the saves
-// (the settings pages read it again); none before the login
-export function useUiConfig(enabled: boolean) {
-  return useQuery({
-    queryKey: ['config'],
-    queryFn: () => api<XgConfig>('GET', '/config'),
-    staleTime: Infinity,
-    enabled,
+    ...options,
   });
 }
 

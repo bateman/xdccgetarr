@@ -2,8 +2,8 @@
 // modified for XDCCGetarr on 2026-12-21: the UI settings of GET /config for every page,
 // and a copy in this browser, which index.html paints the first frame with and the login
 // page goes by (it can not read the config yet).
-import React, { ReactNode, useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { useUiConfig } from 'Api/hooks';
+import React, { ReactNode, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useConfig } from 'Api/hooks';
 import { Theme, UiSettings, UiSettingsContext, uiSettingsOf } from './uiSettings';
 
 // index.html reads it too
@@ -27,27 +27,22 @@ function save(settings: UiSettings) {
   }
 }
 
-const systemIsDark = () => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+const DARK = '(prefers-color-scheme: dark)';
 
-// light or dark: Auto follows the system, also when it changes while the page is open
+const systemIsDark = () => window.matchMedia?.(DARK).matches ?? false;
+
+function subscribeToSystem(onChange: () => void) {
+  const query = window.matchMedia?.(DARK);
+
+  query?.addEventListener('change', onChange);
+
+  return () => query?.removeEventListener('change', onChange);
+}
+
+// light or dark: Auto follows the system, also when it changes while the page is open,
+// and is right from the first render after a switch to it
 function useResolvedTheme(theme: Theme) {
-  const [isSystemDark, setIsSystemDark] = useState(systemIsDark);
-
-  useEffect(() => {
-    if (theme !== 'auto') {
-      return;
-    }
-
-    const query = window.matchMedia?.('(prefers-color-scheme: dark)');
-    const apply = () => setIsSystemDark(systemIsDark());
-
-    apply();
-    query?.addEventListener('change', apply);
-
-    return () => {
-      query?.removeEventListener('change', apply);
-    };
-  }, [theme]);
+  const isSystemDark = useSyncExternalStore(subscribeToSystem, systemIsDark);
 
   if (theme === 'auto') {
     return isSystemDark ? 'dark' : 'light';
@@ -63,7 +58,7 @@ interface UiSettingsProviderProps {
 }
 
 function UiSettingsProvider({ enabled, children }: UiSettingsProviderProps) {
-  const { data } = useUiConfig(enabled);
+  const { data } = useConfig({ staleTime: Infinity, enabled });
   const [saved] = useState(readSaved);
   const settings = useMemo(() => (data ? uiSettingsOf(data) : saved), [data, saved]);
   const theme = useResolvedTheme(settings.theme);

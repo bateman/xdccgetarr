@@ -3,11 +3,11 @@
 import { Plugin, Scale } from 'chart.js';
 import { useMemo, useRef } from 'react';
 import gapsPlugin, { Gaps, Range } from './gapsPlugin';
-import { DEFAULT_DATE_FORMATS, DateFormats } from 'Utilities/Date/dateFormats';
+import { DateFormats } from 'Utilities/Date/dateFormats';
 import { Bounds, formatMoment, formatTick, timeTicks } from './statsData';
 import { ChartColors } from './useChartColors';
 
-export function timeScale(bounds: Bounds, colors: ChartColors, formats: DateFormats = DEFAULT_DATE_FORMATS) {
+export function timeScale(bounds: Bounds, colors: ChartColors, formats: DateFormats) {
   const ticks = timeTicks(bounds);
 
   return {
@@ -50,7 +50,7 @@ export const baseOptions = {
   animation: false as const,
 };
 
-export function gapLabel(bounds: Bounds, [start, end]: Range, formats: DateFormats = DEFAULT_DATE_FORMATS) {
+export function gapLabel(bounds: Bounds, [start, end]: Range, formats: DateFormats) {
   return `XG off: ${formatMoment(bounds, start, formats)} – ${formatMoment(bounds, end, formats)}`;
 }
 
@@ -59,7 +59,7 @@ export function useGapsPlugin(
   ranges: Range[],
   color: string,
   bounds: Bounds,
-  formats: DateFormats = DEFAULT_DATE_FORMATS
+  formats: DateFormats
 ): Plugin[] {
   const label = (range: Range) => gapLabel(bounds, range, formats);
   const gaps = useRef<Gaps>({ ranges, color, label });

@@ -12,23 +12,18 @@ const TOKENS: Record<string, (date: Date) => string> = {
   MMMM: (date) => longMonth.format(date),
   MMM: (date) => month.format(date),
   MM: (date) => pad(date.getMonth() + 1),
-  M: (date) => String(date.getMonth() + 1),
   dddd: (date) => weekday.format(date),
-  ddd: (date) => shortWeekday.format(date),
   DD: (date) => pad(date.getDate()),
   D: (date) => String(date.getDate()),
   HH: (date) => pad(date.getHours()),
-  H: (date) => String(date.getHours()),
-  hh: (date) => pad(date.getHours() % 12 || 12),
   h: (date) => String(date.getHours() % 12 || 12),
   mm: (date) => pad(date.getMinutes()),
   ss: (date) => pad(date.getSeconds()),
   a: (date) => (date.getHours() < 12 ? 'am' : 'pm'),
-  A: (date) => (date.getHours() < 12 ? 'AM' : 'PM'),
 };
 
-// the longest token first: MMMM before MMM, MM and M
-const TOKEN = /YYYY|MMMM|MMM|MM|M|dddd|ddd|DD|D|HH|H|hh|h|mm|ss|a|A/g;
+// the tokens of the formats of Settings › UI only, the longest first: MMMM before MMM and MM
+const TOKEN = /YYYY|MMMM|MMM|MM|dddd|DD|D|HH|h|mm|ss|a/g;
 
 // The date in a moment format ("dddd, MMMM D YYYY": "Tuesday, March 25 2014"); other characters stay
 export function formatDate(date: Date, format: string) {

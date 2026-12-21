@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import React from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -146,6 +146,59 @@ describe('Settings › UI', () => {
     renderAt('/settings/ui');
     expect(document.documentElement.dataset.theme).toBe('dark');
     await vi.waitFor(() => expect(document.documentElement.dataset.theme).toBe('light'));
+  });
+
+  it('asks nothing of /config before the login, and paints the copy of this browser', async () => {
+    window.localStorage.setItem(UI_SETTINGS_KEY, JSON.stringify({ ...ui, theme: 'dark', enableColorImpairedMode: true }));
+    const fetchMock = mockApi();
+    fetchMock.mockImplementation(async (url: string) =>
+      String(url).endsWith('/auth')
+        ? new Response(JSON.stringify({ loggedIn: false }))
+        : new Response(JSON.stringify({ message: 'not logged in' }), { status: 401 })
+    );
+    renderAt('/settings/ui');
+    expect(await screen.findByLabelText('Password')).toBeTruthy();
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(document.documentElement.dataset.colorImpaired).toBe('');
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/config'))).toBe(false);
+  });
+
+  it("follows the system's theme with Auto, from the first frame after the switch", async () => {
+    let isDark = true;
+    const listeners = new Set<() => void>();
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      media: query,
+      get matches() {
+        return query.includes('dark') && isDark;
+      },
+      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    }));
+    const fetchMock = mockApi({ theme: 'light' });
+    renderAt('/settings/ui');
+    await vi.waitFor(() => expect(document.documentElement.dataset.theme).toBe('light'));
+
+    // the system turns light while Light is chosen, then Auto is saved
+    isDark = false;
+    listeners.forEach((listener) => listener());
+    // every theme painted from here on: never the stale dark one
+    const painted: (string | null)[] = [];
+    const observer = new MutationObserver(() => painted.push(document.documentElement.getAttribute('data-theme')));
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    await screen.findByLabelText('Theme');
+    fireEvent.change(select('Theme'), { target: { value: 'auto' } });
+    fireEvent.click(save());
+    await vi.waitFor(() => expect(puts(fetchMock)).toEqual([{ theme: 'auto' }]));
+    await vi.waitFor(() => expect(save().textContent).toBe('No Changes'));
+    expect(document.documentElement.dataset.theme).toBe('light');
+    await Promise.resolve();
+    observer.disconnect();
+    expect(painted).not.toContain('dark');
+
+    // and dark again, at once
+    isDark = true;
+    act(() => listeners.forEach((listener) => listener()));
+    expect(document.documentElement.dataset.theme).toBe('dark');
   });
 
   it('takes a choice of the page only, the default else', () => {

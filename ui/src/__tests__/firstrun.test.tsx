@@ -23,19 +23,35 @@ interface Call {
 describe('Authentication Required at first start', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  function mockApi({ isDefault = true, environment = [] as string[], confirm = false } = {}) {
+  // a fake XG: the login skipped for this (local) browser until Authentication Required becomes
+  // enabled; then only the cookie that PUT /password sets lets it in
+  function mockApi({ isDefault = true, environment = [] as string[], confirm = false, failConfig = 0, failPassword = 0 } = {}) {
     let passwordIsDefault = isDefault;
     let confirmed = !confirm;
+    let required = 'disabledForLocalAddresses';
+    let cookie = false;
+    let configFailures = failConfig;
+    let passwordFailures = failPassword;
     const calls: Call[] = [];
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       const path = new URL(url, 'http://localhost').pathname.replace('/api/v1', '');
       const method = init?.method ?? 'GET';
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       if (method !== 'GET') calls.push({ method, path, body });
-      if (path === '/auth') return new Response(JSON.stringify({ loggedIn: true, loginRequired: false, passwordIsDefault }));
+      const isIn = cookie || required !== 'enabled';
+      if (path === '/auth') {
+        return new Response(JSON.stringify({ loggedIn: isIn, loginRequired: !isIn, ...(isIn ? { passwordIsDefault } : {}) }));
+      }
+      if (!isIn) return new Response(JSON.stringify({ message: 'not logged in' }), { status: 401 });
       if (path === '/health') return new Response('[]');
-      if (path === '/config' && method === 'GET') return new Response(JSON.stringify({ ...config, fromEnvironment: environment }));
+      if (path === '/config' && method === 'GET') {
+        return new Response(JSON.stringify({ ...config, authenticationRequired: required, fromEnvironment: environment }));
+      }
       if (path === '/config' && method === 'PUT') {
+        if (configFailures > 0) {
+          configFailures--;
+          return new Response(JSON.stringify({ message: 'Can not write xg.config' }), { status: 500 });
+        }
         if (!confirmed && !body.confirm) {
           confirmed = true;
           return new Response(
@@ -43,10 +59,16 @@ describe('Authentication Required at first start', () => {
             { status: 400 }
           );
         }
-        return new Response(JSON.stringify({ ...config, ...body }));
+        required = body.authenticationRequired ?? required;
+        return new Response(JSON.stringify({ ...config, ...body, authenticationRequired: required }));
       }
       if (path === '/password' && method === 'PUT') {
+        if (passwordFailures > 0) {
+          passwordFailures--;
+          return new Response(JSON.stringify({ message: 'Can not write xg.config' }), { status: 500 });
+        }
         passwordIsDefault = false;
+        cookie = true;
         return new Response(null, { status: 204 });
       }
       return new Response(JSON.stringify([]));
@@ -87,15 +109,18 @@ describe('Authentication Required at first start', () => {
     expect(calls).toEqual([]);
 
     fireEvent.change(within(dialog).getByLabelText('Password Confirmation'), { target: { value: 'my own' } });
-    fireEvent.change(within(dialog).getByLabelText('Authentication Required'), { target: { value: 'disabledForLocalAddresses' } });
+    fireEvent.change(within(dialog).getByLabelText('Authentication Required'), { target: { value: 'enabled' } });
     fireEvent.change(within(dialog).getByLabelText('Allowed Hosts'), { target: { value: 'xg, xg.example.com' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // the password first: its cookie keeps this browser in whatever the requirement becomes
     expect(calls).toEqual([
-      { method: 'PUT', path: '/config', body: { authenticationRequired: 'disabledForLocalAddresses', allowedHosts: ['xg', 'xg.example.com'] } },
       { method: 'PUT', path: '/password', body: { currentPassword: 'xgisgreat', newPassword: 'my own' } },
+      { method: 'PUT', path: '/config', body: { authenticationRequired: 'enabled', allowedHosts: ['xg', 'xg.example.com'] } },
     ]);
+    // in with the new password and the new requirement, not on the login page
+    expect(await screen.findByRole('link', { name: 'Status' })).toBeTruthy();
   });
 
   it('asks before a change that needs a confirmation, as the settings page', async () => {
@@ -105,18 +130,58 @@ describe('Authentication Required at first start', () => {
     await within(dialog).findByLabelText('Password Confirmation');
     fireEvent.change(within(dialog).getByLabelText('Password'), { target: { value: 'my own' } });
     fireEvent.change(within(dialog).getByLabelText('Password Confirmation'), { target: { value: 'my own' } });
-    fireEvent.change(within(dialog).getByLabelText('Authentication Required'), { target: { value: 'disabledForLocalAddresses' } });
+    // the login skipped for this local browser; Enabled locks it out but for the new cookie
+    fireEvent.change(within(dialog).getByLabelText('Authentication Required'), { target: { value: 'enabled' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
+    // the password is saved, the window stays for the confirmation
     expect(await within(dialog).findByText(/DNS rebinding/)).toBeTruthy();
-    expect(calls.filter((c) => c.path === '/password')).toEqual([]);
+    expect(screen.getByRole('dialog')).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save Anyway' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(calls.map((c) => [c.path, c.body?.confirm])).toEqual([
+      ['/password', undefined],
       ['/config', undefined],
       ['/config', true],
-      ['/password', undefined],
     ]);
+    // the new cookie keeps it in under Enabled, no login page
+    expect(await screen.findByRole('link', { name: 'Search' })).toBeTruthy();
+    expect(screen.queryByPlaceholderText('Password')).toBeNull();
+  });
+
+  it('retries only the settings once the password is saved', async () => {
+    const calls = mockApi({ failConfig: 1 });
+    renderAt('/');
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByLabelText('Password Confirmation');
+    fireEvent.change(within(dialog).getByLabelText('Password'), { target: { value: 'my own' } });
+    fireEvent.change(within(dialog).getByLabelText('Password Confirmation'), { target: { value: 'my own' } });
+    fireEvent.change(within(dialog).getByLabelText('Allowed Hosts'), { target: { value: 'xg' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(await within(dialog).findByText('Can not write xg.config')).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(calls.map((c) => c.path)).toEqual(['/password', '/config', '/config']);
+  });
+
+  it('stays while the password is not saved, and a retry saves it', async () => {
+    const calls = mockApi({ failPassword: 1 });
+    renderAt('/');
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByLabelText('Password Confirmation');
+    fireEvent.change(within(dialog).getByLabelText('Password'), { target: { value: 'my own' } });
+    fireEvent.change(within(dialog).getByLabelText('Password Confirmation'), { target: { value: 'my own' } });
+    fireEvent.change(within(dialog).getByLabelText('Allowed Hosts'), { target: { value: 'xg' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(await within(dialog).findByText('Can not write xg.config')).toBeTruthy();
+    // nothing else saved, still the default
+    expect(calls.map((c) => c.path)).toEqual(['/password']);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(calls.map((c) => c.path)).toEqual(['/password', '/password', '/config']);
   });
 
   it('keeps what the environment sets read-only', async () => {

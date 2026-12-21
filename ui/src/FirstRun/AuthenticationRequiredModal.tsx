@@ -1,10 +1,11 @@
 // Based on Sonarr's FirstRun/AuthenticationRequiredModal.tsx and
 // AuthenticationRequiredModalContent.tsx (GPL-3.0-or-later), modified for XDCCGetarr on
 // 2026-12-21: XG has no username and no OIDC; it asks while the web password is still the one
-// every XG starts with. The fields are saved as the settings page saves them: Authentication
-// Required and Allowed Hosts by PUT /config (a change that needs a confirmation asks first),
-// then the password by PUT /password with the default as the current one.
-import React, { useState } from 'react';
+// every XG starts with. The password goes first (PUT /password, the default as the current
+// one): its answer is the cookie that keeps this browser in whatever the requirement becomes.
+// Then Authentication Required and Allowed Hosts, as the settings page saves them (a change
+// that needs a confirmation asks first). The window stays until both are saved.
+import React, { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError } from 'Api/client';
 import { useChangePassword, useConfig, useSaveConfig } from 'Api/hooks';
@@ -40,7 +41,7 @@ const hostsOf = (text: string) =>
     .map((host) => host.trim())
     .filter((host) => host !== '');
 
-function AuthenticationRequiredModalContent({ config }: { config: XgConfig }) {
+function AuthenticationRequiredModalContent({ config, onDone }: { config: XgConfig; onDone: () => void }) {
   const queryClient = useQueryClient();
   const saveConfig = useSaveConfig();
   const changePassword = useChangePassword();
@@ -53,6 +54,8 @@ function AuthenticationRequiredModalContent({ config }: { config: XgConfig }) {
   const [confirmChanges, setConfirmChanges] = useState<string[] | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // a retry, or the confirmation round, does not send it again: XG has it already
+  const [passwordSaved, setPasswordSaved] = useState(false);
 
   const isPasswordMissing = password.trim() === '';
   const isMismatch = confirmation !== password;
@@ -65,7 +68,7 @@ function AuthenticationRequiredModalContent({ config }: { config: XgConfig }) {
   };
 
   const handleSavePress = async () => {
-    if (isPasswordMissing || isMismatch || isDefault) {
+    if (!passwordSaved && (isPasswordMissing || isMismatch || isDefault)) {
       setShowErrors(true);
 
       return;
@@ -75,6 +78,11 @@ function AuthenticationRequiredModalContent({ config }: { config: XgConfig }) {
     setError(null);
 
     try {
+      if (!passwordSaved) {
+        await changePassword.mutateAsync({ currentPassword: DEFAULT_PASSWORD, newPassword: password });
+        setPasswordSaved(true);
+      }
+
       const update: ConfigUpdate = {};
 
       if (!fromEnvironment('authenticationRequired') && required !== config.authenticationRequired) {
@@ -103,9 +111,9 @@ function AuthenticationRequiredModalContent({ config }: { config: XgConfig }) {
         }
       }
 
-      await changePassword.mutateAsync({ currentPassword: DEFAULT_PASSWORD, newPassword: password });
-      // the new password's cookie is set: XG no longer reports the default, the modal closes
+      // both saved: XG no longer reports the default, and the window goes
       await queryClient.invalidateQueries();
+      onDone();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -169,7 +177,8 @@ function AuthenticationRequiredModalContent({ config }: { config: XgConfig }) {
             value={password}
             autoComplete="new-password"
             autoFocus={true}
-            hasError={showErrors && (isPasswordMissing || isDefault)}
+            readOnly={passwordSaved}
+            hasError={!passwordSaved && showErrors && (isPasswordMissing || isDefault)}
             onChange={edit(setPassword)}
           />
         </FormRow>
@@ -187,7 +196,8 @@ function AuthenticationRequiredModalContent({ config }: { config: XgConfig }) {
             name="passwordConfirmation"
             value={confirmation}
             autoComplete="new-password"
-            hasError={showErrors && isMismatch}
+            readOnly={passwordSaved}
+            hasError={!passwordSaved && showErrors && isMismatch}
             onChange={edit(setConfirmation)}
           />
         </FormRow>
@@ -235,11 +245,11 @@ interface AuthenticationRequiredModalProps {
 }
 
 // the settings only while it is open: a changed password never asks for them
-function AuthenticationRequiredModalLoader() {
+function AuthenticationRequiredModalLoader({ onDone }: { onDone: () => void }) {
   const { data: config } = useConfig();
 
   return config ? (
-    <AuthenticationRequiredModalContent config={config} />
+    <AuthenticationRequiredModalContent config={config} onDone={onDone} />
   ) : (
     <ModalContent showCloseButton={false} onModalClose={onModalClose}>
       <ModalHeader>{translate('AuthenticationRequired')}</ModalHeader>
@@ -251,9 +261,19 @@ function AuthenticationRequiredModalLoader() {
 }
 
 export default function AuthenticationRequiredModal({ isOpen }: AuthenticationRequiredModalProps) {
+  // once open, it stays until its own save is done: the saved password alone already ends
+  // passwordIsDefault, while the settings may still wait for a confirmation
+  const [isShown, setIsShown] = useState(isOpen);
+
+  useEffect(() => {
+    if (isOpen) {
+      setIsShown(true);
+    }
+  }, [isOpen]);
+
   return (
-    <Modal size={sizes.MEDIUM} isOpen={isOpen} closeOnBackgroundClick={false} onModalClose={onModalClose}>
-      <AuthenticationRequiredModalLoader />
+    <Modal size={sizes.MEDIUM} isOpen={isShown} closeOnBackgroundClick={false} onModalClose={onModalClose}>
+      <AuthenticationRequiredModalLoader onDone={() => setIsShown(false)} />
     </Modal>
   );
 }

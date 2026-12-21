@@ -7,7 +7,22 @@ import { AppRoutes, createQueryClient } from 'App/App';
 import { diskUsageKind } from 'System/Status/DiskSpace';
 import StartTime from 'System/Status/StartTime';
 
-const status = { version: '3.3.3.2', startTime: '2026-12-19T18:00:00Z', uptimeSeconds: 93780 };
+const status = {
+  version: '3.3.3.2',
+  startTime: '2026-12-19T18:00:00Z',
+  uptimeSeconds: 93780,
+  runtime: '.NET 10.0.1',
+  appData: '/config/.config/XG/',
+  isNetCore: true,
+  runtimeVersion: '10.0.1',
+  runtimeName: '.NET',
+  isDocker: true,
+  isContainerized: true,
+  databaseType: 'sqLite',
+  databaseVersion: '3.50.4',
+  migrationVersion: 1,
+  startupPath: '/app',
+};
 
 function mockApi(routes: Record<string, unknown>) {
   vi.stubGlobal(
@@ -108,6 +123,46 @@ describe('StatusPage', () => {
 
     const missing = screen.getByText('/temp/ (Temporary Folder)').closest('tr')!;
     expect(within(missing).getByText('The folder does not exist')).toBeTruthy();
+  });
+
+  it('lists About as Sonarr does, with Docker Yes or No', async () => {
+    const about = async () => {
+      const list = (await screen.findByText('Database Migration')).closest('dl')!;
+      return Array.from(list.querySelectorAll('dt')).map((dt) => [dt.textContent, dt.nextElementSibling!.textContent]);
+    };
+
+    mockApi({ '/auth': { loggedIn: true }, '/system/status': status, '/health': [], '/diskspace': [] });
+    const { unmount } = renderAt('/system/status');
+    const rows = await about();
+    expect(rows.map(([title]) => title)).toEqual([
+      'Version',
+      '.NET',
+      'Docker',
+      'Database',
+      'Database Migration',
+      'AppData Directory',
+      'Startup Directory',
+      'Uptime',
+    ]);
+    expect(rows.slice(0, 7)).toEqual([
+      ['Version', '3.3.3.2'],
+      ['.NET', 'Yes (10.0.1)'],
+      ['Docker', 'Yes'],
+      ['Database', 'Sqlite 3.50.4'],
+      ['Database Migration', '1'],
+      ['AppData Directory', '/config/.config/XG'],
+      ['Startup Directory', '/app'],
+    ]);
+    unmount();
+
+    mockApi({
+      '/auth': { loggedIn: true },
+      '/system/status': { ...status, isDocker: false, isContainerized: false },
+      '/health': [],
+      '/diskspace': [],
+    });
+    renderAt('/system/status');
+    expect((await about())[2]).toEqual(['Docker', 'No']);
   });
 
   it('shows why the status could not be loaded', async () => {

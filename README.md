@@ -19,6 +19,7 @@ It reports itself as **XG 4.0.0.0**.
 - **3.5.0.0** no longer has db4o: it starts on `xgobjects.sqlite` only. 3.3's `xgobjects.db4o` is imported by 3.4.0.0, the bridge release: a data folder with only `xgobjects.db4o` stops XG with a FATAL that says to start 3.4 first ([Upgrading from 3.3](#upgrading-from-33-db4o)). The `XG_DB_IMPORT` variable is gone with the import
 - **3.4.0.0** keeps its objects (servers, channels, bots, packets, files, saved searches, API keys) in **SQLite**, `xgobjects.sqlite`, instead of db4o. Its first start imports `xgobjects.db4o` once and never writes it again, so the previous image still starts on it
 - **Security and Host settings** as in Sonarr (Settings › General, [Security settings](#security-settings)): the login as a page (Forms), the browser's password prompt (Basic) or none behind a proxy that logs in (External); no login from trusted networks if wanted; allowed networks, outside which XG answers nothing (403); the bind address, a URL base for a reverse proxy at a path, and an instance name. The defaults change nothing
+- **Backups** as in Sonarr (System › Backup, [Backups](#backups)): a zip of the store, the settings and the SABnzbd jobs, now or every 7 days, kept 28 days; restored from the list or an upload after a check, at the next start
 - A second XG on the same data folder stops at start, before it writes anything there (`xg.config` included), instead of writing over the first one's changes
 - A statistics sample every 5 minutes, for the coming Stats page: bytes received, bots online, packets known, and whether each enabled network is connected
 - A **new web interface** at `/`, built on Sonarr's components and styles (React, Vite; source and its notice in [ui/](ui/README.md)). It replaces the old Angular interface; `/v2`, where it was first served next to the old one, redirects to the same page at `/`. Today: login, Search (known packets, or asking the networks as a Prowlarr search does), Queue, History, Networks and their channels, Settings (general, API keys), System status (health, disk space), events and stats (downloads, networks and catalogue over a day, week or month)
@@ -175,6 +176,28 @@ In the data folder, `/config/.config/XG/`:
 | `xg.lock` | an empty file, locked while XG runs: a second XG started on the same folder stops before it writes anything there. The lock needs a file system that honours locks (a local disk or a Docker volume does; NFS without locking or CIFS with `nobrl` may not) |
 | `arr-jobs.json` | the jobs of the SABnzbd API |
 | `xg.config` | the settings |
+| `Backups/` | the backups of System › Backup, in `manual/` and `scheduled/` ([Backups](#backups)) |
+
+### Backups
+
+As in Sonarr, System › Backup makes a zip of XG's data, `xg_backup_v{version}_{yyyy.MM.dd_HH.mm.ss}.zip`, and restores one:
+
+| In the zip | |
+|---|---|
+| `xgobjects.sqlite` | a copy of the store taken with SQLite's online backup while XG runs, with what was not written yet; never a copy of the open file |
+| `xg.config` | the settings, as XG has them at the time |
+| `arr-jobs.json` | the jobs of the SABnzbd API, if there are any |
+| `INFO` | the version and the time |
+
+The search index is not in it: XG builds it in memory from the store at every start. Nor are the logs, the downloads or `log4net.xml`.
+
+- **Backup Now** writes one to `Backups/manual/`; XG never deletes those.
+- **Scheduled**: every *Interval* days (Settings › General › Backups, 1 to 7, 7 by default) XG writes one to `Backups/scheduled/`, the first an interval after the newest scheduled one, or after an interval of running when there is none: a restart does not start one. Before each, the scheduled backups older than *Retention* days (1 to 90, 28 by default) are deleted.
+- *Folder* is `Backups` beside `xg.config` by default; a relative folder is below the data folder, an absolute one is taken as it is.
+- **Restore**, from the list or from a zip uploaded on the page (at most 500 MB), checks the zip first: it must hold `xgobjects.sqlite` or `xg.config` and nothing but the files above, each no larger than it may be; the store must pass SQLite's quick check and have XG's tables and a schema this XG knows; `xg.config` must be XG's settings. A zip that fails is refused with the reason, and nothing changes. A zip that passes is left as `xgobjects.sqlite.restore`, `xg.config.restore` and `arr-jobs.json.restore`; XG then stops cleanly, and at its next start puts them in place before it reads any of them. The files they replace stay as `*.pre-restore` (the last ones only), to go back by hand.
+- **XG restarts by stopping**: the container must start it again, so it needs `restart: unless-stopped` (or `always`), as in the compose file. The page waits for XG to answer again and reloads.
+
+A backup holds the API keys and the hash of the web password: the backups are served only after the login, and should be kept as such.
 
 ### Upgrading from 3.3 (db4o)
 
@@ -472,6 +495,12 @@ A JSON API below `/api/v1` for the web interface, next to the Newznab and SABnzb
 | `GET /apikeys`, `POST /apikeys` `{name}`, `PUT /apikeys/{id}` `{enabled}`, `DELETE /apikeys/{id}` | `{id, name, key, enabled, successCount, errorCount}`; `key` is what Prowlarr, Sonarr and Radarr need; `id` names it in URLs without giving it away (a URL ends up in the access log of a proxy), and the hub announces a deleted key by `id`. A new key starts disabled |
 | `GET /networks` | the loaded [network definitions](#network-definitions-and-search): `{id, file, name, host, port, tls, channels, xdccEu, search, hasNickServPassword}`; `hasNickServPassword` says whether the settings have one, the same for every network |
 | `GET /notifications?page=&pageSize=&sortDirection=descending&level=all`, `DELETE /notifications` | a page, by time (newest first by default), of `{guid, type, level, time, objectName1, parentName1, objectName2, parentName2}`, from the newest 1,000 events XG keeps; `level` is `info`, `warning`, `error` or `debug` (a channel parted, listed only with `level=all`), and the `level` parameter `all`, `info`, `warning` or `error`. `DELETE` removes every event (204) |
+| `GET /system/backup` | the backups, newest first: `[{id, name, path, type, size, time}]`; `type` `manual` or `scheduled`, `path` the zip below `/api/v1` ([Backups](#backups)) |
+| `POST /system/backup` | Backup Now: answers the new backup when its zip is written (201) |
+| `GET /system/backup/{id}/file` | the zip of a backup (`application/zip`) |
+| `DELETE /system/backup/{id}` | deletes a backup |
+| `POST /system/backup/restore/{id}` | restores a backup of the list: `{restartRequired: true}`, then XG stops for the container to start it again; 400 with the reason for a zip that is no XG backup |
+| `POST /system/backup/restore/upload` | the same for a zip sent as the body (`Content-Type: application/zip`), at most 500 MB (413 above) |
 | `GET /stats?from=&to=` | the samples of the Stats page, taken every 5 minutes while XG runs: `{from, to, intervalSeconds, samples: [{time, bytesReceived, botsOnline, packets, networks: [{guid, name, connected}]}]}`, oldest first; `bytesReceived` is what came in since the sample before, `networks` the networks enabled at the time (a disabled one is missing). A gap longer than `intervalSeconds` is time XG was off. `from` and `to` are unix seconds or ISO 8601 (UTC unless it says otherwise); `to` defaults to now, `from` to a day before `to`; a range longer than 35 days, or `from` after `to`, answers 400 |
 | `GET /config`, `PUT /config` | the settings without secrets: `{autoRegisterNickserv, fileHandlers, ircNick, ircPasswordSet, ircRegisterEmail, maxDownloadSpeedInKB, readyPath, tempPath, useWebserver, webserverPort, maxDownloads, bindAddress, urlBase, instanceName, authenticationMethod, authenticationRequired, trustedNetworks, trustedHostNames, allowedNetworks, clientAddress, proxyAddress}`. A `PUT` takes the same object: a field left out keeps its value, `ircPassword` sets the IRC password and keeps it when empty. `fileHandlers` is ignored in a `PUT /config`, and the web password is no field of it: each has its own route below |
 | … Host: `bindAddress`, `webserverPort`, `urlBase`, `instanceName` | saved at once, used from the next start. `bindAddress` is `*` (every interface), `localhost` or an IP address (XG listens on 127.0.0.1 only, with an error in the log, if this host does not have it); `urlBase` is empty or a path like `/xg` (letters, digits, `- . _ ~`; a slash is added in front and dropped at the end); `instanceName` 1 to 64 characters, the title of the interface |

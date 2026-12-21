@@ -36,6 +36,7 @@ using log4net.Layout;
 using log4net.Repository.Hierarchy;
 using XG.Config.Properties;
 using XG.Business;
+using XG.Business.Helper;
 
 namespace XG.Application
 {
@@ -98,6 +99,14 @@ namespace XG.Application
 				lockFailure = ex;
 			}
 
+			// a restore of System → Backup: its files in place before any of them is read, by the
+			// XG that holds the lock only; logged once the log is set up
+			IList<string> restored = new List<string>();
+			if (instanceLock != null)
+			{
+				restored = Backups.ApplyPendingRestore(Settings.Default.GetAppDataPath());
+			}
+
 			if (string.IsNullOrWhiteSpace(Settings.Default.TempPath))
 			{
 				Settings.Default.TempPath = Settings.Default.GetAppDataPath() + "tmp";
@@ -157,6 +166,11 @@ namespace XG.Application
 				root.Repository.Configured = true;
 			}
 
+			foreach (string line in restored)
+			{
+				LogManager.GetLogger(typeof(Programm)).Warn("Main() " + line);
+			}
+
 			// Don't allow running as root on Linux or Mac
 			if ((OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()) && geteuid() == 0)
 			{
@@ -182,7 +196,18 @@ namespace XG.Application
 			app.AddPlugin(new Plugin.Irc.Plugin());
 			if (Settings.Default.UseWebserver)
 			{
-				app.AddPlugin(new Plugin.Webserver.Plugin { StatsSamples = app.StatsSamples });
+				app.AddPlugin(new Plugin.Webserver.Plugin
+				{
+					StatsSamples = app.StatsSamples,
+					Backups = app.Backups,
+					// after a restore: a clean stop; the container's restart policy starts XG again
+					Restart = aReason => new Thread(() =>
+					{
+						// the answer of the request first
+						Thread.Sleep(1000);
+						app.Shutdown(aReason);
+					}) { Name = "Restart" }.Start()
+				});
 			}
 
 			app.OnShutdownComplete += delegate { Environment.Exit(0); };

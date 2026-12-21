@@ -140,6 +140,8 @@ namespace XG.Test.Plugin.Webserver.V1
 			{
 				"POST /login", "POST /logout", "GET /auth",
 				"GET /system/status", "GET /health", "GET /diskspace", "GET /stats",
+				"GET /system/backup", "POST /system/backup", "POST /system/backup/restore/upload", "POST /system/backup/restore/{id}",
+				"GET /system/backup/{id}/file", "DELETE /system/backup/{id}",
 				"GET /servers", "POST /servers", "PUT /servers/{guid}", "DELETE /servers/{guid}",
 				"GET /channels", "POST /channels", "PUT /channels/{guid}", "DELETE /channels/{guid}",
 				"GET /bots",

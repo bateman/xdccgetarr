@@ -21,6 +21,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Reflection;
 using System.Threading;
 using Microsoft.Data.Sqlite;
@@ -835,6 +836,101 @@ CREATE TABLE snapshot_network (
 				top = parent;
 			}
 			return _roots.Contains(top);
+		}
+
+		#endregion
+
+		#region BACKUP
+
+		/// <summary>the tables a store file must have to be one</summary>
+		public static readonly string[] StoreTables = { "meta", "server", "channel", "bot", "packet", "file", "search", "api_key", "snapshot", "snapshot_server", "snapshot_network" };
+
+		/// <summary>
+		/// Writes a copy of the store to aPath with SQLite's online backup, through the store's own
+		/// connection: what changed is written first, then the copy is taken under the store's lock,
+		/// so it is consistent. The copy is a file of its own, without WAL.
+		/// </summary>
+		public void BackupTo(string aPath)
+		{
+			lock (_dbLock)
+			{
+				ThrowIfDisposed();
+				// what is pending goes in too; a failed write is logged and the copy has what is on disk
+				WritePending();
+				var builder = new SqliteConnectionStringBuilder { DataSource = aPath, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false };
+				using (var target = new SqliteConnection(builder.ToString()))
+				{
+					target.Open();
+					_connection.BackupDatabase(target);
+					using (var command = target.CreateCommand())
+					{
+						command.CommandText = "PRAGMA journal_mode = DELETE";
+						command.ExecuteScalar();
+					}
+				}
+			}
+		}
+
+		/// <summary>
+		/// Why aPath is no store this XG can open, null when it is one: opened read-only, SQLite's
+		/// quick check, the tables, a schema version up to SchemaVersion.
+		/// </summary>
+		public static string Check(string aPath)
+		{
+			try
+			{
+				var header = new byte[16];
+				using (var stream = System.IO.File.OpenRead(aPath))
+				{
+					if (stream.Read(header, 0, header.Length) != header.Length || Encoding.ASCII.GetString(header) != "SQLite format 3\0")
+					{
+						return "it is no SQLite database";
+					}
+				}
+				var builder = new SqliteConnectionStringBuilder { DataSource = aPath, Mode = SqliteOpenMode.ReadOnly, Pooling = false };
+				using (var connection = new SqliteConnection(builder.ToString()))
+				{
+					connection.Open();
+					using (var command = connection.CreateCommand())
+					{
+						command.CommandText = "PRAGMA quick_check";
+						string result = Convert.ToString(command.ExecuteScalar());
+						if (result != "ok")
+						{
+							return "SQLite finds it damaged: " + result;
+						}
+						command.CommandText = "SELECT name FROM sqlite_master WHERE type = 'table'";
+						var tables = new HashSet<string>();
+						using (var reader = command.ExecuteReader())
+						{
+							while (reader.Read())
+							{
+								tables.Add(reader.GetString(0));
+							}
+						}
+						var missing = StoreTables.Where(t => !tables.Contains(t)).ToList();
+						if (missing.Count > 0)
+						{
+							return "it is no XG store: no table " + string.Join(", ", missing);
+						}
+						command.CommandText = "SELECT value FROM meta WHERE name = 'schema_version'";
+						int version;
+						if (!int.TryParse(Convert.ToString(command.ExecuteScalar()), out version))
+						{
+							return "it is no XG store: no schema version";
+						}
+						if (version > SchemaVersion)
+						{
+							return "it has schema version " + version + ", this XG knows up to " + SchemaVersion + ": it was written by a newer XG";
+						}
+					}
+				}
+				return null;
+			}
+			catch (Exception ex) when (ex is SqliteException || ex is System.IO.IOException || ex is UnauthorizedAccessException)
+			{
+				return "it can not be read: " + ex.Message;
+			}
 		}
 
 		#endregion

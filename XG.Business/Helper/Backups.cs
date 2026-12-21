@@ -1,0 +1,494 @@
+//
+//  Backups.cs
+//  This file is part of XG - XDCC Grabscher
+//  http://www.larsformella.de/lang/en/portfolio/programme-software/xg
+//
+//  This program is free software; you can redistribute it and/or modify
+//  it under the terms of the GNU General Public License as published by
+//  the Free Software Foundation; either version 2 of the License, or
+//  (at your option) any later version.
+//
+//  This program is distributed in the hope that it will be useful,
+//  but WITHOUT ANY WARRANTY; without even the implied warranty of
+//  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+//  GNU General Public License for more details.
+//
+//  You should have received a copy of the GNU General Public License
+//  along with this program; if not, write to the Free Software
+//  Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
+//
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Xml;
+using log4net;
+using XG.DB;
+
+namespace XG.Business.Helper
+{
+	/// <summary>as Sonarr's BackupType: the folder below the backup folder</summary>
+	public enum BackupType
+	{
+		Scheduled,
+		Manual,
+		Update
+	}
+
+	public sealed class BackupFile
+	{
+		public string Name { get; set; }
+		public string Path { get; set; }
+		public BackupType Type { get; set; }
+		public long Size { get; set; }
+		/// <summary>the file's last write, UTC</summary>
+		public DateTime Time { get; set; }
+	}
+
+	/// <summary>a backup that can not be made or restored; the message says why, for the page</summary>
+	public sealed class BackupException : Exception
+	{
+		public BackupException(string aMessage) : base(aMessage) {}
+	}
+
+	/// <summary>
+	/// System → Backup, as Sonarr's BackupService: a zip of xgobjects.sqlite (SQLite's online backup
+	/// of the open store), xg.config, arr-jobs.json and an INFO file, named
+	/// xg_backup_v{version}_{yyyy.MM.dd_HH.mm.ss}.zip, in the backup folder's manual/ or scheduled/.
+	/// A restore checks a zip and leaves its files as *.restore beside the real ones; XG puts them in
+	/// place at its next start (ApplyPendingRestore), before it reads any of them.
+	/// </summary>
+	public sealed class Backups
+	{
+		static readonly ILog Log = LogManager.GetLogger(typeof(Backups));
+
+		public const string ConfigFile = "xg.config";
+		public const string DatabaseFile = Storage.SqliteFile;
+		public const string JobsFile = "arr-jobs.json";
+		public const string InfoFile = "INFO";
+		public const string RestoreSuffix = ".restore";
+		public const string PreRestoreSuffix = ".pre-restore";
+
+		/// <summary>the largest zip a restore takes from an upload</summary>
+		public const long MaxUploadBytes = 500L * 1024 * 1024;
+
+		/// <summary>the files a backup holds, in the order a restore puts them in place, and how large each may be</summary>
+		static readonly Dictionary<string, long> Entries = new Dictionary<string, long>(StringComparer.Ordinal)
+		{
+			{ DatabaseFile, 4L * 1024 * 1024 * 1024 },
+			{ ConfigFile, 4 * 1024 * 1024 },
+			{ JobsFile, 256 * 1024 * 1024 },
+			{ InfoFile, 4 * 1024 }
+		};
+
+		public static readonly Regex FileName = new Regex(@"^xg_backup_(v[0-9.]+_)?[._0-9]+\.zip$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+		readonly string _appData;
+		readonly Func<string> _folderSetting;
+		readonly string _version;
+		readonly SqliteStore _store;
+		readonly Action _saveSettings;
+		readonly object _lock = new object();
+
+		/// <param name="aAppData">XG's folder, ending with a separator: xg.config, the store, arr-jobs.json</param>
+		/// <param name="aFolderSetting">the Backup Folder setting: absolute, or relative to aAppData</param>
+		/// <param name="aSaveSettings">writes xg.config as XG has it now, before it is copied</param>
+		public Backups(string aAppData, Func<string> aFolderSetting, string aVersion, SqliteStore aStore, Action aSaveSettings)
+		{
+			_appData = aAppData;
+			_folderSetting = aFolderSetting;
+			_version = aVersion;
+			_store = aStore;
+			_saveSettings = aSaveSettings;
+		}
+
+		public string Folder
+		{
+			get
+			{
+				string folder = (_folderSetting() ?? "").Trim();
+				if (folder.Length == 0)
+				{
+					folder = "Backups";
+				}
+				return System.IO.Path.IsPathRooted(folder) ? folder : System.IO.Path.Combine(_appData, folder);
+			}
+		}
+
+		public string FolderOf(BackupType aType)
+		{
+			return System.IO.Path.Combine(Folder, aType.ToString().ToLowerInvariant());
+		}
+
+		#region BACKUP
+
+		public BackupFile Create(BackupType aType)
+		{
+			lock (_lock)
+			{
+				string folder = FolderOf(aType);
+				Directory.CreateDirectory(folder);
+				var now = DateTime.Now;
+				string name = "xg_backup_v" + _version + "_" + now.ToString("yyyy.MM.dd_HH.mm.ss", CultureInfo.InvariantCulture) + ".zip";
+				string path = System.IO.Path.Combine(folder, name);
+				string database = System.IO.Path.Combine(folder, "." + name + ".sqlite");
+				string temporary = path + ".tmp";
+				try
+				{
+					_saveSettings();
+					_store.BackupTo(database);
+					using (var zip = ZipFile.Open(temporary, ZipArchiveMode.Create))
+					{
+						zip.CreateEntryFromFile(database, DatabaseFile, CompressionLevel.Optimal);
+						AddFile(zip, System.IO.Path.Combine(_appData, ConfigFile), ConfigFile);
+						AddFile(zip, System.IO.Path.Combine(_appData, JobsFile), JobsFile);
+						var info = zip.CreateEntry(InfoFile);
+						using (var writer = new StreamWriter(info.Open(), new UTF8Encoding(false)))
+						{
+							writer.Write("v" + _version + "\n" + now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + "\n");
+						}
+					}
+					File.Move(temporary, path);
+				}
+				finally
+				{
+					Delete(database);
+					Delete(temporary);
+				}
+				var file = ToFile(new FileInfo(path), aType);
+				Log.Info("Create() " + aType.ToString().ToLowerInvariant() + " backup " + name + ", " + file.Size + " bytes");
+				return file;
+			}
+		}
+
+		// a file XG writes while it runs is read as it is now; one that is not there is left out
+		static void AddFile(ZipArchive aZip, string aPath, string aName)
+		{
+			if (!File.Exists(aPath))
+			{
+				return;
+			}
+			using (var source = new FileStream(aPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+			using (var target = aZip.CreateEntry(aName, CompressionLevel.Optimal).Open())
+			{
+				source.CopyTo(target);
+			}
+		}
+
+		static void Delete(string aPath)
+		{
+			try
+			{
+				if (File.Exists(aPath))
+				{
+					File.Delete(aPath);
+				}
+			}
+			catch (IOException ex)
+			{
+				Log.Warn("Delete() " + aPath + ": " + ex.Message);
+			}
+		}
+
+		/// <summary>the backups of every type, newest first</summary>
+		public IList<BackupFile> List()
+		{
+			var files = new List<BackupFile>();
+			foreach (BackupType type in Enum.GetValues(typeof(BackupType)))
+			{
+				var folder = new DirectoryInfo(FolderOf(type));
+				if (folder.Exists)
+				{
+					files.AddRange(folder.GetFiles("*.zip").Where(f => FileName.IsMatch(f.Name)).Select(f => ToFile(f, type)));
+				}
+			}
+			return files.OrderByDescending(f => f.Time).ToList();
+		}
+
+		static BackupFile ToFile(FileInfo aFile, BackupType aType)
+		{
+			return new BackupFile { Name = aFile.Name, Path = aFile.FullName, Type = aType, Size = aFile.Length, Time = aFile.LastWriteTimeUtc };
+		}
+
+		/// <summary>a backup by its type and name; null for one that is not there or no backup's name</summary>
+		public BackupFile Find(BackupType aType, string aName)
+		{
+			if (aName == null || !FileName.IsMatch(aName))
+			{
+				return null;
+			}
+			var file = new FileInfo(System.IO.Path.Combine(FolderOf(aType), aName));
+			return file.Exists ? ToFile(file, aType) : null;
+		}
+
+		public void Remove(BackupFile aFile)
+		{
+			lock (_lock)
+			{
+				File.Delete(aFile.Path);
+				Log.Info("Remove() backup " + aFile.Name);
+			}
+		}
+
+		/// <summary>
+		/// As Sonarr's scheduled backups: due aInterval after the newest scheduled one, or after
+		/// aInterval of running when there is none (a restart is no reason for a backup).
+		/// </summary>
+		public bool IsDue(DateTime aNowUtc, TimeSpan aInterval, DateTime aStartUtc)
+		{
+			var newest = List().Where(f => f.Type == BackupType.Scheduled).Select(f => (DateTime?) f.Time).FirstOrDefault();
+			return aNowUtc - (newest ?? aStartUtc) >= aInterval;
+		}
+
+		/// <summary>
+		/// Deletes the scheduled backups older than aDays, as Sonarr before each scheduled backup;
+		/// the manual ones stay.
+		/// </summary>
+		public int CleanupOld(int aDays, DateTime aNowUtc)
+		{
+			int deleted = 0;
+			foreach (var file in List().Where(f => f.Type == BackupType.Scheduled && f.Time.AddDays(aDays) < aNowUtc))
+			{
+				Remove(file);
+				deleted++;
+			}
+			return deleted;
+		}
+
+		#endregion
+
+		#region RESTORE
+
+		/// <summary>
+		/// Checks aZip (a backup of the list or an upload: untrusted) and leaves its files as
+		/// *.restore beside the real ones, for the next start. Throws a BackupException saying what
+		/// is wrong; then nothing is left behind.
+		/// </summary>
+		public void PrepareRestore(string aZip)
+		{
+			lock (_lock)
+			{
+				string folder = System.IO.Path.Combine(Folder, ".restore-" + Guid.NewGuid().ToString("N"));
+				Directory.CreateDirectory(folder);
+				try
+				{
+					var files = Extract(aZip, folder);
+					Validate(files);
+					foreach (var file in files)
+					{
+						File.Move(file.Value, System.IO.Path.Combine(_appData, file.Key + RestoreSuffix), true);
+					}
+					Log.Info("PrepareRestore() " + System.IO.Path.GetFileName(aZip) + ": " + string.Join(", ", files.Keys) + " are put in place at the next start");
+				}
+				finally
+				{
+					try
+					{
+						Directory.Delete(folder, true);
+					}
+					catch (IOException)
+					{
+					}
+				}
+			}
+		}
+
+		/// <summary>
+		/// The known files of the zip, written to aFolder under their own names: never by the path of
+		/// an entry (zip-slip), each no larger than it may be.
+		/// </summary>
+		static Dictionary<string, string> Extract(string aZip, string aFolder)
+		{
+			var files = new Dictionary<string, string>(StringComparer.Ordinal);
+			try
+			{
+				using (var zip = ZipFile.OpenRead(aZip))
+				{
+					foreach (var entry in zip.Entries)
+					{
+						long max;
+						if (!Entries.TryGetValue(entry.FullName, out max))
+						{
+							throw new BackupException("It is no XG backup: it holds " + Clip(entry.FullName));
+						}
+						if (files.ContainsKey(entry.FullName))
+						{
+							throw new BackupException("It is no XG backup: it holds " + entry.FullName + " twice");
+						}
+						if (entry.Length > max)
+						{
+							throw new BackupException(entry.FullName + " is too large");
+						}
+						string target = System.IO.Path.Combine(aFolder, entry.FullName);
+						using (var source = entry.Open())
+						using (var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write))
+						{
+							// the size the zip says can be a lie
+							Copy(source, output, max, entry.FullName);
+						}
+						files.Add(entry.FullName, target);
+					}
+				}
+			}
+			catch (InvalidDataException ex)
+			{
+				throw new BackupException("It is no zip file: " + ex.Message);
+			}
+			if (!files.ContainsKey(DatabaseFile) && !files.ContainsKey(ConfigFile))
+			{
+				throw new BackupException("It is no XG backup: it holds neither " + DatabaseFile + " nor " + ConfigFile);
+			}
+			// INFO is only for people
+			if (files.ContainsKey(InfoFile))
+			{
+				files.Remove(InfoFile);
+			}
+			return Entries.Keys.Where(files.ContainsKey).ToDictionary(n => n, n => files[n]);
+		}
+
+		static void Copy(Stream aSource, Stream aTarget, long aMax, string aName)
+		{
+			var buffer = new byte[81920];
+			long total = 0;
+			int read;
+			while ((read = aSource.Read(buffer, 0, buffer.Length)) > 0)
+			{
+				total += read;
+				if (total > aMax)
+				{
+					throw new BackupException(aName + " is too large");
+				}
+				aTarget.Write(buffer, 0, read);
+			}
+		}
+
+		static string Clip(string aName)
+		{
+			string name = new string((aName ?? "").Where(c => !char.IsControl(c)).ToArray());
+			return name.Length > 80 ? name.Substring(0, 80) + "…" : name;
+		}
+
+		static void Validate(Dictionary<string, string> aFiles)
+		{
+			string path;
+			if (aFiles.TryGetValue(DatabaseFile, out path))
+			{
+				string error = SqliteStore.Check(path);
+				if (error != null)
+				{
+					throw new BackupException(DatabaseFile + ": " + error);
+				}
+			}
+			if (aFiles.TryGetValue(ConfigFile, out path))
+			{
+				string error = CheckConfig(path);
+				if (error != null)
+				{
+					throw new BackupException(ConfigFile + ": " + error);
+				}
+			}
+			if (aFiles.TryGetValue(JobsFile, out path))
+			{
+				try
+				{
+					using (var stream = File.OpenRead(path))
+					using (JsonDocument.Parse(stream))
+					{
+					}
+				}
+				catch (JsonException ex)
+				{
+					throw new BackupException(JobsFile + ": it is no JSON: " + ex.Message);
+				}
+			}
+		}
+
+		/// <summary>why aPath is no xg.config of XG, null when it is one</summary>
+		public static string CheckConfig(string aPath)
+		{
+			try
+			{
+				var document = new XmlDocument { XmlResolver = null };
+				using (var reader = XmlReader.Create(aPath, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null }))
+				{
+					document.Load(reader);
+				}
+				if (document.DocumentElement == null || document.DocumentElement.Name != "configuration" ||
+					document.SelectSingleNode("/configuration/userSettings/XG.Config.Properties.Settings") == null)
+				{
+					return "it is no settings file of XG";
+				}
+				return null;
+			}
+			catch (XmlException ex)
+			{
+				return "it is no XML: " + ex.Message;
+			}
+		}
+
+		/// <summary>
+		/// Puts the files a restore left as *.restore in place, before XG reads any of them: the file
+		/// it replaces is kept as *.pre-restore (one, the last), the store's WAL files with it.
+		/// Returns what it did, to be logged once the log is set up.
+		/// </summary>
+		public static IList<string> ApplyPendingRestore(string aAppData)
+		{
+			var done = new List<string>();
+			foreach (string name in Entries.Keys)
+			{
+				string path = System.IO.Path.Combine(aAppData, name);
+				string pending = path + RestoreSuffix;
+				if (!File.Exists(pending))
+				{
+					continue;
+				}
+				try
+				{
+					var moved = new List<string> { path };
+					if (name == DatabaseFile)
+					{
+						// a WAL of the old store would be applied to the new one
+						moved.Add(path + "-wal");
+						moved.Add(path + "-shm");
+					}
+					foreach (string old in moved)
+					{
+						string kept = old == path ? path + PreRestoreSuffix : path + PreRestoreSuffix + old.Substring(path.Length);
+						if (File.Exists(kept))
+						{
+							File.Delete(kept);
+						}
+						if (File.Exists(old))
+						{
+							File.Move(old, kept);
+						}
+					}
+					try
+					{
+						File.Move(pending, path);
+					}
+					catch (Exception) when (!File.Exists(path) && File.Exists(path + PreRestoreSuffix))
+					{
+						// never start without the file: an empty store would be made in its place
+						File.Move(path + PreRestoreSuffix, path);
+						throw;
+					}
+					done.Add("restored " + name + " from a backup, the one it replaced is " + name + PreRestoreSuffix);
+				}
+				catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+				{
+					done.Add("can not restore " + name + ", the file stays as it was: " + ex.Message);
+				}
+			}
+			return done;
+		}
+
+		#endregion
+	}
+}

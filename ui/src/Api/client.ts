@@ -61,6 +61,49 @@ export async function api<T>(
   return (await response.json()) as T;
 }
 
+// A file of the API as it is (a backup's zip): the same header and cookie as api()
+export async function apiBlob(path: string): Promise<Blob> {
+  const response = await fetch(API_ROOT + path, {
+    headers: { 'X-Requested-With': 'XDCCGetarr' },
+    credentials: 'same-origin',
+  });
+
+  if (!response.ok) {
+    throw new ApiError(response.status, response.statusText);
+  }
+
+  return response.blob();
+}
+
+// A file as the whole body (a backup to restore), answered with JSON
+export async function apiUpload<T>(path: string, file: Blob): Promise<T> {
+  const response = await fetch(API_ROOT + path, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/zip',
+      'X-Requested-With': 'XDCCGetarr',
+    },
+    credentials: 'same-origin',
+    body: file,
+  });
+
+  if (!response.ok) {
+    let message = response.statusText;
+
+    try {
+      const body = (await response.json()) as Record<string, unknown>;
+      message = typeof body.message === 'string' ? body.message : message;
+    } catch {
+      // not JSON: keep the status text
+    }
+
+    throw new ApiError(response.status, message);
+  }
+
+  return (await response.json()) as T;
+}
+
 export function query(params: Record<string, string | number | boolean | undefined>) {
   const search = new URLSearchParams();
 

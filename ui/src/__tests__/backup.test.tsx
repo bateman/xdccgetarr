@@ -1,0 +1,131 @@
+import { QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import React from 'react';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createQueryClient, ROUTES } from 'App/App';
+
+describe('System Backup', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  const scheduled = {
+    id: 11,
+    name: 'xg_backup_v4.0.0.0_2026.12.21_07.25.30.zip',
+    path: '/system/backup/11/file',
+    type: 'scheduled',
+    size: 1_482_311,
+    time: '2026-12-21T06:25:30Z',
+  };
+
+  function mockApi({ restoreError }: { restoreError?: string } = {}) {
+    let backups = [scheduled];
+    let startTime = '2026-12-21T06:25:00Z';
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      const parsed = new URL(url, 'http://localhost');
+      const method = init?.method ?? 'GET';
+      const path = parsed.pathname.replace('/api/v1', '');
+      if (path === '/auth') return new Response(JSON.stringify({ loggedIn: true }));
+      if (path === '/health') return new Response('[]');
+      if (path === '/system/status') return new Response(JSON.stringify({ version: '4.0.0.0', startTime }));
+      if (path === '/system/backup' && method === 'GET') return new Response(JSON.stringify(backups));
+      if (path === '/system/backup' && method === 'POST') {
+        const backup = { ...scheduled, id: 12, name: 'xg_backup_v4.0.0.0_2026.12.21_08.00.00.zip', type: 'manual', path: '/system/backup/12/file' };
+        backups = [backup, ...backups];
+        return new Response(JSON.stringify(backup), { status: 201 });
+      }
+      if (path === '/system/backup/11' && method === 'DELETE') {
+        backups = [];
+        return new Response(null, { status: 204 });
+      }
+      if (path === '/system/backup/11/file') return new Response('zip');
+      if (path.startsWith('/system/backup/restore/')) {
+        if (restoreError) return new Response(JSON.stringify({ message: restoreError }), { status: 400 });
+        // XG restarts with a new start time
+        startTime = '2026-12-21T08:01:00Z';
+        return new Response(JSON.stringify({ restartRequired: true }));
+      }
+      return new Response(JSON.stringify({ message: 'not found' }), { status: 404 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+
+  function renderAt(path: string) {
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={createMemoryRouter(ROUTES, { initialEntries: [path] })} />
+      </QueryClientProvider>
+    );
+  }
+
+  const calls = (fetchMock: ReturnType<typeof mockApi>, method: string, path: string) =>
+    fetchMock.mock.calls.filter(([url, init]) => String(url).endsWith(path) && (init?.method ?? 'GET') === method);
+
+  it('lists the backups, makes one, deletes one', async () => {
+    const fetchMock = mockApi();
+    renderAt('/system/backup');
+
+    expect(await screen.findByText(scheduled.name)).toBeTruthy();
+    expect(screen.getByText('1.4 MiB')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Backup' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Backup Now' }));
+    expect(await screen.findByText('xg_backup_v4.0.0.0_2026.12.21_08.00.00.zip')).toBeTruthy();
+    expect(calls(fetchMock, 'POST', '/system/backup')).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: `Delete backup ${scheduled.name}` }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(screen.queryByText(scheduled.name)).toBeNull());
+    expect(calls(fetchMock, 'DELETE', '/system/backup/11')).toHaveLength(1);
+  });
+
+  it('downloads a backup with the header of the API', async () => {
+    const fetchMock = mockApi();
+    const createObjectURL = vi.fn(() => 'blob:xg');
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
+    renderAt('/system/backup');
+
+    fireEvent.click(await screen.findByText(scheduled.name));
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalled());
+    const [, init] = calls(fetchMock, 'GET', '/system/backup/11/file')[0];
+    expect((init?.headers as Record<string, string>)['X-Requested-With']).toBe('XDCCGetarr');
+  });
+
+  it('restores a backup, waits for the restart and reloads', async () => {
+    const fetchMock = mockApi();
+    const reload = vi.fn();
+    vi.stubGlobal('location', { ...window.location, reload });
+    renderAt('/system/backup');
+
+    fireEvent.click(await screen.findByRole('button', { name: `Restore backup ${scheduled.name}` }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(`Would you like to restore the backup '${scheduled.name}'?`)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Restore' }));
+
+    await waitFor(() => expect(calls(fetchMock, 'POST', '/system/backup/restore/11')).toHaveLength(1));
+    await waitFor(() => expect(reload).toHaveBeenCalled(), { timeout: 5000 });
+  });
+
+  it('uploads a zip and shows why it was refused', async () => {
+    const fetchMock = mockApi({ restoreError: 'It is no zip file: End of Central Directory record could not be found.' });
+    renderAt('/system/backup');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore Backup' }));
+    const dialog = await screen.findByRole('dialog');
+    const restoreButton = within(dialog).getByRole('button', { name: 'Restore' });
+    expect(restoreButton.hasAttribute('disabled')).toBe(true);
+
+    const zip = new File(['not a zip'], 'backup.zip', { type: 'application/zip' });
+    fireEvent.change(within(dialog).getByLabelText('Backup to restore'), { target: { files: [zip] } });
+    fireEvent.click(restoreButton);
+
+    expect(await within(dialog).findByText(/It is no zip file/)).toBeTruthy();
+    const [, init] = calls(fetchMock, 'POST', '/system/backup/restore/upload')[0];
+    expect((init?.headers as Record<string, string>)['Content-Type']).toBe('application/zip');
+    expect(init?.body).toBe(zip);
+  });
+});

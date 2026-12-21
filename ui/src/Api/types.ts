@@ -327,3 +327,16 @@ export interface Stats {
   intervalSeconds: number;
   samples: StatsSample[];
 }
+
+// A backup of System → Backup, as Sonarr's: newest first
+export type BackupType = 'manual' | 'scheduled' | 'update';
+
+export interface Backup {
+  id: number;
+  name: string;
+  // the zip, below /api/v1
+  path: string;
+  type: BackupType;
+  size: number;
+  time: string;
+}

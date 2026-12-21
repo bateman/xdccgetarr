@@ -7,7 +7,7 @@
 // modified for XDCCGetarr on 2026-12-20: Sonarr's status components, the health
 // badge on System › Status, shown on System while its children are folded.
 // modified for XDCCGetarr on 2026-12-20: the logo before the name in the overlay's header.
-// modified for XDCCGetarr on 2026-12-20: System › Stats.
+// modified for XDCCGetarr on 2026-12-20: System › Stats; System › Backup.
 // modified for XDCCGetarr on 2026-12-20: the instance name in the overlay's header.
 import classNames from 'classnames';
 import React, {
@@ -78,6 +78,7 @@ export const GROUPS: SidebarGroup[] = [
         children: [
           { title: 'Status', to: '/system/status', statusComponent: HealthStatus },
           { title: 'Events', to: '/system/events' },
+          { title: 'Backup', to: '/system/backup' },
           { title: 'Stats', to: '/system/stats' },
         ],
       },

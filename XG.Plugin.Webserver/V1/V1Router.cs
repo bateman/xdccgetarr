@@ -129,6 +129,14 @@ namespace XG.Plugin.Webserver.V1
 			Add("GET", "/diskspace", system.GetDiskSpace);
 			Add("GET", "/stats", system.GetStats);
 
+			var backups = new BackupHandler(aState);
+			Add("GET", "/system/backup", backups.ListBackups);
+			Add("POST", "/system/backup", backups.CreateBackup);
+			Add("POST", BackupHandler.UploadPath, backups.RestoreUpload);
+			Add("POST", "/system/backup/restore/{id}", backups.RestoreBackup);
+			Add("GET", "/system/backup/{id}/file", backups.GetBackupFile);
+			Add("DELETE", "/system/backup/{id}", backups.DeleteBackup);
+
 			Add("GET", "/servers", servers.ListServers);
 			Add("POST", "/servers", servers.AddServer);
 			Add("PUT", "/servers/{guid}", servers.UpdateServer);
@@ -249,6 +257,12 @@ namespace XG.Plugin.Webserver.V1
 				V1Handler.Log.Error("api v1 request failed", ex);
 				return V1Handler.Error(HttpStatus.InternalServerError, "Internal error");
 			}
+		}
+
+		/// <summary>the answer to a request that may not reach its route (the login); null when it may</summary>
+		public HttpResponseData Denied(HttpRequestData aRequest)
+		{
+			return CheckAccess(aRequest);
 		}
 
 		HttpResponseData CheckAccess(HttpRequestData aRequest)

@@ -239,6 +239,15 @@ function channelMessage(body) {
 // for 2.5 hours this morning and is down again now (as /health says); irc.example-old.net
 // was enabled until 10 days ago
 const STATS_INTERVAL = 300;
+// System → Backup: a scheduled and a manual backup; a restore answers, the mock does not restart
+const backups = [
+  { id: 1834729115, name: 'xg_backup_v4.0.0.0_2026.12.21_07.25.30.zip', type: 'scheduled', size: 1_482_311, time: '2026-12-21T06:25:30Z' },
+  { id: 772041893, name: 'xg_backup_v4.0.0.0_2026.12.14_07.25.12.zip', type: 'manual', size: 1_401_977, time: '2026-12-14T06:25:12Z' },
+].map((b) => ({ ...b, path: `/system/backup/${b.id}/file` }));
+
+// an empty zip: the end of central directory record only
+const emptyZip = new Uint8Array([0x50, 0x4b, 0x05, 0x06, ...new Array(18).fill(0)]);
+
 const stats = (() => {
   const step = STATS_INTERVAL * 1000;
   const now = Math.floor(Date.now() / step) * step;
@@ -435,6 +444,33 @@ export function fixtures(method, route, body) {
     const values = { completed: (j) => j.completed, name: (j) => j.name, size: (j) => j.size };
     const jobs = history.filter((j) => filter.value === 'all' || j.status === filter.value);
     return paged(sortBy(jobs, values[sortKey.value], sortDirection.value === 'descending'), params, sortKey.value, sortDirection.value);
+  }
+  if (method === 'GET' && path === '/system/backup') {
+    return backups;
+  }
+  if (method === 'POST' && path === '/system/backup') {
+    const now = new Date();
+    const stamp = now.toISOString().slice(0, 19).replace('T', '_').replaceAll('-', '.').replaceAll(':', '.');
+    const backup = { id: now.getTime() % 2_000_000_000, name: `xg_backup_v4.0.0.0_${stamp}.zip`, type: 'manual', size: 1_490_000, time: now.toISOString() };
+    backup.path = `/system/backup/${backup.id}/file`;
+    backups.unshift(backup);
+    return backup;
+  }
+  const backupMatch = path.match(/^\/system\/backup\/(\d+)(\/file)?$/);
+  if (backupMatch && method === 'GET' && backupMatch[2]) {
+    return backups.some((b) => String(b.id) === backupMatch[1]) ? { bytes: emptyZip, contentType: 'application/zip' } : { status: 404, message: 'no such backup' };
+  }
+  if (backupMatch && method === 'DELETE' && !backupMatch[2]) {
+    const index = backups.findIndex((b) => String(b.id) === backupMatch[1]);
+    if (index < 0) return { status: 404, message: 'no such backup' };
+    backups.splice(index, 1);
+    return { status: 204 };
+  }
+  if (method === 'POST' && path === '/system/backup/restore/upload') {
+    return body?.zip?.length ? { status: 400, message: 'It is no XG backup: it holds neither xgobjects.sqlite nor xg.config' } : { status: 400, message: 'The body must be the zip of a backup' };
+  }
+  if (method === 'POST' && /^\/system\/backup\/restore\/\d+$/.test(path)) {
+    return { restartRequired: true };
   }
   if (method === 'GET' && path === '/notifications') {
     const sortDirection = choice(params, 'sortDirection', 'descending', ['ascending', 'descending']);

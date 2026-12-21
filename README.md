@@ -24,6 +24,7 @@ It reports itself as **XG 4.0.0.0**.
 - **Log files** as in Sonarr (System › Log Files, [Log files](#log-files)): `logs/xg.txt` beside `xg.config`, rolling at the Log Size Limit (1 MB), the level in Settings › General › Logging, to open, download or clear in the interface; the NickServ password and the API keys never reach them
 - **Backups** as in Sonarr (System › Backup, [Backups](#backups)): a zip of the store, the settings and the SABnzbd jobs, now or every 7 days, kept 28 days; restored from the list or an upload after a check, at the next start
 - **Tasks** as in Sonarr (System › Tasks, [Tasks](#tasks)): XG's recurring jobs with their interval, last and next execution, run now from the page, and the queue of their runs
+- **Table Options** as in Sonarr (the Queue and History tables): the page size, and the columns shown, hidden and reordered by drag (or a column's move menu, from the keyboard), kept in the browser
 - **Keyboard shortcuts** as in Sonarr: `?` (or the keyboard button in the header) lists them, `Esc` closes a modal, `Ctrl+S` (`Cmd+S` on a Mac) saves the settings page you are on
 - A second XG on the same data folder stops at start, before it writes anything there (`xg.config` included), instead of writing over the first one's changes
 - A statistics sample every 5 minutes, for the Stats page (System › Stats, the time XG was off as hatched bands): bytes received, bots online, packets known, and whether each enabled network is connected

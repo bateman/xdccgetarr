@@ -157,7 +157,7 @@ namespace XG.Plugin.Webserver
 		// Settings › Connect: what happened, to Discord or a webhook
 		void StartConnect()
 		{
-			_connect = new Connect.ConnectService(() => Settings.Default.InstanceName);
+			_connect = new Connect.ConnectService(() => Connect.ConnectContext.From(Settings.Default));
 			_connect.SetConnections(Connect.Connection.Parse(Settings.Default.Connections));
 			WebState.Current.Connect = _connect;
 			Notifications.OnAdded += NotificationAdded;

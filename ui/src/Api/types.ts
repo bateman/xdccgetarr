@@ -232,6 +232,8 @@ export interface XgConfig {
   bindAddress: string;
   urlBase: string;
   instanceName: string;
+  // in effect at once: empty, or XG's external URL, which Connect links to
+  applicationUrl: string;
   // Backups: relative to XG's data folder or absolute; days
   backupFolder: string;
   backupInterval: number;

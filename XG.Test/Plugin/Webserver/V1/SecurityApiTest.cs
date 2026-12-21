@@ -41,7 +41,7 @@ namespace XG.Test.Plugin.Webserver.V1
 		public void ResetSettings()
 		{
 			var settings = new XG.Config.Properties.Settings();
-			foreach (string name in new[] { "BindAddress", "UrlBase", "InstanceName", "AuthenticationMethod", "AuthenticationRequired", "TrustedNetworks", "TrustedHostNames", "AllowedNetworks", "AllowedHosts", "CertificateValidation", "TrustCgnatIpAddresses", "MaxDownloads", "WebserverPort" })
+			foreach (string name in new[] { "BindAddress", "UrlBase", "InstanceName", "ApplicationUrl", "AuthenticationMethod", "AuthenticationRequired", "TrustedNetworks", "TrustedHostNames", "AllowedNetworks", "AllowedHosts", "CertificateValidation", "TrustCgnatIpAddresses", "MaxDownloads", "WebserverPort" })
 			{
 				var property = settings.Properties[name];
 				settings[name] = System.ComponentModel.TypeDescriptor.GetConverter(property.PropertyType).ConvertFromInvariantString((string)property.DefaultValue);
@@ -69,6 +69,7 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.AreEqual("*", (string)config["bindAddress"]);
 			Assert.AreEqual("", (string)config["urlBase"]);
 			Assert.AreEqual("XDCCGetarr", (string)config["instanceName"]);
+			Assert.AreEqual("", (string)config["applicationUrl"]);
 			Assert.AreEqual("forms", (string)config["authenticationMethod"]);
 			Assert.AreEqual("enabled", (string)config["authenticationRequired"]);
 			CollectionAssert.IsEmpty(config["trustedNetworks"]);
@@ -218,6 +219,26 @@ namespace XG.Test.Plugin.Webserver.V1
 			// the running web server keeps what it started with
 			Assert.AreEqual("", State.Host.UrlBase);
 			Assert.AreEqual("XDCCGetarr", State.Host.InstanceName);
+		}
+
+		[Test]
+		public void TheApplicationUrlIsCheckedAndSaved()
+		{
+			AssertError(Send(From("PUT", "/api/v1/config", "{\"applicationUrl\":\"xg.example.com\",\"instanceName\":\"Den\"}", "127.0.0.1")),
+				HttpStatus.BadRequest, "applicationUrl: 'xg.example.com' is not a URL like https://xg.example.com:5556/xg: http(s)://, a host, an optional port and URL base, without a user name, password, query or fragment");
+			// nothing of a refused change is applied
+			Assert.AreEqual("", State.Settings.ApplicationUrl);
+			Assert.AreEqual("XDCCGetarr", State.Settings.InstanceName);
+
+			var response = Send(From("PUT", "/api/v1/config", "{\"applicationUrl\":\" https://xg.example.com/xg \"}", "127.0.0.1"));
+			Assert.AreEqual(HttpStatus.OK, response.StatusCode, response.BodyText());
+			Assert.AreEqual("https://xg.example.com/xg", (string)Body(response)["applicationUrl"]);
+			Assert.AreEqual("https://xg.example.com/xg", State.Settings.ApplicationUrl);
+			Assert.AreEqual("https://xg.example.com/xg", XG.Plugin.Webserver.Connect.ConnectContext.From(State.Settings).ApplicationUrl);
+
+			response = Send(From("PUT", "/api/v1/config", "{\"applicationUrl\":\"\"}", "127.0.0.1"));
+			Assert.AreEqual(HttpStatus.OK, response.StatusCode, response.BodyText());
+			Assert.AreEqual("", State.Settings.ApplicationUrl);
 		}
 
 		[Test]

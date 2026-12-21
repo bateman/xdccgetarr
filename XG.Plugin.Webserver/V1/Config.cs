@@ -234,26 +234,74 @@ namespace XG.Plugin.Webserver.V1
 
 		ConfigUpdate() {}
 
-		/// <param name="aErrors">gets what is wrong; nothing may be applied then</param>
-		/// <summary>whether a backup folder, relative to the data folder as Backups takes it, is the
-		/// ui folder or below it</summary>
-		static bool InsideTheUi(string aFolder)
+		/// <summary>whether a folder (relative ones below aBase) is XG's ui folder or below it, whose
+		/// files are served without the login, after every symbolic link on its way is followed</summary>
+		internal static bool InsideTheUi(string aFolder, string aBase)
 		{
+			// .NET takes a ".." away as text before it writes (/lib/../x is /x to it, not the parent of
+			// /lib's target), so the walk below could not say where it writes: none is taken
+			if (aFolder.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Contains(".."))
+			{
+				return true;
+			}
 			try
 			{
-				string folder = Path.GetFullPath(Path.IsPathRooted(aFolder) ? aFolder : Path.Combine(Settings.Default.GetAppDataPath(), aFolder));
-				string ui = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Ui.UiHandler.Folder));
+				// the links on the way followed as the system does; a ".." is then only one of a link's target
+				string folder = RealPath(Path.IsPathRooted(aFolder) ? aFolder : Path.Combine(aBase, aFolder));
+				string ui = RealPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Ui.UiHandler.Folder));
 				folder = folder.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
 				ui = ui.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
 				return folder.StartsWith(ui, StringComparison.OrdinalIgnoreCase);
 			}
 			catch (Exception)
 			{
-				// a path that is no path at all is refused as such where it is used
-				return false;
+				// a path the system can not walk (a loop of links, a name it refuses) is refused too
+				return true;
 			}
 		}
 
+		/// <summary>a rooted path as the system walks it, part after part: each symbolic link
+		/// followed where it stands, a ".." taken from where the walk is then (/proc/self/root/app/ui
+		/// is /app/ui; /link/../x is the parent of the link's target, not /x). What does not exist yet
+		/// is walked as text.</summary>
+		internal static string RealPath(string aRootedPath)
+		{
+			int links = 0;
+			return RealPath(aRootedPath, ref links);
+		}
+
+		static string RealPath(string aRootedPath, ref int aLinks)
+		{
+			string root = Path.GetPathRoot(aRootedPath);
+			string path = root;
+			var separators = new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar };
+			foreach (string part in aRootedPath.Substring(root.Length).Split(separators, StringSplitOptions.RemoveEmptyEntries))
+			{
+				if (part == ".")
+				{
+					continue;
+				}
+				if (part == "..")
+				{
+					path = Path.GetDirectoryName(path.TrimEnd(separators)) ?? root;
+					continue;
+				}
+				path = Path.Combine(path, part);
+				var info = new DirectoryInfo(path);
+				if (info.LinkTarget != null)
+				{
+					if (++aLinks > 40)
+					{
+						throw new IOException("too many symbolic links: " + aRootedPath);
+					}
+					// a relative target is relative to the link's folder; the target may be a link again
+					path = RealPath(Path.IsPathRooted(info.LinkTarget) ? info.LinkTarget : Path.Combine(Path.GetDirectoryName(path), info.LinkTarget), ref aLinks);
+				}
+			}
+			return Path.GetFullPath(path);
+		}
+
+		/// <param name="aErrors">gets what is wrong; nothing may be applied then</param>
 		public static ConfigUpdate Parse(JObject aBody, List<string> aErrors)
 		{
 			var reader = new BodyReader(aBody, aErrors);
@@ -277,6 +325,15 @@ namespace XG.Plugin.Webserver.V1
 			if (update.IrcNick != null && (update.IrcNick.Trim().Length == 0 || update.IrcNick.Any(char.IsWhiteSpace)))
 			{
 				aErrors.Add("ircNick must not be empty or contain spaces");
+			}
+
+			// a finished download there would be served from XG's own address: a page or a script of it
+			foreach (var folder in new[] { new { Name = "readyPath", Value = update.ReadyPath }, new { Name = "tempPath", Value = update.TempPath } })
+			{
+				if (!string.IsNullOrWhiteSpace(folder.Value) && InsideTheUi(folder.Value.Trim(), Environment.CurrentDirectory))
+				{
+					aErrors.Add(folder.Name + " must not be inside XG's ui folder, whose files are served to anyone, nor hold a '..' or a link that can not be followed");
+				}
 			}
 
 			string error;
@@ -306,10 +363,10 @@ namespace XG.Plugin.Webserver.V1
 				{
 					aErrors.Add("backupFolder must not be empty or hold control characters");
 				}
-				else if (InsideTheUi(text.Trim()))
+				else if (InsideTheUi(text.Trim(), Settings.Default.GetAppDataPath()))
 				{
 					// the UI's files are served without the login: a backup there would be too
-					aErrors.Add("backupFolder must not be inside XG's ui folder, whose files are served to anyone");
+					aErrors.Add("backupFolder must not be inside XG's ui folder, whose files are served to anyone, nor hold a '..' or a link that can not be followed");
 				}
 				else
 				{

@@ -528,6 +528,18 @@ namespace XG.Test.Plugin.Webserver.Compat
 		}
 
 		[Test]
+		public void NoCategoryFolderWhereTheUisFilesAreServed()
+		{
+			// the download folder XG's install folder, and a client's category "ui"
+			_readyPath = AppDomain.CurrentDomain.BaseDirectory;
+			_tracker.ConfigureCategoryFolders("all");
+			AddFile(_data.Episode205, "ui");
+			var episode = new XG.Model.Domain.File(_data.Episode205.Name, 2000);
+			_tracker.FileFinishing(episode, new[] { _data.Episode205 });
+			Assert.IsNull(_tracker.ReadyFolder(episode, new[] { _data.Episode205 }), "the download folder itself, never ui");
+		}
+
+		[Test]
 		public void RestartFindsFileInCategoryFolderTest()
 		{
 			string id = AddFile(_data.Episode205, "tv");

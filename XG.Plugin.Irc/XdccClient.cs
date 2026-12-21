@@ -757,9 +757,18 @@ namespace XG.Plugin.Irc
 				// a connect blocks with no word until the system's TCP timeout, for every address
 				// of the name: say what it waits for, once a minute
 				var started = DateTime.UtcNow;
-				using (new Timer(_ => WarnSlowConnect(started), null, SlowConnect, SlowConnect))
+				bool connecting = true;
+				using (new Timer(_ => { if (connecting) WarnSlowConnect(started); }, null, SlowConnect, SlowConnect))
 				{
-					_client.Connect(connectHost, Server.Port);
+					try
+					{
+						_client.Connect(connectHost, Server.Port);
+					}
+					finally
+					{
+						// a tick already running must not warn after the connect failed
+						connecting = false;
+					}
 				}
 				long seconds = (long) (DateTime.UtcNow - started).TotalSeconds;
 				if (seconds >= SlowConnect.TotalSeconds)

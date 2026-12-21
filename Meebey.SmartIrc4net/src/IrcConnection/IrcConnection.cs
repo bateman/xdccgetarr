@@ -206,14 +206,6 @@ namespace Meebey.SmartIrc4net
         }
 
         /// <summary>
-        /// If the library should retry to connect when the connection fails.
-        /// Default: false
-        /// </summary>
-        /// <value>
-        /// true, if the library should retry to connect
-        /// false, if the library should not retry
-        /// </value>
-        /// <summary>
         /// What Connect() is doing while it blocks, for a caller that waits too long: the TCP
         /// connect with the addresses of the name, or the TLS handshake. Empty once connected.
         /// </summary>
@@ -235,6 +227,14 @@ namespace Meebey.SmartIrc4net
             }
         }
 
+        /// <summary>
+        /// If the library should retry to connect when the connection fails.
+        /// Default: false
+        /// </summary>
+        /// <value>
+        /// true, if the library should retry to connect
+        /// false, if the library should not retry
+        /// </value>
         public bool AutoRetry {
             get {
                 return _AutoRetry;
@@ -651,6 +651,8 @@ namespace Meebey.SmartIrc4net
 #endif
                 throw new CouldNotConnectException("Could not connect to: " + Address + ":" + Port + " " + ex.Message, ex);
             } catch (Exception e) {
+                // not connecting while it waits to retry
+                _ConnectPhase = "";
                 if (_Reader != null) {
                     try {
                         _Reader.Close();

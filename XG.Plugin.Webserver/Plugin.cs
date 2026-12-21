@@ -26,8 +26,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 using XG.Business.Helper;
 using XG.Config.Properties;
 using XG.Extensions;
@@ -53,15 +51,7 @@ namespace XG.Plugin.Webserver
 		/// </summary>
 		public Func<DateTime, DateTime, IList<global::XG.DB.Snapshot>> StatsSamples { get; set; }
 
-		SHA256Managed _sha256 = new SHA256Managed();
-
 		#endregion
-
-		string Hash(string aStr = null)
-		{
-			byte[] bytes = aStr == null ? BitConverter.GetBytes(new Random().Next()) : Encoding.UTF8.GetBytes(aStr);
-			return BitConverter.ToString(_sha256.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
-		}
 
 		#region AWorker
 
@@ -78,8 +68,8 @@ namespace XG.Plugin.Webserver
 			AddRepeatingJob(typeof(Job.SearchUpdater), "SearchUpdater", "WebserverPlugin", Settings.Default.TakeSnapshotTimeInMinutes * 60,
 				new JobItem("Searches", Searches));
 
-			string salt = Hash();
-			string passwortHash = Hash(salt + Settings.Default.Password + salt);
+			string salt = V1.Auth.NewSalt();
+			string passwortHash = V1.Auth.HashPassword(salt, Settings.Default.Password);
 
 			WebState.Current.Servers = Servers;
 			WebState.Current.Files = Files;

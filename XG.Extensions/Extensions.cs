@@ -24,7 +24,6 @@
 //  
 
 using System;
-using System.Collections.Generic;
 using System.Text.RegularExpressions;
 
 namespace XG.Extensions
@@ -36,12 +35,6 @@ namespace XG.Extensions
 			var date = new DateTime(1970, 1, 1);
 			var ts = new TimeSpan(aDate.Ticks - date.Ticks);
 			return (Convert.ToInt64(ts.TotalSeconds));
-		}
-
-		public static DateTime ToDate(this Int64 aTimestamp)
-		{
-			var date = new DateTime(1970, 1, 1);
-			return date.AddSeconds(aTimestamp);
 		}
 
 		public static bool IsEqualWith(this byte[] aBytes1, byte[] aBytes2)
@@ -67,22 +60,6 @@ namespace XG.Extensions
 		public static string RemoveSpecialChars(this string aStr)
 		{
 			return Regex.Replace(aStr, @"[^\p{L}\p{M}\p{N},.;:_\(\)\[\]'&+!\s-]", "").Trim();
-		}
-
-		public static string Implode(this IEnumerable<string> aList, string aDelimiter)
-		{
-			string result = "";
-			int count = 0;
-			foreach (var str in aList)
-			{
-				if (count > 0)
-				{
-					result += aDelimiter;
-				}
-				result += str;
-				count++;
-			}
-			return result;
 		}
 
 		public static double Difference(this String a, String b)

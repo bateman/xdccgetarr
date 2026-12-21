@@ -51,9 +51,19 @@ namespace XG.Test.Business.Helper
 			File.Delete(file);
 		}
 
+		[Test]
+		public void ProcessRunExitCodeTest()
+		{
+			// a silent failure stops the chain, warnings of a command that worked do not
+			Assert.IsFalse(new XG.Business.Helper.Process { Command = "/bin/sh", Arguments = "-c \"exit 1\"" }.Run());
+			var warning = new XG.Business.Helper.Process { Command = "/bin/sh", Arguments = "-c \"echo warn >&2; exit 0\"" };
+			Assert.IsTrue(warning.Run());
+			StringAssert.Contains("warn", warning.Error);
+		}
+
 		bool Compress(string file, string archive, string password)
 		{
-			var p = new XG.Business.Helper.Process {Command = "zip", Arguments = (String.IsNullOrEmpty(password) ? "" : "-e" + password + " ") + archive + " " + file};
+			var p = new XG.Business.Helper.Process {Command = "zip", Arguments = (String.IsNullOrEmpty(password) ? "" : "-P " + password + " ") + archive + " " + file};
 
 			return p.Run();
 		}

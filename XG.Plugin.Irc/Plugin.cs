@@ -48,6 +48,8 @@ namespace XG.Plugin.Irc
 		readonly Networks.XdccEuSearch _xdccEu = new Networks.XdccEuSearch();
 		readonly Parser.Types.Info.Packet _xdccEuPackets = new Parser.Types.Info.Packet();
 
+		// IRC event threads, download threads and web requests change these: only under _sync
+		readonly object _sync = new object();
 		readonly HashSet<IrcConnection> _connections = new HashSet<IrcConnection>();
 		readonly HashSet<BotDownload> _botDownloads = new HashSet<BotDownload>();
 
@@ -55,6 +57,30 @@ namespace XG.Plugin.Irc
 		readonly Dictionary<Guid, int> _connectFailures = new Dictionary<Guid, int>();
 		public const int MaxConnectAttempts = 3;
 		readonly HashSet<Download> _xdccListDownloads = new HashSet<Download>();
+
+		IrcConnection[] Connections()
+		{
+			lock (_sync)
+			{
+				return _connections.ToArray();
+			}
+		}
+
+		IrcConnection Connection(Server aServer)
+		{
+			lock (_sync)
+			{
+				return _connections.SingleOrDefault(c => c.Server == aServer);
+			}
+		}
+
+		BotDownload FindBotDownload(Func<BotDownload, bool> aPredicate)
+		{
+			lock (_sync)
+			{
+				return _botDownloads.SingleOrDefault(aPredicate);
+			}
+		}
 
 		readonly Parser.Parser _parser = new Parser.Parser();
 
@@ -104,7 +130,7 @@ namespace XG.Plugin.Irc
 			foreach (Server server in Servers.All)
 			{
 				// a server a network definition just added is connected already
-				if (server.Enabled && _connections.All(c => c.Server != server))
+				if (server.Enabled && Connection(server) == null)
 				{
 					ServerConnect(server);
 				}
@@ -127,12 +153,17 @@ namespace XG.Plugin.Irc
 
 			_parser.DeInitialize();
 
-			foreach (var connection in _connections.ToArray())
+			foreach (var connection in Connections())
 			{
 				connection.Stop();
 			}
 
-			foreach (var download in _botDownloads.ToArray())
+			BotDownload[] downloads;
+			lock (_sync)
+			{
+				downloads = _botDownloads.ToArray();
+			}
+			foreach (var download in downloads)
 			{
 				download.Stop();
 			}
@@ -159,16 +190,7 @@ namespace XG.Plugin.Irc
 		/// </summary>
 		public void Search(string aTitle, int? aSeason, ICollection<string> aCategories, TimeSpan aMaxWait)
 		{
-			IrcConnection[] connections;
-			try
-			{
-				connections = _connections.ToArray();
-			}
-			catch (InvalidOperationException)
-			{
-				// a connection came or went meanwhile; the next search will ask
-				return;
-			}
+			IrcConnection[] connections = Connections();
 
 			DateTime deadline = DateTime.Now + aMaxWait;
 			var requests = new List<Networks.SearchRequest>();
@@ -282,7 +304,7 @@ namespace XG.Plugin.Irc
 				var aServer = aEventArgs.Value2 as Server;
 				aServer.Enabled = false;
 				// a server removed at start, or a disabled one, has no connection to close
-				if (_connections.Any(c => c.Server == aServer))
+				if (Connection(aServer) != null)
 				{
 					ServerDisconnect(aServer);
 				}
@@ -328,20 +350,25 @@ namespace XG.Plugin.Irc
 				return;
 			}
 
-			IrcConnection connection = _connections.SingleOrDefault(c => c.Server == aServer);
-			if (connection == null)
+			IrcConnection connection = null;
+			lock (_sync)
+			{
+				if (_connections.All(c => c.Server != aServer))
+				{
+					connection = new IrcConnection
+					{
+						Server = aServer,
+						Parser = _parser,
+						Scheduler = Scheduler,
+						Network = FindNetwork(aServer),
+						BotSearch = FindSearch(aServer)
+					};
+					_connections.Add(connection);
+				}
+			}
+			if (connection != null)
 			{
 				_log.Info("ServerConnect(" + aServer + ")");
-
-				connection = new IrcConnection
-				{
-					Server = aServer,
-					Parser = _parser,
-					Scheduler = Scheduler,
-					Network = FindNetwork(aServer),
-					BotSearch = FindSearch(aServer)
-				};
-				_connections.Add(connection);
 
 				connection.OnDisconnected += ServerDisconnected;
 				connection.OnNotificationAdded += AddNotification;
@@ -360,7 +387,7 @@ namespace XG.Plugin.Irc
 
 		void ServerDisconnect(Server aServer)
 		{
-			IrcConnection connection = _connections.SingleOrDefault(c => c.Server == aServer);
+			IrcConnection connection = Connection(aServer);
 			if (connection != null)
 			{
 				_log.Info("ServerDisconnect(" + aServer + ")");
@@ -374,7 +401,15 @@ namespace XG.Plugin.Irc
 
 		void ServerDisconnected(object aSender, EventArgs<Server> aEventArgs)
 		{
-			IrcConnection connection = _connections.SingleOrDefault(c => c.Server == aEventArgs.Value1);
+			IrcConnection connection;
+			lock (_sync)
+			{
+				connection = _connections.SingleOrDefault(c => c.Server == aEventArgs.Value1);
+				if (connection != null)
+				{
+					_connections.Remove(connection);
+				}
+			}
 			if (connection != null)
 			{
 				_log.Info("ServerDisconnected(" + aEventArgs.Value1 + ")");
@@ -384,8 +419,6 @@ namespace XG.Plugin.Irc
 
 				connection.Server = null;
 				connection.Parser = null;
-
-				_connections.Remove(connection);
 
 				if (AllowRunning && aEventArgs.Value1.Enabled)
 				{
@@ -426,7 +459,7 @@ namespace XG.Plugin.Irc
 				PassiveDcc.Release(passive);
 				WaitForSlot(aEventArgs.Value1.Parent);
 
-				IrcConnection connection = _connections.SingleOrDefault(c => c.Server == aEventArgs.Value1.Parent.Parent.Parent);
+				IrcConnection connection = Connection(aEventArgs.Value1.Parent.Parent.Parent);
 				if (connection != null)
 				{
 					connection.AddBotToQueue(aEventArgs.Value1.Parent, Settings.Default.BotWaitTime);
@@ -434,25 +467,31 @@ namespace XG.Plugin.Irc
 				return;
 			}
 
-			var download = _botDownloads.SingleOrDefault(c => c.Packet == aEventArgs.Value1);
-			if (download == null)
+			BotDownload download = null;
+			lock (_sync)
 			{
-				download = new BotDownload
+				if (_botDownloads.All(c => c.Packet != aEventArgs.Value1))
 				{
-					Files = Files,
-					Packet = aEventArgs.Value1,
-					StartSize = aEventArgs.Value2,
-					IP = aEventArgs.Value3,
-					Port = aEventArgs.Value4,
-					Passive = passive,
-					MaxData = aEventArgs.Value1.RealSize - aEventArgs.Value2,
-					Scheduler = Scheduler
-				};
+					download = new BotDownload
+					{
+						Files = Files,
+						Packet = aEventArgs.Value1,
+						StartSize = aEventArgs.Value2,
+						IP = aEventArgs.Value3,
+						Port = aEventArgs.Value4,
+						Passive = passive,
+						MaxData = aEventArgs.Value1.RealSize - aEventArgs.Value2,
+						Scheduler = Scheduler
+					};
 
-				download.OnDisconnected += BotDisconnected;
-				download.OnNotificationAdded += AddNotification;
+					download.OnDisconnected += BotDisconnected;
+					download.OnNotificationAdded += AddNotification;
 
-				_botDownloads.Add(download);
+					_botDownloads.Add(download);
+				}
+			}
+			if (download != null)
+			{
 				download.Start(aEventArgs.Value3 + ":" + aEventArgs.Value4);
 			}
 			else
@@ -495,7 +534,7 @@ namespace XG.Plugin.Irc
 			}
 			foreach (var bot in wake)
 			{
-				var connection = _connections.SingleOrDefault(c => c.Server == bot.Parent.Parent);
+				var connection = Connection(bot.Parent.Parent);
 				if (connection != null)
 				{
 					_log.Info("WakeWaitingBots() asking " + bot + " again");
@@ -506,7 +545,7 @@ namespace XG.Plugin.Irc
 
 		void BotDisconnect(Bot aBot)
 		{
-			var download = _botDownloads.SingleOrDefault(c => c.Packet.Parent == aBot);
+			var download = FindBotDownload(c => c.Packet != null && c.Packet.Parent == aBot);
 			if (download != null)
 			{
 				download.Stop();
@@ -515,14 +554,20 @@ namespace XG.Plugin.Irc
 
 		void BotDisconnected(object aSender, EventArgs<Packet> aEventArgs)
 		{
-			var download = _botDownloads.SingleOrDefault(c => c.Packet == aEventArgs.Value1);
+			BotDownload download;
+			lock (_sync)
+			{
+				download = _botDownloads.SingleOrDefault(c => c.Packet == aEventArgs.Value1);
+				if (download != null)
+				{
+					_botDownloads.Remove(download);
+					download.Packet = null;
+				}
+			}
 			if (download != null)
 			{
-				download.Packet = null;
-
 				download.OnDisconnected -= BotDisconnected;
 				download.OnNotificationAdded -= AddNotification;
-				_botDownloads.Remove(download);
 
 				if (!AllowRunning)
 				{
@@ -547,7 +592,7 @@ namespace XG.Plugin.Irc
 
 				try
 				{
-					IrcConnection connection = _connections.SingleOrDefault(c => c.Server == aEventArgs.Value1.Parent.Parent.Parent);
+					IrcConnection connection = Connection(aEventArgs.Value1.Parent.Parent.Parent);
 					if (download.ConnectFailed)
 					{
 						ConnectFailed(aEventArgs.Value1, connection);
@@ -579,30 +624,36 @@ namespace XG.Plugin.Irc
 
 		void DownloadXdccList(object aSender, EventArgs<Server, string, Int64, IPAddress, int> aEventArgs)
 		{
-			var connection = _connections.SingleOrDefault(c => c.Server == aEventArgs.Value1);
+			var connection = Connection(aEventArgs.Value1);
 			if (connection == null || !connection.AskedForXdccList(aEventArgs.Value2))
 			{
 				_log.Warn("DownloadXdccList(" + aEventArgs.Value2 + ") ignoring a pack list XG did not ask for, from " + aEventArgs.Value4 + ":" + aEventArgs.Value5);
 				return;
 			}
 
-			var download = _xdccListDownloads.SingleOrDefault(c => c.Bot == aEventArgs.Value2);
-			if (download == null)
+			Download download = null;
+			lock (_sync)
 			{
-				download = new Download
+				if (_xdccListDownloads.All(c => c.Bot != aEventArgs.Value2))
 				{
-					Server = aEventArgs.Value1,
-					Bot = aEventArgs.Value2,
-					Size = aEventArgs.Value3,
-					IP = aEventArgs.Value4,
-					Port = aEventArgs.Value5,
-					FileName = CalculateXdccListFileName(aEventArgs.Value1, aEventArgs.Value2)
-				};
+					download = new Download
+					{
+						Server = aEventArgs.Value1,
+						Bot = aEventArgs.Value2,
+						Size = aEventArgs.Value3,
+						IP = aEventArgs.Value4,
+						Port = aEventArgs.Value5,
+						FileName = CalculateXdccListFileName(aEventArgs.Value1, aEventArgs.Value2)
+					};
 
-				download.OnDisconnected += DownloadXdccDisconnected;
-				download.OnReady += DownloadXdccReady;
+					download.OnDisconnected += DownloadXdccDisconnected;
+					download.OnReady += DownloadXdccReady;
 
-				_xdccListDownloads.Add(download);
+					_xdccListDownloads.Add(download);
+				}
+			}
+			if (download != null)
+			{
 				download.Start(aEventArgs.Value4 + ":" + aEventArgs.Value5);
 			}
 			else
@@ -614,13 +665,19 @@ namespace XG.Plugin.Irc
 
 		void DownloadXdccDisconnected(object aSender, EventArgs<Server, string> aEventArgs)
 		{
-			var download = _xdccListDownloads.SingleOrDefault(c => c.Bot == aEventArgs.Value2);
+			Download download;
+			lock (_sync)
+			{
+				download = _xdccListDownloads.SingleOrDefault(c => c.Bot == aEventArgs.Value2);
+				if (download != null)
+				{
+					_xdccListDownloads.Remove(download);
+				}
+			}
 			if (download != null)
 			{
 				download.OnDisconnected -= DownloadXdccDisconnected;
 				download.OnReady -= DownloadXdccReady;
-
-				_xdccListDownloads.Remove(download);
 			}
 		}
 
@@ -630,7 +687,7 @@ namespace XG.Plugin.Irc
 			var lines = System.IO.File.ReadAllLines(file);
 			FileSystem.DeleteFile(file);
 
-			var connection = _connections.FirstOrDefault(c => c.Server == aEventArgs.Value1);
+			var connection = Connection(aEventArgs.Value1);
 			if (connection != null)
 			{
 				connection.ParseXdccFile(aEventArgs.Value2, lines);
@@ -652,7 +709,7 @@ namespace XG.Plugin.Irc
 
 		internal void TriggerTimer()
 		{
-			foreach (var connection in _connections.ToArray())
+			foreach (var connection in Connections())
 			{
 				connection.TriggerTimerRun();
 			}

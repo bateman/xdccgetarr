@@ -80,6 +80,12 @@ namespace XG.Plugin.Webserver
 			WebState.Current.Files = Files;
 			WebState.Current.Searches = Searches;
 			WebState.Current.ApiKeys = ApiKeys;
+			// the API keys never reach the log files
+			var keys = ApiKeys;
+			Action setKeys = () => LogSecrets.Set("apikeys", keys.All.SelectMany(k => new[] { k.Guid.ToString(), k.Guid.ToString("N") }).ToList());
+			setKeys();
+			keys.OnAdded += (sender, e) => setKeys();
+			keys.OnRemoved += (sender, e) => setKeys();
 			WebState.Current.Salt = salt;
 			WebState.Current.PasswortHash = passwortHash;
 			WebState.Current.Notifications = Notifications;

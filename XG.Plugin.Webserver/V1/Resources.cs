@@ -206,6 +206,8 @@ namespace XG.Plugin.Webserver.V1
 		public DateTime? StartTime { get; set; }
 		public Int64 UptimeSeconds { get; set; }
 		public string Runtime { get; set; }
+		/// <summary>XG's folder of xg.config, the store and the logs, as Sonarr's appData</summary>
+		public string AppData { get; set; }
 	}
 
 	public class HealthResource

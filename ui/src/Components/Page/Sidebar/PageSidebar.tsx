@@ -78,6 +78,7 @@ export const GROUPS: SidebarGroup[] = [
         children: [
           { title: 'Status', to: '/system/status', statusComponent: HealthStatus },
           { title: 'Events', to: '/system/events' },
+          { title: 'Log Files', to: '/system/logs/files' },
           { title: 'Stats', to: '/system/stats' },
         ],
       },

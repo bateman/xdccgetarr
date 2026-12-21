@@ -70,7 +70,7 @@ namespace XG.Plugin.Webserver.V1
 		/// <summary>the MB a log file grows to before it rolls, 1 to 10</summary>
 		public int LogSizeLimit { get; set; }
 
-		/// <summary>the security fields the environment sets (XG__AUTH__*, XG__SERVER__*), as authenticationRequired: PUT keeps them</summary>
+		/// <summary>the fields the environment sets (XG__AUTH__*, XG__SERVER__*, XG__LOG__LEVEL), as authenticationRequired: PUT keeps them</summary>
 		public IEnumerable<string> FromEnvironment { get; set; }
 
 		/// <summary>the client the request is decided for, as XG sees it; null when the host does not know it</summary>

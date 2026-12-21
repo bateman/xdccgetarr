@@ -592,6 +592,32 @@ namespace XG.Test.Plugin.Webserver.Compat
 		}
 
 		[Test]
+		public void AMoveAfterARestartGoesToTheCategoryFolderTest()
+		{
+			_tracker.Folders = CategoryFolders.FromVariable("tv");
+			AddFile(_data.Episode205, "tv");
+			_tracker.FileFinishing(new XG.Model.Domain.File(_data.Episode205.Name, 2000), new[] { _data.Episode205 });
+			_data.Episode205.Enabled = false;
+			_tracker.PacketEnabledChanged(_data.Episode205);
+			var oldFiles = XG.Business.Helper.FileActions.Files;
+			try
+			{
+				// after the start the file waits in the Temporary Folder and knows no packet
+				var restored = new XG.Model.Domain.File(_data.Episode205.Name, 2000) { CurrentSize = 2000 };
+				XG.Business.Helper.FileActions.Files = new XG.Model.Domain.Files();
+				XG.Business.Helper.FileActions.Files.Add(restored);
+				StartTracker();
+				_tracker.Folders = CategoryFolders.FromVariable("tv");
+				Assert.AreEqual(Path.Combine(_readyPath, "tv"), _tracker.ReadyFolder(restored, new XG.Model.Domain.Packet[0]));
+				Assert.IsNull(_tracker.ReadyFolder(new XG.Model.Domain.File("Another.mkv", 2000), new XG.Model.Domain.Packet[0]));
+			}
+			finally
+			{
+				XG.Business.Helper.FileActions.Files = oldFiles;
+			}
+		}
+
+		[Test]
 		public void AnOfferBiggerThanTheDiskFailsTheJobTest()
 		{
 			string id = AddFile(_data.Episode205);

@@ -256,7 +256,7 @@ Sonarr's setting, with its label, help text, unit and limits: in MB, 100 by defa
 - Its SABnzbd slot is `Paused` (the queue is not), and its 15-minute silent-bot limit stops as while paused, starting again when it is let go.
 - The held packets are kept in memory only: after a restart XG asks for them again, and an offer that still does not fit holds them again.
 
-An offer that needs more than a checked folder's **whole disk**, with the minimum kept free, could never fit: XG does not hold it but cancels it and disables the packet, as for a broken offer, with a *Packet does not fit on the disk* event, so its SABnzbd job fails (*The file does not fit on XG's disk: …*) and the *Arr moves on to another release.
+An offer that needs more than a checked folder's **whole disk**, with the minimum kept free, could never fit: XG does not hold it but cancels it and disables the packet, as for a broken offer, with a *Packet does not fit on the disk* event and an On Failure in Settings › Connect (once, also for its SABnzbd job), so its SABnzbd job fails (*The file does not fit on XG's disk: …*) and the *Arr moves on to another release.
 
 While one of the folders has less than the minimum free, the downloads are **paused**:
 
@@ -268,7 +268,7 @@ While one of the folders has less than the minimum free, the downloads are **pau
 - The SABnzbd queue answers `"paused": true` and the status `Paused`, SABnzbd's own pause, which Sonarr and Radarr show on every item; a waiting job's slot is `Paused`, a running one `Downloading`. The 15-minute limit for a silent bot stops: it starts again from the resume, as XG asked no bot meanwhile.
 - When the free space can not be read (a network share that tells no size, or an error), XG does not pause for that folder and logs it once.
 
-A finished file is moved from the Temporary Folder into the Download Folder (or its category's folder). On another disk the move copies, so when that disk lacks the file's size plus the minimum, the move **waits** instead of failing: the file stays in the Temporary Folder, its packets disabled and its SABnzbd job *Moving*, with one WARN; XG moves it at the first check with space. Its job stays *Moving* also over a restart, and completes when the file is moved.
+A finished file is moved from the Temporary Folder into the Download Folder (or its category's folder). On another disk the move copies, so when that disk lacks the file's size plus the minimum, the move **waits** instead of failing: the file stays in the Temporary Folder, its packets disabled and its SABnzbd job *Moving*, with one WARN; XG moves it at the first check with space. Its job stays *Moving* also over a restart, and completes when the file is moved; if the file is removed meanwhile, the job fails. A file found complete in the Temporary Folder at the start is finished at the first check, a few seconds later, once the SABnzbd API names its category's folder.
 
 Where XG differs from Sonarr, and why:
 

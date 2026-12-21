@@ -126,6 +126,8 @@ namespace XG.Test.Business.Helper
 			_oldServers = XG.Business.Helper.FileActions.Servers;
 			XG.Business.Helper.FileActions.Files = new Files();
 			XG.Business.Helper.FileActions.Servers = new Servers();
+			// moves other tests left waiting: none of their files is among these
+			XG.Business.Helper.FileActions.RetryWaitingMoves();
 			_disks = new FakeDisks().Install();
 			_events = new List<Notification>();
 			_added = (s, e) => _events.Add(e.Value1);
@@ -137,6 +139,8 @@ namespace XG.Test.Business.Helper
 		{
 			XG.Business.Helper.FileActions.OnNotificationAdded -= _added;
 			_disks.Uninstall();
+			XG.Business.Helper.FileActions.Files = new Files();
+			XG.Business.Helper.FileActions.RetryWaitingMoves();
 			XG.Business.Helper.FileActions.Files = _oldFiles;
 			XG.Business.Helper.FileActions.Servers = _oldServers;
 		}
@@ -576,8 +580,67 @@ namespace XG.Test.Business.Helper
 		}
 
 		[Test]
-		public void AWaitingFileThatIsRemovedIsForgotten()
+		public void AFileCompleteAtTheStartIsFinishedAtTheFirstCheckInItsCategoryFolder()
 		{
+			string dir = Path.Combine(Path.GetTempPath(), "xg-freespace-test-" + Guid.NewGuid().ToString("N"));
+			string temp = Path.Combine(dir, "tmp") + Path.DirectorySeparatorChar;
+			string ready = Path.Combine(dir, "dl") + Path.DirectorySeparatorChar;
+			Directory.CreateDirectory(temp);
+			Directory.CreateDirectory(ready);
+			_disks.Uninstall();
+			_disks = new FakeDisks().Install(temp, ready);
+			var finishing = new List<Packet[]>();
+			EventHandler<EventArgs<File, Packet[]>> onFinishing = (s, e) => finishing.Add(e.Value2);
+			XG.Business.Helper.FileActions.OnFileFinishing += onFinishing;
+			try
+			{
+				var server = new Server { Name = "irc.test" };
+				var channel = new Channel { Name = "#test" };
+				server.AddChannel(channel);
+				var bot = new Bot { Name = "Bot" };
+				channel.AddBot(bot);
+				// XG stopped before it finished the file: its packet is still enabled
+				var packet = new Packet { Id = 1, Name = "Some.Show.S01E05.mkv", Size = 10 };
+				bot.AddPacket(packet);
+				packet.Enabled = true;
+				XG.Business.Helper.FileActions.Servers.Add(server);
+				var file = new File("Some.Show.S01E05.mkv", 10) { CurrentSize = 10 };
+				System.IO.File.WriteAllBytes(temp + file.TmpName, new byte[10]);
+				XG.Business.Helper.FileActions.Files.Add(file);
+
+				// the start (App.TryToRecoverOpenFiles): nothing moved yet
+				XG.Business.Helper.FileActions.FinishFileLater(file);
+				Assert.IsTrue(System.IO.File.Exists(temp + file.TmpName));
+				CollectionAssert.IsEmpty(finishing);
+
+				// the SABnzbd API started and names the category folder; then the first check
+				XG.Business.Helper.FileActions.ReadyFolderResolver = (f, p) => ready + "tv";
+				XG.Business.Helper.FileActions.RetryWaitingMoves();
+				Assert.IsTrue(System.IO.File.Exists(Path.Combine(ready, "tv", "Some.Show.S01E05.mkv")));
+				CollectionAssert.AreEqual(new[] { new[] { packet } }, finishing, "finished as a download that just ended");
+				Assert.IsFalse(packet.Enabled);
+				Assert.IsFalse(XG.Business.Helper.FileActions.Files.All.Contains(file));
+			}
+			finally
+			{
+				XG.Business.Helper.FileActions.OnFileFinishing -= onFinishing;
+				XG.Business.Helper.FileActions.ReadyFolderResolver = null;
+				Directory.Delete(dir, true);
+			}
+		}
+
+		[Test]
+		public void AWaitingFileThatIsRemovedFailsItsJob()
+		{
+			var channel = new Channel { Name = "#test" };
+			var bot = new Bot { Name = "Bot" };
+			channel.AddBot(bot);
+			var packet = new Packet { Id = 1, Name = "Gone.mkv", Size = 10 };
+			bot.AddPacket(packet);
+			packet.Enabled = true;
+			var server = new Server { Name = "irc.test" };
+			server.AddChannel(channel);
+			XG.Business.Helper.FileActions.Servers.Add(server);
 			_disks.Disk[_disks.Ready] = "downloads";
 			_disks.Free[_disks.Ready] = 0;
 			var file = new File("Gone.mkv", 10) { CurrentSize = 10 };
@@ -586,13 +649,20 @@ namespace XG.Test.Business.Helper
 			XG.Business.Helper.FileActions.Files.Remove(file);
 
 			_disks.Free[_disks.Ready] = 1000 * FakeDisks.MB;
-			var finished = 0;
-			EventHandler<EventArgs<File, Packet[], string, bool>> onFinished = (s, e) => finished++;
+			var finished = new List<EventArgs<File, Packet[], string, bool>>();
+			EventHandler<EventArgs<File, Packet[], string, bool>> onFinished = (s, e) => finished.Add(e);
 			XG.Business.Helper.FileActions.OnFileFinished += onFinished;
 			try
 			{
 				XG.Business.Helper.FileActions.RetryWaitingMoves();
-				Assert.AreEqual(0, finished);
+				// not moved, with its packets: the SABnzbd job fails instead of Moving forever
+				Assert.AreEqual(1, finished.Count);
+				Assert.IsFalse(finished[0].Value4);
+				Assert.AreEqual("", finished[0].Value3);
+				CollectionAssert.AreEqual(new[] { packet }, finished[0].Value2);
+				Assert.AreEqual(0L, XG.Business.Helper.FileActions.WaitingMoveBytes(), "forgotten");
+				XG.Business.Helper.FileActions.RetryWaitingMoves();
+				Assert.AreEqual(1, finished.Count, "once");
 			}
 			finally
 			{

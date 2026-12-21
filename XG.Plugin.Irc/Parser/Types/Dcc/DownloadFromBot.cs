@@ -190,7 +190,9 @@ namespace XG.Plugin.Irc.Parser.Types.Dcc
 				// an offer again for the same packet replaces what its last one reserved
 				FreeSpace.Unreserve(tPacket);
 				// more than the whole disk: it would be held forever, so it fails as a broken offer
-				string tooBig = weigh ? FreeSpace.OfferNeverFits(needed, tPacket.RealSize) : null;
+				// the disks looked at once for both
+				var folders = weigh ? FreeSpace.CheckedFolders() : null;
+				string tooBig = weigh ? FreeSpace.OfferNeverFits(needed, tPacket.RealSize, folders) : null;
 				if (tooBig != null)
 				{
 					Log.Error("Parse() " + tBot + " offers " + tPacket + " but " + tooBig + ", disabling packet");
@@ -202,7 +204,7 @@ namespace XG.Plugin.Irc.Parser.Types.Dcc
 					FireNotificationAdded(Notification.Types.PacketTooBig, tPacket, aReason: tooBig);
 					return true;
 				}
-				string noSpace = weigh ? FreeSpace.OfferDoesNotFit(needed, tPacket.RealSize) : null;
+				string noSpace = weigh ? FreeSpace.OfferDoesNotFit(needed, tPacket.RealSize, folders) : null;
 				if (noSpace != null)
 				{
 					if (FreeSpace.Hold(tPacket, needed, tPacket.RealSize))

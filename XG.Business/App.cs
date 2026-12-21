@@ -143,7 +143,8 @@ namespace XG.Business
 					file.Commit();
 					if (!file.Enabled && file.MissingSize == 0)
 					{
-						FileActions.FinishFile(file);
+						// at the first check, once the SABnzbd API names the category folders
+						FileActions.FinishFileLater(file);
 					}
 				}
 			}

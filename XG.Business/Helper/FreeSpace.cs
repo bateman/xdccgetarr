@@ -409,10 +409,10 @@ namespace XG.Business.Helper
 		/// the Download Folder's own disk its whole file (aSize) and theirs. Called on the IRC thread: one
 		/// statvfs per folder, the same the 5 seconds' check does.
 		/// </summary>
-		public static string OfferDoesNotFit(long aBytes, long aSize)
+		public static string OfferDoesNotFit(long aBytes, long aSize, List<string> aFolders = null)
 		{
 			long minimum = Minimum * MB;
-			var folders = CheckedFolders();
+			var folders = aFolders ?? CheckedFolders();
 			for (int i = 0; i < folders.Count; i++)
 			{
 				string folder = folders[i];
@@ -439,9 +439,9 @@ namespace XG.Business.Helper
 		/// Why an offer can never fit, null when it may: what it needs and the minimum are more than a
 		/// checked folder's whole disk. Holding it would wait forever.
 		/// </summary>
-		public static string OfferNeverFits(long aBytes, long aSize)
+		public static string OfferNeverFits(long aBytes, long aSize, List<string> aFolders = null)
 		{
-			var folders = CheckedFolders();
+			var folders = aFolders ?? CheckedFolders();
 			for (int i = 0; i < folders.Count; i++)
 			{
 				long? total;

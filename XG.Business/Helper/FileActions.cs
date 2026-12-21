@@ -237,7 +237,8 @@ namespace XG.Business.Helper
 		}
 
 		// finished files whose Download Folder lacks space (Minimum Free Space), with their packets,
-		// which are disabled already: they stay in the Temporary Folder until it has
+		// which are disabled already: they stay in the Temporary Folder until it has. Without packets
+		// (null) one found complete at the start, not finished yet (FinishFileLater)
 		static readonly Dictionary<XG.Model.Domain.File, Packet[]> WaitingMoves = new Dictionary<XG.Model.Domain.File, Packet[]>();
 
 		/// <summary>
@@ -270,6 +271,21 @@ namespace XG.Business.Helper
 
 		static int _retrying;
 
+		/// <summary>
+		/// Finishes a complete file at the next check (Job.FreeSpaceCheck), not now: at the start the
+		/// SABnzbd API, which names the category folders (ReadyFolderResolver), is not running yet.
+		/// </summary>
+		public static void FinishFileLater(XG.Model.Domain.File aFile)
+		{
+			lock (WaitingMoves)
+			{
+				if (!WaitingMoves.ContainsKey(aFile))
+				{
+					WaitingMoves[aFile] = null;
+				}
+			}
+		}
+
 		/// <summary>the size of the finished files waiting for space in the Download Folder</summary>
 		public static long WaitingMoveBytes()
 		{
@@ -291,9 +307,18 @@ namespace XG.Business.Helper
 				// moved already, or removed with its part (also while it waited for space)
 				if (Files == null || !Files.All.Contains(aFile))
 				{
+					Packet[] packets;
+					bool waited;
 					lock (WaitingMoves)
 					{
+						waited = WaitingMoves.TryGetValue(aFile, out packets);
 						WaitingMoves.Remove(aFile);
+					}
+					if (waited)
+					{
+						// its SABnzbd job would be Moving forever
+						Log.Warn("FinishFile(" + aFile + ") was removed while it waited for space in the Download Folder");
+						FireFileFinished(aFile, packets ?? new Packet[0], "", false);
 					}
 					return;
 				}
@@ -302,7 +327,7 @@ namespace XG.Business.Helper
 				bool retry;
 				lock (WaitingMoves)
 				{
-					retry = WaitingMoves.TryGetValue(aFile, out waitingPackets);
+					retry = WaitingMoves.TryGetValue(aFile, out waitingPackets) && waitingPackets != null;
 				}
 
 				List<Packet> matchedPackets;

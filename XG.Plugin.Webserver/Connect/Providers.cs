@@ -84,7 +84,9 @@ namespace XG.Plugin.Webserver.Connect
 			{
 				return null;
 			}
-			return uri.GetLeftPart(UriPartial.Path).TrimEnd('/') + aPage;
+			// the host as Discord takes it: punycode for a name that is not ASCII
+			var link = new UriBuilder(uri) { Host = uri.IdnHost, Query = "", Fragment = "" };
+			return link.Uri.GetLeftPart(UriPartial.Path).TrimEnd('/') + aPage;
 		}
 	}
 

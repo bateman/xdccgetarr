@@ -66,7 +66,7 @@ namespace XG.Test.Plugin.Webserver
 			Assert.AreEqual("https://xg.example.com:5556/xg", HostOptions.NormalizeApplicationUrl(" https://xg.example.com:5556/xg ", out error));
 			Assert.AreEqual("http://192.168.1.5:5556/", HostOptions.NormalizeApplicationUrl("http://192.168.1.5:5556/", out error));
 			Assert.IsNull(error);
-			foreach (string bad in new[] { "xg.example.com", "/xg", "ftp://xg.example.com", "file:///etc/passwd", "https://user:secret@xg.example.com", "https://", "javascript:alert(1)", "https://" + new string('x', 1020) + ".com" })
+			foreach (string bad in new[] { "xg.example.com", "/xg", "ftp://xg.example.com", "file:///etc/passwd", "https://user:secret@xg.example.com", "https://", "javascript:alert(1)", "https://xg.example.com/xg?a=1", "https://xg.example.com/xg#f", "https://xg.example.com/?", "https://" + new string('x', 1020) + ".com" })
 			{
 				Assert.IsNull(HostOptions.NormalizeApplicationUrl(bad, out error), bad);
 				StringAssert.Contains("is not a URL like https://xg.example.com:5556/xg", error, bad);

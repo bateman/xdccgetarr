@@ -193,6 +193,8 @@ namespace XG.Test.Plugin.Webserver.Connect
 			Assert.AreEqual("https://xg.example.com:5556/xg/system/status", (string) embed(ConnectEventType.HealthRestored, set)["url"]);
 			Assert.AreEqual("https://xg.example.com:5556/xg/", (string) embed(ConnectEventType.Test, set)["url"]);
 			Assert.AreEqual("https://xg.example.com/", (string) embed(ConnectEventType.Test, new ConnectContext { InstanceName = "Den", ApplicationUrl = "https://xg.example.com" })["url"]);
+			// a host that is not ASCII goes as punycode
+			Assert.AreEqual("https://xn--exmple-cua.com/xg/activity/queue", (string) embed(ConnectEventType.Grab, new ConnectContext { InstanceName = "Den", ApplicationUrl = "https://exämple.com/xg" })["url"]);
 		}
 
 		[Test]

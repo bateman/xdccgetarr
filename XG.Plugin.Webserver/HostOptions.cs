@@ -173,7 +173,8 @@ namespace XG.Plugin.Webserver
 			}
 			Uri uri;
 			if (text.Length > MaxApplicationUrlLength || text.Any(char.IsControl) || !Uri.TryCreate(text, UriKind.Absolute, out uri)
-				|| (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) || uri.Host.Length == 0 || uri.UserInfo.Length > 0)
+				|| (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) || uri.Host.Length == 0 || uri.UserInfo.Length > 0
+				|| uri.Query.Length > 0 || uri.Fragment.Length > 0)
 			{
 				aError = "'" + Clip(text) + "' is not a URL like https://xg.example.com:5556/xg: http(s)://, a host, an optional port and URL base, without a user name or password";
 				return null;

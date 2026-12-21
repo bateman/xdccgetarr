@@ -143,6 +143,9 @@
     <Setting Name="TimeFormat" Provider="XgSettingsProvider" Type="System.String" Scope="User">
       <Value Profile="(Default)">HH:mm</Value>
     </Setting>
+    <Setting Name="TimeZone" Provider="XgSettingsProvider" Type="System.String" Scope="User">
+      <Value Profile="(Default)" />
+    </Setting>
     <Setting Name="ShowRelativeDates" Provider="XgSettingsProvider" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">True</Value>
     </Setting>

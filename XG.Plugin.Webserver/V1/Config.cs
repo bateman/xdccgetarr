@@ -82,6 +82,8 @@ namespace XG.Plugin.Webserver.V1
 		public string ShortDateFormat { get; set; }
 		public string LongDateFormat { get; set; }
 		public string TimeFormat { get; set; }
+		/// <summary>an IANA zone of Sonarr's list, or empty for the browser's</summary>
+		public string TimeZone { get; set; }
 		public bool ShowRelativeDates { get; set; }
 		/// <summary>auto (the system's), light or dark</summary>
 		public string Theme { get; set; }
@@ -162,6 +164,7 @@ namespace XG.Plugin.Webserver.V1
 				ShortDateFormat = UiOptions.ShortDateFormats.Valid(aSettings.ShortDateFormat),
 				LongDateFormat = UiOptions.LongDateFormats.Valid(aSettings.LongDateFormat),
 				TimeFormat = UiOptions.TimeFormats.Valid(aSettings.TimeFormat),
+				TimeZone = UiOptions.TimeZones.Valid(aSettings.TimeZone),
 				ShowRelativeDates = aSettings.ShowRelativeDates,
 				Theme = UiOptions.Themes.Valid(aSettings.Theme),
 				HeaderColor = UiOptions.HeaderColors.Valid(aSettings.HeaderColor),
@@ -208,6 +211,7 @@ namespace XG.Plugin.Webserver.V1
 		public string ShortDateFormat { get; private set; }
 		public string LongDateFormat { get; private set; }
 		public string TimeFormat { get; private set; }
+		public string TimeZone { get; private set; }
 		public bool? ShowRelativeDates { get; private set; }
 		public string Theme { get; private set; }
 		public string HeaderColor { get; private set; }
@@ -442,6 +446,7 @@ namespace XG.Plugin.Webserver.V1
 			update.ShortDateFormat = UiOptions.ShortDateFormats.Read(reader, aErrors);
 			update.LongDateFormat = UiOptions.LongDateFormats.Read(reader, aErrors);
 			update.TimeFormat = UiOptions.TimeFormats.Read(reader, aErrors);
+			update.TimeZone = UiOptions.TimeZones.Read(reader, aErrors);
 			update.ShowRelativeDates = reader.Bool("showRelativeDates");
 			update.Theme = UiOptions.Themes.Read(reader, aErrors);
 			update.HeaderColor = UiOptions.HeaderColors.Read(reader, aErrors);
@@ -541,6 +546,7 @@ namespace XG.Plugin.Webserver.V1
 			if (ShortDateFormat != null) aSettings.ShortDateFormat = ShortDateFormat;
 			if (LongDateFormat != null) aSettings.LongDateFormat = LongDateFormat;
 			if (TimeFormat != null) aSettings.TimeFormat = TimeFormat;
+			if (TimeZone != null) aSettings.TimeZone = TimeZone;
 			if (ShowRelativeDates.HasValue) aSettings.ShowRelativeDates = ShowRelativeDates.Value;
 			if (Theme != null) aSettings.Theme = Theme;
 			if (HeaderColor != null) aSettings.HeaderColor = HeaderColor;
@@ -577,7 +583,7 @@ namespace XG.Plugin.Webserver.V1
 	/// <summary>
 	/// The choices of Settings › UI, Sonarr's: a field takes one of them, as written. The first is
 	/// XG's default, also for a value of xg.config that is none of them; Sonarr's default time is
-	/// h(:mm)a, XG keeps the 24 hours it always showed.
+	/// h(:mm)a, XG keeps the 24 hours it always showed. The time zone defaults to none, the browser's.
 	/// </summary>
 	public class UiOptions
 	{
@@ -586,6 +592,10 @@ namespace XG.Plugin.Webserver.V1
 		public static readonly UiOptions TimeFormats = new UiOptions("timeFormat", "HH:mm", "h(:mm)a");
 		public static readonly UiOptions Themes = new UiOptions("theme", "auto", "light", "dark");
 		public static readonly UiOptions HeaderColors = new UiOptions("headerColor", "fullColor", "gradient");
+		// too many to list in an error, which names the value instead
+		public static readonly UiOptions TimeZones = new UiOptions("timeZone", TimeZoneValues()) { _listInErrors = false };
+
+		bool _listInErrors = true;
 
 		public string Name { get; private set; }
 		public IList<string> Values { get; private set; }
@@ -615,8 +625,24 @@ namespace XG.Plugin.Webserver.V1
 			{
 				return value;
 			}
-			aErrors.Add(Name + " must be one of " + string.Join(", ", Values));
+			aErrors.Add(_listInErrors
+				? Name + " must be one of " + string.Join(", ", Values)
+				: Name + " " + value + " is not one of the time zones of Settings › UI");
 			return null;
+		}
+
+		/// <summary>
+		/// "" (the browser's) and Sonarr's zones, from the file the UI's list is made of
+		/// (ui/src/Utilities/Date/timeZones.json, embedded): one list for both
+		/// </summary>
+		static string[] TimeZoneValues()
+		{
+			using (var stream = typeof(UiOptions).Assembly.GetManifestResourceStream("XG.Plugin.Webserver.timeZones.json"))
+			using (var reader = new StreamReader(stream))
+			{
+				var zones = JArray.Parse(reader.ReadToEnd()).Select(zone => (string) zone["key"]);
+				return new[] { "" }.Concat(zones).ToArray();
+			}
 		}
 	}
 

@@ -45,6 +45,7 @@ namespace XG.Test.Plugin.Webserver.V1
 			State.Settings.ShortDateFormat = "MMM D YYYY";
 			State.Settings.LongDateFormat = "dddd, MMMM D YYYY";
 			State.Settings.TimeFormat = "HH:mm";
+			State.Settings.TimeZone = "";
 			State.Settings.ShowRelativeDates = true;
 			State.Settings.Theme = "auto";
 			State.Settings.HeaderColor = "fullColor";
@@ -60,6 +61,7 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.AreEqual("MMM D YYYY", properties["ShortDateFormat"].DefaultValue);
 			Assert.AreEqual("dddd, MMMM D YYYY", properties["LongDateFormat"].DefaultValue);
 			Assert.AreEqual("HH:mm", properties["TimeFormat"].DefaultValue);
+			Assert.AreEqual("", properties["TimeZone"].DefaultValue);
 			Assert.AreEqual("True", properties["ShowRelativeDates"].DefaultValue);
 			Assert.AreEqual("auto", properties["Theme"].DefaultValue);
 			Assert.AreEqual("fullColor", properties["HeaderColor"].DefaultValue);
@@ -67,11 +69,13 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.AreEqual("MMM D YYYY", UiOptions.ShortDateFormats.Default);
 			Assert.AreEqual("HH:mm", UiOptions.TimeFormats.Default);
 			Assert.AreEqual("auto", UiOptions.Themes.Default);
+			Assert.AreEqual("", UiOptions.TimeZones.Default);
 
 			var config = Config();
 			Assert.AreEqual("MMM D YYYY", (string) config["shortDateFormat"]);
 			Assert.AreEqual("dddd, MMMM D YYYY", (string) config["longDateFormat"]);
 			Assert.AreEqual("HH:mm", (string) config["timeFormat"]);
+			Assert.AreEqual("", (string) config["timeZone"]);
 			Assert.IsTrue((bool) config["showRelativeDates"]);
 			Assert.AreEqual("auto", (string) config["theme"]);
 			Assert.AreEqual("fullColor", (string) config["headerColor"]);
@@ -82,13 +86,14 @@ namespace XG.Test.Plugin.Webserver.V1
 		public void PutSavesEveryField()
 		{
 			var saved = Send(Request("PUT", "/api/v1/config",
-				"{\"shortDateFormat\":\"YYYY-MM-DD\",\"longDateFormat\":\"dddd, D MMMM YYYY\",\"timeFormat\":\"h(:mm)a\"," +
+				"{\"shortDateFormat\":\"YYYY-MM-DD\",\"longDateFormat\":\"dddd, D MMMM YYYY\",\"timeFormat\":\"h(:mm)a\",\"timeZone\":\"Europe/Rome\"," +
 				"\"showRelativeDates\":false,\"theme\":\"dark\",\"headerColor\":\"gradient\",\"enableColorImpairedMode\":true}"));
 			Assert.AreEqual(HttpStatus.OK, saved.StatusCode, saved.BodyText());
 
 			Assert.AreEqual("YYYY-MM-DD", State.Settings.ShortDateFormat);
 			Assert.AreEqual("dddd, D MMMM YYYY", State.Settings.LongDateFormat);
 			Assert.AreEqual("h(:mm)a", State.Settings.TimeFormat);
+			Assert.AreEqual("Europe/Rome", State.Settings.TimeZone);
 			Assert.IsFalse(State.Settings.ShowRelativeDates);
 			Assert.AreEqual("dark", State.Settings.Theme);
 			Assert.AreEqual("gradient", State.Settings.HeaderColor);
@@ -98,6 +103,7 @@ namespace XG.Test.Plugin.Webserver.V1
 			var config = JObject.Parse(saved.BodyText());
 			Assert.AreEqual("YYYY-MM-DD", (string) config["shortDateFormat"]);
 			Assert.AreEqual("dark", (string) config["theme"]);
+			Assert.AreEqual("Europe/Rome", (string) config["timeZone"]);
 			Assert.IsTrue((bool) config["enableColorImpairedMode"]);
 
 			// a field left out keeps its value
@@ -105,6 +111,11 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.AreEqual("light", State.Settings.Theme);
 			Assert.AreEqual("YYYY-MM-DD", State.Settings.ShortDateFormat);
 			Assert.IsFalse(State.Settings.ShowRelativeDates);
+			Assert.AreEqual("Europe/Rome", State.Settings.TimeZone);
+
+			// empty: the browser's again
+			Assert.AreEqual(HttpStatus.OK, Send(Request("PUT", "/api/v1/config", "{\"timeZone\":\"\"}")).StatusCode);
+			Assert.AreEqual("", State.Settings.TimeZone);
 		}
 
 		[Test]
@@ -121,7 +132,11 @@ namespace XG.Test.Plugin.Webserver.V1
 				"{\"theme\":\"Dark\"}",
 				"{\"theme\":\"blue\"}",
 				"{\"headerColor\":\"none\"}",
-				"{\"enableColorImpairedMode\":1}"
+				"{\"enableColorImpairedMode\":1}",
+				"{\"timeZone\":\"Mars/Olympus\"}",
+				"{\"timeZone\":\"europe/rome\"}",
+				"{\"timeZone\":\"Europe/Vatican\"}",
+				"{\"timeZone\":2}"
 			})
 			{
 				var answer = Send(Request("PUT", "/api/v1/config", body));
@@ -129,11 +144,15 @@ namespace XG.Test.Plugin.Webserver.V1
 			}
 			StringAssert.Contains("theme must be one of auto, light, dark",
 				Send(Request("PUT", "/api/v1/config", "{\"theme\":\"blue\"}")).BodyText());
+			// a zone is named, not the whole list
+			string zone = Send(Request("PUT", "/api/v1/config", "{\"timeZone\":\"Mars/Olympus\"}")).BodyText();
+			StringAssert.Contains("timeZone Mars/Olympus is not one of the time zones of Settings › UI", zone);
+			StringAssert.DoesNotContain("Europe/Rome", zone);
 			// nothing of a refused body is saved
 			Assert.AreEqual(HttpStatus.BadRequest, Send(Request("PUT", "/api/v1/config", "{\"theme\":\"dark\",\"timeFormat\":\"x\"}")).StatusCode);
 			Assert.AreEqual("auto", State.Settings.Theme);
 
-			foreach (var options in new[] { UiOptions.ShortDateFormats, UiOptions.LongDateFormats, UiOptions.TimeFormats, UiOptions.Themes, UiOptions.HeaderColors })
+			foreach (var options in new[] { UiOptions.ShortDateFormats, UiOptions.LongDateFormats, UiOptions.TimeFormats, UiOptions.Themes, UiOptions.HeaderColors, UiOptions.TimeZones })
 			{
 				foreach (string value in options.Values)
 				{
@@ -152,12 +171,27 @@ namespace XG.Test.Plugin.Webserver.V1
 			State.Settings.TimeFormat = "";
 			State.Settings.Theme = "blue";
 			State.Settings.HeaderColor = null;
+			State.Settings.TimeZone = "Mars/Olympus";
 
 			var config = Config();
 			Assert.AreEqual("MMM D YYYY", (string) config["shortDateFormat"]);
 			Assert.AreEqual("HH:mm", (string) config["timeFormat"]);
 			Assert.AreEqual("auto", (string) config["theme"]);
 			Assert.AreEqual("fullColor", (string) config["headerColor"]);
+			Assert.AreEqual("", (string) config["timeZone"]);
+		}
+
+		[Test]
+		public void TheTimeZonesAreTheListOfTheUi()
+		{
+			// ui/src/Utilities/Date/timeZones.json, which the build embeds: Sonarr's 132 zones after the browser's
+			var zones = UiOptions.TimeZones.Values;
+			Assert.AreEqual(133, zones.Count);
+			Assert.AreEqual("", zones[0]);
+			Assert.AreEqual("UTC", zones[1]);
+			CollectionAssert.Contains(zones, "Europe/Rome");
+			CollectionAssert.Contains(zones, "America/Argentina/Buenos_Aires");
+			CollectionAssert.AllItemsAreUnique(zones);
 		}
 	}
 }

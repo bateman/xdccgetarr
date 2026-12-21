@@ -69,7 +69,7 @@ namespace XG.Plugin.Webserver.V1
 			if (next != null)
 			{
 				// what could lock the caller out, or opens XG wider, waits for confirm: true
-				var warnings = SecurityChange.Warnings(current, next, aRequest.RemoteIp, aRequest.ForwardedFor);
+				var warnings = SecurityChange.Warnings(current, next, aRequest.RemoteIp, aRequest.ForwardedFor, aRequest.Header("Host"));
 				if (warnings.Count > 0 && !update.Confirm)
 				{
 					return Ok(new JObject
@@ -95,7 +95,8 @@ namespace XG.Plugin.Webserver.V1
 				Log.Warn("UpdateConfig() " + aRequest.RemoteAddress + " changed the security settings: authentication " + next.Method +
 					", required " + next.Required + ", trusted networks " + IpNetwork.Join(next.TrustedNetworks) +
 					", trusted host names " + (next.TrustedHostNames.Count > 0 ? string.Join(",", next.TrustedHostNames) : "none") +
-					", allowed networks " + (next.AllowedNetworks.Count > 0 ? IpNetwork.Join(next.AllowedNetworks) : "all"));
+					", allowed networks " + (next.AllowedNetworks.Count > 0 ? IpNetwork.Join(next.AllowedNetworks) : "all") +
+					", allowed hosts " + (next.AllowedHosts.Count > 0 ? string.Join(",", next.AllowedHosts) : "any"));
 			}
 			else
 			{

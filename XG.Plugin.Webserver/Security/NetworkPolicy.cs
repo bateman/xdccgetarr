@@ -179,13 +179,14 @@ namespace XG.Plugin.Webserver.Security
 
 		/// <param name="aTrustedHostNames">names as HostName.Normalize makes them</param>
 		public NetworkPolicy(AuthenticationMethod aMethod, AuthenticationRequired aRequired, IEnumerable<IpNetwork> aTrusted, IEnumerable<IpNetwork> aAllowed,
-			IEnumerable<string> aTrustedHostNames = null)
+			IEnumerable<string> aTrustedHostNames = null, IEnumerable<string> aAllowedHosts = null)
 		{
 			Method = aMethod;
 			Required = aRequired;
 			TrustedNetworks = (aTrusted ?? new IpNetwork[0]).ToList().AsReadOnly();
 			AllowedNetworks = (aAllowed ?? new IpNetwork[0]).ToList().AsReadOnly();
 			TrustedHostNames = (aTrustedHostNames ?? new string[0]).ToList().AsReadOnly();
+			AllowedHosts = (aAllowedHosts ?? new string[0]).ToList().AsReadOnly();
 		}
 
 		public AuthenticationMethod Method { get; private set; }
@@ -197,6 +198,15 @@ namespace XG.Plugin.Webserver.Security
 
 		/// <summary>the names besides addresses, localhost and names without dots that the trusted networks skip the login for</summary>
 		public IList<string> TrustedHostNames { get; private set; }
+
+		/// <summary>the hosts XG answers under, as AllowedHosts.Normalize makes them; empty: any host</summary>
+		public IList<string> AllowedHosts { get; private set; }
+
+		/// <summary>whether XG answers a request with this Host header</summary>
+		public bool IsAllowedHost(string aHost)
+		{
+			return Security.AllowedHosts.Allows(AllowedHosts, aHost);
+		}
 
 		/// <summary>
 		/// Whether aHost (a Host header, with or without a port) is one of the Trusted Host Names:

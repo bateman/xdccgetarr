@@ -29,8 +29,8 @@ using XG.Plugin.Webserver.V1;
 namespace XG.Plugin.Webserver.Kestrel
 {
 	/// <summary>
-	/// The middleware after FrameGuard, in front of everything else: the URL base, then the
-	/// NetworkPolicy of WebState.Security for every request, the APIs, the hub and the UI's files
+	/// The middleware after FrameGuard, in front of everything else: the Allowed Hosts (a 400), the
+	/// URL base, then the NetworkPolicy of WebState.Security for every request, the APIs, the hub and the UI's files
 	/// alike. A client outside the allowed networks gets a 403, in Basic mode one without the
 	/// password a 401 that makes the browser ask for it. What is left goes on with the caller and
 	/// whether it still needs the login in HttpContext.Items, for the web API v1 (KestrelHttp.ToData)
@@ -102,6 +102,14 @@ namespace XG.Plugin.Webserver.Kestrel
 		async Task Check(HttpContext aContext, RequestDelegate aNext)
 		{
 			var request = aContext.Request;
+			var policy = _state.Security ?? NetworkPolicy.Default;
+			// before anything else: a name pointed at XG by a page of another site gets nothing
+			if (!policy.IsAllowedHost(request.Host.Value))
+			{
+				LogRefusedHost(request.Host.Value, KestrelHttp.RemoteIp(aContext));
+				await Answer(aContext, StatusCodes.Status400BadRequest, "Bad Request: this host is not in the Allowed Hosts of XDCCGetarr\n");
+				return;
+			}
 			bool inside = true;
 			if (_urlBase.Length > 0)
 			{
@@ -114,7 +122,6 @@ namespace XG.Plugin.Webserver.Kestrel
 				}
 			}
 
-			var policy = _state.Security ?? NetworkPolicy.Default;
 			var caller = policy.Resolve(KestrelHttp.RemoteIp(aContext), ForwardedFor(request));
 			caller.LocalHostName = policy.IsLocalHostName(request.Host.Value);
 			aContext.Items[CallerItem] = caller;
@@ -176,19 +183,40 @@ namespace XG.Plugin.Webserver.Kestrel
 
 		void LogRefused(Caller aCaller)
 		{
-			var now = DateTime.UtcNow;
-			string key = aCaller.ToString();
-			DateTime last;
-			if (_refusedLogged.TryGetValue(key, out last) && now - last < TimeSpan.FromMinutes(1))
+			if (Once(aCaller.ToString()))
 			{
-				return;
+				Log.Warn("Check() refused " + aCaller + ": not in the Allowed Networks");
+			}
+		}
+
+		void LogRefusedHost(string aHost, System.Net.IPAddress aPeer)
+		{
+			string host = AllowedHosts.OfHost(aHost) ?? "";
+			if (host.Length > 100)
+			{
+				host = host.Substring(0, 100) + "...";
+			}
+			if (Once("host " + host))
+			{
+				Log.Warn("Check() refused the host '" + host + "' of " + aPeer + ": not in the Allowed Hosts");
+			}
+		}
+
+		// whether a refusal is logged: one line a minute for each key, not one per request
+		bool Once(string aKey)
+		{
+			var now = DateTime.UtcNow;
+			DateTime last;
+			if (_refusedLogged.TryGetValue(aKey, out last) && now - last < TimeSpan.FromMinutes(1))
+			{
+				return false;
 			}
 			if (_refusedLogged.Count > 1000)
 			{
 				_refusedLogged.Clear();
 			}
-			_refusedLogged[key] = now;
-			Log.Warn("Check() refused " + aCaller + ": not in the Allowed Networks");
+			_refusedLogged[aKey] = now;
+			return true;
 		}
 
 		static Task Challenge(HttpContext aContext)

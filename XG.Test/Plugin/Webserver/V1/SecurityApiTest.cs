@@ -40,7 +40,7 @@ namespace XG.Test.Plugin.Webserver.V1
 		public void ResetSettings()
 		{
 			var settings = new XG.Config.Properties.Settings();
-			foreach (string name in new[] { "BindAddress", "UrlBase", "InstanceName", "AuthenticationMethod", "AuthenticationRequired", "TrustedNetworks", "TrustedHostNames", "AllowedNetworks", "MaxDownloads", "WebserverPort" })
+			foreach (string name in new[] { "BindAddress", "UrlBase", "InstanceName", "AuthenticationMethod", "AuthenticationRequired", "TrustedNetworks", "TrustedHostNames", "AllowedNetworks", "AllowedHosts", "MaxDownloads", "WebserverPort" })
 			{
 				var property = settings.Properties[name];
 				settings[name] = System.ComponentModel.TypeDescriptor.GetConverter(property.PropertyType).ConvertFromInvariantString((string)property.DefaultValue);
@@ -283,6 +283,28 @@ namespace XG.Test.Plugin.Webserver.V1
 			var response = Send(From("PUT", "/api/v1/config", "{\"trustedNetworks\":[\"10.0.0.0/8\",\"203.0.113.0/24\"]}", "10.0.0.1"));
 			Assert.AreEqual(HttpStatus.BadRequest, response.StatusCode);
 			StringAssert.Contains("These networks get in without a password too: 203.0.113.0/24", (string)Body(response)["changes"].Single());
+		}
+
+		[Test]
+		public void AllowedHostsWithoutTheCallersHostNeedAConfirmation()
+		{
+			var request = From("PUT", "/api/v1/config", "{\"allowedHosts\":[\"xg\",\"localhost\"]}", "10.0.0.1");
+			request.Headers["Host"] = "xg.home.lan:5556";
+			var response = Send(request);
+			Assert.AreEqual(HttpStatus.BadRequest, response.StatusCode);
+			StringAssert.Contains("The host this page was opened under (xg.home.lan) is not in the new Allowed Hosts", (string)Body(response)["changes"].Single());
+			Assert.AreEqual("", State.Settings.AllowedHosts);
+
+			// the caller's host listed: saved without one, and shown
+			request = From("PUT", "/api/v1/config", "{\"allowedHosts\":[\"xg\",\"XG.Home.Lan.\"]}", "10.0.0.1");
+			request.Headers["Host"] = "xg.home.lan:5556";
+			response = Send(request);
+			Assert.AreEqual(HttpStatus.OK, response.StatusCode, response.BodyText());
+			Assert.AreEqual("xg,xg.home.lan", State.Settings.AllowedHosts);
+			CollectionAssert.AreEqual(new[] { "xg", "xg.home.lan" }, Body(response)["allowedHosts"].Select(t => (string)t));
+
+			AssertError(Send(From("PUT", "/api/v1/config", "{\"allowedHosts\":[\"xg:80\"]}", "10.0.0.1")),
+				HttpStatus.BadRequest, "allowedHosts: 'xg:80' is not a host name like xg or xg.home.lan, or an IP address (without a port or a scheme)");
 		}
 
 		[Test]

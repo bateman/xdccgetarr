@@ -107,6 +107,9 @@
     <Setting Name="AllowedNetworks" Provider="XgSettingsProvider" Type="System.String" Scope="User">
       <Value Profile="(Default)" />
     </Setting>
+    <Setting Name="AllowedHosts" Provider="XgSettingsProvider" Type="System.String" Scope="User">
+      <Value Profile="(Default)" />
+    </Setting>
     <Setting Name="FileHandlers" Provider="XgSettingsProvider" Type="System.String" Scope="User">
       <Value Profile="(Default)">[]</Value>
     </Setting>

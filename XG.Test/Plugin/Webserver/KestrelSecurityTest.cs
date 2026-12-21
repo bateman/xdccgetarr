@@ -294,6 +294,66 @@ namespace XG.Test.Plugin.Webserver
 		}
 
 		[Test]
+		public void AHostThatIsNotAllowedGets400Everywhere()
+		{
+			var policy = new NetworkPolicy(AuthenticationMethod.External, AuthenticationRequired.Enabled, null, null, null, new[] { "xg", "localhost", "127.0.0.1" });
+			string url = Start(State(policy));
+			string port = new Uri(url).Port.ToString();
+			Func<string, string, HttpResponseMessage> get = (aHost, aPath) =>
+			{
+				var request = new HttpRequestMessage(HttpMethod.Get, url + aPath);
+				request.Headers.Host = aHost;
+				request.Headers.TryAddWithoutValidation("X-Requested-With", "test");
+				return _client.SendAsync(request).GetAwaiter().GetResult();
+			};
+			foreach (string path in Everything)
+			{
+				var response = get("evil.example:" + port, path);
+				Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode, path);
+				AssertFramed(response, path);
+				StringAssert.Contains("not in the Allowed Hosts", Text(response), path);
+				Assert.AreNotEqual(HttpStatusCode.BadRequest, get("XG.:" + port, path).StatusCode, path);
+			}
+			Assert.AreEqual(HttpStatusCode.OK, get("localhost:" + port, "/api/v1/system/status").StatusCode);
+			Assert.AreEqual(HttpStatusCode.OK, get("127.0.0.1:" + port, "/api/v1/system/status").StatusCode);
+			Assert.AreEqual(HttpStatusCode.OK, Get(url + "/api/v1/system/status", "X-Requested-With", "test").StatusCode);
+		}
+
+		[Test]
+		public void TheAllowedHostsComeFirstAndEmptyIsAnyHost()
+		{
+			var outside = new NetworkPolicy(AuthenticationMethod.External, AuthenticationRequired.Enabled, null, IpNetwork.ParseList("10.0.0.0/8", new List<string>()), null, new[] { "xg" });
+			var state = State(outside);
+			string url = Start(state);
+			// a 400 for the host, not the 403 of the network
+			Assert.AreEqual(HttpStatusCode.BadRequest, Get(url + "/api/v1/system/status", "X-Requested-With", "test").StatusCode);
+			state.Security = new NetworkPolicy(AuthenticationMethod.External, AuthenticationRequired.Enabled, null, null);
+			var request = new HttpRequestMessage(HttpMethod.Get, url + "/api/v1/system/status");
+			request.Headers.Host = "anything.example";
+			request.Headers.TryAddWithoutValidation("X-Requested-With", "test");
+			Assert.AreEqual(HttpStatusCode.OK, _client.SendAsync(request).GetAwaiter().GetResult().StatusCode);
+		}
+
+		[Test]
+		public void TheEnvironmentSetsTheAllowedHosts()
+		{
+			var variables = new Dictionary<string, string> { { "XG__SERVER__ALLOWEDHOSTS", "xg,xg.home.local,localhost" } };
+			var env = SecurityEnvironment.Read(aName => variables.TryGetValue(aName, out string value) ? value : null);
+			var state = State(NetworkPolicy.Default);
+			state.Settings.AllowedHosts = "";
+			state.SecurityEnvironment = env;
+			state.Security = SecuritySettings.PolicyFrom(state.Settings, env);
+			string url = Start(state);
+			// 127.0.0.1 is not listed
+			Assert.AreEqual(HttpStatusCode.BadRequest, Get(url + "/api/v1/system/status", "X-Requested-With", "test").StatusCode);
+			var request = new HttpRequestMessage(HttpMethod.Get, url + "/api/v1/system/status");
+			request.Headers.Host = "xg.home.local:" + new Uri(url).Port;
+			request.Headers.TryAddWithoutValidation("X-Requested-With", "test");
+			// past the host, at the login
+			Assert.AreEqual(HttpStatusCode.Unauthorized, _client.SendAsync(request).GetAwaiter().GetResult().StatusCode);
+		}
+
+		[Test]
 		public void XForwardedForOfAPeerThatIsNotTrustedIsIgnored()
 		{
 			// 127.0.0.1 is not trusted here: it can not name a trusted client

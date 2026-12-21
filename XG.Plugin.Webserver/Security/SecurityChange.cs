@@ -36,7 +36,8 @@ namespace XG.Plugin.Webserver.Security
 		/// </summary>
 		/// <param name="aPeer">the TCP peer of the request that makes the change</param>
 		/// <param name="aForwardedFor">its X-Forwarded-For, null without one</param>
-		public static List<string> Warnings(NetworkPolicy aCurrent, NetworkPolicy aNext, IPAddress aPeer, string aForwardedFor)
+		/// <param name="aHost">its Host header, null without one</param>
+		public static List<string> Warnings(NetworkPolicy aCurrent, NetworkPolicy aNext, IPAddress aPeer, string aForwardedFor, string aHost = null)
 		{
 			var warnings = new List<string>();
 			var now = aCurrent.Resolve(aPeer, aForwardedFor);
@@ -45,6 +46,12 @@ namespace XG.Plugin.Webserver.Security
 			if (!aNext.IsAllowed(next))
 			{
 				warnings.Add("Your address " + next + " is not in the new Allowed Networks: XG will refuse everything it asks (403), this page included. Only editing xg.config undoes it.");
+			}
+			if (!aNext.AllowedHosts.SequenceEqual(aCurrent.AllowedHosts) && !aNext.IsAllowedHost(aHost))
+			{
+				string host = AllowedHosts.OfHost(aHost);
+				warnings.Add("The host this page was opened under" + (host != null ? " (" + host + ")" : "") +
+					" is not in the new Allowed Hosts: XG will answer 400 to everything under it, this page included. Only editing xg.config undoes it.");
 			}
 			if (aNext.Method != aCurrent.Method)
 			{

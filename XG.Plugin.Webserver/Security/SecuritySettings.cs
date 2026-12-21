@@ -35,12 +35,13 @@ namespace XG.Plugin.Webserver.Security
 
 		// what XG answers when xg.config was edited into allowing no network at all: the host itself
 		static readonly IpNetwork[] Loopback = { IpNetwork.Parse("127.0.0.0/8"), IpNetwork.Parse("::1/128") };
+		static readonly string[] LocalHosts = { "localhost", "127.0.0.1", "::1" };
 
 		/// <summary>
 		/// The policy of the settings. xg.config is edited by hand to get out of a lock-out, so a
 		/// mistake in it never opens more: an unknown method is Forms, an unknown requirement
-		/// Enabled, a wrong network or host name is left out, and allowed networks that are all wrong allow
-		/// the host itself only. Each mistake is logged.
+		/// Enabled, a wrong network or host name is left out, and allowed networks or hosts that are all
+		/// wrong allow the host itself only. Each mistake is logged.
 		/// </summary>
 		public static NetworkPolicy PolicyFrom(Settings aSettings)
 		{
@@ -92,7 +93,18 @@ namespace XG.Plugin.Webserver.Security
 			{
 				Log.Error("PolicyFrom() TrustedHostNames without what is no name: " + string.Join(", ", invalid));
 			}
-			return new NetworkPolicy(method, required, trusted, allowed, hostNames);
+			invalid.Clear();
+			var allowedHosts = AllowedHosts.ParseList(IpNetwork.Split(aSettings.AllowedHosts), invalid);
+			if (invalid.Count > 0)
+			{
+				Log.Error("PolicyFrom() AllowedHosts without what is no host: " + string.Join(", ", invalid));
+				if (allowedHosts.Count == 0)
+				{
+					Log.Error("PolicyFrom() no allowed host is left: only localhost may be used");
+					allowedHosts = LocalHosts.ToList();
+				}
+			}
+			return new NetworkPolicy(method, required, trusted, allowed, hostNames, allowedHosts);
 		}
 
 		/// <summary>
@@ -107,6 +119,7 @@ namespace XG.Plugin.Webserver.Security
 			if (env.TrustedNetworks == null) aSettings.TrustedNetworks = IpNetwork.Join(aPolicy.TrustedNetworks);
 			if (env.AllowedNetworks == null) aSettings.AllowedNetworks = IpNetwork.Join(aPolicy.AllowedNetworks);
 			if (env.TrustedHostNames == null) aSettings.TrustedHostNames = string.Join(",", aPolicy.TrustedHostNames);
+			if (env.AllowedHosts == null) aSettings.AllowedHosts = string.Join(",", aPolicy.AllowedHosts);
 		}
 
 		public static bool TryParseMethod(string aText, out AuthenticationMethod aMethod)

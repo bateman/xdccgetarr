@@ -39,6 +39,30 @@ namespace XG.Plugin.Webserver.Security
 		/// </summary>
 		public static string Normalize(string aEntry, out string aError)
 		{
+			string name = Syntax(aEntry, out aError);
+			if (name == null)
+			{
+				return null;
+			}
+			if (name.Split('.').Last().All(c => c >= '0' && c <= '9'))
+			{
+				aError = "is an address, which skips the login already";
+				return null;
+			}
+			if (Caller.IsLocalHostName(name))
+			{
+				aError = "has no dot or is localhost, which skips the login already";
+				return null;
+			}
+			return name;
+		}
+
+		/// <summary>
+		/// The name of an entry, in lower case and without a trailing dot, when it is spelled as a
+		/// host name (a name without dots and an address like 10.0.0.1 too); null and the reason when not.
+		/// </summary>
+		public static string Syntax(string aEntry, out string aError)
+		{
 			aError = null;
 			string name = (aEntry ?? "").Trim();
 			if (name.EndsWith(".", StringComparison.Ordinal))
@@ -55,16 +79,6 @@ namespace XG.Plugin.Webserver.Security
 			if (labels.Any(l => l.Length == 0 || l.Length > 63 || l.StartsWith("-", StringComparison.Ordinal) || l.EndsWith("-", StringComparison.Ordinal)))
 			{
 				aError = "is not a host name like xg.home.lan (each part between the dots 1 to 63 letters, digits or hyphens, no hyphen at either end)";
-				return null;
-			}
-			if (labels[labels.Length - 1].All(c => c >= '0' && c <= '9'))
-			{
-				aError = "is an address, which skips the login already";
-				return null;
-			}
-			if (Caller.IsLocalHostName(name))
-			{
-				aError = "has no dot or is localhost, which skips the login already";
 				return null;
 			}
 			return name;

@@ -25,11 +25,12 @@ using log4net;
 namespace XG.Plugin.Webserver.Security
 {
 	/// <summary>
-	/// The security settings the environment sets, as Sonarr's SONARR__AUTH__*: they take precedence
+	/// The security settings the environment sets, as Sonarr's SONARR__AUTH__* and
+	/// SONARR__SERVER__*: they take precedence
 	/// over xg.config and are never written to it, so removing a variable brings xg.config's value back.
 	/// A variable that is not set changes nothing; one that is wrong in any part changes nothing
 	/// either and is logged, so a typo never opens more than xg.config does. An empty list is a list:
-	/// no trusted network, no trusted host name, or every network allowed.
+	/// no trusted network, no trusted host name, every network or every host allowed.
 	/// </summary>
 	public sealed class SecurityEnvironment
 	{
@@ -40,6 +41,7 @@ namespace XG.Plugin.Webserver.Security
 		public const string TrustedNetworksVariable = "XG__AUTH__TRUSTEDNETWORKS";
 		public const string TrustedHostNamesVariable = "XG__AUTH__TRUSTEDHOSTNAMES";
 		public const string AllowedNetworksVariable = "XG__AUTH__ALLOWEDNETWORKS";
+		public const string AllowedHostsVariable = "XG__SERVER__ALLOWEDHOSTS";
 
 		// the variable of each field of the web API, in its order
 		static readonly KeyValuePair<string, string>[] Variables =
@@ -48,7 +50,8 @@ namespace XG.Plugin.Webserver.Security
 			new KeyValuePair<string, string>("authenticationRequired", RequiredVariable),
 			new KeyValuePair<string, string>("trustedNetworks", TrustedNetworksVariable),
 			new KeyValuePair<string, string>("trustedHostNames", TrustedHostNamesVariable),
-			new KeyValuePair<string, string>("allowedNetworks", AllowedNetworksVariable)
+			new KeyValuePair<string, string>("allowedNetworks", AllowedNetworksVariable),
+			new KeyValuePair<string, string>("allowedHosts", AllowedHostsVariable)
 		};
 
 		const int MaxNetworks = 100;
@@ -61,6 +64,7 @@ namespace XG.Plugin.Webserver.Security
 		public List<IpNetwork> TrustedNetworks { get; private set; }
 		public List<string> TrustedHostNames { get; private set; }
 		public List<IpNetwork> AllowedNetworks { get; private set; }
+		public List<string> AllowedHosts { get; private set; }
 
 		SecurityEnvironment() {}
 
@@ -77,6 +81,7 @@ namespace XG.Plugin.Webserver.Security
 				if (TrustedNetworks != null) fields.Add("trustedNetworks");
 				if (TrustedHostNames != null) fields.Add("trustedHostNames");
 				if (AllowedNetworks != null) fields.Add("allowedNetworks");
+				if (AllowedHosts != null) fields.Add("allowedHosts");
 				return fields;
 			}
 		}
@@ -150,6 +155,26 @@ namespace XG.Plugin.Webserver.Security
 				}
 			}
 
+			text = get(AllowedHostsVariable);
+			if (text != null)
+			{
+				var invalid = new List<string>();
+				var entries = IpNetwork.Split(text).ToList();
+				var hosts = Security.AllowedHosts.ParseList(entries, invalid);
+				if (entries.Count > Security.AllowedHosts.MaxEntries)
+				{
+					Rejected(AllowedHostsVariable, "it has more than " + Security.AllowedHosts.MaxEntries + " hosts");
+				}
+				else if (invalid.Count > 0)
+				{
+					Rejected(AllowedHostsVariable, string.Join("; ", invalid));
+				}
+				else
+				{
+					env.AllowedHosts = hosts;
+				}
+			}
+
 			if (env.Fields.Count > 0)
 			{
 				Log.Info("Read() security settings from the environment: " + env.Describe());
@@ -198,6 +223,7 @@ namespace XG.Plugin.Webserver.Security
 			if (TrustedNetworks != null) parts.Add(TrustedNetworksVariable + "=" + IpNetwork.Join(TrustedNetworks));
 			if (TrustedHostNames != null) parts.Add(TrustedHostNamesVariable + "=" + string.Join(",", TrustedHostNames));
 			if (AllowedNetworks != null) parts.Add(AllowedNetworksVariable + "=" + IpNetwork.Join(AllowedNetworks));
+			if (AllowedHosts != null) parts.Add(AllowedHostsVariable + "=" + string.Join(",", AllowedHosts));
 			return parts.Count > 0 ? string.Join(" ", parts) : "none";
 		}
 
@@ -211,7 +237,8 @@ namespace XG.Plugin.Webserver.Security
 				Required ?? aConfig.Required,
 				TrustedNetworks ?? aConfig.TrustedNetworks,
 				AllowedNetworks ?? aConfig.AllowedNetworks,
-				TrustedHostNames ?? aConfig.TrustedHostNames);
+				TrustedHostNames ?? aConfig.TrustedHostNames,
+				AllowedHosts ?? aConfig.AllowedHosts);
 		}
 	}
 }

@@ -7,7 +7,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { api, apiUpload, query } from './client';
+import { api, apiBlob, apiUpload, query } from './client';
 import { rangeBounds, StatsRange } from 'System/Stats/statsData';
 import {
   ApiKey,
@@ -585,6 +585,13 @@ export function useRestoreBackup() {
       'id' in what
         ? api<RestoreAnswer>('POST', `/system/backup/restore/${what.id}`, { password })
         : apiUpload<RestoreAnswer>('/system/backup/restore/upload', what.file, password),
+  });
+}
+
+// a backup's zip, with the web password (it holds the API keys and the passwords)
+export function useDownloadBackup() {
+  return useMutation({
+    mutationFn: ({ path, password }: { path: string; password: string }) => apiBlob(path, password),
   });
 }
 

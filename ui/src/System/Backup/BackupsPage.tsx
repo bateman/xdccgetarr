@@ -1,9 +1,8 @@
 // Based on Sonarr's System/Backup/Backups.tsx and BackupRow.tsx (GPL-3.0-or-later):
 // Backup Now, Restore Backup, and the backups with their type, size, time, Restore
 // and Delete. XG has no commands: Backup Now is a POST that answers once the zip is
-// written. A name downloads its zip with the API's header, as it is behind the login.
+// written. A name downloads its zip after it asks for the web password (DownloadBackupModal).
 import React, { useCallback, useState } from 'react';
-import { apiBlob } from 'Api/client';
 import { useBackupNow, useBackups, useDeleteBackup } from 'Api/hooks';
 import { Backup } from 'Api/types';
 import Alert from 'Components/Alert';
@@ -25,6 +24,7 @@ import RelativeDateCell from 'Components/Table/Cells/RelativeDateCell';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import { icons, kinds } from 'Helpers/Props';
 import formatBytes from 'Utilities/Number/formatBytes';
+import DownloadBackupModal from './DownloadBackupModal';
 import RestoreBackupModal from './RestoreBackupModal';
 import styles from './BackupsPage.module.css';
 
@@ -43,20 +43,9 @@ function typeIcon(type: Backup['type']) {
   return { name: icons.SCHEDULED, title: 'Scheduled' };
 }
 
-async function download(backup: Backup) {
-  const blob = await apiBlob(backup.path);
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = backup.name;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
-
 function BackupRow({ backup }: { backup: Backup }) {
   const remove = useDeleteBackup();
+  const [isDownloadModalOpen, setIsDownloadModalOpen] = useState(false);
   const [isRestoreModalOpen, setIsRestoreModalOpen] = useState(false);
   const [isConfirmDeleteModalOpen, setIsConfirmDeleteModalOpen] = useState(false);
   const { name, size, time } = backup;
@@ -75,7 +64,7 @@ function BackupRow({ backup }: { backup: Backup }) {
       </TableRowCell>
 
       <TableRowCell>
-        <Link onPress={() => download(backup)}>{name}</Link>
+        <Link onPress={() => setIsDownloadModalOpen(true)}>{name}</Link>
       </TableRowCell>
 
       <TableRowCell>{formatBytes(size)}</TableRowCell>
@@ -97,6 +86,12 @@ function BackupRow({ backup }: { backup: Backup }) {
           onPress={() => setIsConfirmDeleteModalOpen(true)}
         />
       </TableRowCell>
+
+      <DownloadBackupModal
+        isOpen={isDownloadModalOpen}
+        backup={backup}
+        onModalClose={() => setIsDownloadModalOpen(false)}
+      />
 
       <RestoreBackupModal
         isOpen={isRestoreModalOpen}

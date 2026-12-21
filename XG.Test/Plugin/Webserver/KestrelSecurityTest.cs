@@ -205,6 +205,46 @@ namespace XG.Test.Plugin.Webserver
 		}
 
 		[Test]
+		public void ADownloadAsksForTheWebPasswordAlsoWhereTheLoginIsSkipped()
+		{
+			string data = Path.Combine(_folder, "data") + Path.DirectorySeparatorChar;
+			Directory.CreateDirectory(data);
+			System.IO.File.WriteAllText(data + Backups.ConfigFile, "<configuration><userSettings><XG.Config.Properties.Settings /></userSettings></configuration>");
+			using (var store = new XG.DB.SqliteStore(data + Backups.DatabaseFile, "4.0.0.0", TimeSpan.FromHours(1)))
+			{
+				var state = State(Policy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForLocalAddresses));
+				state.Backups = new Backups(data, () => "Backups", "4.0.0.0", store, () => {});
+				string url = Start(state);
+				var backup = state.Backups.Create(BackupType.Manual);
+				string path = url + "/api/v1/system/backup/" + XG.Plugin.Webserver.V1.BackupHandler.IdOf(backup) + "/file";
+
+				Func<string, string, HttpResponseMessage> download = (aQuery, aPassword) =>
+				{
+					var request = new HttpRequestMessage(HttpMethod.Get, path + aQuery);
+					request.Headers.TryAddWithoutValidation("X-Requested-With", "test");
+					if (aPassword != null)
+					{
+						request.Headers.TryAddWithoutValidation("X-XG-Password", Uri.EscapeDataString(aPassword));
+					}
+					return _client.SendAsync(request).GetAwaiter().GetResult();
+				};
+
+				// no login asked of this address, but the password is, and not in the query
+				foreach (var refused in new[] { download("", null), download("", "wrong"), download("?password=xgisgreat", null) })
+				{
+					Assert.AreEqual(HttpStatusCode.Unauthorized, refused.StatusCode);
+					StringAssert.Contains("\"passwordRequired\":true", Text(refused));
+					Assert.AreNotEqual("application/zip", refused.Content.Headers.ContentType?.MediaType);
+				}
+
+				var served = download("", "xgisgreat");
+				Assert.AreEqual(HttpStatusCode.OK, served.StatusCode);
+				Assert.AreEqual("application/zip", served.Content.Headers.ContentType.MediaType);
+				CollectionAssert.AreEqual(System.IO.File.ReadAllBytes(backup.Path), served.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult());
+			}
+		}
+
+		[Test]
 		public void ARefusedUploadIsNotRead()
 		{
 			string url = Start(State(Policy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForLocalAddresses)));

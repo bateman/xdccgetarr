@@ -32,7 +32,7 @@ namespace XG.Test.DB.Sqlite
 	/// The samples of the Stats page: what one holds, and the DCC bytes counted between two of them.
 	/// </summary>
 	[TestFixture]
-	[Timeout(120000)]
+	[HangTimeout(120000)]
 	public class StatsSamplerTest
 	{
 		static readonly TimeSpan Never = TimeSpan.FromHours(1);

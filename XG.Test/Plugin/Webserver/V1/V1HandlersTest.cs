@@ -21,6 +21,7 @@ using System;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using XG.Config.Properties;
 using XG.Plugin.Webserver.Http;
 using XG.Plugin.Webserver.V1;
 
@@ -195,5 +196,29 @@ namespace XG.Test.Plugin.Webserver.V1
 			AssertError(Send("PUT", "/api/v1/config", "[]"), HttpStatus.BadRequest, "The body must be a JSON object");
 			AssertError(Send("PUT", "/api/v1/config/filehandlers", "{\"name\":"), HttpStatus.BadRequest, "The body is not valid JSON");
 		}
-	}
+	
+		[Test]
+		public void FileHandlersAskTheWebPasswordOfALoggedInBrowserToo()
+		{
+			const string handler = "{\"fileHandlers\":[{\"regex\":\".*\",\"process\":{\"command\":\"/bin/echo\",\"arguments\":\"%PATH%\",\"next\":null}}]";
+
+			// the cookie alone is not enough
+			var refused = Send(Request("PUT", "/api/v1/config/filehandlers", handler + "}"));
+			Assert.AreEqual(HttpStatus.Unauthorized, refused.StatusCode);
+			StringAssert.Contains("\"passwordRequired\":true", refused.BodyText());
+			CollectionAssert.AreEqual(new[] { Auth.FailedLoginDelay }, Delays, "slow, as a wrong login");
+			Assert.IsFalse(State.Settings.GetFileHandlers().Any(h => h.Process.Command == "/bin/echo"), "unchanged");
+
+			var wrong = Send(Request("PUT", "/api/v1/config/filehandlers", handler + ",\"password\":\"xgisgreat \"}"));
+			Assert.AreEqual(HttpStatus.Unauthorized, wrong.StatusCode);
+			StringAssert.Contains("The password is wrong", wrong.BodyText());
+
+			var notText = Send(Request("PUT", "/api/v1/config/filehandlers", handler + ",\"password\":1}"));
+			Assert.AreEqual(HttpStatus.BadRequest, notText.StatusCode);
+
+			var saved = Send(Request("PUT", "/api/v1/config/filehandlers", handler + ",\"password\":\"xgisgreat\"}"));
+			Assert.AreEqual(HttpStatus.OK, saved.StatusCode, saved.BodyText());
+			Assert.AreEqual("/bin/echo", State.Settings.GetFileHandlers().Single().Process.Command);
+		}
+}
 }

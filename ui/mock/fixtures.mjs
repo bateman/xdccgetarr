@@ -457,6 +457,10 @@ export function fixtures(method, route, body) {
   // as XG (FileHandlerUpdate): a regex and commands with arguments, replacing all of them
   if (method === 'PUT' && path === '/config/filehandlers') {
     const handlers = body?.fileHandlers;
+    // the web password again, as XG asks it (the mock's is test)
+    if (body?.password !== 'test') {
+      return { status: 401, body: { message: body?.password ? 'The password is wrong' : 'The web password is needed to change the file handlers', passwordRequired: true } };
+    }
     const steps = (process) => (process ? [process, ...steps(process.next)] : []);
     if (!Array.isArray(handlers)) return { status: 400, message: 'fileHandlers is required, a list' };
     const wrong = handlers.findIndex((h) => !h?.regex?.trim() || !h.process || steps(h.process).some((p) => !p.command?.trim() || !p.arguments?.trim()));

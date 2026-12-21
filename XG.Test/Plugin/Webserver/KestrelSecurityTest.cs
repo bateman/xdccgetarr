@@ -31,6 +31,7 @@ using XG.Plugin.Webserver;
 using XG.Plugin.Webserver.Kestrel;
 using XG.Plugin.Webserver.Security;
 using XG.Plugin.Webserver.V1;
+using XG.Config.Properties;
 using Settings = XG.Config.Properties.Settings;
 
 namespace XG.Test.Plugin.Webserver
@@ -182,6 +183,32 @@ namespace XG.Test.Plugin.Webserver
 			request.Headers.TryAddWithoutValidation("X-Requested-With", "test");
 			request.Headers.TryAddWithoutValidation("X-Forwarded-For", new[] { "127.0.0.1", "203.0.113.5" });
 			Assert.AreEqual(HttpStatusCode.Unauthorized, _client.SendAsync(request).GetAwaiter().GetResult().StatusCode);
+		}
+
+		[Test]
+		public void FileHandlersAskTheWebPasswordEvenOfALocalAddress()
+		{
+			var state = State(Policy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForLocalAddresses));
+			string url = Start(state);
+			const string handler = "{\"fileHandlers\":[{\"regex\":\".*\",\"process\":{\"command\":\"/bin/true\",\"arguments\":\"%PATH%\",\"next\":null}}]";
+
+			// no login needed for a local address, but no file handler without the password
+			var refused = Send(HttpMethod.Put, url + "/api/v1/config/filehandlers", handler + "}", "X-Requested-With", "test");
+			Assert.AreEqual(HttpStatusCode.Unauthorized, refused.StatusCode);
+			StringAssert.Contains("\"passwordRequired\":true", Text(refused));
+			StringAssert.Contains("The web password is needed to change the file handlers", Text(refused));
+			Assert.IsFalse(refused.Headers.Contains("WWW-Authenticate"), "no password prompt of the browser");
+			Assert.IsFalse(state.Settings.GetFileHandlers().Any(h => h.Process.Command == "/bin/true"), "unchanged");
+
+			var wrong = Send(HttpMethod.Put, url + "/api/v1/config/filehandlers", handler + ",\"password\":\"guess\"}", "X-Requested-With", "test");
+			Assert.AreEqual(HttpStatusCode.Unauthorized, wrong.StatusCode);
+			StringAssert.Contains("The password is wrong", Text(wrong));
+			Assert.IsFalse(state.Settings.GetFileHandlers().Any(h => h.Process.Command == "/bin/true"), "unchanged");
+
+			var saved = Send(HttpMethod.Put, url + "/api/v1/config/filehandlers", handler + ",\"password\":\"xgisgreat\"}", "X-Requested-With", "test");
+			Assert.AreEqual(HttpStatusCode.OK, saved.StatusCode, Text(saved));
+			Assert.AreEqual("/bin/true", state.Settings.GetFileHandlers().Single().Process.Command);
+			StringAssert.DoesNotContain("xgisgreat", Text(saved));
 		}
 
 		[Test]

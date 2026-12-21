@@ -72,8 +72,9 @@ function EditFileHandlerModalContent({ handlers, index, onModalClose, onDeletePr
   });
   // as Sonarr's required fields: marked once Save is pressed
   const [showErrors, setShowErrors] = useState(false);
+  const [password, setPassword] = useState('');
   const isRegexMissing = !regex.trim();
-  const isInvalid = isRegexMissing || commands.some((c) => !c.command.trim() || !c.arguments.trim());
+  const isInvalid = isRegexMissing || !password || commands.some((c) => !c.command.trim() || !c.arguments.trim());
 
   const changeCommand = (row: number, change: Partial<Command>) => {
     if (save.isError) {
@@ -98,7 +99,7 @@ function EditFileHandlerModalContent({ handlers, index, onModalClose, onDeletePr
       next[index] = edited;
     }
 
-    save.mutate(next, { onSuccess: onModalClose });
+    save.mutate({ fileHandlers: next, password }, { onSuccess: onModalClose });
   };
 
   return (
@@ -196,6 +197,25 @@ function EditFileHandlerModalContent({ handlers, index, onModalClose, onDeletePr
           text="XG runs the command as its own user, without a shell. The file name comes from the bot: never hand it to a shell (sh -c)."
           isWarning={true}
         />
+
+        <FormRow>
+          <FormLabel name="fileHandlerPassword">Password</FormLabel>
+          <FormInputHelpText text="XG's web password: saving a file handler asks for it every time, also where the login is skipped" />
+          <TextInput
+            id="fileHandlerPassword"
+            name="fileHandlerPassword"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            hasError={showErrors && !password}
+            onChange={({ value }) => {
+              if (save.isError) {
+                save.reset();
+              }
+              setPassword(value);
+            }}
+          />
+        </FormRow>
       </ModalBody>
 
       <ModalFooter>

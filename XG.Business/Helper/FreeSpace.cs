@@ -27,14 +27,16 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using log4net;
 using XG.Config.Properties;
+using XG.Extensions;
 using XG.Model.Domain;
 
 namespace XG.Business.Helper
 {
 	/// <summary>
-	/// Minimum Free Space (Settings › Downloads), Sonarr's setting: while a disk XG downloads to has
-	/// less free, XG asks no bot for a packet and starts no download (an offer that fits is still
-	/// taken); transfers already running finish. Checked every PollInterval (Job.FreeSpaceCheck):
+	/// Minimum Free Space (Settings › Downloads), Sonarr's setting: an offer is taken only if it fits,
+	/// one that does not holds its packet until there is space for it; and while a disk XG downloads
+	/// to has less than the minimum free, XG asks no bot for a packet and starts no download that does
+	/// not fit; transfers already running finish. Checked every PollInterval (Job.FreeSpaceCheck):
 	/// the Temporary Folder, and the Download Folder when it is on another disk.
 	/// </summary>
 	public static class FreeSpace
@@ -64,6 +66,12 @@ namespace XG.Business.Helper
 
 		/// <summary>raised when the downloads go on again</summary>
 		public static event EventHandler OnResumed = delegate {};
+
+		/// <summary>raised when there is space for a held packet: it may be asked for again</summary>
+		public static event EventHandler<EventArgs<Packet>> OnReleased = delegate {};
+
+		// the packets whose offer did not fit, with the bytes it needs; in memory only
+		static readonly Dictionary<Packet, long> Held = new Dictionary<Packet, long>();
 
 		static readonly object Lock = new object();
 		// the folders whose free space could not be read, logged once until it can again
@@ -151,6 +159,66 @@ namespace XG.Business.Helper
 			return free;
 		}
 
+		/// <summary>whether the packet waits for space for its offer: it is not asked for meanwhile</summary>
+		public static bool IsHeld(Packet aPacket)
+		{
+			lock (Held)
+			{
+				return aPacket != null && Held.ContainsKey(aPacket);
+			}
+		}
+
+		/// <summary>
+		/// Holds a packet whose offer of aBytes did not fit, until a check finds space for it.
+		/// </summary>
+		/// <returns>whether it was not held yet</returns>
+		public static bool Hold(Packet aPacket, long aBytes)
+		{
+			lock (Held)
+			{
+				bool added = !Held.ContainsKey(aPacket);
+				Held[aPacket] = aBytes;
+				return added;
+			}
+		}
+
+		/// <summary>its offer fits now (a bot may send it again unasked): not held any more</summary>
+		public static void Unhold(Packet aPacket)
+		{
+			lock (Held)
+			{
+				Held.Remove(aPacket);
+			}
+		}
+
+		// the held packets that fit now are let go; a disabled or removed one is forgotten
+		static void ReleaseHeld()
+		{
+			KeyValuePair<Packet, long>[] held;
+			lock (Held)
+			{
+				held = Held.ToArray();
+			}
+			foreach (var entry in held)
+			{
+				var packet = entry.Key;
+				bool gone = !packet.Enabled || packet.Parent == null;
+				if (!gone && OfferDoesNotFit(entry.Value) != null)
+				{
+					continue;
+				}
+				lock (Held)
+				{
+					Held.Remove(packet);
+				}
+				if (!gone)
+				{
+					Log.Info("ReleaseHeld() there is space for " + packet + " now, asking for it again");
+					OnReleased(null, new EventArgs<Packet>(packet));
+				}
+			}
+		}
+
 		/// <summary>
 		/// Pauses or resumes the downloads; raises the events of System › Events when it changes.
 		/// A check that hangs (a share that is gone) is not started again until it returns.
@@ -215,6 +283,7 @@ namespace XG.Business.Helper
 				{
 					OnResumed(null, EventArgs.Empty);
 				}
+				ReleaseHeld();
 			}
 			finally
 			{
@@ -223,7 +292,7 @@ namespace XG.Business.Helper
 		}
 
 		/// <summary>
-		/// Why an offer of aBytes (still to download) does not fit while paused, null when it does: it, what
+		/// Why an offer of aBytes (still to download) does not fit, null when it does: it, what
 		/// the running downloads still need and the minimum, on each checked folder whose space is known.
 		/// </summary>
 		public static string OfferDoesNotFit(long aBytes)

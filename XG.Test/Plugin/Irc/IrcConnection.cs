@@ -95,6 +95,44 @@ namespace XG.Test.Plugin.Irc
 		}
 
 		[Test]
+		public void AHeldPacketIsNotRequestedUntilThereIsSpaceTest()
+		{
+			var bot = new XG.Model.Domain.Bot { Name = "Bot" };
+			var big = new XG.Model.Domain.Packet { Id = 1, Name = "Big.mkv", Size = 100 };
+			var small = new XG.Model.Domain.Packet { Id = 2, Name = "Small.mkv", Size = 100 };
+			bot.AddPacket(big);
+			bot.AddPacket(small);
+			big.Enabled = true;
+			// enabled later: the bot's next packet after the big one
+			System.Threading.Thread.Sleep(20);
+			small.Enabled = true;
+			var next = typeof(XG.Plugin.Irc.IrcConnection).GetMethod("NextPacket", BindingFlags.NonPublic | BindingFlags.Static);
+			Func<XG.Model.Domain.Packet> nextPacket = () => (XG.Model.Domain.Packet) next.Invoke(null, new object[] { bot });
+			var disks = new XG.Test.Business.Helper.FakeDisks().Install();
+			try
+			{
+				Assert.AreSame(big, nextPacket());
+				disks.Free[disks.Temp] = 50 * XG.Test.Business.Helper.FakeDisks.MB + 100;
+				XG.Business.Helper.FreeSpace.Hold(big, 1000 * XG.Test.Business.Helper.FakeDisks.MB);
+				// the bot's other packets go on
+				Assert.AreSame(small, nextPacket());
+				small.Enabled = false;
+				Assert.IsNull(nextPacket(), "the held one is not asked for");
+
+				XG.Business.Helper.FreeSpace.Check();
+				Assert.IsNull(nextPacket(), "not while the space has not grown");
+
+				disks.Free[disks.Temp] = 2000 * XG.Test.Business.Helper.FakeDisks.MB;
+				XG.Business.Helper.FreeSpace.Check();
+				Assert.AreSame(big, nextPacket(), "asked for again");
+			}
+			finally
+			{
+				disks.Uninstall();
+			}
+		}
+
+		[Test]
 		public void AChannelMessageGoesOutAsOneLineOnlyTest()
 		{
 			Assert.IsTrue(XG.Plugin.Irc.IrcConnection.CanSend("!rules"));

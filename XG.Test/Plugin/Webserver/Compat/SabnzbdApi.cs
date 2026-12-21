@@ -403,6 +403,37 @@ namespace XG.Test.Plugin.Webserver.Compat
 		}
 
 		[Test]
+		public void AHeldJobIsPausedAndNotSilentTest()
+		{
+			AddFile(_data.Episode205);
+			AddFile(_data.Movie, "movies");
+			var added = DateTime.UtcNow;
+			var disks = new XG.Test.Business.Helper.FakeDisks().Install();
+			try
+			{
+				disks.Free[disks.Temp] = 200 * XG.Test.Business.Helper.FakeDisks.MB;
+				XG.Business.Helper.FreeSpace.Hold(_data.Episode205, 1000 * XG.Test.Business.Helper.FakeDisks.MB);
+				var queue = Call("mode", "queue")["queue"];
+				Assert.AreEqual(false, (bool)queue["paused"], "only this job waits");
+				var slots = queue["slots"].ToDictionary(s => (string)s["cat"], s => (string)s["status"]);
+				Assert.AreEqual("Paused", slots["tv"]);
+				Assert.AreEqual("Queued", slots["movies"]);
+
+				// the held job's timer stops; the other job's silent bot still fails it
+				Assert.AreEqual(1, _tracker.CheckSilentBots(added.AddMinutes(60)));
+				Assert.AreEqual("movies", (string)Call("mode", "history")["history"]["slots"].Single()["category"]);
+			}
+			finally
+			{
+				disks.Uninstall();
+			}
+			Assert.IsFalse(XG.Business.Helper.FreeSpace.IsHeld(_data.Episode205));
+			Assert.AreEqual("Queued", (string)Call("mode", "queue")["queue"]["slots"].Single()["status"]);
+			Assert.AreEqual(0, _tracker.CheckSilentBots(added.AddMinutes(74)));
+			Assert.AreEqual(1, _tracker.CheckSilentBots(added.AddMinutes(76)));
+		}
+
+		[Test]
 		public void PassiveOfferFailMessageTest()
 		{
 			AddFile(_data.Episode205);

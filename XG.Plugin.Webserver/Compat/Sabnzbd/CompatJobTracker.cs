@@ -72,6 +72,8 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 
 		// when a bot was last seen sending us a file; its next packet is only asked for afterwards
 		readonly Dictionary<Guid, DateTime> _botBusy = new Dictionary<Guid, DateTime>();
+		// the last check that found a job's packet held for free space, by packet (FreeSpace.Hold)
+		readonly Dictionary<Guid, DateTime> _packetHeld = new Dictionary<Guid, DateTime>();
 
 		/// <summary>
 		/// Where the downloads of each category go (Settings › Downloads), replaced as a whole when it changes.
@@ -353,7 +355,7 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			{
 				item.Status = "Downloading";
 			}
-			else if (FreeSpace.Paused)
+			else if (FreeSpace.Paused || FreeSpace.IsHeld(packet))
 			{
 				// Minimum Free Space: not asked for until there is space
 				item.Status = "Paused";
@@ -582,9 +584,20 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 						continue;
 					}
 
+					// held for free space: its own timer stops, as while paused
+					if (FreeSpace.IsHeld(packet))
+					{
+						_packetHeld[packet.Guid] = aNowUtc;
+						continue;
+					}
+
 					DateTime since = job.Added;
 					DateTime busy;
 					if (_botBusy.TryGetValue(bot.Guid, out busy) && busy > since)
+					{
+						since = busy;
+					}
+					if (_packetHeld.TryGetValue(packet.Guid, out busy) && busy > since)
 					{
 						since = busy;
 					}

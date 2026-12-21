@@ -162,7 +162,7 @@ namespace XG.Plugin.Irc
 
 				if (tPack.Enabled)
 				{
-					if (tBot.OldestActivePacket() == tPack)
+					if (NextPacket(tBot) == tPack)
 					{
 						RequestFromBot(tBot);
 					}
@@ -179,7 +179,7 @@ namespace XG.Plugin.Irc
 					}
 					// e.g. a broken offer or a denied request: the bot's next packet does not have to
 					// wait for the long "no answer" timer of this request
-					if (tBot.State == Bot.States.Idle && tBot.OldestActivePacket() != null)
+					if (tBot.State == Bot.States.Idle && NextPacket(tBot) != null)
 					{
 						RescheduleBot(tBot, Settings.Default.CommandWaitTime);
 					}
@@ -381,7 +381,7 @@ namespace XG.Plugin.Irc
 			// Minimum Free Space: no new request while paused; asked at the next run, or at once on resume
 			if (FreeSpace.Paused)
 			{
-				if (aBot.State == Bot.States.Idle && aBot.OldestActivePacket() != null)
+				if (aBot.State == Bot.States.Idle && NextPacket(aBot) != null)
 				{
 					AddBotToQueue(aBot, 1);
 				}
@@ -390,7 +390,7 @@ namespace XG.Plugin.Irc
 			if (aBot.State == Bot.States.Idle)
 			{
 				// check if the packet is already downloaded, or active - than disable it and get the next one
-				Packet tPacket = aBot.OldestActivePacket();
+				Packet tPacket = NextPacket(aBot);
 				while (tPacket != null)
 				{
 					File tFile = FileActions.TryGetFile(tPacket.RealName != "" ? tPacket.RealName : tPacket.Name, tPacket.RealSize != 0 ? tPacket.RealSize : tPacket.Size);
@@ -398,7 +398,7 @@ namespace XG.Plugin.Irc
 					{
 						_log.Warn("RequestFromBot(" + aBot + ") packet " + tPacket + " is already in use");
 						tPacket.Enabled = false;
-						tPacket = aBot.OldestActivePacket();
+						tPacket = NextPacket(aBot);
 					}
 					else
 					{
@@ -426,6 +426,23 @@ namespace XG.Plugin.Irc
 						break;
 					}
 				}
+			}
+		}
+
+		/// <summary>
+		/// The bot's oldest enabled packet but those held for free space (FreeSpace.Hold), which are
+		/// asked for again when there is room for them.
+		/// </summary>
+		static Packet NextPacket(Bot aBot)
+		{
+			try
+			{
+				return aBot.Packets.OrderBy(p => p.EnabledTime).FirstOrDefault(p => p.Enabled && !FreeSpace.IsHeld(p));
+			}
+			catch (InvalidOperationException)
+			{
+				// changed meanwhile, as Bot.OldestActivePacket
+				return null;
 			}
 		}
 

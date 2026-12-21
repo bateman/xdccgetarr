@@ -166,6 +166,41 @@ namespace XG.Test.Plugin.Irc.Parser.Types.Dcc
 		}
 
 		[Test]
+		public void AnOfferThatDoesNotFitIsRefusedAndHeldTest()
+		{
+			var disks = new XG.Test.Business.Helper.FakeDisks().Install();
+			try
+			{
+				// not paused: 500 MB free, the offer 930 MB
+				disks.Free[disks.Temp] = 500 * XG.Test.Business.Helper.FakeDisks.MB;
+				XG.Business.Helper.FreeSpace.Check();
+				Assert.IsFalse(XG.Business.Helper.FreeSpace.Paused);
+				var parser = new XG.Plugin.Irc.Parser.Types.Dcc.DownloadFromBot();
+				EventArgs<Packet, Int64, IPAddress, int> raisedEvent = null;
+				var sent = new List<string>();
+				parser.OnAddDownload += (sender, e) => raisedEvent = e;
+				parser.OnSendMessage += (sender, e) => sent.Add(e.Value3 + ": " + e.Value4);
+
+				Parse(parser, "\u0001DCC SEND Testfile.with.a.long.name.mkv 1203194610 45000 975304559\u0001");
+				Assert.IsNull(raisedEvent, "as Sonarr refuses a release that would leave less than the minimum");
+				CollectionAssert.AreEqual(new[] { Bot.Name + ": XDCC CANCEL" }, sent);
+				Assert.IsTrue(Packet.Enabled);
+				Assert.IsTrue(XG.Business.Helper.FreeSpace.IsHeld(Packet));
+
+				// the bot sends it again once it fits: taken, no longer held
+				disks.Free[disks.Temp] = 2000 * XG.Test.Business.Helper.FakeDisks.MB;
+				Parse(parser, "\u0001DCC SEND Testfile.with.a.long.name.mkv 1203194610 45000 975304559\u0001");
+				Assert.IsNotNull(raisedEvent);
+				Assert.IsFalse(XG.Business.Helper.FreeSpace.IsHeld(Packet));
+			}
+			finally
+			{
+				disks.Uninstall();
+				Bot.State = Bot.States.Idle;
+			}
+		}
+
+		[Test]
 		public void PassiveDccOfferTest()
 		{
 			// port 0 asks XG to listen (reverse DCC), which it does not support

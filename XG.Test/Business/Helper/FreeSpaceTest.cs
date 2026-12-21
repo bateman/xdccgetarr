@@ -248,6 +248,52 @@ namespace XG.Test.Business.Helper
 		}
 
 		[Test]
+		public void AHeldPacketIsLetGoWhenTheSpaceGrows()
+		{
+			var bot = new Bot { Name = "Bot" };
+			var packet = new Packet { Id = 1, Name = "Big.mkv", Size = 600 * FakeDisks.MB };
+			var other = new Packet { Id = 2, Name = "Gone.mkv", Size = 1 };
+			bot.AddPacket(packet);
+			bot.AddPacket(other);
+			packet.Enabled = true;
+			other.Enabled = true;
+			var released = new List<Packet>();
+			EventHandler<EventArgs<Packet>> onReleased = (s, e) => released.Add(e.Value1);
+			FreeSpace.OnReleased += onReleased;
+			try
+			{
+				_disks.Free[_disks.Temp] = 500 * FakeDisks.MB;
+				Assert.IsTrue(FreeSpace.Hold(packet, 600 * FakeDisks.MB));
+				Assert.IsFalse(FreeSpace.Hold(packet, 600 * FakeDisks.MB), "held once, logged once");
+				FreeSpace.Hold(other, 10000 * FakeDisks.MB);
+				Assert.IsTrue(FreeSpace.IsHeld(packet));
+
+				FreeSpace.Check();
+				Assert.IsFalse(FreeSpace.Paused, "only this packet waits, the downloads go on");
+				Assert.IsTrue(FreeSpace.IsHeld(packet));
+
+				// 600 MB and 100 MB kept free
+				_disks.Free[_disks.Temp] = 699 * FakeDisks.MB;
+				other.Enabled = false;
+				FreeSpace.Check();
+				Assert.IsTrue(FreeSpace.IsHeld(packet));
+				Assert.IsFalse(FreeSpace.IsHeld(other), "a disabled packet is forgotten");
+				CollectionAssert.IsEmpty(released);
+
+				_disks.Free[_disks.Temp] = 700 * FakeDisks.MB;
+				FreeSpace.Check();
+				Assert.IsFalse(FreeSpace.IsHeld(packet));
+				CollectionAssert.AreEqual(new[] { packet }, released);
+				FreeSpace.Check();
+				Assert.AreEqual(1, released.Count);
+			}
+			finally
+			{
+				FreeSpace.OnReleased -= onReleased;
+			}
+		}
+
+		[Test]
 		public void AMoveToAnotherDiskNeedsTheFileAndTheMinimum()
 		{
 			Assert.IsNull(FreeSpace.MoveDoesNotFit(_disks.Ready, 5000 * FakeDisks.MB), "a rename on the same disk needs no space");

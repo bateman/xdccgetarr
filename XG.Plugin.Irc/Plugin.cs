@@ -101,6 +101,7 @@ namespace XG.Plugin.Irc
 			_parser.FindSearch = FindSearch;
 			_parser.Initialize();
 			FreeSpace.OnResumed += FreeSpaceResumed;
+			FreeSpace.OnReleased += FreeSpaceReleased;
 			// Settings › Downloads under XG_PASSIVE_DCC_*, read once; then the public address,
 			// known before the first passive offer arrives
 			PassiveDcc.Load(PassiveDcc.SavedIn(Settings.Default));
@@ -158,6 +159,7 @@ namespace XG.Plugin.Irc
 
 			_parser.DeInitialize();
 			FreeSpace.OnResumed -= FreeSpaceResumed;
+			FreeSpace.OnReleased -= FreeSpaceReleased;
 
 			foreach (var connection in Connections())
 			{
@@ -717,6 +719,18 @@ namespace XG.Plugin.Irc
 		void FreeSpaceResumed(object aSender, EventArgs aEventArgs)
 		{
 			TriggerTimer();
+		}
+
+		// a packet held for free space fits now: its bot is asked at once
+		void FreeSpaceReleased(object aSender, EventArgs<Packet> aEventArgs)
+		{
+			var bot = aEventArgs.Value1.Parent;
+			var connection = bot != null && bot.Parent != null ? Connection(bot.Parent.Parent) : null;
+			if (connection != null)
+			{
+				connection.RescheduleBot(bot, 0);
+				connection.TriggerTimerRun();
+			}
 		}
 
 		internal void TriggerTimer()

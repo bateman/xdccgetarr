@@ -352,6 +352,88 @@ namespace XG.Test.Plugin.Webserver.Compat
 		}
 
 		[Test]
+		public void PausedForFreeSpaceTest()
+		{
+			AddFile(_data.Episode205);
+			AddFile(_data.Movie, "movies");
+			_data.Movie.File = new XG.Model.Domain.File(_data.Movie.Name, 2000) { CurrentSize = 500 };
+			_data.Movie.Connected = true;
+			var disks = new XG.Test.Business.Helper.FakeDisks().Install().Pause();
+			try
+			{
+				// SABnzbd's own pause, as Sonarr reads it; the running transfer goes on
+				var queue = Call("mode", "queue")["queue"];
+				Assert.AreEqual(true, (bool)queue["paused"]);
+				Assert.AreEqual("Paused", (string)queue["status"]);
+				var slots = queue["slots"].ToDictionary(s => (string)s["cat"], s => (string)s["status"]);
+				Assert.AreEqual("Paused", slots["tv"]);
+				Assert.AreEqual("Downloading", slots["movies"]);
+			}
+			finally
+			{
+				disks.Uninstall();
+			}
+			var resumed = Call("mode", "queue")["queue"];
+			Assert.AreEqual(false, (bool)resumed["paused"]);
+			Assert.AreEqual("Downloading", (string)resumed["status"]);
+			Assert.AreEqual("Queued", (string)resumed["slots"].Single(s => (string)s["cat"] == "tv")["status"]);
+			_data.Movie.Connected = false;
+		}
+
+		[Test]
+		public void TheSilentBotTimerStopsWhilePausedTest()
+		{
+			AddFile(_data.Episode205);
+			var added = DateTime.UtcNow;
+			var disks = new XG.Test.Business.Helper.FakeDisks().Install().Pause();
+			try
+			{
+				// XG asks no bot while paused: an hour of it fails nothing
+				Assert.AreEqual(0, _tracker.CheckSilentBots(added.AddMinutes(10)));
+				Assert.AreEqual(0, _tracker.CheckSilentBots(added.AddMinutes(60)));
+			}
+			finally
+			{
+				disks.Uninstall();
+			}
+			// from the resume on, the whole timeout again
+			Assert.AreEqual(0, _tracker.CheckSilentBots(added.AddMinutes(74)));
+			Assert.AreEqual(1, _tracker.CheckSilentBots(added.AddMinutes(76)));
+			Assert.IsFalse(_data.Episode205.Enabled);
+		}
+
+		[Test]
+		public void AHeldJobIsPausedAndNotSilentTest()
+		{
+			AddFile(_data.Episode205);
+			AddFile(_data.Movie, "movies");
+			var added = DateTime.UtcNow;
+			var disks = new XG.Test.Business.Helper.FakeDisks().Install();
+			try
+			{
+				disks.Free[disks.Temp] = 200 * XG.Test.Business.Helper.FakeDisks.MB;
+				XG.Business.Helper.FreeSpace.Hold(_data.Episode205, 1000 * XG.Test.Business.Helper.FakeDisks.MB, 1000 * XG.Test.Business.Helper.FakeDisks.MB);
+				var queue = Call("mode", "queue")["queue"];
+				Assert.AreEqual(false, (bool)queue["paused"], "only this job waits");
+				var slots = queue["slots"].ToDictionary(s => (string)s["cat"], s => (string)s["status"]);
+				Assert.AreEqual("Paused", slots["tv"]);
+				Assert.AreEqual("Queued", slots["movies"]);
+
+				// the held job's timer stops; the other job's silent bot still fails it
+				Assert.AreEqual(1, _tracker.CheckSilentBots(added.AddMinutes(60)));
+				Assert.AreEqual("movies", (string)Call("mode", "history")["history"]["slots"].Single()["category"]);
+			}
+			finally
+			{
+				disks.Uninstall();
+			}
+			Assert.IsFalse(XG.Business.Helper.FreeSpace.IsHeld(_data.Episode205));
+			Assert.AreEqual("Queued", (string)Call("mode", "queue")["queue"]["slots"].Single()["status"]);
+			Assert.AreEqual(0, _tracker.CheckSilentBots(added.AddMinutes(74)));
+			Assert.AreEqual(1, _tracker.CheckSilentBots(added.AddMinutes(76)));
+		}
+
+		[Test]
 		public void PassiveOfferFailMessageTest()
 		{
 			AddFile(_data.Episode205);
@@ -466,6 +548,87 @@ namespace XG.Test.Plugin.Webserver.Compat
 			Assert.AreEqual("Failed", (string)history[stoppedId]["status"]);
 			Assert.AreEqual("Failed", (string)history[missingId]["status"]);
 			Assert.AreEqual(0, Call("mode", "queue")["queue"]["slots"].Count());
+		}
+
+		[Test]
+		public void RestartWithAMoveWaitingForSpaceTest()
+		{
+			string id = AddFile(_data.Episode205);
+			var file = new XG.Model.Domain.File(_data.Episode205.Name, 2000) { CurrentSize = 2000 };
+			_tracker.FileFinishing(file, new[] { _data.Episode205 });
+			_data.Episode205.Enabled = false;
+			_tracker.PacketEnabledChanged(_data.Episode205);
+			var oldFiles = XG.Business.Helper.FileActions.Files;
+			try
+			{
+				// XG stopped while the file waited in the Temporary Folder; after the start it knows no packet
+				XG.Business.Helper.FileActions.Files = new XG.Model.Domain.Files();
+				var restored = new XG.Model.Domain.File(_data.Episode205.Name, 2000) { CurrentSize = 2000 };
+				XG.Business.Helper.FileActions.Files.Add(restored);
+				StartTracker();
+				Assert.AreEqual("Moving", (string)Call("mode", "queue")["queue"]["slots"].Single()["status"], "not failed");
+				Assert.AreEqual(0, Call("mode", "history")["history"]["slots"].Count());
+
+				// moved at a later check, with no packet
+				string path = _readyPath + restored.Name;
+				System.IO.File.WriteAllBytes(path, new byte[2000]);
+				_tracker.FileFinished(restored, new XG.Model.Domain.Packet[0], path, true);
+				var slot = Call("mode", "history")["history"]["slots"].Single();
+				Assert.AreEqual(id, (string)slot["nzo_id"]);
+				Assert.AreEqual("Completed", (string)slot["status"]);
+				Assert.AreEqual(path, (string)slot["storage"]);
+			}
+			finally
+			{
+				XG.Business.Helper.FileActions.Files = oldFiles;
+			}
+
+			// without the file, as before: failed
+			string other = AddFile(_data.Episode206);
+			_tracker.FileFinishing(new XG.Model.Domain.File(_data.Episode206.Name, 2001), new[] { _data.Episode206 });
+			_data.Episode206.Enabled = false;
+			StartTracker();
+			Assert.AreEqual("Failed", (string)Call("mode", "history")["history"]["slots"].Single(s => (string)s["nzo_id"] == other)["status"]);
+		}
+
+		[Test]
+		public void AMoveAfterARestartGoesToTheCategoryFolderTest()
+		{
+			_tracker.Folders = CategoryFolders.FromVariable("tv");
+			AddFile(_data.Episode205, "tv");
+			_tracker.FileFinishing(new XG.Model.Domain.File(_data.Episode205.Name, 2000), new[] { _data.Episode205 });
+			_data.Episode205.Enabled = false;
+			_tracker.PacketEnabledChanged(_data.Episode205);
+			var oldFiles = XG.Business.Helper.FileActions.Files;
+			try
+			{
+				// after the start the file waits in the Temporary Folder and knows no packet
+				var restored = new XG.Model.Domain.File(_data.Episode205.Name, 2000) { CurrentSize = 2000 };
+				XG.Business.Helper.FileActions.Files = new XG.Model.Domain.Files();
+				XG.Business.Helper.FileActions.Files.Add(restored);
+				StartTracker();
+				_tracker.Folders = CategoryFolders.FromVariable("tv");
+				Assert.AreEqual(Path.Combine(_readyPath, "tv"), _tracker.ReadyFolder(restored, new XG.Model.Domain.Packet[0]));
+				Assert.IsNull(_tracker.ReadyFolder(new XG.Model.Domain.File("Another.mkv", 2000), new XG.Model.Domain.Packet[0]));
+			}
+			finally
+			{
+				XG.Business.Helper.FileActions.Files = oldFiles;
+			}
+		}
+
+		[Test]
+		public void AnOfferBiggerThanTheDiskFailsTheJobTest()
+		{
+			string id = AddFile(_data.Episode205);
+			XG.Business.Helper.FreeSpace.TooBig[_data.Episode205.Guid] = "The file does not fit on XG's disk: the file needs 50000 MB";
+			_data.Episode205.Enabled = false;
+			_tracker.PacketEnabledChanged(_data.Episode205);
+			var slot = Call("mode", "history")["history"]["slots"].Single();
+			Assert.AreEqual(id, (string)slot["nzo_id"]);
+			Assert.AreEqual("Failed", (string)slot["status"]);
+			StringAssert.StartsWith("The file does not fit on XG's disk", (string)slot["fail_message"]);
+			Assert.IsFalse(XG.Business.Helper.FreeSpace.TooBig.ContainsKey(_data.Episode205.Guid));
 		}
 
 		[Test]

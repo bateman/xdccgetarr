@@ -213,12 +213,23 @@ namespace XG.Plugin.Webserver
 		// a packet failed for good: the bot refused it three times, sent wrong data, or the file could not be finished
 		void NotificationAdded(object aSender, EventArgs<AObject, AObject> aEventArgs)
 		{
-			var notification = aEventArgs.Value2 as Notification;
 			var connect = _connect;
-			if (notification == null || connect == null)
+			var ev = connect != null ? FailureOf(aEventArgs.Value2 as Notification) : null;
+			if (ev != null)
 			{
-				return;
+				// with the packet: its SABnzbd job's failure is the same and sent once (ConnectService.Publish)
+				connect.Publish(ev);
 			}
+		}
+
+		/// <summary>the On Failure message of an event of a packet that failed for good, null for others</summary>
+		public static Connect.ConnectEvent FailureOf(Notification aNotification)
+		{
+			if (aNotification == null)
+			{
+				return null;
+			}
+			var notification = aNotification;
 			string reason;
 			switch (notification.Type)
 			{
@@ -231,17 +242,20 @@ namespace XG.Plugin.Webserver
 				case Notification.Types.PacketFileMismatch:
 					reason = "The bot sent another file than the packet";
 					break;
+				case Notification.Types.PacketTooBig:
+					reason = "The file does not fit on XG's disk";
+					break;
 				default:
-					return;
+					return null;
 			}
 			var packet = notification.Object1 as Packet;
 			if (packet == null)
 			{
-				return;
+				return null;
 			}
 			var ev = EventOf(Connect.ConnectEventType.Failure, packet);
 			ev.Message = reason;
-			connect.Publish(ev);
+			return ev;
 		}
 
 		void FileFinishedForConnect(object aSender, EventArgs<File, Packet[], string, bool> aEventArgs)

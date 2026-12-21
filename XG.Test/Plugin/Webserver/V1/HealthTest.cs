@@ -77,6 +77,24 @@ namespace XG.Test.Plugin.Webserver.V1
 		}
 
 		[Test]
+		public void DownloadsPausedForFreeSpace()
+		{
+			var disks = new XG.Test.Business.Helper.FakeDisks().Install().Pause();
+			try
+			{
+				var problem = Check().Single();
+				Assert.AreEqual(Health.FreeSpaceCheck, problem.Source);
+				Assert.AreEqual(Health.Warning, problem.Type);
+				Assert.AreEqual("Downloads paused: less than 100 MB free on /fake/tmp/", problem.Message);
+			}
+			finally
+			{
+				disks.Uninstall();
+			}
+			CollectionAssert.IsEmpty(Check());
+		}
+
+		[Test]
 		public void NothingWrong()
 		{
 			CollectionAssert.IsEmpty(Check(), Describe(Check()));

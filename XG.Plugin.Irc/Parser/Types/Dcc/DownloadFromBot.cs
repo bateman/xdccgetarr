@@ -183,6 +183,47 @@ namespace XG.Plugin.Irc.Parser.Types.Dcc
 				tFile = FileActions.TryGetFile(tPacket.RealName, tPacket.RealSize);
 				startSize = tFile != null ? ResumePosition(tFile) : 0;
 
+				// Minimum Free Space, as Sonarr refuses a release: only an offer that fits. The packet stays
+				// enabled and is held, not asked for, until there is space; the bot's others go on
+				long needed = tPacket.RealSize - startSize;
+				bool weigh = tFile == null || !tFile.Connected;
+				// an offer again for the same packet replaces what its last one reserved
+				FreeSpace.Unreserve(tPacket);
+				// more than the whole disk: it would be held forever, so it fails as a broken offer
+				// the disks looked at once for both
+				var folders = weigh ? FreeSpace.CheckedFolders() : null;
+				string tooBig = weigh ? FreeSpace.OfferNeverFits(needed, tPacket.RealSize, folders) : null;
+				if (tooBig != null)
+				{
+					Log.Error("Parse() " + tBot + " offers " + tPacket + " but " + tooBig + ", disabling packet");
+					FreeSpace.Unhold(tPacket);
+					FreeSpace.TooBig[tPacket.Guid] = "The file does not fit on XG's disk: " + tooBig;
+					tPacket.Enabled = false;
+					tPacket.Commit();
+					FireSendMessage(this, new EventArgs<Server, SendType, string, string>(aMessage.Channel.Parent, SendType.Message, tBot.Name, "XDCC CANCEL"));
+					FireNotificationAdded(Notification.Types.PacketTooBig, tPacket, aReason: tooBig);
+					return true;
+				}
+				string noSpace = weigh ? FreeSpace.OfferDoesNotFit(needed, tPacket.RealSize, folders) : null;
+				if (noSpace != null)
+				{
+					if (FreeSpace.Hold(tPacket, needed, tPacket.RealSize))
+					{
+						Log.Warn("Parse() refusing the offer of " + tBot + " for " + tPacket + ": " + noSpace + "; asking again when there is space");
+					}
+					tPacket.Commit();
+					FireSendMessage(this, new EventArgs<Server, SendType, string, string>(aMessage.Channel.Parent, SendType.Message, tBot.Name, "XDCC CANCEL"));
+					tBot.State = Bot.States.Idle;
+					FireQueueRequestFromBot(this, new EventArgs<Bot, int>(tBot, Settings.Default.CommandWaitTime));
+					return true;
+				}
+				FreeSpace.Unhold(tPacket);
+				if (weigh)
+				{
+					// counted until its download ends, so the next offer does not take the same space
+					FreeSpace.Reserve(tPacket, needed, tPacket.RealSize);
+				}
+
 				if (tFile != null)
 				{
 					if (tFile.Connected)

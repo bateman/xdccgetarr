@@ -143,7 +143,8 @@ namespace XG.Business
 					file.Commit();
 					if (!file.Enabled && file.MissingSize == 0)
 					{
-						FileActions.FinishFile(file);
+						// at the first check, once the SABnzbd API names the category folders
+						FileActions.FinishFileLater(file);
 					}
 				}
 			}
@@ -159,6 +160,9 @@ namespace XG.Business
 			AddRepeatingJob(typeof(Job.StatsSampler), "StatsSampler", "Core", Job.StatsSampler.Interval, Job.StatsSampler.Interval,
 				new JobItem("Store", _storage.Store), new JobItem("Servers", Servers));
 			Scheduler.ListAsTask("StatsSampler", "Core", "StatsSample", "Stats Sample", false);
+
+			// Minimum Free Space: every few seconds, so the downloads go on soon after there is space
+			AddRepeatingJob(typeof(Job.FreeSpaceCheck), "FreeSpace", "Core", TimeSpan.Zero, FreeSpace.PollInterval);
 
 			// System → Backup: the scheduled backups
 			AddRepeatingJob(typeof(Job.BackupJob), "Backup", "Core", Job.BackupJob.FirstCheck, Job.BackupJob.CheckInterval,

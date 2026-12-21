@@ -167,7 +167,10 @@ export type NotificationType =
   | 'channelKicked'
   | 'botConnected'
   | 'botConnectFailed'
-  | 'botSubmittedWrongData';
+  | 'botSubmittedWrongData'
+  | 'downloadsPaused'
+  | 'downloadsResumed'
+  | 'packetTooBig';
 
 // object 1 is a packet (its parent the bot), a channel (the server), a server or a file
 export interface XgNotification {
@@ -267,6 +270,8 @@ export interface XgConfig {
   // Downloads, in effect at once: a folder below readyPath per category, and one for every other category
   categoryFolders: CategoryFolder[];
   allCategoryFolders: boolean;
+  // Sonarr's Minimum Free Space, in MB, at least 100: below it the downloads pause
+  minimumFreeSpace: number;
   // passive DCC: ports XG listens on, the file with them, the public IPv4 address and the service to look it up
   passiveDccPorts: string;
   passiveDccPortsFile: string;

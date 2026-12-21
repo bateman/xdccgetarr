@@ -54,11 +54,19 @@ namespace XG.Plugin.Webserver
 		/// <summary>the connections of Settings › Connect and their sending</summary>
 		public Connect.ConnectService Connect { get; set; }
 
-		/// <summary>the salt of this start of XG</summary>
-		public string Salt { get; set; }
+		/// <summary>the username and the web password: replaced as a whole when either changes</summary>
+		public WebCredentials Credentials
+		{
+			get { return _credentials; }
+			set { _credentials = value; }
+		}
+		volatile WebCredentials _credentials;
 
-		/// <summary>the salted hash of the web password: the value of the login cookie</summary>
-		public string PasswortHash { get; set; }
+		/// <summary>the value of the login cookie, null when nobody can log in</summary>
+		public string SessionToken
+		{
+			get { var credentials = _credentials; return credentials != null ? credentials.SessionToken : null; }
+		}
 
 		/// <summary>null until the compat APIs started and after they stopped</summary>
 		public CompatJobTracker CompatJobTracker { get; set; }

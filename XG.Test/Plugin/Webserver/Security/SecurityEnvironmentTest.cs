@@ -121,6 +121,17 @@ namespace XG.Test.Plugin.Webserver.Security
 		}
 
 		[Test]
+		public void TheUsernameIsInLowerCase()
+		{
+			var env = Read("XG__AUTH__USERNAME", "Admin");
+			CollectionAssert.AreEqual(new[] { "username" }, env.Fields);
+			Assert.AreEqual("admin", env.Username);
+			StringAssert.Contains("XG__AUTH__USERNAME=admin", Logged(Level.Info).Single());
+			Assert.AreEqual("XG__AUTH__USERNAME", SecurityEnvironment.VariableOf("username"));
+			Assert.IsNull(Read().Username);
+		}
+
+		[Test]
 		public void OnlyWhatIsSetIsOverridden()
 		{
 			var env = Read("XG__AUTH__REQUIRED", "DisabledForLocalhost");
@@ -141,6 +152,8 @@ namespace XG.Test.Plugin.Webserver.Security
 		[TestCase("XG__SERVER__TRUSTEDNETWORKS", "172.18.0.0/16,0.0.0.0/0", "'0.0.0.0/0' is every address, not a reverse proxy")]
 		[TestCase("XG__SERVER__TRUSTEDNETWORKS", "::/0", "'::/0' is every address, not a reverse proxy")]
 		[TestCase("XG__SERVER__ALLOWEDHOSTS", "xg,evil.example:8080", "'evil.example:8080' is not a host name")]
+		[TestCase("XG__AUTH__USERNAME", "some:one", "username must not contain ':'")]
+		[TestCase("XG__AUTH__USERNAME", "", "username must not be empty")]
 		public void AWrongValueIsLoggedAndXgConfigKept(string aVariable, string aValue, string aWhy)
 		{
 			var env = Read(aVariable, aValue);

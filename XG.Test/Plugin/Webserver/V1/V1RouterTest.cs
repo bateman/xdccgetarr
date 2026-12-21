@@ -39,16 +39,22 @@ namespace XG.Test.Plugin.Webserver.V1
 	/// </summary>
 	public abstract class V1RouterFixture
 	{
-		// SHA-256 of "salt" + "xgisgreat" + "salt", as in AuthTest
-		protected const string Hash = "5b78064319300e59600c208a24c611db167ab35bee1fcbbe54f3a6d994f0aff8";
+		// the login cookie of xdccgetarr and xgisgreat
+		protected static readonly string Hash = TestCredentials.Cookie;
 
 		protected WebState State;
 		protected V1Router Router;
 		protected List<TimeSpan> Delays;
 
+		// what a change saves goes to the tests' xg.config: put back, for the next test's new Settings()
+		string _configFile;
+		string _config;
+
 		[SetUp]
 		public void SetUpRouter()
 		{
+			_configFile = System.IO.Path.Combine(new XG.Config.XgSettingsProvider().GetAppPath(), "xg.config");
+			_config = System.IO.File.Exists(_configFile) ? System.IO.File.ReadAllText(_configFile) : null;
 			State = new WebState
 			{
 				Servers = new Servers(),
@@ -56,10 +62,9 @@ namespace XG.Test.Plugin.Webserver.V1
 				Searches = new Searches(),
 				ApiKeys = new ApiKeys(),
 				Notifications = new Notifications(),
-				// one of its own: nothing is saved
+				// one of its own; what it saves is put back after the test
 				Settings = new Settings(),
-				Salt = "salt",
-				PasswortHash = Hash,
+				Credentials = TestCredentials.Of(),
 				StartTime = DateTime.UtcNow
 			};
 			Delays = new List<TimeSpan>();
@@ -69,6 +74,19 @@ namespace XG.Test.Plugin.Webserver.V1
 				Delays.Add(aDelay);
 				return Task.FromResult(0);
 			};
+		}
+
+		[TearDown]
+		public void PutBackXgConfig()
+		{
+			if (_config != null)
+			{
+				System.IO.File.WriteAllText(_configFile, _config);
+			}
+			else if (System.IO.File.Exists(_configFile))
+			{
+				System.IO.File.Delete(_configFile);
+			}
 		}
 
 		/// <summary>
@@ -187,30 +205,49 @@ namespace XG.Test.Plugin.Webserver.V1
 		[Test]
 		public void LoginSetsTheCookie()
 		{
-			var response = Send(Request("POST", "/api/v1/login", "{\"password\":\"xgisgreat\"}", false, false));
+			var response = Send(Request("POST", "/api/v1/login", "{\"username\":\"xdccgetarr\",\"password\":\"xgisgreat\"}", false, false));
 			Assert.AreEqual(HttpStatus.NoContent, response.StatusCode);
 			Assert.IsNull(response.Body);
 			Assert.AreEqual(1, response.SetCookies.Count);
 			Assert.AreEqual("xg.password=" + Hash + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=1814400", response.SetCookies[0]);
 			CollectionAssert.IsEmpty(Delays);
 
+			// the username in any case, as Sonarr's
+			Assert.AreEqual(HttpStatus.NoContent, Send(Request("POST", "/api/v1/login", "{\"username\":\"XdccGetarr\",\"password\":\"xgisgreat\"}", false, false)).StatusCode);
+
 			// behind a TLS proxy the cookie is Secure
-			var proxied = Request("POST", "/api/v1/login", "{\"password\":\"xgisgreat\"}", false, false);
+			var proxied = Request("POST", "/api/v1/login", "{\"username\":\"xdccgetarr\",\"password\":\"xgisgreat\"}", false, false);
 			proxied.Headers["X-Forwarded-Proto"] = "https";
 			StringAssert.EndsWith("; Secure", Send(proxied).SetCookies[0]);
 		}
 
 		[Test]
-		public void AWrongPasswordWaits()
+		public void AWrongUsernameOrPasswordWaits()
 		{
-			var response = Send(Request("POST", "/api/v1/login", "{\"password\":\"xgisgreat \"}", false, false));
-			AssertError(response, HttpStatus.Unauthorized, "Wrong password");
-			CollectionAssert.IsEmpty(response.SetCookies);
-			CollectionAssert.AreEqual(new[] { Auth.FailedLoginDelay }, Delays);
+			foreach (string body in new[]
+			{
+				"{\"username\":\"xdccgetarr\",\"password\":\"xgisgreat \"}",
+				"{\"username\":\"xdccgetarr\",\"password\":\"XGISGREAT\"}",
+				"{\"username\":\"admin\",\"password\":\"xgisgreat\"}",
+				"{\"username\":\"xdccgetarr \",\"password\":\"xgisgreat\"}",
+				"{\"username\":\"\",\"password\":\"xgisgreat\"}",
+				"{\"username\":\"xdccgetarr\",\"password\":\"\"}"
+			})
+			{
+				Delays.Clear();
+				var response = Send(Request("POST", "/api/v1/login", body, false, false));
+				// Sonarr's words: neither is named
+				AssertError(response, HttpStatus.Unauthorized, "Incorrect Username or Password");
+				CollectionAssert.IsEmpty(response.SetCookies, body);
+				CollectionAssert.AreEqual(new[] { Auth.FailedLoginDelay }, Delays, body);
+			}
 
-			AssertError(Send(Request("POST", "/api/v1/login", "{}", false, false)), HttpStatus.BadRequest, "password is required");
-			AssertError(Send(Request("POST", "/api/v1/login", "{\"password\":", false, false)), HttpStatus.BadRequest, "password is required");
-			Assert.AreEqual(1, Delays.Count);
+			Delays.Clear();
+			foreach (string body in new[] { "{}", "{\"password\":", "{\"password\":\"xgisgreat\"}", "{\"username\":\"xdccgetarr\"}" })
+			{
+				AssertError(Send(Request("POST", "/api/v1/login", body, false, false)), HttpStatus.BadRequest, "username and password are required");
+			}
+			CollectionAssert.IsEmpty(Delays);
 		}
 
 		[Test]
@@ -231,12 +268,12 @@ namespace XG.Test.Plugin.Webserver.V1
 		[Test]
 		public void APasswordChangeWithAWrongCurrentOneWaits()
 		{
-			State.Settings.Password = "xgisgreat";
+			State.Settings.Password = "";
 			var response = Send("PUT", "/api/v1/password", "{\"currentPassword\":\"wrong\",\"newPassword\":\"new\"}");
 			AssertError(response, HttpStatus.BadRequest, PasswordChange.WrongCurrent);
 			CollectionAssert.AreEqual(new[] { Auth.FailedLoginDelay }, Delays);
-			Assert.AreEqual("xgisgreat", State.Settings.Password);
-			Assert.AreEqual(Hash, State.PasswortHash);
+			Assert.AreEqual("", State.Settings.Password);
+			Assert.AreEqual(Hash, State.SessionToken);
 			AssertError(Send("PUT", "/api/v1/password", "{\"currentPassword\":\"xgisgreat\"}"), HttpStatus.BadRequest, "newPassword must not be empty");
 		}
 

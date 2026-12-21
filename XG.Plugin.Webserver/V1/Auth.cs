@@ -34,8 +34,9 @@ namespace XG.Plugin.Webserver.V1
 	}
 
 	/// <summary>
-	/// The login of the web API v1: the cookie xg.password with the salted password hash, which the
-	/// messages hub accepts too. Without the web server, to be testable.
+	/// The login of the web API v1: the cookie xg.password with the session token of the username and
+	/// the password (WebCredentials.SessionToken), which the messages hub accepts too. Without the web
+	/// server, to be testable.
 	/// </summary>
 	public static class Auth
 	{
@@ -47,22 +48,9 @@ namespace XG.Plugin.Webserver.V1
 		public const int CookieMaxAgeSeconds = 1814400;
 
 		/// <summary>
-		/// How long a wrong password waits for its answer, at the login and at a password change: guessing gets slow.
+		/// How long a wrong username or password waits for its answer, at the login and at a change of them: guessing gets slow.
 		/// </summary>
 		public static readonly TimeSpan FailedLoginDelay = TimeSpan.FromSeconds(1);
-
-		/// <summary>
-		/// The web password of a new XG (the default of Settings.Password), known to anyone who reads
-		/// the README: while XG has it, the interface asks for a password of the owner's own first,
-		/// as Sonarr's Authentication Required.
-		/// </summary>
-		public const string DefaultPassword = "xgisgreat";
-
-		/// <summary>whether the password of this hash is still the default</summary>
-		public static bool IsDefaultPassword(string aSalt, string aHash)
-		{
-			return FixedTimeEquals(HashPassword(aSalt, DefaultPassword), aHash);
-		}
 
 		/// <summary>
 		/// What a request to the path below /api/v1 may do.
@@ -70,7 +58,7 @@ namespace XG.Plugin.Webserver.V1
 		/// <param name="aMethod">the HTTP method</param>
 		/// <param name="aPath">the path below /api/v1, like /servers</param>
 		/// <param name="aCookie">the value of the xg.password cookie, null without one</param>
-		/// <param name="aPasswordHash">the salted hash of the web password</param>
+		/// <param name="aPasswordHash">the session token of the credentials (WebCredentials.SessionToken)</param>
 		/// <param name="aRequestedWith">the X-Requested-With header, null without one</param>
 		public static Access Decide(string aMethod, string aPath, string aCookie, string aPasswordHash, string aRequestedWith)
 		{
@@ -111,24 +99,12 @@ namespace XG.Plugin.Webserver.V1
 		}
 
 		/// <summary>
-		/// The salt of one start of XG: 32 random bytes, lower case hex. A new one at every start
-		/// logs everybody out, as before.
+		/// The key of the session tokens of one start of XG: 32 random bytes, lower case hex. A new one
+		/// at every start logs everybody out, as before.
 		/// </summary>
 		public static string NewSalt()
 		{
 			return Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
-		}
-
-		/// <summary>
-		/// The hash of the login cookie: SHA-256 of salt + password + salt, lower case hex.
-		/// </summary>
-		public static string HashPassword(string aSalt, string aPassword)
-		{
-			using (var sha256 = SHA256.Create())
-			{
-				var bytes = sha256.ComputeHash(Encoding.UTF8.GetBytes((aSalt ?? "") + (aPassword ?? "") + (aSalt ?? "")));
-				return BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
-			}
 		}
 
 		/// <summary>

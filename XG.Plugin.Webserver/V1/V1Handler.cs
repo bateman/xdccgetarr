@@ -202,14 +202,15 @@ namespace XG.Plugin.Webserver.V1
 		/// <summary>
 		/// What changes the commands XG runs (the file handlers, a restore, which replaces them) asks
 		/// the web password again, also of a logged in browser and of a client the login is skipped
-		/// for: null when aPassword is it; else, after the delay of a wrong login, a 401 with
+		/// for, the password alone, checked against its hash: null when aPassword is it; else, after the delay of a wrong login, a 401 with
 		/// passwordRequired (the browser stays logged in) and one WARN, "aWhat() no or a wrong password
 		/// from ...: aUnchanged", without the password.
 		/// </summary>
 		protected async Task<HttpResponseData> PasswordDenied(HttpRequestData aRequest, string aPassword, Func<TimeSpan, Task> aDelay,
 			string aWhat, string aNeeded, string aUnchanged)
 		{
-			if (!string.IsNullOrEmpty(aPassword) && Auth.FixedTimeEquals(Auth.HashPassword(State.Salt, aPassword), State.PasswortHash))
+			var credentials = State.Credentials;
+			if (credentials != null && credentials.VerifyPassword(aPassword))
 			{
 				return null;
 			}

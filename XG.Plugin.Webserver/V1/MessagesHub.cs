@@ -152,10 +152,10 @@ namespace XG.Plugin.Webserver.V1
 			}
 		}
 
-		/// <summary>the hash of the password XG has now</summary>
+		/// <summary>the login cookie of the username and password XG has now (WebState.SessionToken)</summary>
 		protected virtual string PasswordHash
 		{
-			get { return WebState.Current.PasswortHash; }
+			get { return WebState.Current.SessionToken; }
 		}
 
 		/// <summary>the security settings XG has now</summary>

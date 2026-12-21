@@ -49,7 +49,10 @@ namespace XG.Plugin.Webserver.V1
 			var policy = State.Security;
 			// who asks, as the policy in effect sees it: the host's decision, or the same one made here
 			var caller = aRequest.Caller ?? (aRequest.RemoteIp != null ? policy.Resolve(aRequest.RemoteIp, aRequest.ForwardedFor) : null);
-			return ConfigResource.From(State.Settings, policy, caller, State.SecurityEnvironment);
+			var resource = ConfigResource.From(State.Settings, policy, caller, State.SecurityEnvironment);
+			var credentials = State.Credentials;
+			resource.Username = credentials != null ? credentials.Username : null;
+			return resource;
 		}
 
 		public HttpResponseData GetConfig(HttpRequestData aRequest)

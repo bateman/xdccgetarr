@@ -66,9 +66,9 @@ namespace XG.Plugin.Webserver.Security
 	{
 		/// <summary>401 with WWW-Authenticate Basic: no credentials yet</summary>
 		Challenge,
-		/// <summary>401 with WWW-Authenticate Basic, after the delay of a wrong password</summary>
+		/// <summary>401 with WWW-Authenticate Basic, after the delay of a wrong username or password</summary>
 		WrongPassword,
-		/// <summary>no login needed: a local address when it is not required there, External, or the right Basic password</summary>
+		/// <summary>no login needed: a local address when it is not required there, External, or the right Basic username and password</summary>
 		Authenticated,
 		/// <summary>the route's own check decides: the cookie (v1, hub), none (the UI's files), the API key (compat)</summary>
 		Login
@@ -306,7 +306,7 @@ namespace XG.Plugin.Webserver.Security
 		/// <summary>
 		/// What a request of aKind from aCaller gets.
 		/// </summary>
-		/// <param name="aBasicPasswordOk">for Basic: whether the password of its Authorization header is right, null without one</param>
+		/// <param name="aBasicPasswordOk">for Basic: whether the username and password of its Authorization header are right, null without one</param>
 		public Verdict Decide(RouteKind aKind, Caller aCaller, bool? aBasicPasswordOk)
 		{
 			// Prowlarr, Sonarr and Radarr: their API key, from anywhere, whatever the login

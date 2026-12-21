@@ -23,7 +23,7 @@ interface CatalogueChartProps {
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 
 function CatalogueChart({ title, bounds, samples, intervalSeconds, value, gaps, colors, offKey }: CatalogueChartProps) {
-  const plugins = useGapsPlugin(gaps, colors.off);
+  const plugins = useGapsPlugin(gaps, colors.off, bounds);
 
   const data: ChartData<'line', Point[]> = {
     datasets: [

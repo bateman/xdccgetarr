@@ -98,12 +98,13 @@ namespace XG.Plugin.Webserver.V1
 			return DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out aTime) && aTime >= Epoch;
 		}
 
-		public static StatsResource Create(IEnumerable<Snapshot> aSnapshots, DateTime aFrom, DateTime aTo)
+		public static StatsResource Create(IEnumerable<Snapshot> aSnapshots, DateTime aFrom, DateTime aTo, DateTime? aFirstSample = null)
 		{
 			return new StatsResource
 			{
 				From = aFrom,
 				To = aTo,
+				FirstSample = aFirstSample,
 				IntervalSeconds = (int)global::XG.Business.Job.StatsSampler.Interval.TotalSeconds,
 				Samples = aSnapshots.Select(s => new StatsSampleResource
 				{
@@ -123,6 +124,8 @@ namespace XG.Plugin.Webserver.V1
 		public DateTime To { get; set; }
 		/// <summary>seconds between two samples while XG runs; a longer gap is time XG was off</summary>
 		public int IntervalSeconds { get; set; }
+		/// <summary>the oldest sample kept, in any range; null without any: XG was not off before it, it did not sample yet</summary>
+		public DateTime? FirstSample { get; set; }
 		public List<StatsSampleResource> Samples { get; set; }
 	}
 

@@ -98,10 +98,11 @@ namespace XG.Test.Plugin.Webserver.V1
 			var server = Guid.NewGuid();
 			var snapshot = new Snapshot { Time = Now, BytesReceived = 3000000, BotsOnline = 12, Packets = 3456 };
 			snapshot.Networks.Add(new NetworkSnapshot { Server = server, Name = "irc.test", Connected = true });
-			var resource = Stats.Create(new List<Snapshot> { snapshot }, Now.AddDays(-1), Now);
+			var resource = Stats.Create(new List<Snapshot> { snapshot }, Now.AddDays(-1), Now, Now.AddDays(-3));
 
 			var json = Json.ToJObject(resource);
 			Assert.AreEqual(300, (int)json["intervalSeconds"]);
+			Assert.AreEqual("2026-12-17T12:00:00Z", (string)json["firstSample"]);
 			Assert.AreEqual("2026-12-19T12:00:00Z", (string)json["from"]);
 			var sample = (JObject)json["samples"][0];
 			Assert.AreEqual("2026-12-20T12:00:00Z", (string)sample["time"]);
@@ -119,6 +120,8 @@ namespace XG.Test.Plugin.Webserver.V1
 		{
 			var resource = Stats.Create(new List<Snapshot>(), Now.AddDays(-1), Now);
 			Assert.AreEqual(0, resource.Samples.Count);
+			// none ever: the page draws no XG off
+			Assert.AreEqual(JTokenType.Null, Json.ToJObject(resource)["firstSample"].Type);
 		}
 	}
 }

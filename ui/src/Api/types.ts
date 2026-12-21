@@ -325,5 +325,7 @@ export interface Stats {
   from: string;
   to: string;
   intervalSeconds: number;
+  // the oldest sample kept, in any range; null before the first
+  firstSample: string | null;
   samples: StatsSample[];
 }

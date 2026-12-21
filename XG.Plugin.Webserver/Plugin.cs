@@ -51,6 +51,11 @@ namespace XG.Plugin.Webserver
 		/// </summary>
 		public Func<DateTime, DateTime, IList<global::XG.DB.Snapshot>> StatsSamples { get; set; }
 
+		/// <summary>
+		/// The time of the oldest sample (App.FirstStatsSample).
+		/// </summary>
+		public Func<DateTime?> FirstStatsSample { get; set; }
+
 		#endregion
 
 		#region AWorker
@@ -80,6 +85,7 @@ namespace XG.Plugin.Webserver
 			WebState.Current.Notifications = Notifications;
 			WebState.Current.StartTime = DateTime.UtcNow;
 			WebState.Current.StatsSamples = StatsSamples;
+			WebState.Current.FirstStatsSample = FirstStatsSample;
 
 			WebState.Current.Security = Security.SecuritySettings.PolicyFrom(Settings.Default);
 			_server = new Kestrel.KestrelHost(HostOptions.From(Settings.Default), WebState.Current);

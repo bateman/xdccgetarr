@@ -14,6 +14,8 @@ import {
   speedSeries,
   summarize,
 } from 'System/Stats/statsData';
+import { gapLabel } from 'System/Stats/chartOptions';
+import { gapAt } from 'System/Stats/gapsPlugin';
 
 // jsdom has no canvas: a chart is its data, to read what it would draw
 vi.mock('react-chartjs-2', () => {
@@ -28,6 +30,7 @@ vi.mock('react-chartjs-2', () => {
 
 const MINUTE = 60 * 1000;
 const INTERVAL = 5 * MINUTE;
+const DAY = 24 * 60 * MINUTE;
 const T0 = Date.parse('2026-12-20T00:00:00Z');
 
 function sample(minutes: number, networks: [string, boolean][], bytesReceived = 300_000_000): StatsSample {
@@ -41,20 +44,42 @@ function sample(minutes: number, networks: [string, boolean][], bytesReceived = 
 }
 
 function stats(samples: StatsSample[]): Stats {
-  return { from: '2026-12-19T00:00:00Z', to: '2026-12-20T12:00:00Z', intervalSeconds: 300, samples };
+  return { from: '2026-12-19T00:00:00Z', to: '2026-12-20T12:00:00Z', intervalSeconds: 300, firstSample: samples[0]?.time ?? null, samples };
 }
 
 describe('statsData', () => {
   it('finds the times without samples: before, between and after them', () => {
     const times = [10, 15, 20, 60, 65].map((m) => T0 + m * MINUTE);
-    expect(findGaps(times, T0, T0 + 100 * MINUTE, INTERVAL)).toEqual([
+    expect(findGaps(times, T0, T0 + 100 * MINUTE, INTERVAL, T0 - DAY)).toEqual([
       [T0, T0 + 10 * MINUTE],
       [T0 + 20 * MINUTE, T0 + 60 * MINUTE],
       [T0 + 65 * MINUTE, T0 + 100 * MINUTE],
     ]);
     // a sample late by a bit is no gap
-    expect(findGaps([T0 + 7 * MINUTE], T0, T0 + 14 * MINUTE, INTERVAL)).toEqual([]);
-    expect(findGaps([], T0, T0 + 60 * MINUTE, INTERVAL)).toEqual([[T0, T0 + 60 * MINUTE]]);
+    expect(findGaps([T0 + 7 * MINUTE], T0, T0 + 14 * MINUTE, INTERVAL, T0 - DAY)).toEqual([]);
+    expect(findGaps([], T0, T0 + 60 * MINUTE, INTERVAL, T0 - DAY)).toEqual([[T0, T0 + 60 * MINUTE]]);
+  });
+
+  it('finds no gap before the first sample ever', () => {
+    const times = [10, 15].map((m) => T0 + m * MINUTE);
+    // the first sample in the range is the first ever: XG was not off before it
+    expect(findGaps(times, T0, T0 + 30 * MINUTE, INTERVAL, times[0])).toEqual([[T0 + 15 * MINUTE, T0 + 30 * MINUTE]]);
+    // none ever, or the first after the range
+    expect(findGaps([], T0, T0 + 60 * MINUTE, INTERVAL, null)).toEqual([]);
+    expect(findGaps([], T0, T0 + 60 * MINUTE, INTERVAL, T0 + 2 * DAY)).toEqual([]);
+    // the first ever in the range but outside these samples: off from it on
+    expect(findGaps([], T0, T0 + 60 * MINUTE, INTERVAL, T0 + 20 * MINUTE)).toEqual([[T0 + 20 * MINUTE, T0 + 60 * MINUTE]]);
+  });
+
+  it('names the start and end of the band under the pointer', () => {
+    const ranges: [number, number][] = [
+      [T0, T0 + 10 * MINUTE],
+      [T0 + 20 * MINUTE, T0 + 60 * MINUTE],
+    ];
+    expect(gapAt(ranges, T0 + 30 * MINUTE)).toEqual(ranges[1]);
+    expect(gapAt(ranges, T0 + 15 * MINUTE)).toBeUndefined();
+    const bounds = rangeBounds('week', T0 + DAY);
+    expect(gapLabel(bounds, ranges[1])).toMatch(/^XG off: Dec 20, .+ – Dec 20, .+$/);
   });
 
   it('turns the bytes of a sample into MB/s, and stops the line in a gap', () => {
@@ -208,6 +233,20 @@ describe('StatsPage', () => {
     const days = (Number(week.searchParams.get('to')) - Number(week.searchParams.get('from'))) / 86400;
     expect(days).toBeGreaterThan(6);
     expect(days).toBeLessThanOrEqual(7);
+  });
+
+  it('draws no XG off before the first sample ever', async () => {
+    mockStats(() => new Response(JSON.stringify({ ...answer, firstSample: null })));
+    renderAt('/system/stats');
+    await screen.findByText('900 MB');
+    expect(screen.queryByText('XG off')).toBeNull();
+  });
+
+  it('keys the XG off bands after the first sample', async () => {
+    mockStats(() => new Response(JSON.stringify(answer)));
+    renderAt('/system/stats');
+    await screen.findByText('900 MB');
+    expect(screen.getAllByText('XG off').length).toBeGreaterThan(0);
   });
 
   it('says when there are no samples yet', async () => {

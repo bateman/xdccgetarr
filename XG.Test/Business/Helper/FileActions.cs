@@ -134,6 +134,29 @@ namespace XG.Test.Business.Helper
 			}
 		}
 
+		[Test]
+		public void TheAppKeepsTheEventsOfFileActionsTest()
+		{
+			var notifications = new Notifications();
+			var file = new XG.Model.Domain.File("Some.Show.S01E03.mkv", 10);
+			var forget = XG.Business.App.KeepFileNotifications(notifications);
+			try
+			{
+				XG.Business.Helper.FileActions.FireNotificationAdded(Notification.Types.FileFinishFailed, file, "cant move the file");
+				var kept = notifications.All.Single();
+				Assert.AreEqual(Notification.Types.FileFinishFailed, kept.Type);
+				Assert.AreSame(file, kept.Object1);
+				Assert.AreEqual("cant move the file", kept.Reason);
+			}
+			finally
+			{
+				forget();
+			}
+			// until it stops
+			XG.Business.Helper.FileActions.FireNotificationAdded(Notification.Types.FileFinishFailed, file);
+			Assert.AreEqual(1, notifications.All.Count());
+		}
+
 		/// <summary>
 		/// Finishes a file of 10 bytes and returns the names of the packets FinishFile disabled.
 		/// </summary>

@@ -98,7 +98,7 @@ namespace XG.Business
 			Backups = new Backups(Settings.Default.GetAppDataPath(), () => Settings.Default.BackupFolder, Settings.Default.XgVersion,
 				_storage.Store, () => Settings.Default.Save());
 
-			FileActions.OnNotificationAdded += FileNotificationAdded;
+			_forgetFileNotifications = KeepFileNotifications(Notifications);
 
 			_plugins = new Plugins();
 
@@ -241,13 +241,21 @@ namespace XG.Business
 			// stopped) goes into the store's last batch
 			_storage.Dispose();
 
-			FileActions.OnNotificationAdded -= FileNotificationAdded;
+			_forgetFileNotifications();
 		}
 
-		// a file that could not be finished; NotificationAdded is called for the events already kept
-		void FileNotificationAdded(object aSender, EventArgs<Notification> aEventArgs)
+		Action _forgetFileNotifications;
+
+		/// <summary>
+		/// Keeps the events of FileActions (a file that could not be finished) with the others,
+		/// until the returned action is called. Not NotificationAdded: that one is called for the
+		/// events already kept, and does nothing here.
+		/// </summary>
+		public static Action KeepFileNotifications(Notifications aNotifications)
 		{
-			Notifications.Add(aEventArgs.Value1);
+			EventHandler<EventArgs<Notification>> handler = (aSender, aEventArgs) => aNotifications.Add(aEventArgs.Value1);
+			FileActions.OnNotificationAdded += handler;
+			return () => FileActions.OnNotificationAdded -= handler;
 		}
 
 		public void AddPlugin(APlugin aPlugin)

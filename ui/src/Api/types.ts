@@ -180,6 +180,8 @@ export interface XgNotification {
   parentName1?: string | null;
   objectName2?: string | null;
   parentName2?: string | null;
+  // why it failed, as XG logged it; null when the event says it all
+  reason?: string | null;
 }
 
 // A file handler runs its processes, one after the other, on every finished file whose
@@ -232,6 +234,8 @@ export interface XgConfig {
   bindAddress: string;
   urlBase: string;
   instanceName: string;
+  // in effect at once: empty, or XG's external URL, which Connect links to
+  applicationUrl: string;
   // Backups: relative to XG's data folder or absolute; days
   backupFolder: string;
   backupInterval: number;
@@ -254,20 +258,41 @@ export interface XgConfig {
   shortDateFormat: string;
   longDateFormat: string;
   timeFormat: string;
+  // an IANA zone of Sonarr's list (Utilities/Date/timeZones.json), '' for the browser's
+  timeZone: string;
   showRelativeDates: boolean;
   theme: 'auto' | 'light' | 'dark';
   headerColor: 'fullColor' | 'gradient';
   enableColorImpairedMode: boolean;
-  // the fields set by XG__AUTH__*, XG__SERVER__* or XG__LOG__LEVEL in the environment: read-only here
+  // Downloads, in effect at once: a folder below readyPath per category, and one for every other category
+  categoryFolders: CategoryFolder[];
+  allCategoryFolders: boolean;
+  // passive DCC: ports XG listens on, the file with them, the public IPv4 address and the service to look it up
+  passiveDccPorts: string;
+  passiveDccPortsFile: string;
+  passiveDccAddress: string;
+  passiveDccAddressUrl: string;
+  // read only: what the last lookup found
+  passiveDccDetectedAddress?: string | null;
+  // the fields set by XG__AUTH__*, XG__SERVER__*, XG__LOG__LEVEL, XG_CATEGORY_FOLDERS or XG_PASSIVE_DCC_* in the environment: read-only here
   fromEnvironment?: string[];
   // this browser as XG sees it, and the trusted proxy that named it
   clientAddress?: string | null;
   proxyAddress?: string | null;
 }
 
+// A row of Settings › Downloads › Category Folders: folder relative to the Download Folder
+export interface CategoryFolder {
+  category: string;
+  folder: string;
+}
+
 // A PUT /config: a field left out keeps its value, and so does an empty password
 export type ConfigUpdate = Partial<
-  Omit<XgConfig, 'fileHandlers' | 'ircPasswordSet' | 'clientAddress' | 'proxyAddress' | 'fromEnvironment' | 'username'>
+  Omit<
+    XgConfig,
+    'fileHandlers' | 'ircPasswordSet' | 'clientAddress' | 'proxyAddress' | 'fromEnvironment' | 'passiveDccDetectedAddress' | 'username'
+  >
 > & {
   ircPassword?: string;
   // a security change that could lock this browser out, or lets more in, is saved with it only

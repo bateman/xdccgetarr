@@ -100,7 +100,9 @@ namespace XG.Plugin.Irc
 			_parser.OnRemoveDownload += (aSender, aEventArgs) => BotDisconnect(aEventArgs.Value1);
 			_parser.FindSearch = FindSearch;
 			_parser.Initialize();
-			// know the public address before the first passive offer arrives
+			// Settings › Downloads under XG_PASSIVE_DCC_*, read once; then the public address,
+			// known before the first passive offer arrives
+			PassiveDcc.Load(PassiveDcc.SavedIn(Settings.Default));
 			PassiveDcc.Prepare();
 
 			var definitions = Networks.NetworkDefinitions.Load(Settings.Default.GetAppDataPath() + "networks");
@@ -597,7 +599,7 @@ namespace XG.Plugin.Irc
 					IrcConnection connection = Connection(aEventArgs.Value1.Parent.Parent.Parent);
 					if (download.ConnectFailed)
 					{
-						ConnectFailed(aEventArgs.Value1, connection);
+						ConnectFailed(aEventArgs.Value1, connection, download.ConnectError);
 					}
 					else
 					{
@@ -722,7 +724,8 @@ namespace XG.Plugin.Irc
 		/// and re-send it when asked again, so cancel it; the next request gets a new port.
 		/// Only after several failed attempts the packet is given up.
 		/// </summary>
-		void ConnectFailed(Packet aPacket, IrcConnection aConnection)
+		/// <param name="aError">why this attempt failed, as the download logged it</param>
+		void ConnectFailed(Packet aPacket, IrcConnection aConnection, string aError)
 		{
 			int failures;
 			lock (_connectFailures)
@@ -753,10 +756,11 @@ namespace XG.Plugin.Irc
 			}
 			else
 			{
-				_log.Error("ConnectFailed(" + aPacket + ") attempt " + failures + " of " + MaxConnectAttempts + " failed, disabling packet");
+				string reason = "attempt " + failures + " of " + MaxConnectAttempts + " failed" + (aError != null ? " (" + aError + ")" : "") + ", disabling packet";
+				_log.Error("ConnectFailed(" + aPacket + ") " + reason);
 				aPacket.Enabled = false;
 				aPacket.Commit();
-				AddNotification(this, new EventArgs<Notification>(new Notification(Notification.Types.BotConnectFailed, aPacket)));
+				AddNotification(this, new EventArgs<Notification>(new Notification(Notification.Types.BotConnectFailed, aPacket, null, reason)));
 			}
 		}
 

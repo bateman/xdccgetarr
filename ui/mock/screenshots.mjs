@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 
 const base = process.env.BASE ?? 'http://localhost:5558';
 const out = process.env.OUT ?? 'screenshots';
-const pages = ['/networks', '/networks/s1', '/activity/queue', '/activity/history', '/settings', '/settings/connect', '/settings/general', '/settings/ui', '/settings/apikeys', '/system/status', '/system/tasks', '/system/backup', '/system/events', '/system/logs/files', '/system/stats'];
+const pages = ['/networks', '/networks/s1', '/activity/queue', '/activity/history', '/settings', '/settings/downloads', '/settings/connect', '/settings/general', '/settings/ui', '/settings/apikeys', '/system/status', '/system/tasks', '/system/backup', '/system/events', '/system/logs/files', '/system/stats'];
 // CHROMIUM=/path/to/chrome: a browser of the system instead of Playwright's own
 const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 
@@ -151,6 +151,13 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
   await page.waitForSelector('[role=menu]');
   await shot('events-filter');
   await page.keyboard.press('Escape');
+
+  // the details of an event that failed: its message and the reason XG logged
+  await page.locator('tbody tr', { hasText: 'Packet could not be downloaded' }).first().click();
+  await page.waitForSelector('[role=dialog]');
+  await shot('events-details');
+  await page.click('[role=dialog] >> text=Close');
+  await page.waitForSelector('[role=dialog]', { state: 'detached' });
 
   // the rows behind Show Advanced, and a change that is not saved yet
   await page.goto(base + '/settings/general');

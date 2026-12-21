@@ -34,6 +34,7 @@ using XG.Model.Domain;
 using XG.Plugin;
 using log4net;
 using XG.Business.Helper;
+using XG.Extensions;
 
 namespace XG.Business
 {
@@ -97,7 +98,7 @@ namespace XG.Business
 			Backups = new Backups(Settings.Default.GetAppDataPath(), () => Settings.Default.BackupFolder, Settings.Default.XgVersion,
 				_storage.Store, () => Settings.Default.Save());
 
-			FileActions.OnNotificationAdded += NotificationAdded;
+			_forgetFileNotifications = KeepFileNotifications(Notifications);
 
 			_plugins = new Plugins();
 
@@ -240,7 +241,21 @@ namespace XG.Business
 			// stopped) goes into the store's last batch
 			_storage.Dispose();
 
-			FileActions.OnNotificationAdded -= NotificationAdded;
+			_forgetFileNotifications();
+		}
+
+		Action _forgetFileNotifications;
+
+		/// <summary>
+		/// Keeps the events of FileActions (a file that could not be finished) with the others,
+		/// until the returned action is called. Not NotificationAdded: that one is called for the
+		/// events already kept, and does nothing here.
+		/// </summary>
+		public static Action KeepFileNotifications(Notifications aNotifications)
+		{
+			EventHandler<EventArgs<Notification>> handler = (aSender, aEventArgs) => aNotifications.Add(aEventArgs.Value1);
+			FileActions.OnNotificationAdded += handler;
+			return () => FileActions.OnNotificationAdded -= handler;
 		}
 
 		public void AddPlugin(APlugin aPlugin)

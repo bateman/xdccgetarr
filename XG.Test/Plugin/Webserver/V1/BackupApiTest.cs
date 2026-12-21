@@ -101,7 +101,7 @@ namespace XG.Test.Plugin.Webserver.V1
 			string problem;
 			State.Credentials = XG.Plugin.Webserver.Security.WebCredentials.FromSettings(settings, null, "salt", out problem);
 			Assert.AreNotEqual("an own pässwört", settings.Password);
-			State.Connect = new XG.Plugin.Webserver.Connect.ConnectService(() => "Den", new XG.Test.Plugin.Webserver.Connect.RecordingHandler());
+			State.Connect = new XG.Plugin.Webserver.Connect.ConnectService(() => new XG.Plugin.Webserver.Connect.ConnectContext { InstanceName = "Den" }, new XG.Test.Plugin.Webserver.Connect.RecordingHandler());
 			try
 			{
 				int id = (int) JObject.Parse(Send(Current("POST", "/api/v1/system/backup")).BodyText())["id"];

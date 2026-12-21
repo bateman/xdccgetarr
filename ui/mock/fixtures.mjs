@@ -1,4 +1,6 @@
 // Fake answers of /api/v1 for the mock server (made-up hosts, bots and files)
+import { readFileSync } from 'fs';
+
 const servers = [
   { guid: 's1', name: 'irc.example-files.org', port: 6667, enabled: true, connected: true },
   { guid: 's2', name: 'irc.example-net.it', port: 6667, enabled: true, connected: false, errorCode: 'connectionRefused' },
@@ -131,11 +133,18 @@ const levels = {
   error: ['packetBroken', 'packetFileMismatch', 'fileFinishFailed', 'serverConnectFailed', 'channelJoinFailed', 'channelBanned', 'channelKicked', 'botConnectFailed', 'botSubmittedWrongData'],
 };
 const levelOf = (type) => Object.keys(levels).find((level) => levels[level].includes(type)) ?? 'debug';
+// what XG logged for the failures, as the events answer it
+const reasons = {
+  serverConnectFailed: 'Could not connect to: irc.example-net.it:6697 Connection refused',
+  botConnectFailed: 'attempt 3 of 3 failed (Connection refused 203.0.113.9:4021), disabling packet',
+  packetFileMismatch: 'rollback check failed: the 102400 bytes sent from 734003200 on differ from the part already downloaded',
+  fileFinishFailed: "cant move the file to /downloads/Example.Movie.1999.iTALiAN.720p.BluRay.x264-EX.mkv: Access to the path '/downloads/Example.Movie.1999.iTALiAN.720p.BluRay.x264-EX.mkv' is denied.",
+};
 const notifications = Array.from({ length: 74 }, (_, i) => {
   const [type, objectName1, parentName1 = null, objectName2 = null] = events[i % events.length];
   return {
     guid: `n${i}`, type, level: levelOf(type), time: new Date(Date.UTC(2026, 11, 19, 21, 30) - i * 11 * 60_000).toISOString(),
-    objectName1, parentName1, objectName2, parentName2: null,
+    objectName1, parentName1, objectName2, parentName2: null, reason: reasons[type] ?? null,
   };
 });
 
@@ -144,6 +153,8 @@ const uiChoices = {
   shortDateFormat: ['MMM D YYYY', 'DD MMM YYYY', 'MM/D/YYYY', 'MM/DD/YYYY', 'DD/MM/YYYY', 'YYYY-MM-DD'],
   longDateFormat: ['dddd, MMMM D YYYY', 'dddd, D MMMM YYYY'],
   timeFormat: ['HH:mm', 'h(:mm)a'],
+  // the browser's, then Sonarr's zones: the list the UI shows and XG checks
+  timeZone: ['', ...JSON.parse(readFileSync(new URL('../src/Utilities/Date/timeZones.json', import.meta.url), 'utf8')).map((zone) => zone.key)],
   theme: ['auto', 'light', 'dark'],
   headerColor: ['fullColor', 'gradient'],
 };
@@ -158,16 +169,21 @@ const config = {
   ircNick: 'xg-example', ircPasswordSet: true, ircRegisterEmail: 'xg@example.org',
   maxDownloadSpeedInKB: 0, readyPath: '/downloads/', tempPath: '/config/temp/',
   useWebserver: true, webserverPort: 5556, maxDownloads: 3,
-  bindAddress: '*', urlBase: '', instanceName: 'XDCCGetarr', logLevel: 'info', logSizeLimit: 1,
+  bindAddress: '*', urlBase: '', instanceName: 'XDCCGetarr', applicationUrl: '', logLevel: 'info', logSizeLimit: 1,
   backupFolder: 'Backups', backupInterval: 7, backupRetention: 28,
   // Settings › UI: XG's defaults
-  shortDateFormat: 'MMM D YYYY', longDateFormat: 'dddd, MMMM D YYYY', timeFormat: 'HH:mm', showRelativeDates: true,
+  shortDateFormat: 'MMM D YYYY', longDateFormat: 'dddd, MMMM D YYYY', timeFormat: 'HH:mm', timeZone: '', showRelativeDates: true,
   theme: 'auto', headerColor: 'fullColor', enableColorImpairedMode: false,
   authenticationMethod: 'forms', authenticationRequired: 'enabled', certificateValidation: 'enabled',
   username: 'xdccgetarr',
   trustedNetworks: [],
   allowedHosts: [],
-  // what XG__AUTH__* or XG__SERVER__* set in the environment: XG keeps them out of a PUT
+  // Settings › Downloads
+  categoryFolders: [{ category: 'tv', folder: 'tv' }, { category: 'movies', folder: 'Movies/XDCC' }],
+  allCategoryFolders: false,
+  passiveDccPorts: '50000-50004', passiveDccPortsFile: '', passiveDccAddress: '', passiveDccAddressUrl: '',
+  passiveDccDetectedAddress: '203.0.113.7',
+  // what XG__AUTH__*, XG__SERVER__*, XG_CATEGORY_FOLDERS or XG_PASSIVE_DCC_* set in the environment: XG keeps them out of a PUT
   fromEnvironment: [],
   // the browser as XG sees it, behind no proxy
   clientAddress: '192.168.1.20', proxyAddress: null,
@@ -655,12 +671,16 @@ export function fixtures(method, route, body) {
   if (method === 'GET' && path === '/config') return config;
   if (method === 'PUT' && path === '/config') {
     // as XG: the file handlers and the flags are not changed, an empty password keeps the old one
-    const { fileHandlers, ircPasswordSet, ircPassword, clientAddress, proxyAddress, confirm, fromEnvironment, ...rest } = body ?? {};
+    const { fileHandlers, ircPasswordSet, ircPassword, clientAddress, proxyAddress, confirm, fromEnvironment, passiveDccDetectedAddress, ...rest } = body ?? {};
     const setByEnvironment = config.fromEnvironment.find((name) => name in rest && JSON.stringify(rest[name]) !== JSON.stringify(config[name]));
     if (setByEnvironment) return { status: 400, message: `${setByEnvironment} is set from the environment: change it there` };
     // as XG (UiOptions): Sonarr's choices only
     const wrongChoice = Object.entries(uiChoices).find(([name, values]) => name in rest && !values.includes(rest[name]));
+    if (wrongChoice?.[0] === 'timeZone') return { status: 400, message: `timeZone ${rest.timeZone} is not one of the time zones of Settings › UI` };
     if (wrongChoice) return { status: 400, message: `${wrongChoice[0]} must be one of ${wrongChoice[1].join(', ')}` };
+    // as XG (CategoryFolders): a folder below the Download Folder
+    const wrongFolder = (rest.categoryFolders ?? []).find((row) => !row?.folder?.trim() || /^[/\\~]/.test(row.folder) || row.folder.split(/[/\\]/).includes('..'));
+    if (wrongFolder) return { status: 400, message: `categoryFolders: the folder '${wrongFolder.folder}' must be relative to the Download Folder: not absolute, and without '..'` };
     delete rest.allowedNetworks;
     delete rest.trustedHostNames;
     const warnings = securityWarnings({ ...config, ...rest }, 'localhost');

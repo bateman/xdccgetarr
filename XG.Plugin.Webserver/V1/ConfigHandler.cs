@@ -19,9 +19,12 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using XG.Config.Properties;
+using XG.Plugin.Webserver.Compat.Sabnzbd;
 using XG.Plugin.Webserver.Security;
 using XG.Plugin.Webserver.Http;
 using XG.Business.Helper;
@@ -74,6 +77,7 @@ namespace XG.Plugin.Webserver.V1
 			if (errors.Count == 0)
 			{
 				update.CheckEnvironment(current, environment, errors);
+				update.CheckDownloads(State.Settings, errors);
 			}
 			if (errors.Count > 0)
 			{
@@ -101,6 +105,8 @@ namespace XG.Plugin.Webserver.V1
 			}
 
 			var settings = State.Settings;
+			// what the folders were, to make them only when they change
+			string readyPath = settings.ReadyPath, categoryFolders = settings.CategoryFolders;
 			update.ApplyTo(settings);
 			if (next != null)
 			{
@@ -112,6 +118,7 @@ namespace XG.Plugin.Webserver.V1
 				// at once, as Sonarr's
 				FileLogging.Apply(FileLogging.EnvironmentLevel ?? ConfigResource.SavedLogLevel(settings), settings.LogSizeLimit, settings.LogRotate);
 			}
+			ApplyDownloads(update, settings, readyPath != settings.ReadyPath || categoryFolders != settings.CategoryFolders);
 			if (certificatesChange)
 			{
 				// in effect from the next TLS handshake on
@@ -131,6 +138,45 @@ namespace XG.Plugin.Webserver.V1
 				Log.Info("UpdateConfig() saved the settings");
 			}
 			return Ok(Resource(aRequest));
+		}
+
+		/// <summary>
+		/// Settings › Downloads, at once: the next finished file goes to its category's folder, the
+		/// next passive offer uses the new ports and address.
+		/// </summary>
+		/// <param name="aFoldersChanged">the Download Folder or the rows changed: XG makes the folders</param>
+		void ApplyDownloads(ConfigUpdate aUpdate, Settings aSettings, bool aFoldersChanged)
+		{
+			var folders = aUpdate.ChangesCategoryFolders || aFoldersChanged ? CategoryFolders.Effective(aSettings) : null;
+			var tracker = State.CompatJobTracker;
+			if (tracker != null && aUpdate.ChangesCategoryFolders)
+			{
+				tracker.Folders = folders;
+			}
+			if (aFoldersChanged)
+			{
+				// XG makes them, for the *Arr's Remote Path Mapping to find them before the first download
+				foreach (var row in folders.Folders.Where(f => f.Folder != null))
+				{
+					try
+					{
+						if (CategoryFolders.PlaceError(row.Folder, aSettings.ReadyPath) == null)
+						{
+							Directory.CreateDirectory(Path.Combine(aSettings.ReadyPath, row.Folder));
+						}
+					}
+					catch (Exception ex)
+					{
+						Log.Error("ApplyDownloads() can not create the folder of " + row.Category + ": " + ex.Message);
+					}
+				}
+			}
+			if (aUpdate.ChangesPassiveDcc)
+			{
+				PassiveDcc.Apply(PassiveDcc.SavedIn(aSettings));
+				// the address of the new settings, before the next passive offer
+				PassiveDcc.Prepare();
+			}
 		}
 
 		/// <summary>

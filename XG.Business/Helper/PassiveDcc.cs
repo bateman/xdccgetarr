@@ -27,12 +27,14 @@ using System.Net.Sockets;
 using System.Reflection;
 using System.Threading;
 using log4net;
+using XG.Config.Properties;
 
 namespace XG.Business.Helper
 {
 	/// <summary>
 	/// Passive (reverse) DCC: the bot asks XG to listen, XG answers with its public address
-	/// and one of its ports, and the bot connects to XG. Configured with environment variables:
+	/// and one of its ports, and the bot connects to XG. Configured in Settings › Downloads
+	/// (xg.config), each setting overridden by its environment variable:
 	///   XG_PASSIVE_DCC_PORTS       ports to listen on: "50000-50004", or "listen:public" pairs
 	///                              like "50000:61234" when a router or VPN forwards another outside port
 	///   XG_PASSIVE_DCC_PORTS_FILE  file with the port(s) to use, read before every transfer
@@ -44,8 +46,17 @@ namespace XG.Business.Helper
 	{
 		static readonly ILog Log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
 
+		public const string PortsVariable = "XG_PASSIVE_DCC_PORTS";
+		public const string PortsFileVariable = "XG_PASSIVE_DCC_PORTS_FILE";
+		public const string AddressVariable = "XG_PASSIVE_DCC_IP";
+		public const string AddressUrlVariable = "XG_PASSIVE_DCC_IP_URL";
+
 		public const int AcceptTimeoutSeconds = 90;
 		const int UnclaimedTimeoutSeconds = 300;
+		// more than any list of ports: a ports file pointed at /dev/zero is not read to the end
+		const int MaxPortsFileBytes = 4096;
+		// more than an IPv4 address and a line break: an address service is not read to its end either
+		const int MaxAddressAnswerChars = 64;
 		static readonly TimeSpan AddressLifetime = TimeSpan.FromMinutes(30);
 		static readonly TimeSpan AddressRetry = TimeSpan.FromMinutes(1);
 		static readonly string[] DefaultAddressUrls = { "https://api.ipify.org", "https://checkip.amazonaws.com", "https://icanhazip.com" };
@@ -54,6 +65,17 @@ namespace XG.Business.Helper
 		{
 			public int Listen { get; set; }
 			public int Public { get; set; }
+		}
+
+		/// <summary>
+		/// The four settings as text, as xg.config and the web API have them; null or empty for not set.
+		/// </summary>
+		public class Options
+		{
+			public string Ports { get; set; }
+			public string PortsFile { get; set; }
+			public string Address { get; set; }
+			public string AddressUrl { get; set; }
 		}
 
 		/// <summary>
@@ -80,46 +102,162 @@ namespace XG.Business.Helper
 		static IPAddress _detectedAddress;
 		static DateTime _addressChecked = DateTime.MinValue;
 		static bool _detecting;
+		// counts the changes of the address settings: a lookup of older settings drops its result
+		static int _generation;
 		static readonly Dictionary<Guid, Reservation> _unclaimed = new Dictionary<Guid, Reservation>();
 		static readonly HashSet<int> _portsInUse = new HashSet<int>();
-
-		static PassiveDcc()
-		{
-			try
-			{
-				Configure(Environment.GetEnvironmentVariable("XG_PASSIVE_DCC_PORTS"),
-				          Environment.GetEnvironmentVariable("XG_PASSIVE_DCC_PORTS_FILE"),
-				          Environment.GetEnvironmentVariable("XG_PASSIVE_DCC_IP"),
-				          Environment.GetEnvironmentVariable("XG_PASSIVE_DCC_IP_URL"));
-			}
-			catch (Exception ex)
-			{
-				Log.Error("PassiveDcc() invalid configuration, passive DCC is disabled", ex);
-				Configure(null, null, null, null);
-			}
-		}
+		static volatile Options _environment = new Options();
 
 		#region CONFIGURATION
 
+		/// <summary>
+		/// What the variables set, read once by Load: null where one is not set, or is wrong.
+		/// </summary>
+		public static Options Environment
+		{
+			get { return _environment; }
+		}
+
+		/// <summary>
+		/// Reads the variables, then uses xg.config's values for the rest (Apply). A wrong value,
+		/// of a variable or of xg.config, is logged and left out: the others still work.
+		/// </summary>
+		/// <param name="aGet">a variable's value; Environment.GetEnvironmentVariable without one</param>
+		public static void Load(Options aSaved, Func<string, string> aGet = null)
+		{
+			var get = aGet ?? System.Environment.GetEnvironmentVariable;
+			_environment = new Options
+			{
+				Ports = Valid(PortsVariable, get(PortsVariable), PortsError),
+				PortsFile = Valid(PortsFileVariable, get(PortsFileVariable), PortsFileError),
+				Address = Valid(AddressVariable, get(AddressVariable), AddressError),
+				AddressUrl = Valid(AddressUrlVariable, get(AddressUrlVariable), AddressUrlError)
+			};
+			Apply(aSaved);
+		}
+
+		/// <summary>
+		/// Puts xg.config's values in effect, under those of the variables; at once, also while
+		/// transfers run (a port listening keeps listening until its transfer is done).
+		/// </summary>
+		public static void Apply(Options aSaved)
+		{
+			var env = _environment;
+			var saved = aSaved ?? new Options();
+			Configure(env.Ports ?? Valid("PassiveDccPorts", saved.Ports, PortsError),
+			          env.PortsFile ?? Valid("PassiveDccPortsFile", saved.PortsFile, PortsFileError),
+			          env.Address ?? Valid("PassiveDccAddress", saved.Address, AddressError),
+			          env.AddressUrl ?? Valid("PassiveDccAddressUrl", saved.AddressUrl, AddressUrlError));
+		}
+
+		/// <summary>the values of xg.config</summary>
+		public static Options SavedIn(Settings aSettings)
+		{
+			return new Options
+			{
+				Ports = aSettings.PassiveDccPorts,
+				PortsFile = aSettings.PassiveDccPortsFile,
+				Address = aSettings.PassiveDccAddress,
+				AddressUrl = aSettings.PassiveDccAddressUrl
+			};
+		}
+
+		// the value, null when it is empty (not set) or wrong (logged)
+		static string Valid(string aName, string aValue, Func<string, string> aError)
+		{
+			if (string.IsNullOrWhiteSpace(aValue))
+			{
+				return null;
+			}
+			string error = aError(aValue);
+			if (error != null)
+			{
+				Log.Error("Load() " + aName + " is ignored: " + error);
+				return null;
+			}
+			return aValue.Trim();
+		}
+
+		/// <summary>what is wrong with a list of ports, null when nothing is</summary>
+		public static string PortsError(string aPorts)
+		{
+			try
+			{
+				ParsePorts(aPorts);
+				return null;
+			}
+			catch (FormatException ex)
+			{
+				return ex.Message;
+			}
+		}
+
+		/// <summary>what is wrong with the name of a ports file, null when nothing is; the file is not read</summary>
+		public static string PortsFileError(string aFile)
+		{
+			return aFile.Any(char.IsControl) ? "The ports file must not hold control characters" : null;
+		}
+
+		public static string AddressError(string aAddress)
+		{
+			return ParseIPv4(aAddress) != null ? null : "The public address must be an IPv4 address of four dotted numbers: " + aAddress.Trim();
+		}
+
+		static readonly System.Text.RegularExpressions.Regex DottedQuad =
+			new System.Text.RegularExpressions.Regex(@"^(0|[1-9][0-9]{0,2})(\.(0|[1-9][0-9]{0,2})){3}$");
+
+		/// <summary>
+		/// Four dotted decimal numbers of 0 to 255, null for anything else: IPAddress also takes "1234",
+		/// "192.168.1", "0x7f.1" and octal parts, which are not what the owner or the service meant.
+		/// </summary>
+		static IPAddress ParseIPv4(string aText)
+		{
+			string text = (aText ?? "").Trim();
+			if (!DottedQuad.IsMatch(text) || text.Split('.').Any(p => int.Parse(p) > 255))
+			{
+				return null;
+			}
+			return IPAddress.Parse(text);
+		}
+
+		/// <summary>http or https only, and no user name or password: the URL is shown in the settings and the log</summary>
+		public static string AddressUrlError(string aUrl)
+		{
+			Uri uri;
+			if (!Uri.TryCreate(aUrl.Trim(), UriKind.Absolute, out uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) || string.IsNullOrEmpty(uri.Host))
+			{
+				return "The address service must be an http or https URL";
+			}
+			return string.IsNullOrEmpty(uri.UserInfo) ? null : "The address service must not hold a user name or password";
+		}
+
 		public static void Configure(string aPorts, string aPortsFile, string aAddress, string aAddressUrl)
 		{
+			if (!string.IsNullOrWhiteSpace(aAddress) && AddressError(aAddress) != null)
+			{
+				throw new FormatException(AddressError(aAddress));
+			}
+			if (!string.IsNullOrWhiteSpace(aAddressUrl) && AddressUrlError(aAddressUrl) != null)
+			{
+				throw new FormatException(AddressUrlError(aAddressUrl));
+			}
+			var ports = ParsePorts(aPorts);
+			var configured = string.IsNullOrWhiteSpace(aAddress) ? null : ParseIPv4(aAddress);
+			var urls = string.IsNullOrWhiteSpace(aAddressUrl) ? DefaultAddressUrls : new[] { aAddressUrl.Trim() };
 			lock (_lock)
 			{
-				_ports = ParsePorts(aPorts);
+				_ports = ports;
 				_portsFile = string.IsNullOrWhiteSpace(aPortsFile) ? null : aPortsFile.Trim();
-				_configuredAddress = null;
-				if (!string.IsNullOrWhiteSpace(aAddress))
+				// a change of the ports keeps the address found; one of where it comes from looks again
+				if (!Equals(configured, _configuredAddress) || !urls.SequenceEqual(_addressUrls))
 				{
-					IPAddress address;
-					if (!IPAddress.TryParse(aAddress.Trim(), out address) || address.AddressFamily != AddressFamily.InterNetwork)
-					{
-						throw new FormatException("XG_PASSIVE_DCC_IP must be an IPv4 address: " + aAddress);
-					}
-					_configuredAddress = address;
+					_configuredAddress = configured;
+					_addressUrls = urls;
+					_detectedAddress = null;
+					_addressChecked = DateTime.MinValue;
+					_detecting = false;
+					_generation++;
 				}
-				_addressUrls = string.IsNullOrWhiteSpace(aAddressUrl) ? DefaultAddressUrls : new[] { aAddressUrl.Trim() };
-				_detectedAddress = null;
-				_addressChecked = DateTime.MinValue;
 			}
 			if (Enabled)
 			{
@@ -201,19 +339,48 @@ namespace XG.Business.Helper
 			return aMapping.Listen == aMapping.Public ? "" + aMapping.Listen : aMapping.Listen + " (public " + aMapping.Public + ")";
 		}
 
+		/// <summary>
+		/// The ports to use now: the ports file is read without the lock held, as a FIFO or a
+		/// network share that hangs would stop every offer and every look at the settings.
+		/// </summary>
 		static List<PortMapping> Ports()
 		{
-			if (_portsFile == null)
+			string file;
+			lock (_lock)
 			{
-				return _ports;
+				if (_portsFile == null)
+				{
+					return _ports;
+				}
+				file = _portsFile;
 			}
+			return ReadPortsFile(file);
+		}
+
+		static List<PortMapping> ReadPortsFile(string aFile)
+		{
+			string text;
 			try
 			{
-				return ParsePorts(System.IO.File.ReadAllText(_portsFile));
+				using (var reader = new StreamReader(aFile))
+				{
+					var buffer = new char[MaxPortsFileBytes];
+					text = new string(buffer, 0, reader.ReadBlock(buffer, 0, buffer.Length));
+				}
 			}
 			catch (Exception ex)
 			{
-				Log.Error("Ports() can not read passive DCC ports from " + _portsFile, ex);
+				Log.Error("Ports() can not read passive DCC ports from " + aFile + ": " + ex.Message);
+				return new List<PortMapping>();
+			}
+			try
+			{
+				return ParsePorts(text);
+			}
+			catch (FormatException)
+			{
+				// never what the file holds: it may be any file XG can read
+				Log.Error("Ports() " + aFile + " holds no passive DCC ports: it should hold ports like 50000, 50000-50004 or 50000:61234");
 				return new List<PortMapping>();
 			}
 		}
@@ -275,6 +442,20 @@ namespace XG.Business.Helper
 		}
 
 		/// <summary>
+		/// The address the last lookup found, without looking it up; null before one found it.
+		/// </summary>
+		public static string DetectedAddress
+		{
+			get
+			{
+				lock (_lock)
+				{
+					return _detectedAddress != null ? _detectedAddress.ToString() : null;
+				}
+			}
+		}
+
+		/// <summary>
 		/// Looks up the public address in the background, so it is known before the first passive offer.
 		/// </summary>
 		public static void Prepare()
@@ -288,6 +469,7 @@ namespace XG.Business.Helper
 		static void DetectAddress()
 		{
 			string[] urls;
+			int generation;
 			lock (_lock)
 			{
 				if (_detecting)
@@ -296,6 +478,7 @@ namespace XG.Business.Helper
 				}
 				_detecting = true;
 				urls = _addressUrls;
+				generation = _generation;
 			}
 
 			IPAddress found = null;
@@ -312,9 +495,9 @@ namespace XG.Business.Helper
 					using (var response = request.GetResponse())
 					using (var reader = new StreamReader(response.GetResponseStream()))
 					{
-						string text = reader.ReadToEnd().Trim();
-						IPAddress address;
-						if (IPAddress.TryParse(text, out address) && address.AddressFamily == AddressFamily.InterNetwork)
+						var buffer = new char[MaxAddressAnswerChars];
+						var address = ParseIPv4(new string(buffer, 0, reader.ReadBlock(buffer, 0, buffer.Length)));
+						if (address != null)
 						{
 							found = address;
 							break;
@@ -330,6 +513,11 @@ namespace XG.Business.Helper
 
 			lock (_lock)
 			{
+				if (generation != _generation)
+				{
+					// the settings changed while it looked: their own lookup decides
+					return;
+				}
 				_detecting = false;
 				_addressChecked = DateTime.Now;
 				if (found != null)
@@ -342,7 +530,7 @@ namespace XG.Business.Helper
 				}
 				else if (_detectedAddress == null)
 				{
-					Log.Error("DetectAddress() the public address is unknown, set XG_PASSIVE_DCC_IP to receive passive DCC transfers");
+					Log.Error("DetectAddress() the public address is unknown, set the Public Address in Settings › Downloads (or XG_PASSIVE_DCC_IP) to receive passive DCC transfers");
 				}
 			}
 		}
@@ -365,6 +553,8 @@ namespace XG.Business.Helper
 		/// </summary>
 		public static Reservation Reserve(Guid aPacket)
 		{
+			// before the lock: it may read the ports file
+			var ports = Ports();
 			lock (_lock)
 			{
 				// offers which were answered but never turned into a download
@@ -374,7 +564,7 @@ namespace XG.Business.Helper
 					Stop(stale);
 				}
 
-				foreach (var mapping in Ports())
+				foreach (var mapping in ports)
 				{
 					if (_portsInUse.Contains(mapping.Listen))
 					{

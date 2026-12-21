@@ -179,7 +179,9 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 
 		IEnumerable<string> AllCategories()
 		{
-			return DefaultCategories.Concat(_tracker.Categories().Where(c => c != "*")).Distinct(StringComparer.OrdinalIgnoreCase);
+			// the configured ones too, before any job used them, so an *Arr can pick them
+			return DefaultCategories.Concat(_tracker.Folders.Folders.Select(f => f.Category))
+				.Concat(_tracker.Categories().Where(c => c != "*")).Distinct(StringComparer.OrdinalIgnoreCase);
 		}
 
 		string AddFile(IDictionary<string, string> aParameters, byte[] aNzbUpload, string aClient)

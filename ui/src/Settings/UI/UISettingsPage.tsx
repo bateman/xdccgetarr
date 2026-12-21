@@ -1,8 +1,8 @@
 // Based on Sonarr's Settings/UI/UISettings.tsx (GPL-3.0-or-later),
 // modified for XDCCGetarr on 2026-12-21: XG's fields of Sonarr's page, Dates and Style,
-// saved with PUT /config; no Calendar (XG has none), Time Zone (the dates are in the
-// browser's) or Language (XG's interface is English only). Native selects: the date
-// formats show their sample day without the format as a hint.
+// saved with PUT /config; no Calendar (XG has none) or Language (XG's interface is
+// English only). Native selects: the date formats show their sample day without the
+// format as a hint.
 import React, { useCallback, useState } from 'react';
 import { useConfig, useSaveConfig } from 'Api/hooks';
 import { ConfigUpdate } from 'Api/types';
@@ -26,12 +26,13 @@ import {
   shortDateFormatOptions,
   themeOptions,
   timeFormatOptions,
+  timeZoneOptions,
   UI_SETTINGS_FIELDS,
   UiSettings,
   uiSettingsOf,
 } from './uiSettings';
 
-type SelectField = 'shortDateFormat' | 'longDateFormat' | 'timeFormat' | 'theme' | 'headerColor';
+type SelectField = 'shortDateFormat' | 'longDateFormat' | 'timeFormat' | 'timeZone' | 'theme' | 'headerColor';
 type CheckField = 'showRelativeDates' | 'enableColorImpairedMode';
 
 function UISettingsPage() {
@@ -114,6 +115,11 @@ function UISettingsPage() {
                 <FormRow>
                   <FormLabel name="timeFormat">{translate('TimeFormat')}</FormLabel>
                   {select('timeFormat', timeFormatOptions)}
+                </FormRow>
+
+                <FormRow>
+                  <FormLabel name="timeZone">{translate('TimeZone')}</FormLabel>
+                  {select('timeZone', timeZoneOptions)}
                 </FormRow>
 
                 <FormRow>

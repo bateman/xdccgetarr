@@ -13,6 +13,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Settings › UI's time zones: the list the UI shows, which a PUT /config is checked against -->
+    <EmbeddedResource Include="..\ui\src\Utilities\Date\timeZones.json" LogicalName="XG.Plugin.Webserver.timeZones.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\XG.Business\XG.Business.csproj" />
     <ProjectReference Include="..\XG.Config\XG.Config.csproj" />
     <ProjectReference Include="..\XG.DB\XG.DB.csproj" />

@@ -39,7 +39,7 @@ namespace XG.Test.Plugin.Webserver.V1
 		public void StartConnect()
 		{
 			_handler = new RecordingHandler();
-			State.Connect = new ConnectService(() => "Den", _handler);
+			State.Connect = new ConnectService(() => new ConnectContext { InstanceName = "Den" }, _handler);
 		}
 
 		[TearDown]

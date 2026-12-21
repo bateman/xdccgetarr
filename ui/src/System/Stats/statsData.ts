@@ -1,10 +1,10 @@
 // What the Stats page draws, from the samples of GET /stats: the ranges, the times
 // XG was off, the download speed and the GB per day, the networks' segments and the
-// tiles. Times are milliseconds; days are local days.
+// tiles. Times are milliseconds; days are those of the time zone of Settings › UI.
 import { filesize } from 'filesize';
 import { Stats, StatsSample } from 'Api/types';
 import { DateFormats } from 'Utilities/Date/dateFormats';
-import { formatDate, formatShortWeekday } from 'Utilities/Date/dateParts';
+import { formatDate, formatShortWeekday, partsOf, startOfDay } from 'Utilities/Date/dateParts';
 import formatDateTime from 'Utilities/Date/formatDateTime';
 import formatTime from 'Utilities/Date/formatTime';
 
@@ -31,12 +31,8 @@ export interface Bounds {
 }
 
 const HOUR = 60 * 60 * 1000;
-
-function startOfDay(time: number, days = 0) {
-  const date = new Date(time);
-
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days).getTime();
-}
+// every zone's whole hours fall on a quarter hour of UTC (India +5:30, Nepal +5:45)
+const QUARTER_HOUR = 15 * 60 * 1000;
 
 export function rangeBounds(range: StatsRange, now: number): Bounds {
   if (range === 'day') {
@@ -137,7 +133,7 @@ export function speedSeries(samples: Sample[], intervalSeconds: number): Point[]
   return series(samples, intervalSeconds * 1000, (sample) => sample.bytesReceived / intervalSeconds / MB);
 }
 
-// GB per local day, at the middle of the day; a day without samples has no bar
+// GB per day, at the middle of the day; a day without samples has no bar
 export function dailyDownloads(samples: Sample[], axisMin: number, axisMax: number): Point[] {
   const days: Point[] = [];
 
@@ -257,26 +253,20 @@ export function summarize(stats: Stats): Summary | null {
   };
 }
 
-const shortMonth = new Intl.DateTimeFormat('en', { month: 'short' });
-const shortWeekday = new Intl.DateTimeFormat('en', { weekday: 'short' });
-
 // The ticks of a time axis: every 3 hours of the last day, the middle of every day
-// of a week or month (where its bar is)
+// of a week or month (where its bar is). The hours are the wall clock's, also on a day
+// of a DST change: 00:00 and 03:00 are 2 or 4 hours apart then.
 export function timeTicks(bounds: Bounds): number[] {
   const ticks: number[] = [];
 
   if (bounds.range === 'day') {
-    const first = new Date(bounds.axisMin);
-    first.setMinutes(0, 0, 0);
+    const first = Math.floor(bounds.axisMin / QUARTER_HOUR) * QUARTER_HOUR + QUARTER_HOUR;
 
-    for (let hour = first.getHours() + 1; ; hour++) {
-      const tick = new Date(first.getFullYear(), first.getMonth(), first.getDate(), hour).getTime();
+    for (let tick = first; tick <= bounds.axisMax; tick += QUARTER_HOUR) {
+      const { hour, minute } = partsOf(tick);
 
-      if (tick > bounds.axisMax) {
-        break;
-      }
-
-      if (new Date(tick).getHours() % 3 === 0) {
+      // once per wall-clock hour: where the clock goes back at 01:00, 00:00 comes twice
+      if (minute === 0 && hour % 3 === 0 && (ticks.length === 0 || partsOf(ticks[ticks.length - 1]).hour !== hour)) {
         ticks.push(tick);
       }
     }
@@ -306,8 +296,8 @@ export function formatTick(bounds: Bounds, value: number, formats: DateFormats) 
   }
 
   return bounds.range === 'week'
-    ? `${shortWeekday.format(date)} ${date.getDate()}`
-    : `${shortMonth.format(date)} ${date.getDate()}`;
+    ? `${formatShortWeekday(date)} ${formatDate(date, 'D')}`
+    : formatDate(date, 'MMM D');
 }
 
 // The time of a point in a tooltip: the short date too, unless the range is the last day

@@ -300,6 +300,16 @@ ok = ok and len(failed) == 2 and all(r["failMessage"] and r["storage"] is None f
 print(("ok   " if ok else "FAIL ") + "v1 history: " + json.dumps(records[:2])[:400])
 sys.exit(0 if ok else 1)
 PY
+# the event of the refused download carries the reason of the log
+answer=$(curl -sS -b "xg.password=$cookie" -H "X-Requested-With: lab" "$V/notifications?level=error&pageSize=500")
+python3 - "$answer" <<'PY'
+import json, sys
+reasons = {r["objectName1"]: r["reason"] or "" for r in json.loads(sys.argv[1])["records"] if r["type"] == "botConnectFailed"}
+refuse = reasons.get("Refuse.Show.S01E01.720p.mkv", "")
+ok = refuse.startswith("attempt 3 of 3 failed (") and "refused" in refuse
+print(("ok   " if ok else "FAIL ") + "v1 event of the refused download, with its reason: " + json.dumps(reasons)[:400])
+sys.exit(0 if ok else 1)
+PY
 answer=$(curl -sS -b "xg.password=$cookie" -H "X-Requested-With: lab" "$V/packets?term=good.show&offline=true&sortKey=size&sortDirection=descending")
 python3 - "$answer" <<'PY'
 import json, sys

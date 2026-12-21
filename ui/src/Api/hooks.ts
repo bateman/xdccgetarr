@@ -15,6 +15,7 @@ import {
   Bot,
   Channel,
   ConfigUpdate,
+  Connection,
   DiskSpace,
   FileHandler,
   HealthItem,
@@ -510,5 +511,49 @@ export function useClearLogFiles() {
   return useMutation({
     mutationFn: () => api<void>('DELETE', '/log/file'),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['log', 'files'] }),
+  });
+}
+
+// Settings › Connect: the connections, the providers' templates, save, delete, test
+export function useConnections() {
+  return useQuery({
+    queryKey: ['connections'],
+    queryFn: () => api<Connection[]>('GET', '/notification'),
+  });
+}
+
+export function useConnectionSchema() {
+  return useQuery({
+    queryKey: ['connections', 'schema'],
+    queryFn: () => api<Connection[]>('GET', '/notification/schema'),
+    staleTime: Infinity,
+  });
+}
+
+// without an id a new one
+export function useSaveConnection() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (connection: Connection) =>
+      connection.id
+        ? api<Connection>('PUT', `/notification/${connection.id}`, connection)
+        : api<Connection>('POST', '/notification', connection),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['connections'] }),
+  });
+}
+
+export function useDeleteConnection() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: number) => api<void>('DELETE', `/notification/${id}`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['connections'] }),
+  });
+}
+
+export function useTestConnection() {
+  return useMutation({
+    mutationFn: (connection: Connection) => api<Record<string, never>>('POST', '/notification/test', connection),
   });
 }

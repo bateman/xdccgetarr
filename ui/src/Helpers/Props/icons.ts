@@ -1,5 +1,6 @@
 import {
   ArrowDown,
+  Bell,
   ArrowUp,
   ArrowUpDown,
   Asterisk,
@@ -241,3 +242,5 @@ export const UNSAVED_SETTING = CircleDot;
 export const VIEW = Eye;
 export const WARNING = TriangleAlert;
 export const WIKI = BookOpen;
+// Settings › Connect
+export const CONNECT = Bell;

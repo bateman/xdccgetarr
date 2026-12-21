@@ -19,6 +19,12 @@ interface SectionEntry {
 function buildSections(): SectionEntry[] {
   return [
     {
+      to: '/settings/connect',
+      iconName: icons.CONNECT,
+      title: 'Connect',
+      summary: 'Discord and webhooks: what XG tells, and when',
+    },
+    {
       to: '/settings/general',
       iconName: icons.ADVANCED_SETTINGS,
       title: translate('General'),

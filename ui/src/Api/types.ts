@@ -342,3 +342,31 @@ export interface Stats {
   firstSample: string | null;
   samples: StatsSample[];
 }
+
+// A field of a connection of Settings › Connect, as Sonarr's provider fields
+export interface ConnectField {
+  name: string;
+  label: string;
+  helpText?: string | null;
+  type: 'url' | 'textbox' | 'password' | 'select';
+  privacy: 'normal' | 'userName' | 'password' | 'apiKey';
+  required: boolean;
+  // a password, a Discord webhook's token or a URL's query comes masked; sent back so, it stays
+  value: string;
+  selectOptions?: string[];
+}
+
+// A connection of Settings › Connect (GET /notification), or a provider's template (/notification/schema)
+export interface Connection {
+  id: number;
+  name: string;
+  implementation: string;
+  implementationName: string;
+  onGrab: boolean;
+  onDownload: boolean;
+  onFailure: boolean;
+  onHealthIssue: boolean;
+  onHealthRestored: boolean;
+  includeHealthWarnings: boolean;
+  fields: ConnectField[];
+}

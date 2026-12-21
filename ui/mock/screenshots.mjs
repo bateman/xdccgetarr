@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 
 const base = process.env.BASE ?? 'http://localhost:5558';
 const out = process.env.OUT ?? 'screenshots';
-const pages = ['/networks', '/networks/s1', '/activity/queue', '/activity/history', '/settings', '/settings/connect', '/settings/general', '/settings/apikeys', '/system/status', '/system/tasks', '/system/backup', '/system/events', '/system/logs/files', '/system/stats'];
+const pages = ['/networks', '/networks/s1', '/activity/queue', '/activity/history', '/settings', '/settings/connect', '/settings/general', '/settings/ui', '/settings/apikeys', '/system/status', '/system/tasks', '/system/backup', '/system/events', '/system/logs/files', '/system/stats'];
 // CHROMIUM=/path/to/chrome: a browser of the system instead of Playwright's own
 const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 
@@ -189,6 +189,29 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
   await shot('settings-security-confirm');
   await page.click('[role=dialog] >> text=Cancel');
   await page.waitForSelector('[role=dialog]', { state: 'detached' });
+
+  // Settings › UI: the other theme, the gradient header, and absolute dates in other formats on the
+  // History, saved and applied at once; then XG's defaults again for the next pass
+  await page.goto(base + '/settings/ui');
+  await page.selectOption('#theme', scheme === 'dark' ? 'light' : 'dark');
+  await page.selectOption('#headerColor', 'gradient');
+  await page.selectOption('#timeFormat', 'h(:mm)a');
+  await page.selectOption('#shortDateFormat', 'YYYY-MM-DD');
+  await page.locator('label:has(#showRelativeDates)').click();
+  await page.getByTitle('Save Changes').click();
+  await page.waitForSelector('[title="No Changes"]');
+  await shot('settings-ui-saved');
+  await page.goto(base + '/activity/history');
+  await page.waitForSelector('td[data-label="Date"]');
+  await shot('history-ui-formats');
+  await page.goto(base + '/settings/ui');
+  await page.selectOption('#theme', 'auto');
+  await page.selectOption('#headerColor', 'fullColor');
+  await page.selectOption('#timeFormat', 'HH:mm');
+  await page.selectOption('#shortDateFormat', 'MMM D YYYY');
+  await page.locator('label:has(#showRelativeDates)').click();
+  await page.getByTitle('Save Changes').click();
+  await page.waitForSelector('[title="No Changes"]');
 
   // a key in its modal, as Sonarr's connections
   await page.goto(base + '/settings/apikeys');

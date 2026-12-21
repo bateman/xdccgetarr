@@ -5,6 +5,7 @@ import React from 'react';
 import Label from 'Components/Label';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import TableRow from 'Components/Table/TableRow';
+import { useUiSettings } from 'Settings/UI/uiSettings';
 import formatDateTime from 'Utilities/Date/formatDateTime';
 import formatAge from 'Utilities/Number/formatAge';
 import formatBytes from 'Utilities/Number/formatBytes';
@@ -35,8 +36,8 @@ function SearchResultRow({
   size,
   actions,
 }: SearchResultRowProps) {
-  const published =
-    age == null ? '' : formatDateTime(new Date(Date.now() - age * 1000).toISOString());
+  const { longDateFormat, timeFormat } = useUiSettings();
+  const published = age == null ? '' : formatDateTime(Date.now() - age * 1000, longDateFormat, timeFormat);
 
   return (
     <TableRow>

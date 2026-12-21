@@ -232,5 +232,44 @@ namespace XG.Test.SmartIrc4net
 			Assert.IsInstanceOf<CouldNotConnectException>(failed);
 			Assert.IsFalse(connection.IsConnected);
 		}
+	
+		static TcpClient ConnectToOneOf(IrcConnection aConnection, IPAddress[] aAddresses, int aPort)
+		{
+			var method = typeof(IrcConnection).GetMethod("ConnectToOneOf", BindingFlags.NonPublic | BindingFlags.Instance);
+			try
+			{
+				return (TcpClient) method.Invoke(aConnection, new object[] { aAddresses, aPort });
+			}
+			catch (TargetInvocationException ex)
+			{
+				throw ex.InnerException;
+			}
+		}
+
+		[Test, HangTimeout(30000)]
+		public void AnAddressThatDoesNotAnswerIsLeftForTheNextOne()
+		{
+			var before = IrcConnection.AddressConnectTimeout;
+			IrcConnection.AddressConnectTimeout = TimeSpan.FromSeconds(1);
+			try
+			{
+				var connection = new IrcConnection();
+				// TEST-NET-1 never answers (or is unreachable at once): either way the next address is tried
+				var stopwatch = Stopwatch.StartNew();
+				using (TcpClient client = ConnectToOneOf(connection, new[] { IPAddress.Parse("192.0.2.1"), IPAddress.Loopback }, _port))
+				using (TcpClient peer = _server.AcceptTcpClient())
+				{
+					Assert.IsTrue(client.Connected);
+					Assert.Less(stopwatch.Elapsed, TimeSpan.FromSeconds(10), "not the system's TCP timeout");
+				}
+				// a refused address too
+				_server.Stop();
+				Assert.Throws<SocketException>(() => ConnectToOneOf(connection, new[] { IPAddress.Loopback }, _port));
+			}
+			finally
+			{
+				IrcConnection.AddressConnectTimeout = before;
+			}
+		}
 	}
 }

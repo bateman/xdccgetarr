@@ -1,0 +1,46 @@
+/* Sonarr's RemotePathMappings.module.css and RemotePathMapping.module.css, a category and its folder */
+.header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+
+  margin-bottom: 10px;
+  font-weight: 600;
+}
+
+.row {
+  display: flex;
+  align-items: stretch;
+  gap: 16px;
+
+  margin-bottom: 10px;
+  height: 30px;
+  border-bottom: 1px solid var(--borderColor);
+  line-height: 30px;
+}
+
+.category {
+  @add-mixin truncate;
+
+  flex: 0 1 300px;
+}
+
+.folder {
+  @add-mixin truncate;
+
+  flex: 0 1 400px;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  flex: 1 0 auto;
+  padding-right: 10px;
+}
+
+.addRow {
+  composes: addRow from 'Settings/Settings.module.css';
+
+  margin-top: 10px;
+  margin-bottom: 20px;
+}

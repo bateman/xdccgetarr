@@ -166,7 +166,12 @@ const config = {
   authenticationMethod: 'forms', authenticationRequired: 'enabled', certificateValidation: 'enabled',
   trustedNetworks: [],
   allowedHosts: [],
-  // what XG__AUTH__* or XG__SERVER__* set in the environment: XG keeps them out of a PUT
+  // Settings › Downloads
+  categoryFolders: [{ category: 'tv', folder: 'tv' }, { category: 'movies', folder: 'Movies/XDCC' }],
+  allCategoryFolders: false,
+  passiveDccPorts: '50000-50004', passiveDccPortsFile: '', passiveDccAddress: '', passiveDccAddressUrl: '',
+  passiveDccDetectedAddress: '203.0.113.7',
+  // what XG__AUTH__*, XG__SERVER__*, XG_CATEGORY_FOLDERS or XG_PASSIVE_DCC_* set in the environment: XG keeps them out of a PUT
   fromEnvironment: [],
   // the browser as XG sees it, behind no proxy
   clientAddress: '192.168.1.20', proxyAddress: null,
@@ -654,12 +659,15 @@ export function fixtures(method, route, body) {
   if (method === 'GET' && path === '/config') return config;
   if (method === 'PUT' && path === '/config') {
     // as XG: the file handlers and the flags are not changed, an empty password keeps the old one
-    const { fileHandlers, ircPasswordSet, ircPassword, clientAddress, proxyAddress, confirm, fromEnvironment, ...rest } = body ?? {};
+    const { fileHandlers, ircPasswordSet, ircPassword, clientAddress, proxyAddress, confirm, fromEnvironment, passiveDccDetectedAddress, ...rest } = body ?? {};
     const setByEnvironment = config.fromEnvironment.find((name) => name in rest && JSON.stringify(rest[name]) !== JSON.stringify(config[name]));
     if (setByEnvironment) return { status: 400, message: `${setByEnvironment} is set from the environment: change it there` };
     // as XG (UiOptions): Sonarr's choices only
     const wrongChoice = Object.entries(uiChoices).find(([name, values]) => name in rest && !values.includes(rest[name]));
     if (wrongChoice) return { status: 400, message: `${wrongChoice[0]} must be one of ${wrongChoice[1].join(', ')}` };
+    // as XG (CategoryFolders): a folder below the Download Folder
+    const wrongFolder = (rest.categoryFolders ?? []).find((row) => !row?.folder?.trim() || /^[/\\~]/.test(row.folder) || row.folder.split(/[/\\]/).includes('..'));
+    if (wrongFolder) return { status: 400, message: `categoryFolders: the folder '${wrongFolder.folder}' must be relative to the Download Folder: not absolute, and without '..'` };
     delete rest.allowedNetworks;
     delete rest.trustedHostNames;
     const warnings = securityWarnings({ ...config, ...rest }, 'localhost');

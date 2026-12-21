@@ -19,6 +19,7 @@ import NetworksPage from 'Network/NetworksPage';
 import SearchPage from 'Search/SearchPage';
 import ApiKeysPage from 'Settings/ApiKeysPage';
 import Settings from 'Settings/Settings';
+import DownloadsSettingsPage from 'Settings/Downloads/DownloadsSettingsPage';
 import ConnectSettingsPage from 'Settings/ConnectSettingsPage';
 import GeneralSettingsPage from 'Settings/GeneralSettingsPage';
 import UISettingsPage from 'Settings/UI/UISettingsPage';
@@ -84,6 +85,7 @@ function LoggedInRoutes() {
         <Route path="/activity/queue" element={<QueuePage />} />
         <Route path="/activity/history" element={<HistoryPage />} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="/settings/downloads" element={<DownloadsSettingsPage />} />
         <Route path="/settings/connect" element={<ConnectSettingsPage />} />
         <Route path="/settings/general" element={<GeneralSettingsPage />} />
         <Route path="/settings/ui" element={<UISettingsPage />} />

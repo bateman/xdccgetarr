@@ -976,8 +976,9 @@ describe('GeneralSettingsPage', () => {
     expect((screen.getByLabelText('NickServ Password') as HTMLInputElement).value).toBe('');
     expect(screen.getByText('/usr/bin/unrar x %FILE%')).toBeTruthy();
     expect(screen.queryByLabelText('Use Elasticsearch')).toBeNull();
-    // the download folder and the port are read at start only
-    expect(screen.getAllByText('Requires restart to take effect')).toHaveLength(2);
+    // the port is read at start only; the folders are in Settings › Downloads
+    expect(screen.getAllByText('Requires restart to take effect')).toHaveLength(1);
+    expect(screen.queryByLabelText('Download Folder')).toBeNull();
     expect(save().textContent).toBe('No Changes');
     expect(save().disabled).toBe(true);
 
@@ -1001,18 +1002,17 @@ describe('GeneralSettingsPage', () => {
     mockApi(configApi);
     renderAt('/settings/general');
     await screen.findByLabelText('Nick');
-    expect(screen.queryByLabelText('Temporary Folder')).toBeNull();
     expect(screen.queryByLabelText('Bind Address')).toBeNull();
     expect(screen.queryByLabelText('URL Base')).toBeNull();
     // as Sonarr's: the port is no advanced setting
     expect((screen.getByLabelText('Port Number') as HTMLInputElement).value).toBe('5556');
 
     fireEvent.click(screen.getByTitle('Hidden, click to show'));
-    expect((screen.getByLabelText('Temporary Folder') as HTMLInputElement).value).toBe('/config/temp/');
+    expect(screen.queryByLabelText('Temporary Folder')).toBeNull();
     expect((screen.getByLabelText('Bind Address') as HTMLInputElement).value).toBe('*');
     expect(screen.getByLabelText('NickServ Email')).toBeTruthy();
-    // the folders, and every setting of Host
-    expect(screen.getAllByText('Requires restart to take effect')).toHaveLength(6);
+    // every setting of Host
+    expect(screen.getAllByText('Requires restart to take effect')).toHaveLength(4);
     expect(screen.getByText('Hide Advanced')).toBeTruthy();
     // and the choice is kept for the next visit
     expect(window.localStorage.getItem('xdccgetarr_advanced_settings')).toContain('"showAdvancedSettings":true');
@@ -1027,15 +1027,15 @@ describe('GeneralSettingsPage', () => {
   it('saves with Ctrl+S, in a field too', async () => {
     const fetchMock = mockApi(configApi);
     renderAt('/settings/general');
-    const folder = await screen.findByLabelText('Download Folder');
+    const folder = await screen.findByLabelText('Nick');
     // nothing to save: the browser's own Ctrl+S is still kept from the page
     expect(fireEvent.keyDown(folder, { key: 's', which: 83, ctrlKey: true })).toBe(false);
     expect(bodies(fetchMock, '/config', 'PUT')).toHaveLength(0);
 
-    fireEvent.change(folder, { target: { value: '/downloads/xdcc/' } });
+    fireEvent.change(folder, { target: { value: 'xg-other' } });
     // mousetrap's mod: Ctrl, Cmd on a Mac
     fireEvent.keyDown(folder, { key: 's', which: 83, ctrlKey: true });
-    await vi.waitFor(() => expect(bodies(fetchMock, '/config', 'PUT')).toEqual([{ readyPath: '/downloads/xdcc/' }]));
+    await vi.waitFor(() => expect(bodies(fetchMock, '/config', 'PUT')).toEqual([{ ircNick: 'xg-other' }]));
   });
 
   it('asks before leaving unsaved changes', async () => {

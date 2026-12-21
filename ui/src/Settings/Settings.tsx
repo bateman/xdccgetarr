@@ -19,6 +19,12 @@ interface SectionEntry {
 function buildSections(): SectionEntry[] {
   return [
     {
+      to: '/settings/downloads',
+      iconName: icons.DOWNLOAD,
+      title: 'Downloads',
+      summary: 'Download folders, a folder per category, passive DCC',
+    },
+    {
       to: '/settings/connect',
       iconName: icons.CONNECT,
       title: 'Connect',
@@ -28,7 +34,7 @@ function buildSections(): SectionEntry[] {
       to: '/settings/general',
       iconName: icons.ADVANCED_SETTINGS,
       title: translate('General'),
-      summary: 'Download folders, speed limit, IRC nick and NickServ, port',
+      summary: 'Speed limit, IRC nick and NickServ, host, security, logging, backups',
     },
     {
       to: '/settings/ui',

@@ -1,0 +1,29 @@
+/* as Sonarr's System/Backup/RestoreBackupModalContent.css */
+.file {
+  width: 100%;
+}
+
+.error {
+  margin-top: 15px;
+}
+
+.steps {
+  margin-top: 20px;
+}
+
+.step {
+  display: flex;
+  font-size: 20px;
+  line-height: 20px;
+}
+
+.stepState {
+  width: 20px;
+  text-align: center;
+  margin-right: 8px;
+}
+
+.additionalInfo {
+  flex-grow: 1;
+  color: var(--helpTextColor, var(--inkMuted));
+}

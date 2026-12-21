@@ -1,0 +1,10 @@
+/* as Sonarr's System/Backup/BackupRow.css */
+.type {
+  width: 20px;
+  text-align: center;
+}
+
+.actions {
+  width: 70px;
+  white-space: nowrap;
+}

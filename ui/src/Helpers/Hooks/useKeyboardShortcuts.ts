@@ -1,0 +1,112 @@
+// Based on Sonarr's Helpers/Hooks/useKeyboardShortcuts.ts (GPL-3.0-or-later),
+// modified for XDCCGetarr on 2026-12-21: the shortcuts the modal lists (Sonarr's Components/keyboardShortcuts.tsx),
+// without focusSeriesSearchInput (s: XG's header has no search box) and acceptConfirmModal (Enter: Sonarr's
+// 'Enter' never matches mousetrap's 'enter'; the focused confirm button takes Enter, as in Sonarr).
+import Mousetrap, { MousetrapInstance } from 'mousetrap';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import translate from 'Utilities/String/translate';
+
+export interface Shortcut {
+  key: string;
+  name: string;
+}
+
+interface BindingOptions {
+  isGlobal?: boolean;
+}
+
+export const shortcuts = {
+  openKeyboardShortcutsModal: {
+    key: '?',
+    get name() {
+      return translate('KeyboardShortcutsOpenModal');
+    },
+  },
+
+  closeModal: {
+    key: 'Esc',
+    get name() {
+      return translate('KeyboardShortcutsCloseModal');
+    },
+  },
+
+  saveSettings: {
+    key: 'mod+s',
+    get name() {
+      return translate('KeyboardShortcutsSaveSettings');
+    },
+  },
+};
+
+function useKeyboardShortcuts() {
+  const bindings = useRef<Record<string, BindingOptions>>({});
+  const mouseTrap = useRef<MousetrapInstance | null>();
+
+  const handleStop = useCallback(
+    (_e: Mousetrap.ExtendedKeyboardEvent, element: Element, combo: string) => {
+      const binding = bindings.current[combo];
+
+      if (!binding || binding.isGlobal) {
+        return false;
+      }
+
+      return (
+        element.tagName === 'INPUT' ||
+        element.tagName === 'SELECT' ||
+        element.tagName === 'TEXTAREA' ||
+        ('contentEditable' in element && element.contentEditable === 'true')
+      );
+    },
+    []
+  );
+
+  const bindShortcut = useCallback(
+    (
+      shortcutKey: keyof typeof shortcuts,
+      callback: (e: Mousetrap.ExtendedKeyboardEvent, combo: string) => void,
+      options: BindingOptions = {}
+    ) => {
+      const shortcut = shortcuts[shortcutKey];
+
+      mouseTrap.current?.bind(shortcut.key, callback);
+      bindings.current[shortcut.key] = options;
+    },
+    []
+  );
+
+  const unbindShortcut = useCallback((shortcutKey: keyof typeof shortcuts) => {
+    const shortcut = shortcuts[shortcutKey];
+
+    delete bindings.current[shortcut.key];
+    mouseTrap.current?.unbind(shortcut.key);
+  }, []);
+
+  useEffect(() => {
+    mouseTrap.current = new Mousetrap();
+    mouseTrap.current.stopCallback = handleStop;
+
+    const localMouseTrap = mouseTrap.current;
+
+    return () => {
+      const keys = Object.keys(bindings.current);
+
+      if (!keys.length) {
+        return;
+      }
+
+      keys.forEach((binding) => {
+        localMouseTrap.unbind(binding);
+      });
+
+      bindings.current = {};
+      mouseTrap.current = null;
+    };
+  }, [handleStop]);
+
+  return useMemo(
+    () => ({ bindShortcut, unbindShortcut }),
+    [bindShortcut, unbindShortcut]
+  );
+}
+
+export default useKeyboardShortcuts;

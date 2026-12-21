@@ -196,7 +196,7 @@ namespace XG.Test.Plugin.Webserver.V1
 			AssertError(Send("PUT", "/api/v1/config", "[]"), HttpStatus.BadRequest, "The body must be a JSON object");
 			AssertError(Send("PUT", "/api/v1/config/filehandlers", "{\"name\":"), HttpStatus.BadRequest, "The body is not valid JSON");
 		}
-	
+
 		[Test]
 		public void FileHandlersAskTheWebPasswordOfALoggedInBrowserToo()
 		{
@@ -215,6 +215,7 @@ namespace XG.Test.Plugin.Webserver.V1
 
 			var notText = Send(Request("PUT", "/api/v1/config/filehandlers", handler + ",\"password\":1}"));
 			Assert.AreEqual(HttpStatus.BadRequest, notText.StatusCode);
+			Assert.AreEqual(HttpStatus.Unauthorized, Send(Request("PUT", "/api/v1/config/filehandlers", handler + ",\"password\":null}")).StatusCode);
 
 			var saved = Send(Request("PUT", "/api/v1/config/filehandlers", handler + ",\"password\":\"xgisgreat\"}"));
 			Assert.AreEqual(HttpStatus.OK, saved.StatusCode, saved.BodyText());

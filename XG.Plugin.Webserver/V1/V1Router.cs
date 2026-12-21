@@ -166,7 +166,7 @@ namespace XG.Plugin.Webserver.V1
 
 			Add("GET", "/config", config.GetConfig);
 			Add("PUT", "/config", config.UpdateConfig);
-			// commands XG runs: behind the login and the CSRF header, as every other change
+			// commands XG runs: behind the login and the CSRF header, and the web password every time
 			AddAsync("PUT", "/config/filehandlers", config.UpdateFileHandlers);
 			AddAsync("PUT", "/password", auth.ChangePassword);
 

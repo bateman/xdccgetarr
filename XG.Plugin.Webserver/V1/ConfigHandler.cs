@@ -113,7 +113,6 @@ namespace XG.Plugin.Webserver.V1
 			return Ok(Resource(aRequest));
 		}
 
-		// commands XG runs: behind the login and the CSRF header, as every other change
 		/// <summary>
 		/// A file handler runs a command line after every download: changing them asks the web password
 		/// again, also of a logged in browser and of a client the login is skipped for (a local address,
@@ -124,19 +123,7 @@ namespace XG.Plugin.Webserver.V1
 			var errors = new List<string>();
 			var body = ReadBody(aRequest, errors);
 			var handlers = errors.Count == 0 ? FileHandlerUpdate.Parse(body, errors) : null;
-			string password = null;
-			JToken token;
-			if (body != null && body.TryGetValue("password", out token))
-			{
-				if (token.Type == JTokenType.String && ((string) token).Length <= PasswordChange.MaxLength)
-				{
-					password = (string) token;
-				}
-				else
-				{
-					errors.Add("password must be a string of at most " + PasswordChange.MaxLength + " characters");
-				}
-			}
+			string password = body != null ? new BodyReader(body, errors).String("password", PasswordChange.MaxLength) : null;
 			if (errors.Count > 0)
 			{
 				return Invalid(errors);

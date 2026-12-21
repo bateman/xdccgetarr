@@ -163,7 +163,7 @@ const config = {
   // Settings › UI: XG's defaults
   shortDateFormat: 'MMM D YYYY', longDateFormat: 'dddd, MMMM D YYYY', timeFormat: 'HH:mm', showRelativeDates: true,
   theme: 'auto', headerColor: 'fullColor', enableColorImpairedMode: false,
-  authenticationMethod: 'forms', authenticationRequired: 'enabled',
+  authenticationMethod: 'forms', authenticationRequired: 'enabled', certificateValidation: 'enabled',
   trustedNetworks: [],
   allowedHosts: [],
   // what XG__AUTH__* or XG__SERVER__* set in the environment: XG keeps them out of a PUT
@@ -207,6 +207,12 @@ function securityWarnings(next, host) {
     if (added.length > 0) {
       warnings.push(`XG believes X-Forwarded-For from ${added.join(', ')} too: whoever is there can name a local address and skip the login. Add only your reverse proxy.`);
     }
+  }
+  const strictness = ['enabled', 'disabledForLocalAddresses', 'disabled'];
+  if (strictness.indexOf(next.certificateValidation) > strictness.indexOf(config.certificateValidation)) {
+    warnings.push(next.certificateValidation === 'disabled'
+      ? 'Certificate Validation becomes Disabled: no certificate is checked, so anyone between XG and xdcc.eu, an IRC server on TLS, the IP lookup or a webhook can read and change what XG sends, the NickServ password and webhook tokens included.'
+      : 'Certificate Validation becomes Disabled for Local Addresses: certificates of servers that resolve to local addresses only are no longer checked, so anyone on your network can pose as such an IRC server, webhook or IP lookup.');
   }
   return warnings;
 }

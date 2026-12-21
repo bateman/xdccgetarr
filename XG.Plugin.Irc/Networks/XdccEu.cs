@@ -27,6 +27,7 @@ using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using XG.Business.Helper;
 using XG.Model.Domain;
 using log4net;
 
@@ -322,6 +323,7 @@ namespace XG.Plugin.Irc.Networks
 			request.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
 			// a redirect could send XG to a service next to it, on 127.0.0.1 of the VPN container; xdcc.eu answers https without one
 			request.AllowAutoRedirect = false;
+			request.ServerCertificateValidationCallback = CertificateValidation.For(request.RequestUri.Host);
 			using (var response = (HttpWebResponse) request.GetResponse())
 			using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
 			{

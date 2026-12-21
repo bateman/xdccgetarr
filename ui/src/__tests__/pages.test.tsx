@@ -927,7 +927,7 @@ const config = {
   maxDownloadSpeedInKB: 0, readyPath: '/downloads/', tempPath: '/config/temp/',
   useWebserver: true, webserverPort: 5556, maxDownloads: 3,
   bindAddress: '*', urlBase: '', instanceName: 'XDCCGetarr', logLevel: 'info', logSizeLimit: 1,
-  authenticationMethod: 'forms', authenticationRequired: 'enabled',
+  authenticationMethod: 'forms', authenticationRequired: 'enabled', certificateValidation: 'enabled',
   trustedNetworks: ['172.18.0.0/16'],
   allowedHosts: [] as string[], fromEnvironment: [] as string[],
   clientAddress: '203.0.113.5', proxyAddress: '127.0.0.1',
@@ -1209,6 +1209,37 @@ describe('GeneralSettingsPage', () => {
       { authenticationRequired: 'disabledForLocalAddresses', allowedHosts: ['xg.example.com'], confirm: true },
     ]);
     await vi.waitFor(() => expect(save().textContent).toBe('No Changes'));
+  });
+
+  it('offers Certificate Validation as Sonarr, warns when it is disabled, and confirms lowering it', async () => {
+    const warning = 'Certificate Validation becomes Disabled: no certificate is checked.';
+    const fetchMock = mockApi((method, path, body) => {
+      if (method === 'PUT' && path === '/config' && !(body as { confirm?: boolean }).confirm) {
+        return new Response(JSON.stringify({ message: 'Confirm these changes with confirm: true', confirmationRequired: true, changes: [warning] }), { status: 400 });
+      }
+      return configApi(method, path, body);
+    });
+    renderAt('/settings/general');
+    const select = (await screen.findByLabelText('Certificate Validation')) as HTMLSelectElement;
+    expect(select.value).toBe('enabled');
+    expect(Array.from(select.options).map((option) => option.textContent)).toEqual(['Enabled', 'Disabled for Local Addresses', 'Disabled']);
+    expect(screen.getByText(/for HTTPS and IRC over TLS/)).toBeTruthy();
+    // between the password and the Trusted Networks, as in Sonarr's order
+    const trusted = screen.getByLabelText('Trusted Networks');
+    expect(select.compareDocumentPosition(trusted) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText(/No certificate is checked/)).toBeNull();
+
+    fireEvent.change(select, { target: { value: 'disabled' } });
+    expect(screen.getByText(/No certificate is checked/)).toBeTruthy();
+    fireEvent.click(save());
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getAllByRole('listitem').map((item) => item.textContent)).toEqual([warning]);
+    fireEvent.click(within(dialog).getByText('Save Anyway'));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(bodies(fetchMock, '/config', 'PUT')).toEqual([
+      { certificateValidation: 'disabled' },
+      { certificateValidation: 'disabled', confirm: true },
+    ]);
   });
 
   it('shows what the environment sets read-only and leaves it out of the save', async () => {

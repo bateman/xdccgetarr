@@ -18,7 +18,7 @@ import PageContentBody from 'Components/Page/PageContentBody';
 import PageHeading from 'Components/Page/PageHeading';
 import { kinds } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
-import { AUTHENTICATION_REQUIRED, authenticationMethods } from './securityOptions';
+import { AUTHENTICATION_REQUIRED, CERTIFICATE_VALIDATION, authenticationMethods } from './securityOptions';
 import { useShowAdvancedSettings } from './advancedSettingsStore';
 import ChangePasswordModal from './ChangePasswordModal';
 import FileHandlers from './FileHandlers';
@@ -39,7 +39,7 @@ const NUMBER_FIELDS = {
   logSizeLimit: [1, 10],
 } as const;
 const CHECK_FIELDS = ['autoRegisterNickserv'] as const;
-const SELECT_FIELDS = ['authenticationMethod', 'authenticationRequired', 'logLevel'] as const;
+const SELECT_FIELDS = ['authenticationMethod', 'authenticationRequired', 'certificateValidation', 'logLevel'] as const;
 // a list of networks, typed as one line
 const LIST_FIELDS = ['trustedNetworks'] as const;
 // names XG is opened under, typed as one line too
@@ -130,6 +130,10 @@ function changesOf(config: XgConfig, draft: Draft) {
 
   if (!fromEnvironment('authenticationRequired') && draft.authenticationRequired !== (config.authenticationRequired ?? '')) {
     update.authenticationRequired = draft.authenticationRequired as XgConfig['authenticationRequired'];
+  }
+
+  if (draft.certificateValidation !== (config.certificateValidation ?? '')) {
+    update.certificateValidation = draft.certificateValidation as XgConfig['certificateValidation'];
   }
 
   if (!fromEnvironment('logLevel') && draft.logLevel !== (config.logLevel ?? '')) {
@@ -310,6 +314,7 @@ function GeneralSettingsPage() {
   );
 
   const isExternal = draft?.authenticationMethod === 'external';
+  const isCertificateValidationDisabled = draft?.certificateValidation === 'disabled';
 
   return (
     <SettingsPage
@@ -507,6 +512,18 @@ function GeneralSettingsPage() {
                   <Button onPress={() => setIsPasswordModalOpen(true)}>
                     Change Password
                   </Button>
+                </Setting>
+                <Setting
+                  name="certificateValidation"
+                  label={translate('CertificateValidation')}
+                  help={translate('CertificateValidationHelpText')}
+                  warning={
+                    isCertificateValidationDisabled
+                      ? 'No certificate is checked: anyone between XG and xdcc.eu, an IRC server, the IP lookup or a webhook can read and change what XG sends'
+                      : undefined
+                  }
+                >
+                  {select('certificateValidation', CERTIFICATE_VALIDATION, isCertificateValidationDisabled)}
                 </Setting>
                 <Setting
                   name="trustedNetworks"

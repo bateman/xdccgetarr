@@ -19,3 +19,9 @@ export const AUTHENTICATION_REQUIRED: SelectInputOption[] = [
   { key: 'disabledForLocalAddresses', value: () => translate('DisabledForLocalAddresses') },
   { key: 'disabledForLocalhost', value: () => translate('DisabledForLocalhost') },
 ];
+
+export const CERTIFICATE_VALIDATION: SelectInputOption[] = [
+  { key: 'enabled', value: () => translate('Enabled') },
+  { key: 'disabledForLocalAddresses', value: () => translate('DisabledForLocalAddresses') },
+  { key: 'disabled', value: () => translate('Disabled') },
+];

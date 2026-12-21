@@ -35,7 +35,8 @@ describe('Keyboard shortcuts', () => {
   }
 
   // ? is a character: mousetrap takes it on keypress
-  const pressQuestionMark = () => fireEvent.keyPress(document.body, { key: '?', which: 63, charCode: 63, shiftKey: true });
+  const pressQuestionMark = (target: Element = document.body) =>
+    fireEvent.keyPress(target, { key: '?', which: 63, charCode: 63, shiftKey: true });
 
   it('opens the shortcuts modal on ?, lists the shortcuts and closes on Esc', async () => {
     await renderPage();
@@ -55,6 +56,15 @@ describe('Keyboard shortcuts', () => {
 
     fireEvent.keyDown(window, { key: 'Escape', keyCode: 27 });
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('takes no ? typed in a field, as Sonarr', async () => {
+    await renderPage();
+    const field = document.body.appendChild(document.createElement('input'));
+
+    pressQuestionMark(field);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    field.remove();
   });
 
   it('opens the shortcuts modal from the header, and closes it with its button', async () => {

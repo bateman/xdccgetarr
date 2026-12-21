@@ -170,7 +170,7 @@ namespace XG.Test.Plugin
 				Assert.That(task.NextRunUtc, Is.GreaterThan(task.LastStartUtc));
 				Assert.That(task.NextRunUtc, Is.LessThanOrEqualTo(task.LastStartUtc + interval + TimeSpan.FromMilliseconds(100)));
 
-				// in the queue as a scheduled run? Not under a minute: it would hold nothing else
+				// in the queue as a scheduled run? Not more often than every 5 minutes: it would hold nothing else
 				CollectionAssert.IsEmpty(scheduler.Commands());
 			}
 			finally
@@ -322,11 +322,108 @@ namespace XG.Test.Plugin
 		}
 
 		[Test]
+		public void OnlyTheScheduledRunsEveryFiveMinutesOrLessOftenAreQueued()
+		{
+			var often = new Gate();
+			var seldom = new Gate();
+			var scheduler = new Scheduler();
+			// both run at once, then after their interval
+			scheduler.Add(typeof(GateJob), "often", "test", TimeSpan.Zero, TimeSpan.FromMinutes(4), new JobItem("Gate", often));
+			scheduler.ListAsTask("often", "test", "Often", "Often", true);
+			scheduler.Add(typeof(GateJob), "seldom", "test", TimeSpan.Zero, Scheduler.QueuedShortest, new JobItem("Gate", seldom));
+			scheduler.ListAsTask("seldom", "test", "Seldom", "Seldom", true);
+			scheduler.Start();
+			try
+			{
+				Assert.IsTrue(WaitFor(() => scheduler.Tasks().All(t => t.LastEndUtc != null)));
+				var queued = scheduler.Commands();
+				CollectionAssert.AreEqual(new[] { "Seldom" }, queued.Select(c => c.TaskName).ToArray());
+				Assert.AreEqual(CommandTrigger.Scheduled, queued[0].Trigger);
+
+				// on demand it is queued however often it runs
+				TaskCommand command;
+				Assert.AreEqual(RunNowResult.Started, scheduler.RunNow("Often", out command));
+				Assert.IsTrue(WaitFor(() => scheduler.Command(command.Id).Status == CommandStatus.Completed));
+				CollectionAssert.AreEqual(new[] { "Often", "Seldom" }, scheduler.Commands().Select(c => c.TaskName).ToArray());
+			}
+			finally
+			{
+				scheduler.Shutdown();
+			}
+		}
+
+		[Test]
+		public void ACheckThatFoundNothingPushesNoRunOutOfTheQueue()
+		{
+			var gate = new Gate();
+			var scheduler = Started(gate, Hour, Hour);
+			try
+			{
+				TaskCommand command = null;
+				for (int i = 0; i < Scheduler.CommandsKept; i++)
+				{
+					Assert.IsTrue(WaitFor(() => scheduler.RunNow("TestTask", out command) == RunNowResult.Started));
+					var id = command.Id;
+					Assert.IsTrue(WaitFor(() => scheduler.Command(id).Status == CommandStatus.Completed));
+				}
+				int oldest = scheduler.Commands().Last().Id;
+				Assert.AreEqual(Scheduler.CommandsKept, scheduler.Commands().Count);
+
+				// the queue is full: an hourly check that finds nothing due leaves it as it was
+				var check = new Gate();
+				scheduler.Add(typeof(CheckJob), "check", "test", TimeSpan.Zero, Hour, new JobItem("Gate", check));
+				scheduler.ListAsTask("check", "test", "Check", "Check", true);
+				Assert.IsTrue(WaitFor(() => check.Runs == 1));
+				Assert.IsTrue(WaitFor(() => !scheduler.Tasks().Single(t => t.TaskName == "Check").Running));
+				Assert.AreEqual(Scheduler.CommandsKept, scheduler.Commands().Count);
+				Assert.AreEqual(oldest, scheduler.Commands().Last().Id);
+				Assert.IsFalse(scheduler.Commands().Any(c => c.TaskName == "Check"));
+			}
+			finally
+			{
+				scheduler.Shutdown();
+			}
+		}
+
+		[Test]
+		public void AScheduledRunTheQueueDoesNotHoldIsAnsweredWithItsId()
+		{
+			var gate = new Gate();
+			gate.Open.Reset();
+			// every minute: its scheduled runs are not queued
+			var scheduler = Started(gate, TimeSpan.Zero, TimeSpan.FromMinutes(1));
+			try
+			{
+				Assert.IsTrue(gate.Entered.Wait(5000));
+				Assert.IsTrue(WaitFor(() => scheduler.Tasks()[0].Running));
+				CollectionAssert.IsEmpty(scheduler.Commands());
+
+				TaskCommand going;
+				Assert.AreEqual(RunNowResult.AlreadyRunning, scheduler.RunNow("TestTask", out going));
+				Assert.Greater(going.Id, 0);
+				Assert.AreEqual(CommandTrigger.Scheduled, going.Trigger);
+				Assert.AreEqual(CommandStatus.Started, scheduler.Command(going.Id).Status);
+				// asked for, it is in the queue now, where the page finds it
+				CollectionAssert.AreEqual(new[] { going.Id }, scheduler.Commands().Select(c => c.Id).ToArray());
+
+				gate.Open.Set();
+				Assert.IsTrue(WaitFor(() => scheduler.Command(going.Id).Status == CommandStatus.Completed));
+				Assert.AreEqual(1, gate.Runs);
+			}
+			finally
+			{
+				gate.Open.Set();
+				scheduler.Shutdown();
+			}
+		}
+
+		[Test]
 		public void ACheckThatFoundNothingIsNoRun()
 		{
 			var gate = new Gate();
 			var scheduler = new Scheduler();
-			scheduler.Add(typeof(CheckJob), "check", "test", TimeSpan.Zero, TimeSpan.FromMinutes(1), new JobItem("Gate", gate));
+			// hourly, as the backup's: a run of it would be in the queue
+			scheduler.Add(typeof(CheckJob), "check", "test", TimeSpan.Zero, Hour, new JobItem("Gate", gate));
 			scheduler.ListAsTask("check", "test", "Check", "Check", true);
 			scheduler.Start();
 			try

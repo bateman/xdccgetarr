@@ -204,6 +204,48 @@ describe('System Tasks', () => {
     expect(within(rowOf('Remove Offline Bots')).getByText('00:00:01')).toBeTruthy();
   });
 
+  it('spins while a task runs that the queue does not hold', async () => {
+    const { finish } = mockApi();
+    // a scheduled run of Check Silent Bots, every minute: not in the queue
+    const silent: Task = {
+      id: 6,
+      name: 'Check Silent Bots',
+      taskName: 'CheckSilentBots',
+      interval: 1,
+      lastExecution: minutesFromNow(-1),
+      lastStartTime: minutesFromNow(-1),
+      lastDuration: 0.002,
+      nextExecution: minutesFromNow(0),
+      canRunNow: true,
+      isRunning: true,
+    };
+    let running = true;
+    const fetchMock = vi.mocked(fetch);
+    const answer = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url, init) => {
+      if (String(url).endsWith('/system/task')) {
+        return new Response(JSON.stringify([...tasks(), { ...silent, isRunning: running }]));
+      }
+      return answer(url as string, init);
+    });
+    finish();
+    renderAt('/system/tasks');
+
+    const button = await screen.findByRole('button', { name: 'Run Check Silent Bots' });
+    expect(button.querySelector('svg')?.getAttribute('class') ?? '').toMatch(/spinning/);
+    expect(screen.queryByText('Check Silent Bots', { selector: 'span' })).toBeNull();
+
+    // asked again every second while it runs
+    running = false;
+    await waitFor(
+      () =>
+        expect(
+          screen.getByRole('button', { name: 'Run Check Silent Bots' }).querySelector('svg')?.getAttribute('class') ?? ''
+        ).not.toMatch(/spinning/),
+      { timeout: 4000 }
+    );
+  });
+
   it('says the times as moment does', () => {
     const now = Date.parse('2026-12-21T12:00:00Z');
     const at = (seconds: number) => new Date(now + seconds * 1000).toISOString();

@@ -556,7 +556,7 @@ As in Sonarr, System › Tasks lists XG's recurring jobs with their interval, la
 | Stats Sample | 5 minutes: a sample of the Stats page | no: each sample stands for 5 minutes |
 | Update Search Index | a minute: the search index written, and the result counts of the saved searches | yes |
 
-A run now answers at once and runs in the background; the button spins until it ends, and its next execution is an interval later. A task never runs twice at once: run again while it runs, it is not started a second time, and a scheduled run that comes while it runs is skipped. The scheduled runs of a task that runs more often than every minute are not in the Queue, which would hold nothing else. The connection watchdogs of each IRC connection and the reconnects after a disconnect are no tasks.
+A run now answers at once and runs in the background; the button spins until it ends, and its next execution is an interval later. A task never runs twice at once: run again while it runs, it is not started a second time, and a scheduled run that comes while it runs is skipped. The scheduled runs of a task that runs more often than every 5 minutes are not in the Queue, which would otherwise hold little else (its runs now always are; a scheduled run going when one is asked for is shown there from then on); a scheduled backup check that finds nothing due is no run and takes no place in it. The connection watchdogs of each IRC connection and the reconnects after a disconnect are no tasks.
 
 ## Security settings
 

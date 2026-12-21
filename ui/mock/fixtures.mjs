@@ -237,8 +237,8 @@ const backups = [
 ].map((b) => ({ ...b, path: `/system/backup/${b.id}/file` }));
 
 // System → Tasks: XG's recurring jobs with their default intervals, times relative to now;
-// the queue holds the scheduled runs of the last 10 minutes (those every minute or less
-// often) and what POST /command started, which ends 2 seconds later
+// the queue holds the scheduled runs of the last 2 hours (of those every 5 minutes or
+// less often) and what POST /command started, which ends 2 seconds later
 const taskList = [
   { id: 1, name: 'Remove Offline Bots', taskName: 'RemoveOfflineBots', interval: 20, last: -8 * 60, duration: 0.004, canRunNow: true },
   { id: 2, name: 'Stats Sample', taskName: 'StatsSample', interval: 5, last: -3 * 60, duration: 0.012, canRunNow: false },
@@ -254,7 +254,7 @@ const iso = (ms) => new Date(ms).toISOString();
   const now = Date.now();
   const runs = [];
   for (const task of taskList) {
-    for (let at = now + task.last * 1000; at > now - 10 * 60_000 && task.interval >= 1; at -= task.interval * 60_000) {
+    for (let at = now + task.last * 1000; at > now - 2 * 3600_000 && task.interval >= 5; at -= task.interval * 60_000) {
       runs.push({ task, at });
     }
   }

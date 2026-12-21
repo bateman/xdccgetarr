@@ -499,7 +499,6 @@ export function useBots(channelGuid: string, isOpen: boolean) {
   });
 }
 
-// System → Backup
 // System › Tasks, as Sonarr's: the scheduled tasks, and the queue of their runs (its commands).
 // XG pushes no command updates: the queue is asked every second while a run is going.
 export const isCommandExecuting = (command?: Command) =>
@@ -509,7 +508,8 @@ export function useTasks() {
   return useQuery({
     queryKey: ['system', 'task'],
     queryFn: () => api<Task[]>('GET', '/system/task'),
-    refetchInterval: 30 * 1000,
+    // every second while a task runs: a run the queue does not hold ends only here
+    refetchInterval: (query) => (query.state.data?.some((task) => task.isRunning) ? 1000 : 30 * 1000),
   });
 }
 
@@ -543,6 +543,7 @@ export function useExecuteCommand() {
   });
 }
 
+// System → Backup
 export function useBackups() {
   return useQuery({
     queryKey: ['system', 'backup'],

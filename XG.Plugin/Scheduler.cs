@@ -81,8 +81,11 @@ namespace XG.Plugin
 		/// <summary>the runs the queue keeps, as Sonarr's command queue keeps the recent ones</summary>
 		public const int CommandsKept = 50;
 
-		/// <summary>the scheduled runs of a task more often than this are not in the queue: it would hold nothing else</summary>
-		public static readonly TimeSpan QueuedShortest = TimeSpan.FromMinutes(1);
+		/// <summary>
+		/// the scheduled runs of a task more often than this are not in the queue: the ones every minute
+		/// would push everything else out of it within the hour. Its runs on demand always are.
+		/// </summary>
+		public static readonly TimeSpan QueuedShortest = TimeSpan.FromMinutes(5);
 
 		readonly object _lock = new object();
 		readonly Dictionary<string, Job> _jobs = new Dictionary<string, Job>();
@@ -394,7 +397,9 @@ namespace XG.Plugin
 		{
 			lock (_lock)
 			{
-				var command = _commands.FirstOrDefault(c => c.Id == aId);
+				// also a run going that the queue does not hold
+				var command = _commands.FirstOrDefault(c => c.Id == aId)
+					?? _tasks.Values.Select(t => t.Current).FirstOrDefault(c => c != null && c.Id == aId);
 				return command != null ? command.Copy() : null;
 			}
 		}
@@ -422,6 +427,12 @@ namespace XG.Plugin
 				}
 				if (task.Current != null)
 				{
+					// a scheduled run the queue does not hold: asked for, it is shown there now
+					if (!_commands.Contains(task.Current))
+					{
+						_commands.Add(task.Current);
+						Trim();
+					}
 					aCommand = task.Current.Copy();
 					return RunNowResult.AlreadyRunning;
 				}
@@ -464,6 +475,8 @@ namespace XG.Plugin
 			DateTime now = DateTime.UtcNow;
 			var command = new TaskCommand
 			{
+				// every run has its id, also one the queue does not hold
+				Id = ++_lastCommandId,
 				TaskName = aTask.TaskName,
 				Name = aTask.Name,
 				Trigger = aTrigger,
@@ -474,20 +487,24 @@ namespace XG.Plugin
 			aTask.Current = command;
 			if (aQueue)
 			{
-				command.Id = ++_lastCommandId;
 				_commands.Add(command);
-				while (_commands.Count > CommandsKept)
-				{
-					// the oldest that ended; runs going stay
-					var ended = _commands.FirstOrDefault(c => c.Status == CommandStatus.Completed || c.Status == CommandStatus.Failed);
-					if (ended == null)
-					{
-						break;
-					}
-					_commands.Remove(ended);
-				}
 			}
 			return command;
+		}
+
+		// under _lock; the oldest that ended go, the runs going stay. Only once a run that ended is
+		// known to stay: a check that found nothing due must push nothing out
+		void Trim()
+		{
+			while (_commands.Count > CommandsKept)
+			{
+				var ended = _commands.FirstOrDefault(c => c.Status == CommandStatus.Completed || c.Status == CommandStatus.Failed);
+				if (ended == null)
+				{
+					break;
+				}
+				_commands.Remove(ended);
+			}
 		}
 
 		// under _lock; as Sonarr's, the last start and end are those of the last run that ended
@@ -510,6 +527,7 @@ namespace XG.Plugin
 				// a check that found nothing due is no run of the task
 				_commands.Remove(aCommand);
 			}
+			Trim();
 		}
 
 		#endregion

@@ -3,7 +3,8 @@
 // as Sonarr's default), XG's API hooks, the duration in seconds; a task that has not
 // run since XG started shows "-"; no run button for a task XG does not run on demand
 // (the stats sample, the IRC queues); an interval under a minute in seconds; XG's
-// phone cards (data-cell, data-label).
+// phone cards (data-cell, data-label); spinning while the task runs, also for a run
+// the queue does not hold.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { isCommandExecuting, useCommand, useExecuteCommand } from 'Api/hooks';
 import { Task } from 'Api/types';
@@ -26,6 +27,7 @@ function ScheduledTaskRow({
   lastDuration,
   nextExecution,
   canRunNow,
+  isRunning,
 }: Task) {
   const executeCommand = useExecuteCommand();
   const command = useCommand(taskName);
@@ -33,7 +35,8 @@ function ScheduledTaskRow({
 
   const runLabel = translate('RunTaskWithName', { name });
   const isQueued = !!(command && command.status === 'queued');
-  const isExecuting = isCommandExecuting(command) || executeCommand.isPending;
+  // XG's isRunning too: the scheduled runs of a frequent task are not in the queue
+  const isExecuting = isCommandExecuting(command) || isRunning || executeCommand.isPending;
   const isDisabled = interval === 0;
   const executeNow = !isDisabled && !!nextExecution && time > new Date(nextExecution).getTime();
   const hasNextExecutionTime = !isDisabled && !executeNow;

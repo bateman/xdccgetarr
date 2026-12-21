@@ -267,6 +267,33 @@ namespace XG.Test.Plugin.Webserver
 		}
 
 		[Test]
+		public void TheEnvironmentLetsATrustedHostNameIn()
+		{
+			var variables = new Dictionary<string, string>
+			{
+				{ "XG__AUTH__REQUIRED", "DisabledForTrustedNetworks" },
+				{ "XG__AUTH__TRUSTEDHOSTNAMES", "xg.home.lan" }
+			};
+			var env = SecurityEnvironment.Read(aName => variables.TryGetValue(aName, out string value) ? value : null);
+			var state = State(NetworkPolicy.Default);
+			state.SecurityEnvironment = env;
+			// xg.config as it comes: login required everywhere
+			state.Security = SecuritySettings.PolicyFrom(state.Settings, env);
+			string url = Start(state);
+			Func<string, HttpStatusCode> get = aHost =>
+			{
+				var request = new HttpRequestMessage(HttpMethod.Get, url + "/api/v1/system/status");
+				request.Headers.Host = aHost;
+				request.Headers.TryAddWithoutValidation("X-Requested-With", "test");
+				return _client.SendAsync(request).GetAwaiter().GetResult().StatusCode;
+			};
+			string port = new Uri(url).Port.ToString();
+			Assert.AreEqual(HttpStatusCode.OK, get("xg.home.lan:" + port));
+			Assert.AreEqual(HttpStatusCode.Unauthorized, get("evil.example:" + port));
+			Assert.AreEqual("Enabled", state.Settings.AuthenticationRequired);
+		}
+
+		[Test]
 		public void XForwardedForOfAPeerThatIsNotTrustedIsIgnored()
 		{
 			// 127.0.0.1 is not trusted here: it can not name a trusted client

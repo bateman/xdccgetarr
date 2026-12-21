@@ -44,6 +44,19 @@ namespace XG.Plugin.Webserver.Security
 		/// </summary>
 		public static NetworkPolicy PolicyFrom(Settings aSettings)
 		{
+			return PolicyFrom(aSettings, SecurityEnvironment.None);
+		}
+
+		/// <summary>
+		/// The policy of the settings with what the environment sets instead (SecurityEnvironment).
+		/// </summary>
+		public static NetworkPolicy PolicyFrom(Settings aSettings, SecurityEnvironment aEnvironment)
+		{
+			return (aEnvironment ?? SecurityEnvironment.None).Over(ConfigPolicy(aSettings));
+		}
+
+		static NetworkPolicy ConfigPolicy(Settings aSettings)
+		{
 			AuthenticationMethod method;
 			if (!TryParseMethod(aSettings.AuthenticationMethod, out method))
 			{
@@ -83,15 +96,17 @@ namespace XG.Plugin.Webserver.Security
 		}
 
 		/// <summary>
-		/// Writes the policy to the settings; the caller saves them.
+		/// Writes the policy to the settings, but for what the environment sets: xg.config keeps its
+		/// own value of that. The caller saves them.
 		/// </summary>
-		public static void ApplyTo(NetworkPolicy aPolicy, Settings aSettings)
+		public static void ApplyTo(NetworkPolicy aPolicy, Settings aSettings, SecurityEnvironment aEnvironment = null)
 		{
-			aSettings.AuthenticationMethod = aPolicy.Method.ToString();
-			aSettings.AuthenticationRequired = aPolicy.Required.ToString();
-			aSettings.TrustedNetworks = IpNetwork.Join(aPolicy.TrustedNetworks);
-			aSettings.AllowedNetworks = IpNetwork.Join(aPolicy.AllowedNetworks);
-			aSettings.TrustedHostNames = string.Join(",", aPolicy.TrustedHostNames);
+			var env = aEnvironment ?? SecurityEnvironment.None;
+			if (!env.Method.HasValue) aSettings.AuthenticationMethod = aPolicy.Method.ToString();
+			if (!env.Required.HasValue) aSettings.AuthenticationRequired = aPolicy.Required.ToString();
+			if (env.TrustedNetworks == null) aSettings.TrustedNetworks = IpNetwork.Join(aPolicy.TrustedNetworks);
+			if (env.AllowedNetworks == null) aSettings.AllowedNetworks = IpNetwork.Join(aPolicy.AllowedNetworks);
+			if (env.TrustedHostNames == null) aSettings.TrustedHostNames = string.Join(",", aPolicy.TrustedHostNames);
 		}
 
 		public static bool TryParseMethod(string aText, out AuthenticationMethod aMethod)

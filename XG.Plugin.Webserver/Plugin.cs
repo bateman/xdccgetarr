@@ -91,7 +91,9 @@ namespace XG.Plugin.Webserver
 			WebState.Current.StartTime = DateTime.UtcNow;
 			WebState.Current.StatsSamples = StatsSamples;
 
-			WebState.Current.Security = Security.SecuritySettings.PolicyFrom(Settings.Default);
+			// XG__AUTH__* of the environment over xg.config, as Sonarr's SONARR__AUTH__*
+			WebState.Current.SecurityEnvironment = Security.SecurityEnvironment.Read();
+			WebState.Current.Security = Security.SecuritySettings.PolicyFrom(Settings.Default, WebState.Current.SecurityEnvironment);
 			_server = new Kestrel.KestrelHost(HostOptions.From(Settings.Default), WebState.Current);
 			_server.Start();
 

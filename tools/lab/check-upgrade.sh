@@ -27,7 +27,8 @@
 #     sample, five minutes after the start, counts the bytes of a download, the
 #     bots online, the packets and the network;
 #  6. 3.4 again (a rollback): it starts on xgobjects.sqlite, with that change,
-#     once Password is emptied in xg.config (the new build keeps its hash only).
+#     once the password is back in plain text in xg.config (the new build keeps
+#     its hash only).
 #
 # Every run keeps the answers and the logs in $XG_UPGRADE_OUT (default: a new
 # temporary folder).
@@ -346,13 +347,14 @@ echo "ok   the first statistics sample counts the download, both bots, the 10 pa
 
 # --- 6. a rollback: 3.4 on what the new build wrote ---
 # 3.4 would take the hash of the web password for the password itself: as the README says,
-# Password emptied first, and 3.4 starts with its default
-grep -q '<setting name="Password" serializeAs="String">' "$DATA/xg.config" || fail "no Password in xg.config"
+# the password goes back into Password in plain text first, PasswordSalt emptied
+grep -q '<setting name="PasswordSalt" serializeAs="String">' "$DATA/xg.config" || fail "no hash of the web password in xg.config"
 grep -q 'xgisgreat' "$DATA/xg.config" && fail "xg.config holds the web password in plain text"
-python3 - "$DATA/xg.config" <<'PY' || fail "can not empty Password in xg.config"
+python3 - "$DATA/xg.config" <<'PY' || fail "can not put the password back into xg.config"
 import sys, xml.etree.ElementTree as ET
 tree = ET.parse(sys.argv[1])
-tree.getroot().find(".//setting[@name='Password']/value").text = ""
+tree.getroot().find(".//setting[@name='Password']/value").text = "xgisgreat"
+tree.getroot().find(".//setting[@name='PasswordSalt']/value").text = None
 tree.write(sys.argv[1], encoding="utf-8", xml_declaration=True)
 PY
 start_xg "$OLD"

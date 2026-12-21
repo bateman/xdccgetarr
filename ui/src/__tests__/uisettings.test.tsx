@@ -45,6 +45,23 @@ describe('Settings › UI', () => {
           { filename: 'xg.txt', lastWriteTime: new Date(2020, 1, 3, 17, 30).toISOString(), size: 120 },
         ]);
       }
+      if (path === '/system/task') {
+        return json([
+          {
+            id: 1,
+            name: 'Update Search Index',
+            taskName: 'UpdateSearchIndex',
+            interval: 1,
+            lastExecution: new Date(2020, 1, 3, 17, 30).toISOString(),
+            lastStartTime: new Date(2020, 1, 3, 17, 30).toISOString(),
+            lastDuration: 1,
+            nextExecution: new Date(2099, 1, 3, 17, 31).toISOString(),
+            canRunNow: true,
+            isRunning: false,
+          },
+        ]);
+      }
+      if (path === '/command') return json([]);
       if (path === '/system/status') return json({ version: '4.0.0.0', appData: '/config/.config/XG/' });
       return json({ message: 'not found' }, 404);
     });
@@ -138,6 +155,14 @@ describe('Settings › UI', () => {
     renderAt('/system/logs/files');
     const cell = await screen.findByText('2020-02-03');
     expect(cell.getAttribute('title')).toBe('Monday, 3 February 2020 5:30pm');
+  });
+
+  it('the dates of System › Tasks follow them too', async () => {
+    mockApi({ shortDateFormat: 'YYYY-MM-DD', longDateFormat: 'dddd, D MMMM YYYY', timeFormat: 'h(:mm)a', showRelativeDates: false });
+    renderAt('/system/tasks');
+    const last = await screen.findByText('2020-02-03');
+    expect(last.getAttribute('title')).toBe('Monday, 3 February 2020 5:30pm');
+    expect(screen.getByText('2099-02-03').getAttribute('title')).toBe('Tuesday, 3 February 2099 5:31:00pm');
   });
 
   it('starts from the copy of this browser until XG answers', async () => {

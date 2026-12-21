@@ -16,6 +16,7 @@ import DownloadedChart from './Stats/DownloadedChart';
 import NetworksChart from './Stats/NetworksChart';
 import {
   findGaps,
+  firstSampleOf,
   formatDecimalBytes,
   isStatsRange,
   networkSegments,
@@ -74,10 +75,10 @@ function StatsPage() {
     const { bounds, stats } = data;
     const intervalMs = stats.intervalSeconds * 1000;
     const samples = samplesOf(stats);
-    const gaps = findGaps(samples.map((s) => s.time), bounds.from, bounds.to, intervalMs);
+    const gaps = findGaps(samples.map((s) => s.time), bounds.from, bounds.to, intervalMs, firstSampleOf(stats));
     const { rows, segments } = networkSegments(samples, bounds.to, intervalMs);
     const summary = summarize(stats);
-    const offKey = gaps.length > 0 ? [{ label: 'XG off', color: colors.off }] : [];
+    const offKey = gaps.length > 0 ? [{ label: 'XG off', color: colors.off, hatched: true }] : [];
     const chart = { bounds, samples, intervalSeconds: stats.intervalSeconds, gaps, colors, offKey };
 
     return (

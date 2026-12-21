@@ -6,6 +6,8 @@ import { useSaveFileHandlers } from 'Api/hooks';
 import { FileHandler } from 'Api/types';
 import Alert from 'Components/Alert';
 import FieldSet from 'Components/FieldSet';
+import FormLabel from 'Components/Form/FormLabel';
+import TextInput from 'Components/Form/TextInput';
 import ConfirmModal from 'Components/Modal/ConfirmModal';
 import AddCard from 'Components/SettingsCard/AddCard';
 import SettingsCard from 'Components/SettingsCard/SettingsCard';
@@ -20,6 +22,7 @@ function FileHandlerCard({ handlers, index }: { handlers: FileHandler[]; index: 
   const remove = useSaveFileHandlers();
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [password, setPassword] = useState('');
   const handler = handlers[index];
   const processes = processesOf(handler);
 
@@ -59,13 +62,30 @@ function FileHandlerCard({ handlers, index }: { handlers: FileHandler[]; index: 
         isOpen={isDeleteModalOpen}
         kind={kinds.DANGER}
         title="Delete File Handler"
-        message={`Are you sure you want to delete the file handler '${handler.regex ?? ''}'? XG no longer runs its commands.`}
+        message={
+          <>
+            <p>Are you sure you want to delete the file handler &apos;{handler.regex ?? ''}&apos;? XG no longer runs its commands.</p>
+            <FormLabel name="deleteFileHandlerPassword">Password</FormLabel>
+            <TextInput
+              id="deleteFileHandlerPassword"
+              name="deleteFileHandlerPassword"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={({ value }) => setPassword(value)}
+            />
+          </>
+        }
         confirmLabel={translate('Delete')}
         onConfirm={() => {
           setIsDeleteModalOpen(false);
-          remove.mutate(handlers.filter((_, i) => i !== index));
+          remove.mutate({ fileHandlers: handlers.filter((_, i) => i !== index), password });
+          setPassword('');
         }}
-        onCancel={() => setIsDeleteModalOpen(false)}
+        onCancel={() => {
+          setIsDeleteModalOpen(false);
+          setPassword('');
+        }}
       />
     </SettingsCard>
   );

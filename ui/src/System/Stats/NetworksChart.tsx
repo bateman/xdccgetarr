@@ -22,7 +22,7 @@ type Span = { x: [number, number]; y: string };
 const MAX_LABEL = 16;
 
 function NetworksChart({ bounds, rows, segments, gaps, colors }: NetworksChartProps) {
-  const plugins = useGapsPlugin(gaps, colors.off);
+  const plugins = useGapsPlugin(gaps, colors.off, bounds);
   const of = (connected: boolean) =>
     segments.filter((s) => s.connected === connected).map((s): Span => ({ x: [s.start, s.end], y: s.label }));
   const dataset = { grouped: false, barPercentage: 0.7, categoryPercentage: 1, borderSkipped: false };
@@ -77,7 +77,8 @@ function NetworksChart({ bounds, rows, segments, gaps, colors }: NetworksChartPr
       keys={[
         { label: 'Connected', color: colors.connected },
         { label: 'Down', color: colors.down },
-        { label: 'XG off', color: colors.off },
+        // no XG off without a band, as before the first sample
+        ...(gaps.length > 0 ? [{ label: 'XG off', color: colors.off, hatched: true }] : []),
       ]}
     >
       {rows.length > 0 ? (

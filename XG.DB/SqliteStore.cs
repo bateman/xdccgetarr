@@ -909,6 +909,23 @@ CREATE TABLE snapshot_network (
 		}
 
 		/// <summary>
+		/// The time of the oldest sample kept; null without any.
+		/// </summary>
+		public DateTime? FirstSnapshotTime()
+		{
+			lock (_dbLock)
+			{
+				ThrowIfDisposed();
+				using (var command = _connection.CreateCommand())
+				{
+					command.CommandText = "SELECT MIN(time) FROM snapshot";
+					object time = command.ExecuteScalar();
+					return time is long seconds ? FromUnixSeconds(seconds) : (DateTime?) null;
+				}
+			}
+		}
+
+		/// <summary>
 		/// The samples from aFrom to aTo, both included, oldest first.
 		/// </summary>
 		public IList<Snapshot> Snapshots(DateTime aFrom, DateTime aTo)

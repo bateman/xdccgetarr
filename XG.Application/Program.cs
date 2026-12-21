@@ -213,7 +213,7 @@ namespace XG.Application
 			app.AddPlugin(new Plugin.Irc.Plugin());
 			if (Settings.Default.UseWebserver)
 			{
-				app.AddPlugin(new Plugin.Webserver.Plugin { StatsSamples = app.StatsSamples });
+				app.AddPlugin(new Plugin.Webserver.Plugin { StatsSamples = app.StatsSamples, FirstStatsSample = app.FirstStatsSample });
 			}
 
 			app.OnShutdownComplete += delegate { Environment.Exit(0); };

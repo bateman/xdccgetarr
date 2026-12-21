@@ -67,7 +67,8 @@ namespace XG.Plugin.Webserver.V1
 			}
 			// a web server started without App's samples (the tests) has none
 			var samples = State.StatsSamples;
-			return Ok(Stats.Create(samples != null ? samples(from, to) : new List<global::XG.DB.Snapshot>(), from, to));
+			var first = State.FirstStatsSample;
+			return Ok(Stats.Create(samples != null ? samples(from, to) : new List<global::XG.DB.Snapshot>(), from, to, first != null ? first() : null));
 		}
 
 		public HttpResponseData ListNetworks(HttpRequestData aRequest)

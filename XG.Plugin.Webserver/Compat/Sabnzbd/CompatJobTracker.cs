@@ -133,7 +133,9 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			string category;
 			lock (_lock)
 			{
-				var job = _jobs.Where(j => j.State == CompatJobState.Active && guids.Contains(j.PacketGuid)).OrderByDescending(j => j.Finishing).FirstOrDefault();
+				var job = _jobs.Where(j => j.State == CompatJobState.Active && guids.Contains(j.PacketGuid)).OrderByDescending(j => j.Finishing).FirstOrDefault()
+					// a move that waited over a restart: the file no longer knows its packet
+					?? _jobs.FirstOrDefault(j => j.State == CompatJobState.Active && j.Finishing && IsJobFile(j, aFile));
 				if (job == null)
 				{
 					return null;
@@ -194,6 +196,11 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			{
 				Complete(aJob, path);
 			}
+			else if (aJob.Finishing && WaitsInTemp(aJob))
+			{
+				// Minimum Free Space: complete in the Temporary Folder, moved once there is space (FileFinished)
+				Log.Info("Reconcile() " + aJob.Id + " waits for its file to be moved");
+			}
 			else if (packet == null)
 			{
 				Fail(aJob, "The XG packet no longer exists");
@@ -202,6 +209,19 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			{
 				Fail(aJob, "The download stopped while XG was not running");
 			}
+		}
+
+		// the job's file, complete, still among XG's files: its move waits for space
+		static bool WaitsInTemp(CompatJob aJob)
+		{
+			var files = FileActions.Files;
+			return files != null && files.All.Any(f => f.MissingSize <= 0 && IsJobFile(aJob, f));
+		}
+
+		// FileFinishing names the job's file; after a restart the file no longer knows its packet
+		static bool IsJobFile(CompatJob aJob, XG.Model.Domain.File aFile)
+		{
+			return !string.IsNullOrEmpty(aJob.FileName) && aJob.Size == aFile.Size && aJob.FileName == XG.Model.Domain.Helper.RemoveBadCharsFromFileName(aFile.Name);
 		}
 
 		string FindFinishedFile(CompatJob aJob, Packet aPacket)
@@ -630,13 +650,16 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			{
 				return;
 			}
+			// Minimum Free Space: an offer bigger than XG's disk
+			string tooBig;
+			FreeSpace.TooBig.TryRemove(aPacket.Guid, out tooBig);
 			lock (_lock)
 			{
 				bool changed = false;
 				foreach (var job in _jobs.Where(j => j.State == CompatJobState.Active && !j.Finishing && j.PacketGuid == aPacket.Guid))
 				{
 					var bot = aPacket.Parent;
-					string message = FailMessage(bot);
+					string message = tooBig ?? FailMessage(bot);
 					if (bot != null && !string.IsNullOrWhiteSpace(bot.LastMessage))
 					{
 						message += ". Last bot message: " + bot.LastMessage;
@@ -695,7 +718,7 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			lock (_lock)
 			{
 				bool changed = false;
-				foreach (var job in _jobs.Where(j => j.State == CompatJobState.Active && j.Finishing && guids.Contains(j.PacketGuid)))
+				foreach (var job in _jobs.Where(j => j.State == CompatJobState.Active && j.Finishing && (guids.Contains(j.PacketGuid) || IsJobFile(j, aFile))))
 				{
 					if (aSuccess)
 					{

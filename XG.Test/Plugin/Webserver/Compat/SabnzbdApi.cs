@@ -412,7 +412,7 @@ namespace XG.Test.Plugin.Webserver.Compat
 			try
 			{
 				disks.Free[disks.Temp] = 200 * XG.Test.Business.Helper.FakeDisks.MB;
-				XG.Business.Helper.FreeSpace.Hold(_data.Episode205, 1000 * XG.Test.Business.Helper.FakeDisks.MB);
+				XG.Business.Helper.FreeSpace.Hold(_data.Episode205, 1000 * XG.Test.Business.Helper.FakeDisks.MB, 1000 * XG.Test.Business.Helper.FakeDisks.MB);
 				var queue = Call("mode", "queue")["queue"];
 				Assert.AreEqual(false, (bool)queue["paused"], "only this job waits");
 				var slots = queue["slots"].ToDictionary(s => (string)s["cat"], s => (string)s["status"]);
@@ -548,6 +548,61 @@ namespace XG.Test.Plugin.Webserver.Compat
 			Assert.AreEqual("Failed", (string)history[stoppedId]["status"]);
 			Assert.AreEqual("Failed", (string)history[missingId]["status"]);
 			Assert.AreEqual(0, Call("mode", "queue")["queue"]["slots"].Count());
+		}
+
+		[Test]
+		public void RestartWithAMoveWaitingForSpaceTest()
+		{
+			string id = AddFile(_data.Episode205);
+			var file = new XG.Model.Domain.File(_data.Episode205.Name, 2000) { CurrentSize = 2000 };
+			_tracker.FileFinishing(file, new[] { _data.Episode205 });
+			_data.Episode205.Enabled = false;
+			_tracker.PacketEnabledChanged(_data.Episode205);
+			var oldFiles = XG.Business.Helper.FileActions.Files;
+			try
+			{
+				// XG stopped while the file waited in the Temporary Folder; after the start it knows no packet
+				XG.Business.Helper.FileActions.Files = new XG.Model.Domain.Files();
+				var restored = new XG.Model.Domain.File(_data.Episode205.Name, 2000) { CurrentSize = 2000 };
+				XG.Business.Helper.FileActions.Files.Add(restored);
+				StartTracker();
+				Assert.AreEqual("Moving", (string)Call("mode", "queue")["queue"]["slots"].Single()["status"], "not failed");
+				Assert.AreEqual(0, Call("mode", "history")["history"]["slots"].Count());
+
+				// moved at a later check, with no packet
+				string path = _readyPath + restored.Name;
+				System.IO.File.WriteAllBytes(path, new byte[2000]);
+				_tracker.FileFinished(restored, new XG.Model.Domain.Packet[0], path, true);
+				var slot = Call("mode", "history")["history"]["slots"].Single();
+				Assert.AreEqual(id, (string)slot["nzo_id"]);
+				Assert.AreEqual("Completed", (string)slot["status"]);
+				Assert.AreEqual(path, (string)slot["storage"]);
+			}
+			finally
+			{
+				XG.Business.Helper.FileActions.Files = oldFiles;
+			}
+
+			// without the file, as before: failed
+			string other = AddFile(_data.Episode206);
+			_tracker.FileFinishing(new XG.Model.Domain.File(_data.Episode206.Name, 2001), new[] { _data.Episode206 });
+			_data.Episode206.Enabled = false;
+			StartTracker();
+			Assert.AreEqual("Failed", (string)Call("mode", "history")["history"]["slots"].Single(s => (string)s["nzo_id"] == other)["status"]);
+		}
+
+		[Test]
+		public void AnOfferBiggerThanTheDiskFailsTheJobTest()
+		{
+			string id = AddFile(_data.Episode205);
+			XG.Business.Helper.FreeSpace.TooBig[_data.Episode205.Guid] = "The file does not fit on XG's disk: the file needs 50000 MB";
+			_data.Episode205.Enabled = false;
+			_tracker.PacketEnabledChanged(_data.Episode205);
+			var slot = Call("mode", "history")["history"]["slots"].Single();
+			Assert.AreEqual(id, (string)slot["nzo_id"]);
+			Assert.AreEqual("Failed", (string)slot["status"]);
+			StringAssert.StartsWith("The file does not fit on XG's disk", (string)slot["fail_message"]);
+			Assert.IsFalse(XG.Business.Helper.FreeSpace.TooBig.ContainsKey(_data.Episode205.Guid));
 		}
 
 		[Test]

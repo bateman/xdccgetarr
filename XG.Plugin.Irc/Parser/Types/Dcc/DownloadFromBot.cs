@@ -186,10 +186,26 @@ namespace XG.Plugin.Irc.Parser.Types.Dcc
 				// Minimum Free Space, as Sonarr refuses a release: only an offer that fits. The packet stays
 				// enabled and is held, not asked for, until there is space; the bot's others go on
 				long needed = tPacket.RealSize - startSize;
-				string noSpace = tFile == null || !tFile.Connected ? FreeSpace.OfferDoesNotFit(needed) : null;
+				bool weigh = tFile == null || !tFile.Connected;
+				// an offer again for the same packet replaces what its last one reserved
+				FreeSpace.Unreserve(tPacket);
+				// more than the whole disk: it would be held forever, so it fails as a broken offer
+				string tooBig = weigh ? FreeSpace.OfferNeverFits(needed, tPacket.RealSize) : null;
+				if (tooBig != null)
+				{
+					Log.Error("Parse() " + tBot + " offers " + tPacket + " but " + tooBig + ", disabling packet");
+					FreeSpace.Unhold(tPacket);
+					FreeSpace.TooBig[tPacket.Guid] = "The file does not fit on XG's disk: " + tooBig;
+					tPacket.Enabled = false;
+					tPacket.Commit();
+					FireSendMessage(this, new EventArgs<Server, SendType, string, string>(aMessage.Channel.Parent, SendType.Message, tBot.Name, "XDCC CANCEL"));
+					FireNotificationAdded(Notification.Types.PacketTooBig, tPacket, aReason: tooBig);
+					return true;
+				}
+				string noSpace = weigh ? FreeSpace.OfferDoesNotFit(needed, tPacket.RealSize) : null;
 				if (noSpace != null)
 				{
-					if (FreeSpace.Hold(tPacket, needed))
+					if (FreeSpace.Hold(tPacket, needed, tPacket.RealSize))
 					{
 						Log.Warn("Parse() refusing the offer of " + tBot + " for " + tPacket + ": " + noSpace + "; asking again when there is space");
 					}
@@ -200,6 +216,11 @@ namespace XG.Plugin.Irc.Parser.Types.Dcc
 					return true;
 				}
 				FreeSpace.Unhold(tPacket);
+				if (weigh)
+				{
+					// counted until its download ends, so the next offer does not take the same space
+					FreeSpace.Reserve(tPacket, needed, tPacket.RealSize);
+				}
 
 				if (tFile != null)
 				{

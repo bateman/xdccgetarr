@@ -40,6 +40,7 @@ namespace XG.Test.Business.Helper
 
 		public readonly Dictionary<string, long?> Free = new Dictionary<string, long?>();
 		public readonly Dictionary<string, string> Disk = new Dictionary<string, string>();
+		public readonly Dictionary<string, long?> Total = new Dictionary<string, long?>();
 		public bool Throws;
 
 		public long? AvailableBytes(string aFolder)
@@ -50,6 +51,12 @@ namespace XG.Test.Business.Helper
 			}
 			long? free;
 			return Free.TryGetValue(aFolder, out free) ? free : 1000000 * MB;
+		}
+
+		public long? TotalBytes(string aFolder)
+		{
+			long? total;
+			return Total.TryGetValue(aFolder, out total) ? total : 2000000 * MB;
 		}
 
 		public string DiskOf(string aFolder)
@@ -74,6 +81,8 @@ namespace XG.Test.Business.Helper
 			settings.ReadyPath = Ready = aReady;
 			settings.MinimumFreeSpace = FreeSpace.DefaultMinimum;
 			FreeSpace.Disks = this;
+			// what offers of other tests held or reserved
+			FreeSpace.Forget();
 			return this;
 		}
 
@@ -90,7 +99,9 @@ namespace XG.Test.Business.Helper
 		{
 			Throws = false;
 			Free.Clear();
+			Total.Clear();
 			FreeSpace.Check();
+			FreeSpace.Forget();
 			FreeSpace.Disks = new FreeSpace.SystemDisks();
 			var settings = XG.Config.Properties.Settings.Default;
 			settings.TempPath = _oldTemp;
@@ -208,7 +219,7 @@ namespace XG.Test.Business.Helper
 			_disks.Free[_disks.Temp] = null;
 			FreeSpace.Check();
 			Assert.IsFalse(FreeSpace.Paused);
-			Assert.IsNull(FreeSpace.OfferDoesNotFit(1000000 * FakeDisks.MB));
+			Assert.IsNull(FreeSpace.OfferDoesNotFit(1000000 * FakeDisks.MB, 1000000 * FakeDisks.MB));
 			Assert.IsNull(FreeSpace.MoveDoesNotFit("/fake/elsewhere/", 1000000 * FakeDisks.MB));
 
 			_disks.Throws = true;
@@ -236,21 +247,34 @@ namespace XG.Test.Business.Helper
 			XG.Business.Helper.FileActions.Files.Add(idle);
 
 			// 600 + 300 still to come + 100 kept free
-			Assert.IsNull(FreeSpace.OfferDoesNotFit(600 * FakeDisks.MB));
-			string reason = FreeSpace.OfferDoesNotFit(601 * FakeDisks.MB);
+			Assert.IsNull(FreeSpace.OfferDoesNotFit(600 * FakeDisks.MB, 600 * FakeDisks.MB));
+			string reason = FreeSpace.OfferDoesNotFit(601 * FakeDisks.MB, 601 * FakeDisks.MB);
 			Assert.AreEqual("it needs 601 MB, the running downloads 300 MB more and 100 MB stay free (Minimum Free Space), but /fake/tmp/ has 1000 MB free", reason);
 
-			// the Download Folder on another disk, with less
+			// the Download Folder on its own disk gets the whole files: the running one's 400 MB, the
+			// finished one waiting to move there, and the offer's
 			_disks.Disk[_disks.Ready] = "downloads";
-			_disks.Free[_disks.Ready] = 500 * FakeDisks.MB;
-			Assert.IsNull(FreeSpace.OfferDoesNotFit(100 * FakeDisks.MB));
-			StringAssert.Contains("/fake/dl/ has 500 MB free", FreeSpace.OfferDoesNotFit(101 * FakeDisks.MB));
+			_disks.Free[_disks.Ready] = 1000 * FakeDisks.MB;
+			Assert.IsNull(FreeSpace.OfferDoesNotFit(10 * FakeDisks.MB, 500 * FakeDisks.MB));
+			Assert.AreEqual("it needs 501 MB, the downloads going there 400 MB more and 100 MB stay free (Minimum Free Space), but /fake/dl/ has 1000 MB free",
+				FreeSpace.OfferDoesNotFit(10 * FakeDisks.MB, 501 * FakeDisks.MB));
+			var waiting = new File("Waiting.mkv", 200 * FakeDisks.MB) { CurrentSize = 200 * FakeDisks.MB };
+			XG.Business.Helper.FileActions.Files.Add(waiting);
+			_disks.Free[_disks.Ready] = 0;
+			XG.Business.Helper.FileActions.FinishFile(waiting);
+			_disks.Free[_disks.Ready] = 1000 * FakeDisks.MB;
+			StringAssert.Contains("the downloads going there 600 MB more", FreeSpace.OfferDoesNotFit(10 * FakeDisks.MB, 301 * FakeDisks.MB));
+			Assert.IsNull(FreeSpace.OfferDoesNotFit(10 * FakeDisks.MB, 300 * FakeDisks.MB));
+			XG.Business.Helper.FileActions.Files.Remove(waiting);
+			XG.Business.Helper.FileActions.RetryWaitingMoves();
 		}
 
 		[Test]
 		public void AHeldPacketIsLetGoWhenTheSpaceGrows()
 		{
+			var channel = new Channel { Name = "#test" };
 			var bot = new Bot { Name = "Bot" };
+			channel.AddBot(bot);
 			var packet = new Packet { Id = 1, Name = "Big.mkv", Size = 600 * FakeDisks.MB };
 			var other = new Packet { Id = 2, Name = "Gone.mkv", Size = 1 };
 			bot.AddPacket(packet);
@@ -263,9 +287,9 @@ namespace XG.Test.Business.Helper
 			try
 			{
 				_disks.Free[_disks.Temp] = 500 * FakeDisks.MB;
-				Assert.IsTrue(FreeSpace.Hold(packet, 600 * FakeDisks.MB));
-				Assert.IsFalse(FreeSpace.Hold(packet, 600 * FakeDisks.MB), "held once, logged once");
-				FreeSpace.Hold(other, 10000 * FakeDisks.MB);
+				Assert.IsTrue(FreeSpace.Hold(packet, 600 * FakeDisks.MB, 600 * FakeDisks.MB));
+				Assert.IsFalse(FreeSpace.Hold(packet, 600 * FakeDisks.MB, 600 * FakeDisks.MB), "held once, logged once");
+				FreeSpace.Hold(other, 10000 * FakeDisks.MB, 10000 * FakeDisks.MB);
 				Assert.IsTrue(FreeSpace.IsHeld(packet));
 
 				FreeSpace.Check();
@@ -290,6 +314,179 @@ namespace XG.Test.Business.Helper
 			finally
 			{
 				FreeSpace.OnReleased -= onReleased;
+			}
+		}
+
+		[Test]
+		public void OneHeldPacketIsLetGoPerCheck()
+		{
+			var channel = new Channel { Name = "#test" };
+			var bot = new Bot { Name = "Bot" };
+			channel.AddBot(bot);
+			var first = new Packet { Id = 1, Name = "First.mkv", Size = 1 };
+			var second = new Packet { Id = 2, Name = "Second.mkv", Size = 1 };
+			bot.AddPacket(first);
+			bot.AddPacket(second);
+			first.Enabled = true;
+			second.Enabled = true;
+			var released = new List<Packet>();
+			EventHandler<EventArgs<Packet>> onReleased = (s, e) => released.Add(e.Value1);
+			FreeSpace.OnReleased += onReleased;
+			try
+			{
+				_disks.Free[_disks.Temp] = 0;
+				FreeSpace.Hold(first, 600 * FakeDisks.MB, 600 * FakeDisks.MB);
+				System.Threading.Thread.Sleep(20);
+				FreeSpace.Hold(second, 600 * FakeDisks.MB, 600 * FakeDisks.MB);
+				// room for both, but the first one's offer is weighed before the second is let go
+				_disks.Free[_disks.Temp] = 5000 * FakeDisks.MB;
+				FreeSpace.Check();
+				CollectionAssert.AreEqual(new[] { first }, released);
+				FreeSpace.Check();
+				CollectionAssert.AreEqual(new[] { first, second }, released);
+			}
+			finally
+			{
+				FreeSpace.OnReleased -= onReleased;
+			}
+		}
+
+		[Test]
+		public void ARemovedPacketIsNoLongerHeldNorReserved()
+		{
+			var channel = new Channel { Name = "#test" };
+			var bot = new Bot { Name = "Bot" };
+			channel.AddBot(bot);
+			var removed = new Packet { Id = 1, Name = "Removed.mkv", Size = 1 };
+			var gone = new Packet { Id = 2, Name = "Gone.mkv", Size = 1 };
+			bot.AddPacket(removed);
+			bot.AddPacket(gone);
+			removed.Enabled = true;
+			gone.Enabled = true;
+			var released = new List<Packet>();
+			EventHandler<EventArgs<Packet>> onReleased = (s, e) => released.Add(e.Value1);
+			FreeSpace.OnReleased += onReleased;
+			try
+			{
+				_disks.Free[_disks.Temp] = 1000 * FakeDisks.MB;
+				FreeSpace.Hold(removed, 5000 * FakeDisks.MB, 5000 * FakeDisks.MB);
+				FreeSpace.Reserve(gone, 800 * FakeDisks.MB, 800 * FakeDisks.MB);
+				Assert.IsNotNull(FreeSpace.OfferDoesNotFit(200 * FakeDisks.MB, 200 * FakeDisks.MB), "the reservation counts");
+
+				// removing keeps the Parent
+				bot.RemovePacket(removed);
+				Assert.AreSame(bot, removed.Parent);
+				// a bot that left the channel
+				var other = new Bot { Name = "Other" };
+				channel.AddBot(other);
+				channel.RemoveBot(other);
+				FreeSpace.Hold(new Packet { Id = 3, Name = "Left.mkv", Size = 1, Parent = other }, 1, 1);
+				bot.RemovePacket(gone);
+				FreeSpace.Check();
+				Assert.IsFalse(FreeSpace.IsHeld(removed));
+				CollectionAssert.IsEmpty(released, "nothing to ask for");
+				Assert.IsNull(FreeSpace.OfferDoesNotFit(200 * FakeDisks.MB, 200 * FakeDisks.MB), "nor counted");
+			}
+			finally
+			{
+				FreeSpace.OnReleased -= onReleased;
+			}
+		}
+
+		[Test]
+		public void AReservationCountsUntilTheTransferIsConnected()
+		{
+			var packet = new Packet { Id = 1, Name = "Reserved.mkv", Size = 1 };
+			_disks.Free[_disks.Temp] = 1000 * FakeDisks.MB;
+			FreeSpace.Reserve(packet, 500 * FakeDisks.MB, 500 * FakeDisks.MB);
+			Assert.IsNull(FreeSpace.OfferDoesNotFit(400 * FakeDisks.MB, 400 * FakeDisks.MB));
+			StringAssert.Contains("the running downloads 500 MB more", FreeSpace.OfferDoesNotFit(401 * FakeDisks.MB, 401 * FakeDisks.MB));
+			// connected: its file counts instead (none here)
+			packet.Connected = true;
+			Assert.IsNull(FreeSpace.OfferDoesNotFit(800 * FakeDisks.MB, 800 * FakeDisks.MB));
+			packet.Connected = false;
+			FreeSpace.Unreserve(packet);
+			Assert.IsNull(FreeSpace.OfferDoesNotFit(900 * FakeDisks.MB, 900 * FakeDisks.MB));
+		}
+
+		[Test]
+		public void AnySizeIsSafe()
+		{
+			_disks.Free[_disks.Temp] = 1000 * FakeDisks.MB;
+			_disks.Disk[_disks.Ready] = "downloads";
+			Assert.IsNotNull(FreeSpace.OfferDoesNotFit(long.MaxValue, long.MaxValue));
+			Assert.IsNotNull(FreeSpace.OfferDoesNotFit(1, long.MaxValue), "too big for the Download Folder's disk");
+			Assert.IsNotNull(FreeSpace.OfferNeverFits(long.MaxValue, 1));
+			Assert.IsNotNull(FreeSpace.MoveDoesNotFit(_disks.Ready, long.MaxValue));
+			// a negative size needs nothing
+			Assert.IsNull(FreeSpace.OfferDoesNotFit(-1, long.MinValue));
+			Assert.IsNull(FreeSpace.MoveDoesNotFit(_disks.Ready, -5));
+
+			// running downloads of any size
+			var huge = new File("Huge.mkv", long.MaxValue);
+			huge.Connected = true;
+			XG.Business.Helper.FileActions.Files.Add(huge);
+			FreeSpace.Reserve(new Packet { Id = 9, Name = "Huge2.mkv" }, long.MaxValue, long.MaxValue);
+			Assert.IsNotNull(FreeSpace.OfferDoesNotFit(1, 1));
+			Assert.IsNotNull(FreeSpace.OfferDoesNotFit(long.MaxValue, long.MaxValue));
+		}
+
+		[Test]
+		public void AnOfferBiggerThanTheDiskNeverFits()
+		{
+			_disks.Total[_disks.Temp] = 1000 * FakeDisks.MB;
+			Assert.IsNull(FreeSpace.OfferNeverFits(900 * FakeDisks.MB, 900 * FakeDisks.MB));
+			StringAssert.Contains("more than the whole disk of /fake/tmp/ (1000 MB)", FreeSpace.OfferNeverFits(901 * FakeDisks.MB, 901 * FakeDisks.MB));
+			_disks.Total[_disks.Temp] = null;
+			Assert.IsNull(FreeSpace.OfferNeverFits(long.MaxValue, long.MaxValue), "unknown: it may fit");
+
+			_disks.Disk[_disks.Ready] = "downloads";
+			_disks.Total[_disks.Ready] = 1000 * FakeDisks.MB;
+			StringAssert.Contains("/fake/dl/", FreeSpace.OfferNeverFits(1, 2000 * FakeDisks.MB), "the whole file goes there");
+		}
+
+		[Test]
+		public void TheDiskOfAFolderInMountInfo()
+		{
+			var lines = new[]
+			{
+				"1 0 0:50 / / rw,relatime - overlay overlay rw,lowerdir=/x",
+				"2 1 8:1 /srv/appdata/xg /config rw,relatime - ext4 /dev/sda1 rw",
+				"3 1 8:1 /srv/media/downloads /downloads rw,relatime - ext4 /dev/sda1 rw",
+				"4 1 0:60 / /media/My\\040Disk rw - ext4 /dev/sdb1 rw",
+				"5 3 8:17 / /downloads/big rw - xfs /dev/sdb2 rw",
+				// mounted again on the same point: it covers the first
+				"6 1 0:70 / /mnt/share rw - nfs4 server:/a rw",
+				"7 1 0:71 / /mnt/share rw - nfs4 server:/b rw",
+				"broken"
+			};
+			Func<string, string> diskOf = p => FreeSpace.SystemDisks.DiskIn(lines, p);
+			Assert.AreEqual("dev:0:50", diskOf("/app/ui"), "the overlay root");
+			Assert.AreEqual("dev:8:1", diskOf("/config/tmp/"));
+			Assert.AreEqual(diskOf("/config/tmp/"), diskOf("/downloads/"), "two bind mounts of one disk");
+			Assert.AreEqual("dev:8:17", diskOf("/downloads/big/tv"), "the deepest mount point");
+			Assert.AreEqual("dev:8:1", diskOf("/downloads/bigger"), "a name that only starts like a mount point");
+			Assert.AreEqual("dev:0:60", diskOf("/media/My Disk/dl"), "\\040 is a space");
+			Assert.AreEqual("dev:0:71", diskOf("/mnt/share/dl"), "the later of two mounts on one point");
+			Assert.IsNull(FreeSpace.SystemDisks.DiskIn(new[] { "2 1 8:1 / /config rw - ext4 /dev/sda1 rw" }, "/downloads"));
+		}
+
+		[Test]
+		public void AFolderBehindASymbolicLinkIsOnTheDiskItLeadsTo()
+		{
+			string dir = Path.Combine(Path.GetTempPath(), "xg-freespace-link-" + Guid.NewGuid().ToString("N"));
+			Directory.CreateDirectory(dir);
+			try
+			{
+				string link = Path.Combine(dir, "proc");
+				Directory.CreateSymbolicLink(link, "/proc");
+				var disks = new FreeSpace.SystemDisks();
+				Assert.AreEqual(disks.DiskOf("/proc/self"), disks.DiskOf(Path.Combine(link, "self")));
+				Assert.AreNotEqual(disks.DiskOf(dir), disks.DiskOf(link));
+			}
+			finally
+			{
+				Directory.Delete(dir, true);
 			}
 		}
 
@@ -355,7 +552,9 @@ namespace XG.Test.Business.Helper
 				Assert.IsFalse(XG.Business.Helper.FileActions.Files.All.Contains(file));
 
 				XG.Business.Helper.FileActions.RetryWaitingMoves();
-				Assert.AreEqual(1, finished.Count, "done once");
+				XG.Business.Helper.FileActions.FinishFile(file);
+				Assert.AreEqual(1, finished.Count, "done once, also when finished again");
+				Assert.IsFalse(_events.Any(e => e.Type == Notification.Types.FileFinishFailed));
 			}
 			finally
 			{

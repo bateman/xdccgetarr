@@ -132,7 +132,7 @@ const events = [
 const levels = {
   info: ['packetCompleted', 'packetRequested', 'fileCompleted', 'serverConnected', 'channelJoined', 'botConnected', 'downloadsResumed'],
   warning: ['packetIncomplete', 'packetNameDifferent', 'packetRemoved', 'downloadsPaused'],
-  error: ['packetBroken', 'packetFileMismatch', 'fileFinishFailed', 'serverConnectFailed', 'channelJoinFailed', 'channelBanned', 'channelKicked', 'botConnectFailed', 'botSubmittedWrongData'],
+  error: ['packetBroken', 'packetFileMismatch', 'fileFinishFailed', 'serverConnectFailed', 'channelJoinFailed', 'channelBanned', 'channelKicked', 'botConnectFailed', 'botSubmittedWrongData', 'packetTooBig'],
 };
 const levelOf = (type) => Object.keys(levels).find((level) => levels[level].includes(type)) ?? 'debug';
 // what XG logged for the failures, as the events answer it

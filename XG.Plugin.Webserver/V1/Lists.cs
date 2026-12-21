@@ -113,6 +113,7 @@ namespace XG.Plugin.Webserver.V1
 				case Notification.Types.ChannelKicked:
 				case Notification.Types.BotConnectFailed:
 				case Notification.Types.BotSubmittedWrongData:
+				case Notification.Types.PacketTooBig:
 					return Error;
 
 				default:

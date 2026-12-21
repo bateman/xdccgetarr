@@ -169,7 +169,8 @@ export type NotificationType =
   | 'botConnectFailed'
   | 'botSubmittedWrongData'
   | 'downloadsPaused'
-  | 'downloadsResumed';
+  | 'downloadsResumed'
+  | 'packetTooBig';
 
 // object 1 is a packet (its parent the bot), a channel (the server), a server or a file
 export interface XgNotification {

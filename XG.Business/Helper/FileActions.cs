@@ -245,23 +245,37 @@ namespace XG.Business.Helper
 		/// </summary>
 		public static void RetryWaitingMoves()
 		{
-			XG.Model.Domain.File[] waiting;
+			// a copy to another disk can take longer than the 5 seconds between two checks
+			if (Interlocked.Exchange(ref _retrying, 1) == 1)
+			{
+				return;
+			}
+			try
+			{
+				XG.Model.Domain.File[] waiting;
+				lock (WaitingMoves)
+				{
+					waiting = WaitingMoves.Keys.ToArray();
+				}
+				foreach (var file in waiting)
+				{
+					FinishFile(file);
+				}
+			}
+			finally
+			{
+				Interlocked.Exchange(ref _retrying, 0);
+			}
+		}
+
+		static int _retrying;
+
+		/// <summary>the size of the finished files waiting for space in the Download Folder</summary>
+		public static long WaitingMoveBytes()
+		{
 			lock (WaitingMoves)
 			{
-				waiting = WaitingMoves.Keys.ToArray();
-			}
-			foreach (var file in waiting)
-			{
-				// removed meanwhile, with its part
-				if (Files == null || !Files.All.Contains(file))
-				{
-					lock (WaitingMoves)
-					{
-						WaitingMoves.Remove(file);
-					}
-					continue;
-				}
-				FinishFile(file);
+				return WaitingMoves.Keys.Sum(f => Math.Max(0, f.Size));
 			}
 		}
 
@@ -271,6 +285,16 @@ namespace XG.Business.Helper
 			{
 				if (aFile.MissingSize > 0)
 				{
+					return;
+				}
+
+				// moved already, or removed with its part (also while it waited for space)
+				if (Files == null || !Files.All.Contains(aFile))
+				{
+					lock (WaitingMoves)
+					{
+						WaitingMoves.Remove(aFile);
+					}
 					return;
 				}
 

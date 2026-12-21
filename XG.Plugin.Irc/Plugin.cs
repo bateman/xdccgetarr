@@ -160,6 +160,7 @@ namespace XG.Plugin.Irc
 			_parser.DeInitialize();
 			FreeSpace.OnResumed -= FreeSpaceResumed;
 			FreeSpace.OnReleased -= FreeSpaceReleased;
+			FreeSpace.Forget();
 
 			foreach (var connection in Connections())
 			{
@@ -465,6 +466,7 @@ namespace XG.Plugin.Irc
 			{
 				_log.Error("BotConnect(" + aEventArgs.Value1 + ") skipping, because already " + Settings.Default.MaxDownloads + " packets are downloading");
 				PassiveDcc.Release(passive);
+				FreeSpace.Unreserve(aEventArgs.Value1);
 				WaitForSlot(aEventArgs.Value1.Parent);
 
 				IrcConnection connection = Connection(aEventArgs.Value1.Parent.Parent.Parent);
@@ -576,6 +578,8 @@ namespace XG.Plugin.Irc
 			{
 				download.OnDisconnected -= BotDisconnected;
 				download.OnNotificationAdded -= AddNotification;
+				// connected, failed or stopped: its own file counts, or nothing
+				FreeSpace.Unreserve(aEventArgs.Value1);
 
 				if (!AllowRunning)
 				{

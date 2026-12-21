@@ -247,14 +247,16 @@ Where XG differs from Sonarr, and why:
 
 ### Minimum Free Space
 
-Sonarr's setting, with its label, help text, unit and limits: in MB, 100 by default and never less (a lower value is a 400, and an `xg.config` edited by hand below 100 counts as 100). In effect at the next check. XG looks every 5 seconds at the free space (what XG may still write, .NET's `DriveInfo.AvailableFreeSpace`) of the **Temporary Folder**, where the parts of the downloads are written, by default on `/config` with the database, and of the **Download Folder** when it is on another disk: another device of the deepest mount point above it in `/proc/self/mountinfo` on Linux, so `/config` and `/downloads` bind-mounted from one disk count as one; another drive elsewhere.
+Sonarr's setting, with its label, help text, unit and limits: in MB, 100 by default and never less (a lower value is a 400, and an `xg.config` edited by hand below 100 counts as 100). In effect at the next check. XG looks every 5 seconds at the free space (what XG may still write, .NET's `DriveInfo.AvailableFreeSpace`) of the **Temporary Folder**, where the parts of the downloads are written, by default on `/config` with the database, and of the **Download Folder** when it is on another disk: another device of the deepest mount point above it in `/proc/self/mountinfo` on Linux, so `/config` and `/downloads` bind-mounted from one disk count as one; another drive elsewhere. A symbolic link on the way (`dl` pointing to another disk) is followed first.
 
-**Every offer must fit**, as Sonarr refuses a release that would leave less than the minimum: what the offer still has to send, plus what the running downloads still need, plus the minimum, must be at most the free space of each folder checked. One that does not fit is refused with `XDCC CANCEL` and one WARN naming the sizes, and its packet is **held**:
+**Every offer must fit**, as Sonarr refuses a release that would leave less than the minimum: what the offer still has to send, plus what the running downloads still need, plus the minimum, must be at most the free space of the Temporary Folder. On the Download Folder's own disk the whole files count: the offer's, the running downloads', and the finished files waiting to be moved there. An offer taken counts as running from then on, also before its transfer is connected, so two offers arriving together do not take the same space. One that does not fit is refused with `XDCC CANCEL` and one WARN naming the sizes, and its packet is **held**:
 
 - The packet stays enabled and nothing is blocklisted, but XG does not ask for it again while it is held; the bot's other packets, and other bots, go on.
-- Every 5 seconds XG compares the free space with what the packet needs; once it fits, the packet is let go and its bot asked again at once.
+- Every 5 seconds XG compares the free space with what the packet needs; once it fits, the packet is let go and its bot asked again at once. One packet per check, the one held longest, so its offer is counted before the next is weighed. A packet disabled or removed, or whose bot left, is forgotten.
 - Its SABnzbd slot is `Paused` (the queue is not), and its 15-minute silent-bot limit stops as while paused, starting again when it is let go.
 - The held packets are kept in memory only: after a restart XG asks for them again, and an offer that still does not fit holds them again.
+
+An offer that needs more than a checked folder's **whole disk**, with the minimum kept free, could never fit: XG does not hold it but cancels it and disables the packet, as for a broken offer, with a *Packet does not fit on the disk* event, so its SABnzbd job fails (*The file does not fit on XG's disk: …*) and the *Arr moves on to another release.
 
 While one of the folders has less than the minimum free, the downloads are **paused**:
 
@@ -266,11 +268,11 @@ While one of the folders has less than the minimum free, the downloads are **pau
 - The SABnzbd queue answers `"paused": true` and the status `Paused`, SABnzbd's own pause, which Sonarr and Radarr show on every item; a waiting job's slot is `Paused`, a running one `Downloading`. The 15-minute limit for a silent bot stops: it starts again from the resume, as XG asked no bot meanwhile.
 - When the free space can not be read (a network share that tells no size, or an error), XG does not pause for that folder and logs it once.
 
-A finished file is moved from the Temporary Folder into the Download Folder (or its category's folder). On another disk the move copies, so when that disk lacks the file's size plus the minimum, the move **waits** instead of failing: the file stays in the Temporary Folder, its packets disabled and its SABnzbd job *Moving*, with one WARN; XG moves it at the first check with space.
+A finished file is moved from the Temporary Folder into the Download Folder (or its category's folder). On another disk the move copies, so when that disk lacks the file's size plus the minimum, the move **waits** instead of failing: the file stays in the Temporary Folder, its packets disabled and its SABnzbd job *Moving*, with one WARN; XG moves it at the first check with space. Its job stays *Moving* also over a restart, and completes when the file is moved.
 
 Where XG differs from Sonarr, and why:
 
-- Sonarr refuses one release at a time (a grab, then an import that would go below the minimum); XG refuses one offer at a time too, and holds its packet until there is space instead of the *Arr searching for another release. Sonarr never pauses; XG is the download client, so it also pauses all its downloads below the minimum and resumes them, which keeps the partial files of running downloads from filling the disk with the database.
+- Sonarr refuses one release at a time (a grab, then an import that would go below the minimum); XG refuses one offer at a time too, and holds its packet until there is space instead of the *Arr searching for another release. Only an offer bigger than the whole disk fails, so the *Arr does search another. Sonarr never pauses; XG is the download client, so it also pauses all its downloads below the minimum and resumes them, which keeps the partial files of running downloads from filling the disk with the database.
 - Sonarr has no health check and no events for it; XG warns while paused, and the events say when and why it paused and went on.
 - Sonarr checks the series' root folder; XG checks the Temporary Folder, and the Download Folder only when it is on another disk: on the same disk the move is a rename and needs no space, and its free space is the Temporary Folder's.
 - A move that lacks space waits and is done later; Sonarr's import would be rejected.

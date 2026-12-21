@@ -58,6 +58,9 @@ namespace XG.Business.Helper
 			/// <summary>the bytes XG may still write on the file system aFolder is on; null when it does not tell</summary>
 			long? AvailableBytes(string aFolder);
 
+			/// <summary>the size of the file system aFolder is on; null when it does not tell</summary>
+			long? TotalBytes(string aFolder);
+
 			/// <summary>names the file system aFolder is on: two folders on one get the same; null when unknown</summary>
 			string DiskOf(string aFolder);
 		}
@@ -70,8 +73,24 @@ namespace XG.Business.Helper
 		/// <summary>raised when there is space for a held packet: it may be asked for again</summary>
 		public static event EventHandler<EventArgs<Packet>> OnReleased = delegate {};
 
-		// the packets whose offer did not fit, with the bytes it needs; in memory only
-		static readonly Dictionary<Packet, long> Held = new Dictionary<Packet, long>();
+		// what an offer needs: the bytes still to come into the Temporary Folder, the whole file in the Download Folder
+		sealed class Need
+		{
+			public long Bytes;
+			public long Size;
+			public DateTime Since;
+		}
+
+		// the packets whose offer did not fit; in memory only
+		static readonly Dictionary<Packet, Need> Held = new Dictionary<Packet, Need>();
+
+		// the offers taken whose transfer is not connected yet: two offers at once must not both take
+		// the same free space. Cleared when the download ends, or after ReservationLifetime
+		static readonly Dictionary<Packet, Need> Reserved = new Dictionary<Packet, Need>();
+		static readonly TimeSpan ReservationLifetime = TimeSpan.FromMinutes(5);
+
+		/// <summary>why a packet was disabled for an offer bigger than the disk, by packet: the SABnzbd job's fail message</summary>
+		public static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, string> TooBig = new System.Collections.Concurrent.ConcurrentDictionary<Guid, string>();
 
 		static readonly object Lock = new object();
 		// the folders whose free space could not be read, logged once until it can again
@@ -169,15 +188,17 @@ namespace XG.Business.Helper
 		}
 
 		/// <summary>
-		/// Holds a packet whose offer of aBytes did not fit, until a check finds space for it.
+		/// Holds a packet whose offer did not fit (aBytes still to come, of a file of aSize), until a check
+		/// finds space for it.
 		/// </summary>
 		/// <returns>whether it was not held yet</returns>
-		public static bool Hold(Packet aPacket, long aBytes)
+		public static bool Hold(Packet aPacket, long aBytes, long aSize)
 		{
 			lock (Held)
 			{
-				bool added = !Held.ContainsKey(aPacket);
-				Held[aPacket] = aBytes;
+				Need held;
+				bool added = !Held.TryGetValue(aPacket, out held);
+				Held[aPacket] = new Need { Bytes = aBytes, Size = aSize, Since = added ? DateTime.Now : held.Since };
 				return added;
 			}
 		}
@@ -191,19 +212,75 @@ namespace XG.Business.Helper
 			}
 		}
 
-		// the held packets that fit now are let go; a disabled or removed one is forgotten
-		static void ReleaseHeld()
+		/// <summary>
+		/// An offer taken: what it needs counts as running until its download ends (Unreserve).
+		/// </summary>
+		public static void Reserve(Packet aPacket, long aBytes, long aSize)
 		{
-			KeyValuePair<Packet, long>[] held;
+			lock (Reserved)
+			{
+				Reserved[aPacket] = new Need { Bytes = aBytes, Size = aSize, Since = DateTime.Now };
+			}
+		}
+
+		public static void Unreserve(Packet aPacket)
+		{
+			lock (Reserved)
+			{
+				Reserved.Remove(aPacket);
+			}
+		}
+
+		/// <summary>
+		/// Forgets the held packets and the reservations: the IRC plugin stops, no offer is pending.
+		/// </summary>
+		public static void Forget()
+		{
 			lock (Held)
 			{
-				held = Held.ToArray();
+				Held.Clear();
+			}
+			lock (Reserved)
+			{
+				Reserved.Clear();
+			}
+		}
+
+		// a packet removed from its bot, or a bot from its channel, keeps its Parent
+		static bool IsGone(Packet aPacket)
+		{
+			var bot = aPacket.Parent;
+			var channel = bot != null ? bot.Parent : null;
+			// looked up, not copied: a bot may have tens of thousands of packets
+			return !aPacket.Enabled || bot == null || bot.Packet(aPacket.Id) != aPacket || channel == null || channel.Bot(bot.Name) != bot;
+		}
+
+		static void ForgetReservations()
+		{
+			DateTime old = DateTime.Now - ReservationLifetime;
+			lock (Reserved)
+			{
+				foreach (var packet in Reserved.Where(r => r.Value.Since < old || IsGone(r.Key)).Select(r => r.Key).ToList())
+				{
+					Reserved.Remove(packet);
+				}
+			}
+		}
+
+		// gone packets are forgotten; of those that fit now, the one held longest is let go: one per
+		// check, so its offer is reserved before the next one is weighed
+		static void ReleaseHeld()
+		{
+			KeyValuePair<Packet, Need>[] held;
+			lock (Held)
+			{
+				held = Held.OrderBy(h => h.Value.Since).ToArray();
 			}
 			foreach (var entry in held)
 			{
 				var packet = entry.Key;
-				bool gone = !packet.Enabled || packet.Parent == null;
-				if (!gone && OfferDoesNotFit(entry.Value) != null)
+				bool gone = IsGone(packet);
+				if (!gone && OfferDoesNotFit(entry.Value.Bytes, entry.Value.Size) != null)
 				{
 					continue;
 				}
@@ -215,6 +292,7 @@ namespace XG.Business.Helper
 				{
 					Log.Info("ReleaseHeld() there is space for " + packet + " now, asking for it again");
 					OnReleased(null, new EventArgs<Packet>(packet));
+					return;
 				}
 			}
 		}
@@ -283,6 +361,7 @@ namespace XG.Business.Helper
 				{
 					OnResumed(null, EventArgs.Empty);
 				}
+				ForgetReservations();
 				ReleaseHeld();
 			}
 			finally
@@ -291,22 +370,94 @@ namespace XG.Business.Helper
 			}
 		}
 
-		/// <summary>
-		/// Why an offer of aBytes (still to download) does not fit, null when it does: it, what
-		/// the running downloads still need and the minimum, on each checked folder whose space is known.
-		/// </summary>
-		public static string OfferDoesNotFit(long aBytes)
+		// a + b, at most long.MaxValue
+		static long Add(long aOne, long aOther)
 		{
+			return aOne > long.MaxValue - aOther ? long.MaxValue : aOne + aOther;
+		}
+
+		/// <summary>
+		/// What the downloads still need on aFolder besides an offer: in the Temporary Folder the bytes the
+		/// running ones still get; on the Download Folder's own disk their whole files, and the finished
+		/// files waiting to be moved there.
+		/// </summary>
+		static long Running(bool aDownloadDisk)
+		{
+			long running = 0;
 			var files = FileActions.Files;
-			long running = files != null ? files.All.Where(f => f.Connected).Sum(f => Math.Max(0, f.MissingSize)) : 0;
-			long minimum = Minimum * MB;
-			foreach (string folder in CheckedFolders())
+			if (files != null)
 			{
-				long? free = Available(folder);
-				if (free.HasValue && aBytes + running + minimum > free.Value)
+				foreach (var file in files.All.Where(f => f.Connected))
 				{
-					return "it needs " + Megabytes(aBytes) + " MB, the running downloads " + Megabytes(running) + " MB more and " +
+					running = Add(running, Math.Max(0, aDownloadDisk ? file.Size : file.MissingSize));
+				}
+			}
+			lock (Reserved)
+			{
+				// once connected, its file counts
+				foreach (var need in Reserved.Where(r => !r.Key.Connected).Select(r => r.Value))
+				{
+					running = Add(running, Math.Max(0, aDownloadDisk ? need.Size : need.Bytes));
+				}
+			}
+			return aDownloadDisk ? Add(running, FileActions.WaitingMoveBytes()) : running;
+		}
+
+		/// <summary>
+		/// Why an offer does not fit, null when it does: what it still has to send (aBytes), plus what the
+		/// running downloads still need, plus the minimum, on each checked folder whose space is known; on
+		/// the Download Folder's own disk its whole file (aSize) and theirs. Called on the IRC thread: one
+		/// statvfs per folder, the same the 5 seconds' check does.
+		/// </summary>
+		public static string OfferDoesNotFit(long aBytes, long aSize)
+		{
+			long minimum = Minimum * MB;
+			var folders = CheckedFolders();
+			for (int i = 0; i < folders.Count; i++)
+			{
+				string folder = folders[i];
+				bool downloadDisk = i > 0;
+				long? free = Available(folder);
+				if (!free.HasValue)
+				{
+					continue;
+				}
+				long needed = Math.Max(0, downloadDisk ? aSize : aBytes);
+				long running = Running(downloadDisk);
+				// subtracted, never added: a bot can name any size
+				long room = free.Value - minimum;
+				if (running > room || needed > room - running)
+				{
+					return "it needs " + Megabytes(needed) + " MB, the " + (downloadDisk ? "downloads going there " : "running downloads ") + Megabytes(running) + " MB more and " +
 						Minimum + " MB stay free (Minimum Free Space), but " + folder + " has " + Megabytes(free.Value) + " MB free";
+				}
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// Why an offer can never fit, null when it may: what it needs and the minimum are more than a
+		/// checked folder's whole disk. Holding it would wait forever.
+		/// </summary>
+		public static string OfferNeverFits(long aBytes, long aSize)
+		{
+			var folders = CheckedFolders();
+			for (int i = 0; i < folders.Count; i++)
+			{
+				long? total;
+				try
+				{
+					total = Disks.TotalBytes(folders[i]);
+				}
+				catch (Exception)
+				{
+					total = null;
+				}
+				long needed = Math.Max(0, i > 0 ? aSize : aBytes);
+				if (total.HasValue && needed > total.Value - Minimum * MB)
+				{
+					return "the file needs " + Megabytes(needed) + " MB, more than the whole disk of " + folders[i] + " (" + Megabytes(total.Value) + " MB) with " +
+						Minimum + " MB kept free (Minimum Free Space)";
 				}
 			}
 			return null;
@@ -323,7 +474,7 @@ namespace XG.Business.Helper
 				return null;
 			}
 			long? free = Available(aReadyFolder);
-			if (!free.HasValue || aSize + Minimum * MB <= free.Value)
+			if (!free.HasValue || Math.Max(0, aSize) <= free.Value - Minimum * MB)
 			{
 				return null;
 			}
@@ -352,20 +503,63 @@ namespace XG.Business.Helper
 				return drive.TotalSize > 0 ? drive.AvailableFreeSpace : (long?)null;
 			}
 
+			public long? TotalBytes(string aFolder)
+			{
+				long total = new DriveInfo(Path.GetFullPath(aFolder)).TotalSize;
+				return total > 0 ? total : (long?)null;
+			}
+
 			public string DiskOf(string aFolder)
 			{
-				string path = Path.GetFullPath(aFolder);
+				// a symbolic link on the way (dl/ to another disk) leads to the disk it points to
+				string path = RealPath(aFolder);
 				if (System.IO.File.Exists(MountInfo))
 				{
-					var mounts = from line in System.IO.File.ReadAllLines(MountInfo)
-					             let fields = line.Split(' ')
-					             where fields.Length > 4
-					             select new { Device = fields[2], Point = Unescape(fields[4]) };
-					var mount = mounts.Where(m => IsBelow(path, m.Point)).OrderByDescending(m => m.Point.Length).FirstOrDefault();
-					return mount != null ? "dev:" + mount.Device : null;
+					return DiskIn(System.IO.File.ReadAllLines(MountInfo), path);
 				}
 				var root = DriveInfo.GetDrives().Select(d => d.RootDirectory.FullName).Where(r => IsBelow(path, r)).OrderByDescending(r => r.Length).FirstOrDefault();
 				return root != null ? root.ToUpperInvariant() : null;
+			}
+
+			/// <summary>
+			/// The device of the deepest mount point above aPath in the lines of /proc/self/mountinfo, as
+			/// "dev:major:minor"; of two mounts on one point the later, which covers the earlier. Null when none.
+			/// </summary>
+			public static string DiskIn(IEnumerable<string> aMountInfo, string aPath)
+			{
+				var mount = aMountInfo
+					.Select((line, index) => new { Fields = line.Split(' '), Index = index })
+					.Where(m => m.Fields.Length > 4)
+					.Select(m => new { Device = m.Fields[2], Point = Unescape(m.Fields[4]), m.Index })
+					.Where(m => IsBelow(aPath, m.Point))
+					.OrderByDescending(m => m.Point.TrimEnd('/').Length).ThenByDescending(m => m.Index)
+					.FirstOrDefault();
+				return mount != null ? "dev:" + mount.Device : null;
+			}
+
+			// the path as the system walks it, each symbolic link followed; what does not exist is kept as text
+			static string RealPath(string aFolder)
+			{
+				string full = Path.GetFullPath(aFolder);
+				string root = Path.GetPathRoot(full) ?? "";
+				string path = root;
+				foreach (string part in full.Substring(root.Length).Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries))
+				{
+					path = Path.Combine(path, part);
+					try
+					{
+						var target = new DirectoryInfo(path).ResolveLinkTarget(true);
+						if (target != null)
+						{
+							path = Path.GetFullPath(target.FullName);
+						}
+					}
+					catch (IOException)
+					{
+						// a loop of links, a name the system refuses: as written
+					}
+				}
+				return path;
 			}
 
 			static bool IsBelow(string aPath, string aRoot)

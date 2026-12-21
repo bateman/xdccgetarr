@@ -97,7 +97,9 @@ namespace XG.Test.Plugin.Irc
 		[Test]
 		public void AHeldPacketIsNotRequestedUntilThereIsSpaceTest()
 		{
+			var channel = new XG.Model.Domain.Channel { Name = "#test" };
 			var bot = new XG.Model.Domain.Bot { Name = "Bot" };
+			channel.AddBot(bot);
 			var big = new XG.Model.Domain.Packet { Id = 1, Name = "Big.mkv", Size = 100 };
 			var small = new XG.Model.Domain.Packet { Id = 2, Name = "Small.mkv", Size = 100 };
 			bot.AddPacket(big);
@@ -113,7 +115,7 @@ namespace XG.Test.Plugin.Irc
 			{
 				Assert.AreSame(big, nextPacket());
 				disks.Free[disks.Temp] = 50 * XG.Test.Business.Helper.FakeDisks.MB + 100;
-				XG.Business.Helper.FreeSpace.Hold(big, 1000 * XG.Test.Business.Helper.FakeDisks.MB);
+				XG.Business.Helper.FreeSpace.Hold(big, 1000 * XG.Test.Business.Helper.FakeDisks.MB, 1000 * XG.Test.Business.Helper.FakeDisks.MB);
 				// the bot's other packets go on
 				Assert.AreSame(small, nextPacket());
 				small.Enabled = false;

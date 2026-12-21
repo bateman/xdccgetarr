@@ -74,6 +74,14 @@ namespace XG.Plugin.Webserver
 		}
 		volatile NetworkPolicy _security;
 
+		/// <summary>the security settings the environment sets, read at the start: GET /config shows them, PUT /config keeps them</summary>
+		public SecurityEnvironment SecurityEnvironment
+		{
+			get { return _securityEnvironment; }
+			set { _securityEnvironment = value ?? SecurityEnvironment.None; }
+		}
+		volatile SecurityEnvironment _securityEnvironment = SecurityEnvironment.None;
+
 		/// <summary>where the web server listens, as it started: a change of the settings waits for the next start</summary>
 		public HostOptions Host { get; set; }
 
@@ -81,5 +89,8 @@ namespace XG.Plugin.Webserver
 
 		/// <summary>the samples of the Stats page from, to; null without the store</summary>
 		public Func<DateTime, DateTime, IList<global::XG.DB.Snapshot>> StatsSamples { get; set; }
+
+		/// <summary>the time of the oldest sample, null without any; null without the store</summary>
+		public Func<DateTime?> FirstStatsSample { get; set; }
 	}
 }

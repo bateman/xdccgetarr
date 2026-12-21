@@ -17,7 +17,9 @@
 //  along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
 
+using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using XG.Config.Properties;
 using XG.Plugin.Webserver.Security;
@@ -31,14 +33,22 @@ namespace XG.Plugin.Webserver.V1
 	/// </summary>
 	public class ConfigHandler : V1Handler
 	{
-		public ConfigHandler(WebState aState) : base(aState) {}
+		readonly Func<TimeSpan, Task> _delay;
+
+		public ConfigHandler(WebState aState, Func<TimeSpan, Task> aDelay = null) : base(aState)
+		{
+			_delay = aDelay ?? (d => Task.CompletedTask);
+		}
+
+		public const string FileHandlerPasswordNeeded = "The web password is needed to change the file handlers";
+		public const string FileHandlerPasswordWrong = "The password is wrong";
 
 		ConfigResource Resource(HttpRequestData aRequest)
 		{
 			var policy = State.Security;
 			// who asks, as the policy in effect sees it: the host's decision, or the same one made here
 			var caller = aRequest.Caller ?? (aRequest.RemoteIp != null ? policy.Resolve(aRequest.RemoteIp, aRequest.ForwardedFor) : null);
-			return ConfigResource.From(State.Settings, policy, caller);
+			return ConfigResource.From(State.Settings, policy, caller, State.SecurityEnvironment);
 		}
 
 		public HttpResponseData GetConfig(HttpRequestData aRequest)
@@ -55,16 +65,21 @@ namespace XG.Plugin.Webserver.V1
 				return Invalid(errors);
 			}
 			var update = ConfigUpdate.Parse(body, errors);
+			var current = State.Security;
+			var environment = State.SecurityEnvironment;
+			if (errors.Count == 0)
+			{
+				update.CheckEnvironment(current, environment, errors);
+			}
 			if (errors.Count > 0)
 			{
 				return Invalid(errors);
 			}
-			var current = State.Security;
 			var next = update.SecurityOf(current);
 			if (next != null)
 			{
 				// what could lock the caller out, or opens XG wider, waits for confirm: true
-				var warnings = SecurityChange.Warnings(current, next, aRequest.RemoteIp, aRequest.ForwardedFor);
+				var warnings = SecurityChange.Warnings(current, next, aRequest.RemoteIp, aRequest.ForwardedFor, aRequest.Header("Host"));
 				if (warnings.Count > 0 && !update.Confirm)
 				{
 					return Ok(new JObject
@@ -80,7 +95,7 @@ namespace XG.Plugin.Webserver.V1
 			update.ApplyTo(settings);
 			if (next != null)
 			{
-				SecuritySettings.ApplyTo(next, settings);
+				SecuritySettings.ApplyTo(next, settings, environment);
 			}
 			settings.SaveOrUndo();
 			if (next != null)
@@ -88,9 +103,8 @@ namespace XG.Plugin.Webserver.V1
 				// in effect from the next request on
 				State.Security = next;
 				Log.Warn("UpdateConfig() " + aRequest.RemoteAddress + " changed the security settings: authentication " + next.Method +
-					", required " + next.Required + ", trusted networks " + IpNetwork.Join(next.TrustedNetworks) +
-					", trusted host names " + (next.TrustedHostNames.Count > 0 ? string.Join(",", next.TrustedHostNames) : "none") +
-					", allowed networks " + (next.AllowedNetworks.Count > 0 ? IpNetwork.Join(next.AllowedNetworks) : "all"));
+					", required " + next.Required + ", trusted networks " + (next.TrustedNetworks.Count > 0 ? IpNetwork.Join(next.TrustedNetworks) : "none") +
+					", allowed hosts " + (Security.AllowedHosts.AllowsAny(next.AllowedHosts) ? "any" : string.Join(",", next.AllowedHosts)));
 			}
 			else
 			{
@@ -99,15 +113,31 @@ namespace XG.Plugin.Webserver.V1
 			return Ok(Resource(aRequest));
 		}
 
-		// commands XG runs: behind the login and the CSRF header, as every other change
-		public HttpResponseData UpdateFileHandlers(HttpRequestData aRequest)
+		/// <summary>
+		/// A file handler runs a command line after every download: changing them asks the web password
+		/// again, also of a logged in browser and of a client the login is skipped for (a local address,
+		/// External). The one place XG asks more than Sonarr, which has no such commands.
+		/// </summary>
+		public async Task<HttpResponseData> UpdateFileHandlers(HttpRequestData aRequest)
 		{
 			var errors = new List<string>();
 			var body = ReadBody(aRequest, errors);
 			var handlers = errors.Count == 0 ? FileHandlerUpdate.Parse(body, errors) : null;
+			string password = body != null ? new BodyReader(body, errors).String("password", PasswordChange.MaxLength) : null;
 			if (errors.Count > 0)
 			{
 				return Invalid(errors);
+			}
+			if (string.IsNullOrEmpty(password) || !Auth.FixedTimeEquals(Auth.HashPassword(State.Salt, password), State.PasswortHash))
+			{
+				Log.Warn("UpdateFileHandlers() " + (string.IsNullOrEmpty(password) ? "no" : "a wrong") + " password from " + aRequest.RemoteAddress + ": the file handlers stay");
+				// slow, as a wrong login; passwordRequired: the browser stays logged in
+				await _delay(Auth.FailedLoginDelay);
+				return Ok(new JObject
+				{
+					{ "message", string.IsNullOrEmpty(password) ? FileHandlerPasswordNeeded : FileHandlerPasswordWrong },
+					{ "passwordRequired", true }
+				}, HttpStatus.Unauthorized);
 			}
 			var settings = State.Settings;
 			settings.SetFileHandlers(handlers);

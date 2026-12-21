@@ -118,7 +118,7 @@ namespace XG.Plugin.Webserver.V1
 			var packets = new PacketHandler(aState);
 			var searches = new SearchHandler(aState);
 			var apiKeys = new ApiKeyHandler(aState);
-			var config = new ConfigHandler(aState);
+			var config = new ConfigHandler(aState, aDelay => Delay(aDelay));
 
 			AddAsync("POST", "/login", auth.Login);
 			Add("POST", "/logout", auth.Logout);
@@ -166,8 +166,8 @@ namespace XG.Plugin.Webserver.V1
 
 			Add("GET", "/config", config.GetConfig);
 			Add("PUT", "/config", config.UpdateConfig);
-			// commands XG runs: behind the login and the CSRF header, as every other change
-			Add("PUT", "/config/filehandlers", config.UpdateFileHandlers);
+			// commands XG runs: behind the login and the CSRF header, and the web password every time
+			AddAsync("PUT", "/config/filehandlers", config.UpdateFileHandlers);
 			AddAsync("PUT", "/password", auth.ChangePassword);
 
 			Add("GET", "/release", packets.SearchReleases);

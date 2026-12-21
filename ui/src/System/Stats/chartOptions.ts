@@ -2,8 +2,8 @@
 // ticks, a value axis from 0, the theme's colours, no animation, and the XG off bands.
 import { Plugin, Scale } from 'chart.js';
 import { useMemo, useRef } from 'react';
-import gapsPlugin, { Gaps } from './gapsPlugin';
-import { Bounds, formatTick, timeTicks } from './statsData';
+import gapsPlugin, { Gaps, Range } from './gapsPlugin';
+import { Bounds, formatMoment, formatTick, timeTicks } from './statsData';
 import { ChartColors } from './useChartColors';
 
 export function timeScale(bounds: Bounds, colors: ChartColors) {
@@ -49,10 +49,15 @@ export const baseOptions = {
   animation: false as const,
 };
 
+export function gapLabel(bounds: Bounds, [start, end]: Range) {
+  return `XG off: ${formatMoment(bounds, start)} – ${formatMoment(bounds, end)}`;
+}
+
 // The plugin of one chart, drawing the gaps of its latest render
-export function useGapsPlugin(ranges: [number, number][], color: string): Plugin[] {
-  const gaps = useRef<Gaps>({ ranges, color });
-  gaps.current = { ranges, color };
+export function useGapsPlugin(ranges: Range[], color: string, bounds: Bounds): Plugin[] {
+  const label = (range: Range) => gapLabel(bounds, range);
+  const gaps = useRef<Gaps>({ ranges, color, label });
+  gaps.current = { ranges, color, label };
 
   return useMemo(() => [gapsPlugin(gaps)], []);
 }

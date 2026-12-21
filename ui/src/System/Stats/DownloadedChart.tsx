@@ -18,7 +18,7 @@ interface DownloadedChartProps {
 }
 
 function DownloadedChart({ bounds, samples, intervalSeconds, gaps, colors, offKey }: DownloadedChartProps) {
-  const plugins = useGapsPlugin(gaps, colors.off);
+  const plugins = useGapsPlugin(gaps, colors.off, bounds);
   const isDay = bounds.range === 'day';
 
   if (isDay) {

@@ -478,8 +478,9 @@ export function useSaveFileHandlers() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (fileHandlers: FileHandler[]) =>
-      api<XgConfig>('PUT', '/config/filehandlers', { fileHandlers }),
+    // the web password again: a file handler runs a command line after every download
+    mutationFn: ({ fileHandlers, password }: { fileHandlers: FileHandler[]; password: string }) =>
+      api<XgConfig>('PUT', '/config/filehandlers', { fileHandlers, password }),
     onSuccess: (config) => queryClient.setQueryData(['config'], config),
   });
 }

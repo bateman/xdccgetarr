@@ -51,6 +51,11 @@ namespace XG.Plugin.Webserver
 		/// </summary>
 		public Func<DateTime, DateTime, IList<global::XG.DB.Snapshot>> StatsSamples { get; set; }
 
+		/// <summary>
+		/// The time of the oldest sample (App.FirstStatsSample).
+		/// </summary>
+		public Func<DateTime?> FirstStatsSample { get; set; }
+
 		#endregion
 
 		#region AWorker
@@ -80,8 +85,26 @@ namespace XG.Plugin.Webserver
 			WebState.Current.Notifications = Notifications;
 			WebState.Current.StartTime = DateTime.UtcNow;
 			WebState.Current.StatsSamples = StatsSamples;
+			WebState.Current.FirstStatsSample = FirstStatsSample;
 
-			WebState.Current.Security = Security.SecuritySettings.PolicyFrom(Settings.Default);
+			// XG__AUTH__* and XG__SERVER__* of the environment over xg.config, as Sonarr's SONARR__AUTH__*
+			WebState.Current.SecurityEnvironment = Security.SecurityEnvironment.Read();
+
+			// the security settings of XG 4.0 and before become Sonarr's, once
+			try
+			{
+				if (Security.SecuritySettings.Migrate(Settings.Default, WebState.Current.SecurityEnvironment.AllowedHosts))
+				{
+					Settings.Default.SaveOrUndo();
+				}
+			}
+			catch (Exception ex)
+			{
+				// undone: DisabledForTrustedNetworks is unknown now and stands for Enabled, which fails closed
+				Log.Error("StartRun() can not save the security settings of Sonarr's model; they are migrated again at the next start", ex);
+			}
+
+			WebState.Current.Security = Security.SecuritySettings.PolicyFrom(Settings.Default, WebState.Current.SecurityEnvironment);
 			_server = new Kestrel.KestrelHost(HostOptions.From(Settings.Default), WebState.Current);
 			_server.Start();
 

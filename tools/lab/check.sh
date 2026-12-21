@@ -395,7 +395,7 @@ cookie=$(login "$U")
 [[ -n $cookie ]] || fail "no v1 login cookie for the security settings"
 answer=$(curl -sS -b "xg.password=$cookie" -H "X-Requested-With: lab" "$V/config")
 [[ $answer == *'"authenticationMethod":"forms"'* && $answer == *'"authenticationRequired":"enabled"'* && $answer == *'"trustedNetworks":[]'* \
-	&& $answer == *'"allowedHosts":[]'* && $answer != *allowedNetworks* && $answer != *trustedHostNames* \
+	&& $answer == *'"allowedHosts":[]'* && $answer == *'"certificateValidation":"enabled"'* && $answer != *allowedNetworks* && $answer != *trustedHostNames* \
 	&& $answer == *'"clientAddress":"127.0.0.1"'* && $answer == *'"urlBase":""'* && $answer == *'"bindAddress":"*"'* ]] || fail "v1 security settings: $answer"
 echo "ok   v1 config has the security and host settings, at Sonarr's defaults, and the caller as XG sees it"
 

@@ -21,7 +21,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
-using System.Net.Sockets;
+using XG.Business.Helper;
 
 namespace XG.Plugin.Webserver.Security
 {
@@ -179,26 +179,11 @@ namespace XG.Plugin.Webserver.Security
 
 		/// <summary>
 		/// Servarr's IsLocalAddress: loopback, 10/8, 172.16/12, 192.168/16, 169.254/16; for IPv6
-		/// loopback, link-local, unique-local and site-local.
+		/// loopback, link-local, unique-local and site-local (IpAddresses, which Certificate Validation shares).
 		/// </summary>
 		public static bool IsLocalAddress(IPAddress aAddress)
 		{
-			var address = IpNetwork.Normalize(aAddress);
-			if (address == null)
-			{
-				return false;
-			}
-			if (IPAddress.IsLoopback(address))
-			{
-				return true;
-			}
-			if (address.AddressFamily == AddressFamily.InterNetwork)
-			{
-				byte[] b = address.GetAddressBytes();
-				return (b[0] == 169 && b[1] == 254) || b[0] == 10 || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 192 && b[1] == 168);
-			}
-			return address.AddressFamily == AddressFamily.InterNetworkV6 &&
-				(address.IsIPv6LinkLocal || address.IsIPv6UniqueLocal || address.IsIPv6SiteLocal);
+			return IpAddresses.IsLocalAddress(IpNetwork.Normalize(aAddress));
 		}
 
 		public static bool IsCgnatAddress(IPAddress aAddress)

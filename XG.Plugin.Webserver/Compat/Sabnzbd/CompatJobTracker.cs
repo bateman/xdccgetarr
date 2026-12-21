@@ -143,7 +143,14 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 				category = job.Category;
 			}
 			string folder = CategoryFolderName(category);
-			return folder != null ? Path.Combine(_readyPath(), folder) : null;
+			if (folder == null)
+			{
+				return null;
+			}
+			string full = Path.Combine(_readyPath(), folder);
+			// a category named ui below a download folder that is XG's install folder: never where the
+			// UI's files are served without the login (a page or a script of XG's own address)
+			return V1.ConfigUpdate.InsideTheUi(full, Environment.CurrentDirectory) ? null : full;
 		}
 
 		readonly object _lock = new object();

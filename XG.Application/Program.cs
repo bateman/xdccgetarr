@@ -144,6 +144,9 @@ namespace XG.Application
 			// after the log files are open: what the restore did belongs in System › Log Files too
 			LogRestore(restored);
 
+			// every TLS connection checks its certificate as this says, with or without the web server
+			CertificateValidation.Load(Settings.Default.CertificateValidation);
+
 			// Don't allow running as root on Linux or Mac
 			if ((OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()) && geteuid() == 0)
 			{

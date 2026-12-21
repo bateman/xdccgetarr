@@ -18,6 +18,21 @@ export class ApiError extends Error {
 
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
+// XG's answer to a request that failed: its JSON { message, ... }, or the status text
+async function errorOf(response: Response): Promise<ApiError> {
+  let message = response.statusText;
+  let body: Record<string, unknown> | undefined;
+
+  try {
+    body = (await response.json()) as Record<string, unknown>;
+    message = typeof body.message === 'string' ? body.message : message;
+  } catch {
+    // not JSON: keep the status text
+  }
+
+  return new ApiError(response.status, message, body);
+}
+
 export async function api<T>(
   method: Method,
   path: string,
@@ -41,17 +56,7 @@ export async function api<T>(
   });
 
   if (!response.ok) {
-    let message = response.statusText;
-    let body: Record<string, unknown> | undefined;
-
-    try {
-      body = (await response.json()) as Record<string, unknown>;
-      message = typeof body.message === 'string' ? body.message : message;
-    } catch {
-      // not JSON: keep the status text
-    }
-
-    throw new ApiError(response.status, message, body);
+    throw await errorOf(response);
   }
 
   if (response.status === 204) {
@@ -61,15 +66,22 @@ export async function api<T>(
   return (await response.json()) as T;
 }
 
-// A file of the API as it is (a log file, a backup's zip): the same header and cookie as api()
-export async function apiBlob(path: string): Promise<Blob> {
+// A file of the API as it is (a log file, a backup's zip): the same header and cookie as api();
+// a backup's zip with the web password in a header, percent-encoded, as apiUpload sends it
+export async function apiBlob(path: string, password?: string): Promise<Blob> {
+  const headers: Record<string, string> = { 'X-Requested-With': 'XDCCGetarr' };
+
+  if (password !== undefined) {
+    headers['X-XG-Password'] = encodeURIComponent(password);
+  }
+
   const response = await fetch(API_ROOT + path, {
-    headers: { 'X-Requested-With': 'XDCCGetarr' },
+    headers,
     credentials: 'same-origin',
   });
 
   if (!response.ok) {
-    throw new ApiError(response.status, response.statusText);
+    throw await errorOf(response);
   }
 
   return response.blob();
@@ -91,17 +103,7 @@ export async function apiUpload<T>(path: string, file: Blob, password: string): 
   });
 
   if (!response.ok) {
-    let message = response.statusText;
-    let body: Record<string, unknown> | undefined;
-
-    try {
-      body = (await response.json()) as Record<string, unknown>;
-      message = typeof body.message === 'string' ? body.message : message;
-    } catch {
-      // not JSON: keep the status text
-    }
-
-    throw new ApiError(response.status, message, body);
+    throw await errorOf(response);
   }
 
   return (await response.json()) as T;

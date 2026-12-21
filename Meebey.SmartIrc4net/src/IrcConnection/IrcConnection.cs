@@ -437,6 +437,13 @@ namespace Meebey.SmartIrc4net
         }
 
         /// <summary>
+        /// Decides on the certificate of the server while ValidateServerCertificate is true, with
+        /// the name it was connected to and the address of the socket; null: the certificate
+        /// must be valid. XDCCGetarr: its Certificate Validation setting.
+        /// </summary>
+        public Func<string, IPAddress, X509Certificate, X509Chain, SslPolicyErrors, bool> CertificateValidator { get; set; }
+
+        /// <summary>
         /// Specifies the client certificate used for the SSL connection
         /// Default: null
         /// </summary>
@@ -602,7 +609,17 @@ namespace Meebey.SmartIrc4net
                 if (_UseSsl) {
                     _ConnectPhase = "TLS handshake with " + RemoteEndPoint;
                     RemoteCertificateValidationCallback certValidation;
-                    if (_ValidateServerCertificate) {
+                    Func<string, IPAddress, X509Certificate, X509Chain, SslPolicyErrors, bool> validator = CertificateValidator;
+                    if (_ValidateServerCertificate && validator != null) {
+                        IPEndPoint endPoint = _TcpClient.Client.RemoteEndPoint as IPEndPoint;
+                        IPAddress connected = endPoint == null ? null :
+                            endPoint.Address.IsIPv4MappedToIPv6 ? endPoint.Address.MapToIPv4() : endPoint.Address;
+                        string address = Address;
+                        certValidation = delegate(object sender, X509Certificate certificate,
+                                                  X509Chain chain, SslPolicyErrors sslPolicyErrors) {
+                            return validator(address, connected, certificate, chain, sslPolicyErrors);
+                        };
+                    } else if (_ValidateServerCertificate) {
                         certValidation = ServicePointManager.ServerCertificateValidationCallback;
                         if (certValidation == null) {
                             certValidation = delegate(object sender,
@@ -689,12 +706,9 @@ namespace Meebey.SmartIrc4net
                 if (OnConnected != null) {
                     OnConnected(this, EventArgs.Empty);
                 }
-            } catch (AuthenticationException ex) {
-#if LOG4NET
-                Logger.Connection.Error("Connect(): Exception", ex);
-#endif
-                throw new CouldNotConnectException("Could not connect to: " + Address + ":" + Port + " " + ex.Message, ex);
             } catch (Exception e) {
+                // XDCCGetarr: a refused certificate (AuthenticationException) is cleaned up as any
+                // failure, and is fatal: no retry against the same certificate
                 // not connecting while it waits to retry
                 _ConnectPhase = "";
                 if (_Reader != null) {
@@ -721,6 +735,9 @@ namespace Meebey.SmartIrc4net
                 if (e is CouldNotConnectException) {
                     // error was fatal, bail out
                     throw;
+                }
+                if (e is AuthenticationException) {
+                    throw new CouldNotConnectException("Could not connect to: " + Address + ":" + Port + " " + e.Message, e);
                 }
 
                 if (_AutoRetry &&

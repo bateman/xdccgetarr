@@ -30,6 +30,7 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Threading;
 using Meebey.SmartIrc4net;
+using XG.Business.Helper;
 using XG.Config.Properties;
 using XG.Extensions;
 using XG.Model.Domain;
@@ -752,6 +753,8 @@ namespace XG.Plugin.Irc
 
 				_client.UseSsl = useSsl;
 				_client.ValidateServerCertificate = useSsl;
+				// as Settings › General › Security › Certificate Validation says, at each connect
+				_client.CertificateValidator = CertificateValidation.Validate;
 
 				_log.Info("connecting " + Server + (useSsl ? " using TLS" : ""));
 				// a connect blocks with no word until the system's TCP timeout, for every address

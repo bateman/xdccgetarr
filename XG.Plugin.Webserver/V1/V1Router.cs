@@ -144,7 +144,7 @@ namespace XG.Plugin.Webserver.V1
 			// a restore replaces the file handlers too: the web password every time, as for them
 			AddAsync("POST", BackupHandler.UploadPath, backups.RestoreUpload);
 			AddAsync("POST", "/system/backup/restore/{id}", backups.RestoreBackup);
-			Add("GET", "/system/backup/{id}/file", backups.GetBackupFile);
+			AddAsync("GET", "/system/backup/{id}/file", backups.GetBackupFile);
 			Add("DELETE", "/system/backup/{id}", backups.DeleteBackup);
 			var logs = new LogFileHandler(aState);
 			Add("GET", "/log/file", logs.ListLogFiles);

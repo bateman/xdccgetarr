@@ -77,19 +77,24 @@ namespace XG.Plugin.Webserver.V1
 				return Invalid(errors);
 			}
 			var next = update.SecurityOf(current);
-			if (next != null)
+			var certificates = CertificateValidation.Mode;
+			bool certificatesChange = update.CertificateValidation.HasValue && update.CertificateValidation.Value != certificates;
+			// what could lock the caller out, or opens XG wider, waits for confirm: true
+			var warnings = next != null
+				? SecurityChange.Warnings(current, next, aRequest.RemoteIp, aRequest.ForwardedFor, aRequest.Header("Host"))
+				: new List<string>();
+			if (certificatesChange)
 			{
-				// what could lock the caller out, or opens XG wider, waits for confirm: true
-				var warnings = SecurityChange.Warnings(current, next, aRequest.RemoteIp, aRequest.ForwardedFor, aRequest.Header("Host"));
-				if (warnings.Count > 0 && !update.Confirm)
+				warnings.AddRange(SecurityChange.CertificateWarnings(certificates, update.CertificateValidation.Value));
+			}
+			if (warnings.Count > 0 && !update.Confirm)
+			{
+				return Ok(new JObject
 				{
-					return Ok(new JObject
-					{
-						{ "message", "Confirm these changes with confirm: true: " + string.Join(" ", warnings) },
-						{ "confirmationRequired", true },
-						{ "changes", new JArray(warnings) }
-					}, HttpStatus.BadRequest);
-				}
+					{ "message", "Confirm these changes with confirm: true: " + string.Join(" ", warnings) },
+					{ "confirmationRequired", true },
+					{ "changes", new JArray(warnings) }
+				}, HttpStatus.BadRequest);
 			}
 
 			var settings = State.Settings;
@@ -104,6 +109,12 @@ namespace XG.Plugin.Webserver.V1
 				// at once, as Sonarr's
 				FileLogging.Apply(FileLogging.EnvironmentLevel ?? ConfigResource.SavedLogLevel(settings), settings.LogSizeLimit, settings.LogRotate);
 			}
+			if (certificatesChange)
+			{
+				// in effect from the next TLS handshake on
+				CertificateValidation.Mode = update.CertificateValidation.Value;
+				Log.Warn("UpdateConfig() " + aRequest.RemoteAddress + " changed Certificate Validation to " + CertificateValidation.Label(update.CertificateValidation.Value));
+			}
 			if (next != null)
 			{
 				// in effect from the next request on
@@ -112,7 +123,7 @@ namespace XG.Plugin.Webserver.V1
 					", required " + next.Required + ", trusted networks " + (next.TrustedNetworks.Count > 0 ? IpNetwork.Join(next.TrustedNetworks) : "none") +
 					", allowed hosts " + (Security.AllowedHosts.AllowsAny(next.AllowedHosts) ? "any" : string.Join(",", next.AllowedHosts)));
 			}
-			else
+			else if (!certificatesChange)
 			{
 				Log.Info("UpdateConfig() saved the settings");
 			}

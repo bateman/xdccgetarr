@@ -113,6 +113,9 @@
     <Setting Name="AllowedHosts" Provider="XgSettingsProvider" Type="System.String" Scope="User">
       <Value Profile="(Default)" />
     </Setting>
+    <Setting Name="CertificateValidation" Provider="XgSettingsProvider" Type="System.String" Scope="User">
+      <Value Profile="(Default)">Enabled</Value>
+    </Setting>
     <Setting Name="TrustCgnatIpAddresses" Provider="XgSettingsProvider" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">False</Value>
     </Setting>

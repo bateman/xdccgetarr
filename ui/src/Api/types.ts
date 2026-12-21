@@ -15,6 +15,17 @@ export interface SystemStatus {
   runtime?: string;
   // XG's folder: xg.config, the store, logs/
   appData?: string;
+  isNetCore: boolean;
+  runtimeVersion: string;
+  runtimeName: string;
+  isDocker: boolean;
+  isContainerized: boolean;
+  // 'sqLite', as Sonarr writes it
+  databaseType: string;
+  databaseVersion: string;
+  // the store's schema version
+  migrationVersion: number;
+  startupPath: string;
 }
 
 // A file of System → Log Files, newest first
@@ -200,6 +211,8 @@ export interface AuthState {
 // password prompt, or none because a proxy in front of XG does the login
 export type AuthenticationMethod = 'forms' | 'basic' | 'external';
 export type AuthenticationRequired = 'enabled' | 'disabledForLocalAddresses' | 'disabledForLocalhost';
+// how strict the certificates of xdcc.eu, IRC on TLS, the IP lookup and the webhooks are checked
+export type CertificateValidation = 'enabled' | 'disabledForLocalAddresses' | 'disabled';
 
 export interface XgConfig {
   autoRegisterNickserv: boolean;
@@ -232,6 +245,8 @@ export interface XgConfig {
   trustedNetworks: string[];
   // the hosts XG answers under, in effect at once; empty or *: any host
   allowedHosts: string[];
+  // for the next TLS connection
+  certificateValidation: CertificateValidation;
   // Logging, in effect at once: the level of the log files, and the MB a file grows to before it rolls
   logLevel: 'info' | 'debug' | 'trace';
   logSizeLimit: number;

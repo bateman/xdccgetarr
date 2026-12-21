@@ -71,6 +71,9 @@ namespace XG.Plugin.Webserver.V1
 		/// <summary>the hosts XG answers under; empty or *: any host. In effect at once, as the security settings</summary>
 		public IEnumerable<string> AllowedHosts { get; set; }
 
+		/// <summary>how strict the certificates of xdcc.eu, IRC on TLS, the IP lookup and the webhooks are checked; for the next connection</summary>
+		public CertificateValidationType CertificateValidation { get; set; }
+
 		// Logging: in effect at once
 		/// <summary>info, debug or trace: the level the log files are written at</summary>
 		public string LogLevel { get; set; }
@@ -111,6 +114,7 @@ namespace XG.Plugin.Webserver.V1
 			resource.AuthenticationRequired = aPolicy.Required;
 			resource.TrustedNetworks = aPolicy.TrustedNetworks.Select(n => n.ToString()).ToList();
 			resource.AllowedHosts = aPolicy.AllowedHosts.ToList();
+			resource.CertificateValidation = XG.Business.Helper.CertificateValidation.Mode;
 			var fields = (aEnvironment ?? SecurityEnvironment.None).Fields.ToList();
 			if (FileLogging.EnvironmentLevel != null)
 			{
@@ -222,6 +226,7 @@ namespace XG.Plugin.Webserver.V1
 		public AuthenticationRequired? AuthenticationRequired { get; private set; }
 		public List<IpNetwork> TrustedNetworks { get; private set; }
 		public List<string> AllowedHosts { get; private set; }
+		public CertificateValidationType? CertificateValidation { get; private set; }
 
 		/// <summary>a change of the security settings that needs a confirmation (SecurityChange) is saved with it only</summary>
 		public bool Confirm { get; private set; }
@@ -232,6 +237,73 @@ namespace XG.Plugin.Webserver.V1
 		}
 
 		ConfigUpdate() {}
+
+		/// <summary>whether a folder (relative ones below aBase) is XG's ui folder or below it, whose
+		/// files are served without the login, after every symbolic link on its way is followed</summary>
+		internal static bool InsideTheUi(string aFolder, string aBase)
+		{
+			// .NET takes a ".." away as text before it writes (/lib/../x is /x to it, not the parent of
+			// /lib's target), so the walk below could not say where it writes: none is taken
+			if (aFolder.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Contains(".."))
+			{
+				return true;
+			}
+			try
+			{
+				// the links on the way followed as the system does; a ".." is then only one of a link's target
+				string folder = RealPath(Path.IsPathRooted(aFolder) ? aFolder : Path.Combine(aBase, aFolder));
+				string ui = RealPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Ui.UiHandler.Folder));
+				folder = folder.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+				ui = ui.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+				return folder.StartsWith(ui, StringComparison.OrdinalIgnoreCase);
+			}
+			catch (Exception)
+			{
+				// a path the system can not walk (a loop of links, a name it refuses) is refused too
+				return true;
+			}
+		}
+
+		/// <summary>a rooted path as the system walks it, part after part: each symbolic link
+		/// followed where it stands, a ".." taken from where the walk is then (/proc/self/root/app/ui
+		/// is /app/ui; /link/../x is the parent of the link's target, not /x). What does not exist yet
+		/// is walked as text.</summary>
+		internal static string RealPath(string aRootedPath)
+		{
+			int links = 0;
+			return RealPath(aRootedPath, ref links);
+		}
+
+		static string RealPath(string aRootedPath, ref int aLinks)
+		{
+			string root = Path.GetPathRoot(aRootedPath);
+			string path = root;
+			var separators = new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar };
+			foreach (string part in aRootedPath.Substring(root.Length).Split(separators, StringSplitOptions.RemoveEmptyEntries))
+			{
+				if (part == ".")
+				{
+					continue;
+				}
+				if (part == "..")
+				{
+					path = Path.GetDirectoryName(path.TrimEnd(separators)) ?? root;
+					continue;
+				}
+				path = Path.Combine(path, part);
+				var info = new DirectoryInfo(path);
+				if (info.LinkTarget != null)
+				{
+					if (++aLinks > 40)
+					{
+						throw new IOException("too many symbolic links: " + aRootedPath);
+					}
+					// a relative target is relative to the link's folder; the target may be a link again
+					path = RealPath(Path.IsPathRooted(info.LinkTarget) ? info.LinkTarget : Path.Combine(Path.GetDirectoryName(path), info.LinkTarget), ref aLinks);
+				}
+			}
+			return Path.GetFullPath(path);
+		}
 
 		/// <param name="aErrors">gets what is wrong; nothing may be applied then</param>
 		public static ConfigUpdate Parse(JObject aBody, List<string> aErrors)
@@ -257,6 +329,15 @@ namespace XG.Plugin.Webserver.V1
 			if (update.IrcNick != null && (update.IrcNick.Trim().Length == 0 || update.IrcNick.Any(char.IsWhiteSpace)))
 			{
 				aErrors.Add("ircNick must not be empty or contain spaces");
+			}
+
+			// a finished download there would be served from XG's own address: a page or a script of it
+			foreach (var folder in new[] { new { Name = "readyPath", Value = update.ReadyPath }, new { Name = "tempPath", Value = update.TempPath } })
+			{
+				if (!string.IsNullOrWhiteSpace(folder.Value) && InsideTheUi(folder.Value.Trim(), Environment.CurrentDirectory))
+				{
+					aErrors.Add(folder.Name + " must not be inside XG's ui folder, whose files are served to anyone, nor hold a '..' or a link that can not be followed");
+				}
 			}
 
 			string error;
@@ -292,6 +373,11 @@ namespace XG.Plugin.Webserver.V1
 				{
 					aErrors.Add("backupFolder must not be empty or hold control characters");
 				}
+				else if (InsideTheUi(text.Trim(), Settings.Default.GetAppDataPath()))
+				{
+					// the UI's files are served without the login: a backup there would be too
+					aErrors.Add("backupFolder must not be inside XG's ui folder, whose files are served to anyone, nor hold a '..' or a link that can not be followed");
+				}
 				else
 				{
 					update.BackupFolder = text.Trim();
@@ -322,6 +408,19 @@ namespace XG.Plugin.Webserver.V1
 				else
 				{
 					aErrors.Add("authenticationRequired must be one of " + string.Join(", ", SecuritySettings.ApiNames<AuthenticationRequired>()));
+				}
+			}
+			text = reader.String("certificateValidation", 64);
+			if (text != null)
+			{
+				CertificateValidationType mode;
+				if (XG.Business.Helper.CertificateValidation.TryParse(text, out mode))
+				{
+					update.CertificateValidation = mode;
+				}
+				else
+				{
+					aErrors.Add("certificateValidation must be one of " + string.Join(", ", SecuritySettings.ApiNames<CertificateValidationType>()));
 				}
 			}
 			update.TrustedNetworks = Networks(reader, "trustedNetworks", aErrors);
@@ -457,6 +556,7 @@ namespace XG.Plugin.Webserver.V1
 			if (Theme != null) aSettings.Theme = Theme;
 			if (HeaderColor != null) aSettings.HeaderColor = HeaderColor;
 			if (EnableColorImpairedMode.HasValue) aSettings.EnableColorImpairedMode = EnableColorImpairedMode.Value;
+			if (CertificateValidation.HasValue) aSettings.CertificateValidation = CertificateValidation.Value.ToString();
 		}
 
 		static readonly ILog Log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);

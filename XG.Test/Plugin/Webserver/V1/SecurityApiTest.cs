@@ -21,6 +21,7 @@ using System.Linq;
 using System.Net;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using XG.Business.Helper;
 using XG.Plugin.Webserver.Http;
 using XG.Plugin.Webserver.Security;
 using XG.Plugin.Webserver.V1;
@@ -40,12 +41,13 @@ namespace XG.Test.Plugin.Webserver.V1
 		public void ResetSettings()
 		{
 			var settings = new XG.Config.Properties.Settings();
-			foreach (string name in new[] { "BindAddress", "UrlBase", "InstanceName", "ApplicationUrl", "AuthenticationMethod", "AuthenticationRequired", "TrustedNetworks", "TrustedHostNames", "AllowedNetworks", "AllowedHosts", "TrustCgnatIpAddresses", "MaxDownloads", "WebserverPort" })
+			foreach (string name in new[] { "BindAddress", "UrlBase", "InstanceName", "ApplicationUrl", "AuthenticationMethod", "AuthenticationRequired", "TrustedNetworks", "TrustedHostNames", "AllowedNetworks", "AllowedHosts", "CertificateValidation", "TrustCgnatIpAddresses", "MaxDownloads", "WebserverPort" })
 			{
 				var property = settings.Properties[name];
 				settings[name] = System.ComponentModel.TypeDescriptor.GetConverter(property.PropertyType).ConvertFromInvariantString((string)property.DefaultValue);
 			}
 			settings.Save();
+			CertificateValidation.Mode = CertificateValidationType.Enabled;
 			if (State != null)
 			{
 				State.Settings = new XG.Config.Properties.Settings();
@@ -153,6 +155,55 @@ namespace XG.Test.Plugin.Webserver.V1
 			response = Send(From("PUT", "/api/v1/config", aBody.TrimEnd('}') + ",\"confirm\":true}", "192.168.1.5"));
 			Assert.AreEqual(HttpStatus.OK, response.StatusCode, response.BodyText());
 			Assert.AreNotSame(NetworkPolicy.Default, State.Security);
+		}
+
+		[Test]
+		public void CertificateValidationIsShownAndChecked()
+		{
+			Assert.AreEqual("enabled", (string)Body(Send(From("GET", "/api/v1/config", null, "127.0.0.1")))["certificateValidation"]);
+			AssertError(Send(From("PUT", "/api/v1/config", "{\"certificateValidation\":\"off\"}", "127.0.0.1")),
+				HttpStatus.BadRequest, "certificateValidation must be one of enabled, disabledForLocalAddresses, disabled");
+			Assert.AreEqual(CertificateValidationType.Enabled, CertificateValidation.Mode);
+		}
+
+		[TestCase("disabledForLocalAddresses", CertificateValidationType.DisabledForLocalAddresses, "or makes a server's name resolve to a local address")]
+		[TestCase("disabled", CertificateValidationType.Disabled, "no certificate is checked")]
+		public void LoweringCertificateValidationNeedsAConfirmation(string aValue, CertificateValidationType aMode, string aWarning)
+		{
+			string body = "{\"certificateValidation\":\"" + aValue + "\"}";
+			var response = Send(From("PUT", "/api/v1/config", body, "127.0.0.1"));
+			Assert.AreEqual(HttpStatus.BadRequest, response.StatusCode);
+			var answer = Body(response);
+			Assert.IsTrue((bool)answer["confirmationRequired"]);
+			Assert.AreEqual(1, answer["changes"].Count());
+			StringAssert.Contains(aWarning, (string)answer["changes"][0]);
+			Assert.AreEqual(CertificateValidationType.Enabled, CertificateValidation.Mode);
+
+			response = Send(From("PUT", "/api/v1/config", body.TrimEnd('}') + ",\"confirm\":true}", "127.0.0.1"));
+			Assert.AreEqual(HttpStatus.OK, response.StatusCode, response.BodyText());
+			Assert.AreEqual(aValue, (string)Body(response)["certificateValidation"]);
+			Assert.AreEqual(aMode, CertificateValidation.Mode);
+			Assert.AreEqual(aMode.ToString(), State.Settings.CertificateValidation);
+
+			// raising it needs none
+			response = Send(From("PUT", "/api/v1/config", "{\"certificateValidation\":\"enabled\"}", "127.0.0.1"));
+			Assert.AreEqual(HttpStatus.OK, response.StatusCode, response.BodyText());
+			Assert.AreEqual(CertificateValidationType.Enabled, CertificateValidation.Mode);
+			Assert.AreEqual("Enabled", State.Settings.CertificateValidation);
+		}
+
+		[Test]
+		public void CertificateAndLoginWarningsAreConfirmedTogether()
+		{
+			CertificateValidation.Mode = CertificateValidationType.DisabledForLocalAddresses;
+			var response = Send(From("PUT", "/api/v1/config", "{\"certificateValidation\":\"disabled\",\"authenticationMethod\":\"basic\"}", "192.168.1.5"));
+			Assert.AreEqual(HttpStatus.BadRequest, response.StatusCode);
+			var changes = Body(response)["changes"].Select(c => (string)c).ToList();
+			Assert.AreEqual(2, changes.Count, string.Join(" ", changes));
+			StringAssert.Contains("becomes Basic", changes[0]);
+			StringAssert.Contains("Certificate Validation becomes Disabled:", changes[1]);
+			Assert.AreSame(NetworkPolicy.Default, State.Security);
+			Assert.AreEqual(CertificateValidationType.DisabledForLocalAddresses, CertificateValidation.Mode);
 		}
 
 		[Test]

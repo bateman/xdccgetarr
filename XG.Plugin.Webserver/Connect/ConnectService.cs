@@ -24,6 +24,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
 using System.Reflection;
+using System.Security.Authentication;
 using System.Threading;
 using System.Threading.Tasks;
 using log4net;
@@ -60,11 +61,26 @@ namespace XG.Plugin.Webserver.Connect
 		public ConnectService(Func<ConnectContext> aContext, HttpMessageHandler aHandler = null)
 		{
 			_context = aContext;
-			// no redirects: a webhook answers where it is told to
-			var handler = aHandler ?? new SocketsHttpHandler { AllowAutoRedirect = false };
+			var handler = aHandler ?? NewHandler();
 			_http = new HttpClient(handler) { Timeout = Timeout };
 			_worker = new Thread(Work) { IsBackground = true, Name = "ConnectService" };
 			_worker.Start();
+		}
+
+		/// <summary>
+		/// The handler of the webhooks: no redirects, as a webhook answers where it is told to; the
+		/// certificates checked as Settings › General › Security › Certificate Validation says, which
+		/// an open connection follows once it is renewed, within a minute.
+		/// </summary>
+		public static SocketsHttpHandler NewHandler()
+		{
+			return new SocketsHttpHandler
+			{
+				AllowAutoRedirect = false,
+				PooledConnectionLifetime = TimeSpan.FromMinutes(1),
+				PooledConnectionIdleTimeout = TimeSpan.FromMinutes(1),
+				SslOptions = { RemoteCertificateValidationCallback = CertificateValidation.OfSslStream }
+			};
 		}
 
 		public IList<Connection> Connections
@@ -171,23 +187,32 @@ namespace XG.Plugin.Webserver.Connect
 			{
 				return "Unknown implementation " + aConnection.Implementation;
 			}
+			// the host only, never the URL: it holds a token
+			string host = null;
 			try
 			{
 				using (var request = provider.Build(aConnection, aEvent, _context()))
 				using (var timeout = new CancellationTokenSource(Timeout))
-				// the status is all it needs: the body of the answer is never read
-				using (var response = _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).GetAwaiter().GetResult())
 				{
-					if (!response.IsSuccessStatusCode)
+					host = request.RequestUri != null ? request.RequestUri.Host : null;
+					// the status is all it needs: the body of the answer is never read
+					using (var response = _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).GetAwaiter().GetResult())
 					{
-						return "The server answered " + (int) response.StatusCode + " " + response.ReasonPhrase;
+						if (!response.IsSuccessStatusCode)
+						{
+							return "The server answered " + (int) response.StatusCode + " " + response.ReasonPhrase;
+						}
+						return null;
 					}
-					return null;
 				}
 			}
 			catch (OperationCanceledException)
 			{
 				return "No answer within " + Timeout.TotalSeconds + " seconds";
+			}
+			catch (HttpRequestException ex) when (ex.InnerException is AuthenticationException && host != null)
+			{
+				return "The certificate of " + host + " is not valid (Settings › General › Security › Certificate Validation): " + LogSecrets.Redact(ex.InnerException.Message);
 			}
 			catch (HttpRequestException ex)
 			{

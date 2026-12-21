@@ -76,7 +76,7 @@ namespace XG.Test.Plugin.Webserver.V1
 			var list = JArray.Parse(Send(Request("GET", "/api/v1/system/backup")).BodyText());
 			Assert.AreEqual(id, (int) list[0]["id"], "the same id in every answer");
 
-			var file = Send(Request("GET", "/api/v1/system/backup/" + id + "/file"));
+			var file = Send(Download(id, Password));
 			Assert.AreEqual(HttpStatus.OK, file.StatusCode);
 			Assert.AreEqual("application/zip", file.ContentType);
 			StringAssert.EndsWith((string) backup["name"], file.FilePath);
@@ -84,11 +84,64 @@ namespace XG.Test.Plugin.Webserver.V1
 
 			Assert.AreEqual(HttpStatus.NoContent, Send(Request("DELETE", "/api/v1/system/backup/" + id)).StatusCode);
 			Assert.AreEqual(HttpStatus.NotFound, Send(Request("DELETE", "/api/v1/system/backup/" + id)).StatusCode);
-			Assert.AreEqual(HttpStatus.NotFound, Send(Request("GET", "/api/v1/system/backup/x/file")).StatusCode);
+			Assert.AreEqual(HttpStatus.NotFound, Send(Download(null, Password)).StatusCode);
 		}
 
 		// the web password of the fixture
 		const string Password = "xgisgreat";
+
+		static HttpRequestData Download(int? aId, string aPassword, string aQuery = "", bool aLoggedIn = true)
+		{
+			var request = Request("GET", "/api/v1/system/backup/" + (aId.HasValue ? aId.ToString() : "x") + "/file" + aQuery, aLoggedIn: aLoggedIn);
+			if (aPassword != null)
+			{
+				request.Headers["X-XG-Password"] = Uri.EscapeDataString(aPassword);
+			}
+			return request;
+		}
+
+		static void AssertNothingServed(HttpResponseData aAnswer, string aMessage)
+		{
+			Assert.AreEqual(HttpStatus.Unauthorized, aAnswer.StatusCode);
+			Assert.IsNull(aAnswer.FilePath, "no zip");
+			Assert.AreNotEqual("application/zip", aAnswer.ContentType);
+			var body = JObject.Parse(aAnswer.BodyText());
+			Assert.AreEqual(true, (bool) body["passwordRequired"]);
+			Assert.AreEqual(aMessage, (string) body["message"]);
+		}
+
+		[Test]
+		public void ADownloadAsksForTheWebPassword()
+		{
+			int id = (int) JObject.Parse(Send(Request("POST", "/api/v1/system/backup")).BodyText())["id"];
+
+			// the login cookie alone is not enough
+			AssertNothingServed(Send(Download(id, null)), "The web password is needed to download a backup");
+			AssertNothingServed(Send(Download(id, "")), "The web password is needed to download a backup");
+			AssertNothingServed(Send(Download(id, "wrong")), "The password is wrong");
+			// a password in the query is not read
+			AssertNothingServed(Send(Download(id, null, "?password=" + Password)), "The web password is needed to download a backup");
+			AssertNothingServed(Send(Download(id, null, "?X-XG-Password=" + Password)), "The web password is needed to download a backup");
+			// a malformed percent-encoding is a wrong password, not an error
+			foreach (string malformed in new[] { "%zz", "%C3", "%" })
+			{
+				var request = Download(id, null);
+				request.Headers["X-XG-Password"] = malformed;
+				AssertNothingServed(Send(request), "The password is wrong");
+			}
+			Assert.AreEqual(8, Delays.Count, "each refusal waits as a wrong login");
+			// nor does the password say whether a backup is there
+			AssertNothingServed(Send(Download(null, "wrong")), "The password is wrong");
+
+			// and no password without the login
+			Assert.AreEqual(HttpStatus.Unauthorized, Send(Download(id, Password, aLoggedIn: false)).StatusCode);
+			Assert.IsNull(Send(Download(id, Password, aLoggedIn: false)).FilePath);
+
+			var file = Send(Download(id, Password));
+			Assert.AreEqual(HttpStatus.OK, file.StatusCode);
+			Assert.AreEqual("application/zip", file.ContentType);
+			Assert.IsTrue(File.Exists(file.FilePath));
+		}
 
 		void AssertPasswordRequired(HttpResponseData aAnswer, string aMessage)
 		{
@@ -186,6 +239,14 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.AreEqual(HttpStatus.BadRequest, Send(Request("PUT", "/api/v1/config", "{\"backupInterval\":8}")).StatusCode);
 			Assert.AreEqual(HttpStatus.BadRequest, Send(Request("PUT", "/api/v1/config", "{\"backupRetention\":0}")).StatusCode);
 			Assert.AreEqual(HttpStatus.BadRequest, Send(Request("PUT", "/api/v1/config", "{\"backupFolder\":\" \"}")).StatusCode);
+			// never where the UI's files are served without the login
+			foreach (string folder in new[] { "ui", "ui/manual" })
+			{
+				string full = new JValue(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, folder)).ToString(Newtonsoft.Json.Formatting.None);
+				var refused = Send(Request("PUT", "/api/v1/config", "{\"backupFolder\":" + full + "}"));
+				Assert.AreEqual(HttpStatus.BadRequest, refused.StatusCode, folder);
+				StringAssert.Contains("inside XG's ui folder", refused.BodyText());
+			}
 
 			var saved = Send(Request("PUT", "/api/v1/config", "{\"backupFolder\":\" /backups \",\"backupInterval\":1,\"backupRetention\":90}"));
 			Assert.AreEqual(HttpStatus.OK, saved.StatusCode, saved.BodyText());

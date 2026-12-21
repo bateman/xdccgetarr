@@ -28,6 +28,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
+using System.Threading.Tasks;
 using log4net.Appender;
 using log4net.Core;
 using log4net.Repository.Hierarchy;
@@ -245,6 +247,186 @@ namespace XG.Test.Business.Helper
 			{
 				Release(log);
 				System.IO.File.Delete(file);
+			}
+		}
+
+		/// <summary>
+		/// An address service on 127.0.0.1 answering its body to every request, once its gate is open.
+		/// </summary>
+		sealed class AddressService : IDisposable
+		{
+			readonly TcpListener _listener = new TcpListener(IPAddress.Loopback, 0);
+			public readonly ManualResetEventSlim Gate = new ManualResetEventSlim(true);
+			public int Requests;
+
+			public AddressService(string aBody)
+			{
+				_listener.Start();
+				Url = "http://127.0.0.1:" + ((IPEndPoint)_listener.LocalEndpoint).Port + "/";
+				new Thread(() =>
+				{
+					try
+					{
+						while (true)
+						{
+							using (var client = _listener.AcceptTcpClient())
+							using (var stream = client.GetStream())
+							{
+								var request = new StringBuilder();
+								var buffer = new byte[1024];
+								while (!request.ToString().Contains("\r\n\r\n"))
+								{
+									int read = stream.Read(buffer, 0, buffer.Length);
+									if (read == 0) break;
+									request.Append(Encoding.ASCII.GetString(buffer, 0, read));
+								}
+								Interlocked.Increment(ref Requests);
+								Gate.Wait(TimeSpan.FromSeconds(10));
+								byte[] body = Encoding.ASCII.GetBytes(aBody);
+								byte[] head = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " + body.Length + "\r\nConnection: close\r\n\r\n");
+								stream.Write(head, 0, head.Length);
+								stream.Write(body, 0, body.Length);
+							}
+						}
+					}
+					catch (Exception) {}
+				}) { IsBackground = true }.Start();
+			}
+
+			public string Url { get; private set; }
+
+			public void Dispose()
+			{
+				Gate.Set();
+				_listener.Stop();
+			}
+		}
+
+		[Test]
+		public void OnlyFourDottedNumbersAreAnAddress()
+		{
+			foreach (string address in new[] { "203.0.113.7", "0.0.0.0", " 255.255.255.255 " })
+			{
+				Assert.IsNull(PassiveDcc.AddressError(address), address);
+			}
+			// IPAddress takes all of these, as other addresses than the ones written
+			foreach (string address in new[] { "1234", "192.168.1", "0x7f.1", "0x7f.0.0.1", "010.0.0.1", "256.1.1.1", "1.2.3.4.5", "::1", "1.2.3.4 x" })
+			{
+				Assert.IsNotNull(PassiveDcc.AddressError(address), address);
+			}
+			PassiveDcc.Load(new PassiveDcc.Options { Ports = "50000", Address = "198.51.100.1" }, Variables(PassiveDcc.AddressVariable, "1234"));
+			Assert.IsNull(PassiveDcc.Environment.Address);
+			Assert.AreEqual(IPAddress.Parse("198.51.100.1"), PassiveDcc.PublicAddress);
+		}
+
+		[Test]
+		public void TheAddressServiceIsReadForAnAddressOnly()
+		{
+			using (var service = new AddressService("203.0.113.7\n"))
+			{
+				PassiveDcc.Configure("50000", null, null, service.Url);
+				Assert.AreEqual(IPAddress.Parse("203.0.113.7"), PassiveDcc.PublicAddress);
+				Assert.AreEqual("203.0.113.7", PassiveDcc.DetectedAddress);
+			}
+			// what IPAddress would take as 0.0.4.210
+			using (var service = new AddressService("1234"))
+			{
+				PassiveDcc.Configure("50000", null, null, service.Url);
+				Assert.IsNull(PassiveDcc.PublicAddress);
+			}
+			// its first 64 characters only
+			using (var service = new AddressService(new string(' ', 100) + "203.0.113.7"))
+			{
+				PassiveDcc.Configure("50000", null, null, service.Url);
+				Assert.IsNull(PassiveDcc.PublicAddress);
+				Assert.AreEqual(1, service.Requests);
+			}
+		}
+
+		[Test]
+		public void APortsOnlyChangeKeepsTheAddressFound()
+		{
+			using (var service = new AddressService("203.0.113.7"))
+			using (var other = new AddressService("203.0.113.8"))
+			{
+				PassiveDcc.Configure("50000", null, null, service.Url);
+				Assert.AreEqual(IPAddress.Parse("203.0.113.7"), PassiveDcc.PublicAddress);
+
+				PassiveDcc.Configure("50000-50001", null, null, service.Url);
+				Assert.AreEqual("203.0.113.7", PassiveDcc.DetectedAddress);
+				Assert.AreEqual(IPAddress.Parse("203.0.113.7"), PassiveDcc.PublicAddress);
+				Assert.AreEqual(1, service.Requests, "not looked up again");
+
+				// another service looks again
+				PassiveDcc.Configure("50000-50001", null, null, other.Url);
+				Assert.IsNull(PassiveDcc.DetectedAddress);
+				Assert.AreEqual(IPAddress.Parse("203.0.113.8"), PassiveDcc.PublicAddress);
+			}
+		}
+
+		[Test]
+		public void ALookupOfOlderSettingsIsDropped()
+		{
+			using (var old = new AddressService("203.0.113.1"))
+			using (var current = new AddressService("203.0.113.2"))
+			{
+				old.Gate.Reset();
+				PassiveDcc.Configure("50000", null, null, old.Url);
+				var lookup = new Thread(() => { var address = PassiveDcc.PublicAddress; }) { IsBackground = true };
+				lookup.Start();
+				for (int i = 0; i < 100 && old.Requests == 0; i++)
+				{
+					Thread.Sleep(50);
+				}
+				Assert.AreEqual(1, old.Requests);
+
+				// the settings change while the old service still thinks
+				PassiveDcc.Configure("50000", null, null, current.Url);
+				old.Gate.Set();
+				Assert.IsTrue(lookup.Join(TimeSpan.FromSeconds(10)));
+				Assert.IsNull(PassiveDcc.DetectedAddress, "the old service's answer is dropped");
+				Assert.AreEqual(IPAddress.Parse("203.0.113.2"), PassiveDcc.PublicAddress);
+			}
+		}
+
+		[Test]
+		public void APortsFileThatBlocksDoesNotBlockTheOthers()
+		{
+			if (!OperatingSystem.IsLinux())
+			{
+				Assert.Ignore("a FIFO of Linux");
+			}
+			string fifo = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "xg-fifo-" + Guid.NewGuid().ToString("N"));
+			using (var mkfifo = System.Diagnostics.Process.Start("mkfifo", fifo))
+			{
+				mkfifo.WaitForExit();
+			}
+			bool written = false;
+			try
+			{
+				PassiveDcc.Configure(null, fifo, "127.0.0.1", null);
+				// opening a FIFO waits for its writer: a hung network share the same
+				var reserve = Task.Run(() => PassiveDcc.Reserve(Guid.NewGuid()));
+				Thread.Sleep(300);
+				Assert.IsFalse(reserve.IsCompleted);
+				var others = Task.Run(() => PassiveDcc.Enabled && PassiveDcc.HasPublicAddress && PassiveDcc.DetectedAddress == null && PassiveDcc.Claim(Guid.NewGuid()) == null);
+				Assert.IsTrue(others.Wait(TimeSpan.FromSeconds(3)), "the others wait for the ports file");
+				Assert.IsTrue(others.Result);
+
+				System.IO.File.WriteAllText(fifo, FreePort() + "\n");
+				written = true;
+				Assert.IsTrue(reserve.Wait(TimeSpan.FromSeconds(5)));
+				Assert.IsNotNull(reserve.Result);
+				PassiveDcc.Release(reserve.Result);
+			}
+			finally
+			{
+				if (!written)
+				{
+					// lets the waiting read go
+					System.IO.File.WriteAllText(fifo, "");
+				}
+				System.IO.File.Delete(fifo);
 			}
 		}
 	}

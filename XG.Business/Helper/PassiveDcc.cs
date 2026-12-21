@@ -55,6 +55,8 @@ namespace XG.Business.Helper
 		const int UnclaimedTimeoutSeconds = 300;
 		// more than any list of ports: a ports file pointed at /dev/zero is not read to the end
 		const int MaxPortsFileBytes = 4096;
+		// more than an IPv4 address and a line break: an address service is not read to its end either
+		const int MaxAddressAnswerChars = 64;
 		static readonly TimeSpan AddressLifetime = TimeSpan.FromMinutes(30);
 		static readonly TimeSpan AddressRetry = TimeSpan.FromMinutes(1);
 		static readonly string[] DefaultAddressUrls = { "https://api.ipify.org", "https://checkip.amazonaws.com", "https://icanhazip.com" };
@@ -100,6 +102,8 @@ namespace XG.Business.Helper
 		static IPAddress _detectedAddress;
 		static DateTime _addressChecked = DateTime.MinValue;
 		static bool _detecting;
+		// counts the changes of the address settings: a lookup of older settings drops its result
+		static int _generation;
 		static readonly Dictionary<Guid, Reservation> _unclaimed = new Dictionary<Guid, Reservation>();
 		static readonly HashSet<int> _portsInUse = new HashSet<int>();
 		static volatile Options _environment = new Options();
@@ -196,10 +200,24 @@ namespace XG.Business.Helper
 
 		public static string AddressError(string aAddress)
 		{
-			IPAddress address;
-			return IPAddress.TryParse(aAddress.Trim(), out address) && address.AddressFamily == AddressFamily.InterNetwork
-				? null
-				: "The public address must be an IPv4 address: " + aAddress.Trim();
+			return ParseIPv4(aAddress) != null ? null : "The public address must be an IPv4 address of four dotted numbers: " + aAddress.Trim();
+		}
+
+		static readonly System.Text.RegularExpressions.Regex DottedQuad =
+			new System.Text.RegularExpressions.Regex(@"^(0|[1-9][0-9]{0,2})(\.(0|[1-9][0-9]{0,2})){3}$");
+
+		/// <summary>
+		/// Four dotted decimal numbers of 0 to 255, null for anything else: IPAddress also takes "1234",
+		/// "192.168.1", "0x7f.1" and octal parts, which are not what the owner or the service meant.
+		/// </summary>
+		static IPAddress ParseIPv4(string aText)
+		{
+			string text = (aText ?? "").Trim();
+			if (!DottedQuad.IsMatch(text) || text.Split('.').Any(p => int.Parse(p) > 255))
+			{
+				return null;
+			}
+			return IPAddress.Parse(text);
 		}
 
 		/// <summary>http or https only, and no user name or password: the URL is shown in the settings and the log</summary>
@@ -224,14 +242,22 @@ namespace XG.Business.Helper
 				throw new FormatException(AddressUrlError(aAddressUrl));
 			}
 			var ports = ParsePorts(aPorts);
+			var configured = string.IsNullOrWhiteSpace(aAddress) ? null : ParseIPv4(aAddress);
+			var urls = string.IsNullOrWhiteSpace(aAddressUrl) ? DefaultAddressUrls : new[] { aAddressUrl.Trim() };
 			lock (_lock)
 			{
 				_ports = ports;
 				_portsFile = string.IsNullOrWhiteSpace(aPortsFile) ? null : aPortsFile.Trim();
-				_configuredAddress = string.IsNullOrWhiteSpace(aAddress) ? null : IPAddress.Parse(aAddress.Trim());
-				_addressUrls = string.IsNullOrWhiteSpace(aAddressUrl) ? DefaultAddressUrls : new[] { aAddressUrl.Trim() };
-				_detectedAddress = null;
-				_addressChecked = DateTime.MinValue;
+				// a change of the ports keeps the address found; one of where it comes from looks again
+				if (!Equals(configured, _configuredAddress) || !urls.SequenceEqual(_addressUrls))
+				{
+					_configuredAddress = configured;
+					_addressUrls = urls;
+					_detectedAddress = null;
+					_addressChecked = DateTime.MinValue;
+					_detecting = false;
+					_generation++;
+				}
 			}
 			if (Enabled)
 			{
@@ -313,16 +339,30 @@ namespace XG.Business.Helper
 			return aMapping.Listen == aMapping.Public ? "" + aMapping.Listen : aMapping.Listen + " (public " + aMapping.Public + ")";
 		}
 
+		/// <summary>
+		/// The ports to use now: the ports file is read without the lock held, as a FIFO or a
+		/// network share that hangs would stop every offer and every look at the settings.
+		/// </summary>
 		static List<PortMapping> Ports()
 		{
-			if (_portsFile == null)
+			string file;
+			lock (_lock)
 			{
-				return _ports;
+				if (_portsFile == null)
+				{
+					return _ports;
+				}
+				file = _portsFile;
 			}
+			return ReadPortsFile(file);
+		}
+
+		static List<PortMapping> ReadPortsFile(string aFile)
+		{
 			string text;
 			try
 			{
-				using (var reader = new StreamReader(_portsFile))
+				using (var reader = new StreamReader(aFile))
 				{
 					var buffer = new char[MaxPortsFileBytes];
 					text = new string(buffer, 0, reader.ReadBlock(buffer, 0, buffer.Length));
@@ -330,7 +370,7 @@ namespace XG.Business.Helper
 			}
 			catch (Exception ex)
 			{
-				Log.Error("Ports() can not read passive DCC ports from " + _portsFile + ": " + ex.Message);
+				Log.Error("Ports() can not read passive DCC ports from " + aFile + ": " + ex.Message);
 				return new List<PortMapping>();
 			}
 			try
@@ -340,7 +380,7 @@ namespace XG.Business.Helper
 			catch (FormatException)
 			{
 				// never what the file holds: it may be any file XG can read
-				Log.Error("Ports() " + _portsFile + " holds no passive DCC ports: it should hold ports like 50000, 50000-50004 or 50000:61234");
+				Log.Error("Ports() " + aFile + " holds no passive DCC ports: it should hold ports like 50000, 50000-50004 or 50000:61234");
 				return new List<PortMapping>();
 			}
 		}
@@ -429,6 +469,7 @@ namespace XG.Business.Helper
 		static void DetectAddress()
 		{
 			string[] urls;
+			int generation;
 			lock (_lock)
 			{
 				if (_detecting)
@@ -437,6 +478,7 @@ namespace XG.Business.Helper
 				}
 				_detecting = true;
 				urls = _addressUrls;
+				generation = _generation;
 			}
 
 			IPAddress found = null;
@@ -453,9 +495,9 @@ namespace XG.Business.Helper
 					using (var response = request.GetResponse())
 					using (var reader = new StreamReader(response.GetResponseStream()))
 					{
-						string text = reader.ReadToEnd().Trim();
-						IPAddress address;
-						if (IPAddress.TryParse(text, out address) && address.AddressFamily == AddressFamily.InterNetwork)
+						var buffer = new char[MaxAddressAnswerChars];
+						var address = ParseIPv4(new string(buffer, 0, reader.ReadBlock(buffer, 0, buffer.Length)));
+						if (address != null)
 						{
 							found = address;
 							break;
@@ -471,6 +513,11 @@ namespace XG.Business.Helper
 
 			lock (_lock)
 			{
+				if (generation != _generation)
+				{
+					// the settings changed while it looked: their own lookup decides
+					return;
+				}
 				_detecting = false;
 				_addressChecked = DateTime.Now;
 				if (found != null)
@@ -506,6 +553,8 @@ namespace XG.Business.Helper
 		/// </summary>
 		public static Reservation Reserve(Guid aPacket)
 		{
+			// before the lock: it may read the ports file
+			var ports = Ports();
 			lock (_lock)
 			{
 				// offers which were answered but never turned into a download
@@ -515,7 +564,7 @@ namespace XG.Business.Helper
 					Stop(stale);
 				}
 
-				foreach (var mapping in Ports())
+				foreach (var mapping in ports)
 				{
 					if (_portsInUse.Contains(mapping.Listen))
 					{

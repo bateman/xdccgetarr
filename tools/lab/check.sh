@@ -48,7 +48,7 @@ sleep 5
 negotiate() {
 	curl -sS -o /dev/null -w '%{http_code}' -X POST ${2:+-b "xg.password=$2"} "$U/signalr/$1/negotiate?negotiateVersion=1"
 }
-cookie=$(curl -sS -o /dev/null -D - -H 'Content-Type: application/json' -d '{"password":"xgisgreat"}' "$U/api/v1/login" | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: *xg\.password=\([0-9a-f]*\);.*/\1/p')
+cookie=$(curl -sS -o /dev/null -D - -H 'Content-Type: application/json' -d '{"username":"xdccgetarr","password":"xgisgreat"}' "$U/api/v1/login" | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: *xg\.password=\([0-9a-f]*\);.*/\1/p')
 [[ -n "$cookie" ]] || { echo "FAIL: no v1 login cookie"; exit 1; }
 code=$(negotiate messages)
 [[ $code == 401 || $code == 403 ]] || { echo "FAIL: the messages hub connects without login (HTTP $code)"; exit 1; }
@@ -107,16 +107,21 @@ echo "ok   /v2 and every page below it send to the same page at /, never to anot
 # the config it returns holds no password.
 V="$U/api/v1"
 json_post() { curl -sS -H 'Content-Type: application/json' "$@"; }
-code=$(json_post -o /dev/null -w '%{http_code}' -d '{"password":"wrong"}' "$V/login")
-[[ $code == 401 ]] || fail "v1 login with a wrong password answers HTTP $code"
-headers=$(json_post -o /dev/null -D - -d '{"password":"xgisgreat"}' "$V/login" | tr -d '\r')
+for wrong in '{"username":"xdccgetarr","password":"wrong"}' '{"username":"admin","password":"xgisgreat"}'; do
+	answer=$(json_post -w ' %{http_code}' -d "$wrong" "$V/login")
+	[[ $answer == '{"message":"Incorrect Username or Password"} 401' ]] || fail "v1 login with $wrong answers $answer"
+done
+# the password alone, as before the username, is no login
+code=$(json_post -o /dev/null -w '%{http_code}' -d '{"password":"xgisgreat"}' "$V/login")
+[[ $code == 400 ]] || fail "v1 login without a username answers HTTP $code"
+headers=$(json_post -o /dev/null -D - -d '{"username":"xdccgetarr","password":"xgisgreat"}' "$V/login" | tr -d '\r')
 grep -q '^HTTP/1\.[01] 204' <<<"$headers" || fail "v1 login: $(head -1 <<<"$headers")"
 set_cookie=$(grep -i '^set-cookie: *xg\.password=' <<<"$headers" || true)
 [[ $set_cookie == *"xg.password=$cookie;"* && $set_cookie == *"; HttpOnly"* && $set_cookie == *"; SameSite=Strict"* && $set_cookie == *"Max-Age=1814400"* && $set_cookie != *Secure* ]] \
 	|| fail "v1 login cookie: $set_cookie"
-set_cookie=$(json_post -o /dev/null -D - -H 'X-Forwarded-Proto: https' -d '{"password":"xgisgreat"}' "$V/login" | tr -d '\r' | grep -i '^set-cookie:' || true)
+set_cookie=$(json_post -o /dev/null -D - -H 'X-Forwarded-Proto: https' -d '{"username":"xdccgetarr","password":"xgisgreat"}' "$V/login" | tr -d '\r' | grep -i '^set-cookie:' || true)
 [[ $set_cookie == *"; Secure"* ]] || fail "v1 login behind a TLS proxy sets no Secure cookie: $set_cookie"
-echo "ok   v1 login: 401 with a wrong password, an HttpOnly SameSite=Strict cookie with the right one"
+echo "ok   v1 login: 401 with a wrong username or password, an HttpOnly SameSite=Strict cookie with the right ones"
 
 [[ $(curl -sS "$V/auth") == '{"loggedIn":false,"authenticationMethod":"forms","loginRequired":true}' ]] || fail "v1 auth without cookie: $(curl -sS "$V/auth")"
 [[ $(curl -sS -b "xg.password=$cookie" -H "X-Requested-With: lab" "$V/auth") == '{"loggedIn":true,"authenticationMethod":"forms","loginRequired":true,"passwordIsDefault":true}' ]] || fail "v1 auth with cookie (the lab keeps the default password)"
@@ -384,7 +389,7 @@ start_xg() {
 	fail "XG did not answer $1 after the restart"
 }
 login() {
-	curl -sS -o /dev/null -D - -H 'Content-Type: application/json' -d '{"password":"xgisgreat"}' "$1/api/v1/login" | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: *xg\.password=\([0-9a-f]*\);.*/\1/p'
+	curl -sS -o /dev/null -D - -H 'Content-Type: application/json' -d '{"username":"xdccgetarr","password":"xgisgreat"}' "$1/api/v1/login" | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: *xg\.password=\([0-9a-f]*\);.*/\1/p'
 }
 config_put() {
 	curl -sS -w '\n%{http_code}' -X PUT -H 'Content-Type: application/json' -H 'X-Requested-With: lab' "$@"

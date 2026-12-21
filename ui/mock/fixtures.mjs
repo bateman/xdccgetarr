@@ -125,11 +125,13 @@ const events = [
   ['channelParted', '#example-old', 'irc.example-files.org'],
   ['fileFinishFailed', 'Example.Movie.1999.iTALiAN.720p.BluRay.x264-EX.mkv'],
   ['packetRemoved', 'Example.Movie.1998.iTALiAN.720p.BluRay.x264-EX.mkv', 'EX|Film|02'],
+  ['downloadsPaused'],
+  ['downloadsResumed'],
 ];
 // XG's levels of the types (V1/Lists.cs, Level)
 const levels = {
-  info: ['packetCompleted', 'packetRequested', 'fileCompleted', 'serverConnected', 'channelJoined', 'botConnected'],
-  warning: ['packetIncomplete', 'packetNameDifferent', 'packetRemoved'],
+  info: ['packetCompleted', 'packetRequested', 'fileCompleted', 'serverConnected', 'channelJoined', 'botConnected', 'downloadsResumed'],
+  warning: ['packetIncomplete', 'packetNameDifferent', 'packetRemoved', 'downloadsPaused'],
   error: ['packetBroken', 'packetFileMismatch', 'fileFinishFailed', 'serverConnectFailed', 'channelJoinFailed', 'channelBanned', 'channelKicked', 'botConnectFailed', 'botSubmittedWrongData'],
 };
 const levelOf = (type) => Object.keys(levels).find((level) => levels[level].includes(type)) ?? 'debug';
@@ -138,10 +140,12 @@ const reasons = {
   serverConnectFailed: 'Could not connect to: irc.example-net.it:6697 Connection refused',
   botConnectFailed: 'attempt 3 of 3 failed (Connection refused 203.0.113.9:4021), disabling packet',
   packetFileMismatch: 'rollback check failed: the 102400 bytes sent from 734003200 on differ from the part already downloaded',
+  downloadsPaused: 'Less than 100 MB free on /config/temp/: 87 MB free',
+  downloadsResumed: '/config/temp/: 4096 MB free',
   fileFinishFailed: "cant move the file to /downloads/Example.Movie.1999.iTALiAN.720p.BluRay.x264-EX.mkv: Access to the path '/downloads/Example.Movie.1999.iTALiAN.720p.BluRay.x264-EX.mkv' is denied.",
 };
 const notifications = Array.from({ length: 74 }, (_, i) => {
-  const [type, objectName1, parentName1 = null, objectName2 = null] = events[i % events.length];
+  const [type, objectName1 = null, parentName1 = null, objectName2 = null] = events[i % events.length];
   return {
     guid: `n${i}`, type, level: levelOf(type), time: new Date(Date.UTC(2026, 11, 19, 21, 30) - i * 11 * 60_000).toISOString(),
     objectName1, parentName1, objectName2, parentName2: null, reason: reasons[type] ?? null,
@@ -180,6 +184,7 @@ const config = {
   // Settings › Downloads
   categoryFolders: [{ category: 'tv', folder: 'tv' }, { category: 'movies', folder: 'Movies/XDCC' }],
   allCategoryFolders: false,
+  minimumFreeSpace: 100,
   passiveDccPorts: '50000-50004', passiveDccPortsFile: '', passiveDccAddress: '', passiveDccAddressUrl: '',
   passiveDccDetectedAddress: '203.0.113.7',
   // what XG__AUTH__*, XG__SERVER__*, XG_CATEGORY_FOLDERS or XG_PASSIVE_DCC_* set in the environment: XG keeps them out of a PUT

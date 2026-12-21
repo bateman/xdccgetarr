@@ -21,7 +21,7 @@ import translate from 'Utilities/String/translate';
 import { useShowAdvancedSettings } from './advancedSettingsStore';
 import ChangePasswordModal from './ChangePasswordModal';
 import FileHandlers from './FileHandlers';
-import { hostNamesError, networksError, parseNetworks } from './networks';
+import { allowedHostsError, networksError, normalizeAllowedHost, parseNetworks } from './networks';
 import SettingsPage from './SettingsPage';
 import styles from './Settings.module.css';
 
@@ -36,9 +36,22 @@ const NUMBER_FIELDS = {
 const CHECK_FIELDS = ['autoRegisterNickserv'] as const;
 const SELECT_FIELDS = ['authenticationMethod', 'authenticationRequired'] as const;
 // a list of networks, typed as one line
-const LIST_FIELDS = ['trustedNetworks', 'allowedNetworks'] as const;
+const LIST_FIELDS = ['trustedNetworks'] as const;
 // names XG is opened under, typed as one line too
-const HOST_NAMES_FIELD = 'trustedHostNames';
+const ALLOWED_HOSTS_FIELD = 'allowedHosts';
+
+// the variables that set a field instead of xg.config: the field is read-only here then, as in Sonarr
+const ENVIRONMENT_VARIABLES: Record<string, string> = {
+  authenticationMethod: 'XG__AUTH__METHOD',
+  authenticationRequired: 'XG__AUTH__REQUIRED',
+  trustedNetworks: 'XG__SERVER__TRUSTEDNETWORKS',
+  allowedHosts: 'XG__SERVER__ALLOWEDHOSTS',
+};
+
+// the variable that sets a field, undefined when xg.config does
+function environmentOf(config: XgConfig, name: string) {
+  return config.fromEnvironment?.includes(name) ? ENVIRONMENT_VARIABLES[name] ?? name : undefined;
+}
 
 type TextField = (typeof TEXT_FIELDS)[number];
 type NumberField = keyof typeof NUMBER_FIELDS;
@@ -46,19 +59,23 @@ type CheckField = (typeof CHECK_FIELDS)[number];
 type SelectField = (typeof SELECT_FIELDS)[number];
 type ListField = (typeof LIST_FIELDS)[number];
 
-type Draft = Record<TextField | NumberField | SelectField | ListField | typeof HOST_NAMES_FIELD, string> &
+type Draft = Record<TextField | NumberField | SelectField | ListField | typeof ALLOWED_HOSTS_FIELD, string> &
   Record<CheckField, boolean> & { ircPassword: string };
 
-// Sonarr's options, External shown too: XG has no config.xml to set it in
-const AUTHENTICATION_METHODS: SelectInputOption[] = [
-  { key: 'forms', value: () => translate('AuthForm') },
-  { key: 'basic', value: () => translate('AuthBasic') },
-  { key: 'external', value: () => translate('External') },
-];
+// Sonarr's options: Forms only; Basic and External are set in xg.config or the environment and
+// shown, not chosen, while they are in effect
+function authenticationMethods(config: XgConfig): SelectInputOption[] {
+  return [
+    { key: 'forms', value: () => translate('AuthForm') },
+    ...(config.authenticationMethod === 'basic' ? [{ key: 'basic', value: () => translate('AuthBasic'), disabled: true }] : []),
+    ...(config.authenticationMethod === 'external' ? [{ key: 'external', value: () => translate('External'), disabled: true }] : []),
+  ];
+}
 
 const AUTHENTICATION_REQUIRED: SelectInputOption[] = [
   { key: 'enabled', value: () => translate('Enabled') },
-  { key: 'disabledForTrustedNetworks', value: 'Disabled for Trusted Networks' },
+  { key: 'disabledForLocalAddresses', value: () => translate('DisabledForLocalAddresses') },
+  { key: 'disabledForLocalhost', value: () => translate('DisabledForLocalhost') },
 ];
 
 function draftOf(config: XgConfig): Draft {
@@ -69,15 +86,9 @@ function draftOf(config: XgConfig): Draft {
   CHECK_FIELDS.forEach((name) => (draft[name] = config[name]));
   SELECT_FIELDS.forEach((name) => (draft[name] = config[name] ?? ''));
   LIST_FIELDS.forEach((name) => (draft[name] = (config[name] ?? []).join(', ')));
-  draft[HOST_NAMES_FIELD] = (config[HOST_NAMES_FIELD] ?? []).join(', ');
+  draft[ALLOWED_HOSTS_FIELD] = (config[ALLOWED_HOSTS_FIELD] ?? []).join(', ');
 
   return draft;
-}
-
-// Trusted Host Names matter only where the trusted networks skip the login: shown then only,
-// as Sonarr shows a field that depends on another
-function hasTrustedHostNames(draft: Draft) {
-  return draft.authenticationMethod !== 'external' && draft.authenticationRequired === 'disabledForTrustedNetworks';
 }
 
 // What changed, as PUT /config takes it, and what is wrong with the draft
@@ -113,18 +124,21 @@ function changesOf(config: XgConfig, draft: Draft) {
     }
   });
 
-  if (draft.authenticationMethod !== (config.authenticationMethod ?? '')) {
+  // what the environment sets is not XG's to save
+  const fromEnvironment = (name: string) => environmentOf(config, name) !== undefined;
+
+  if (!fromEnvironment('authenticationMethod') && draft.authenticationMethod !== (config.authenticationMethod ?? '')) {
     update.authenticationMethod = draft.authenticationMethod as XgConfig['authenticationMethod'];
   }
 
-  if (draft.authenticationRequired !== (config.authenticationRequired ?? '')) {
+  if (!fromEnvironment('authenticationRequired') && draft.authenticationRequired !== (config.authenticationRequired ?? '')) {
     update.authenticationRequired = draft.authenticationRequired as XgConfig['authenticationRequired'];
   }
 
   LIST_FIELDS.forEach((name) => {
     const networks = parseNetworks(draft[name]);
 
-    if (networks.join(',') === (config[name] ?? []).join(',')) {
+    if (fromEnvironment(name) || networks.join(',') === (config[name] ?? []).join(',')) {
       return;
     }
 
@@ -137,18 +151,15 @@ function changesOf(config: XgConfig, draft: Draft) {
     }
   });
 
-  // only while it is shown: a hidden field must not keep Save disabled
-  if (hasTrustedHostNames(draft)) {
-    const names = parseNetworks(draft[HOST_NAMES_FIELD]).map((name) => name.toLowerCase().replace(/\.$/, ''));
+  const hosts = parseNetworks(draft[ALLOWED_HOSTS_FIELD]).map(normalizeAllowedHost);
 
-    if (names.join(',') !== (config[HOST_NAMES_FIELD] ?? []).join(',')) {
-      const error = hostNamesError(names);
+  if (!fromEnvironment(ALLOWED_HOSTS_FIELD) && hosts.join(',') !== (config[ALLOWED_HOSTS_FIELD] ?? []).join(',')) {
+    const error = allowedHostsError(hosts);
 
-      if (error) {
-        errors[HOST_NAMES_FIELD] = error;
-      } else {
-        update[HOST_NAMES_FIELD] = names;
-      }
+    if (error) {
+      errors[ALLOWED_HOSTS_FIELD] = error;
+    } else {
+      update[ALLOWED_HOSTS_FIELD] = hosts;
     }
   }
 
@@ -173,12 +184,14 @@ interface SettingProps {
   isAdvanced?: boolean;
   warning?: string;
   error?: string;
+  // the variable that sets it instead of xg.config
+  environment?: string;
   children: ReactNode;
 }
 
 // A row as Sonarr's: label, help and warning on the left; the input, and its error under it, on the right.
 // An advanced row with an error stays: the error keeps Save disabled.
-function Setting({ name, label, help, requiresRestart, isAdvanced, warning, error, children }: SettingProps) {
+function Setting({ name, label, help, requiresRestart, isAdvanced, warning, error, environment, children }: SettingProps) {
   const showAdvancedSettings = useShowAdvancedSettings();
 
   return (
@@ -187,6 +200,7 @@ function Setting({ name, label, help, requiresRestart, isAdvanced, warning, erro
         {label}
       </FormLabel>
       <FormInputHelpText text={help} />
+      {environment ? <FormInputHelpText text={`Set by ${environment} in the environment`} /> : null}
       {requiresRestart ? (
         <FormInputHelpText text={translate('RestartRequiredHelpTextWarning')} isWarning={true} />
       ) : null}
@@ -265,11 +279,17 @@ function GeneralSettingsPage() {
 
   const isConfirmError = save.error instanceof ApiError && !!save.error.body?.confirmationRequired;
 
-  const text = (name: TextField | NumberField | ListField | typeof HOST_NAMES_FIELD, type: 'text' | 'number' = 'text') => (
+  const env = (name: string) => (config ? environmentOf(config, name) : undefined);
+
+  const text = (
+    name: TextField | NumberField | ListField | typeof ALLOWED_HOSTS_FIELD,
+    type: 'text' | 'number' = 'text'
+  ) => (
     <TextInput
       id={name}
       name={name}
       type={type}
+      readOnly={!!env(name)}
       value={draft?.[name] ?? ''}
       hasError={!!errors[name]}
       onChange={change}
@@ -282,6 +302,7 @@ function GeneralSettingsPage() {
       name={name}
       value={draft?.[name] ?? ''}
       values={values}
+      isDisabled={!!env(name)}
       hasWarning={hasWarning}
       onChange={change}
     />
@@ -389,7 +410,10 @@ function GeneralSettingsPage() {
                 </Setting>
               </FieldSet>
 
-              <FieldSet legend={translate('Host')} caption="Where XG listens and what it calls itself; saved now, used after a restart">
+              <FieldSet
+                legend={translate('Host')}
+                caption="Where XG listens and what it calls itself; saved now, used after a restart, but for Allowed Hosts"
+              >
                 <Setting
                   name="bindAddress"
                   label={translate('BindAddress')}
@@ -426,11 +450,20 @@ function GeneralSettingsPage() {
                 >
                   {text('instanceName')}
                 </Setting>
+                <Setting
+                  name="allowedHosts"
+                  label={translate('AllowedHosts')}
+                  help={translate('AllowedHostsHelpText')}
+                  error={errors.allowedHosts}
+                  environment={env('allowedHosts')}
+                >
+                  {text('allowedHosts')}
+                </Setting>
               </FieldSet>
 
               <FieldSet
                 legend={translate('Security')}
-                caption="Who may reach XG and who needs the password; in effect as soon as it is saved"
+                caption="Who needs the password; in effect as soon as it is saved"
                 notice={
                   config.clientAddress ? (
                     <Alert kind={kinds.INFO}>
@@ -445,19 +478,21 @@ function GeneralSettingsPage() {
                   name="authenticationMethod"
                   label={translate('Authentication')}
                   help="Require the web password to access XDCCGetarr"
+                  environment={env('authenticationMethod')}
                   warning={
                     isExternal
                       ? 'XG asks for no password at all: only for a reverse proxy in front of it that does the login, with XG reachable through that proxy only'
                       : undefined
                   }
                 >
-                  {select('authenticationMethod', AUTHENTICATION_METHODS, isExternal)}
+                  {select('authenticationMethod', authenticationMethods(config), isExternal)}
                 </Setting>
                 {isExternal ? null : (
                   <Setting
                     name="authenticationRequired"
                     label={translate('AuthenticationRequired')}
                     help={translate('AuthenticationRequiredHelpText')}
+                    environment={env('authenticationRequired')}
                   >
                     {select('authenticationRequired', AUTHENTICATION_REQUIRED)}
                   </Setting>
@@ -474,29 +509,12 @@ function GeneralSettingsPage() {
                 </Setting>
                 <Setting
                   name="trustedNetworks"
-                  label="Trusted Networks"
-                  help="Need no password when Authentication Required says so, and may name the client in X-Forwarded-For (a reverse proxy); separated by commas"
+                  label={translate('TrustedNetworks')}
+                  help={translate('TrustedNetworksHelpText')}
                   error={errors.trustedNetworks}
+                  environment={env('trustedNetworks')}
                 >
                   {text('trustedNetworks')}
-                </Setting>
-                {hasTrustedHostNames(draft) ? (
-                  <Setting
-                    name="trustedHostNames"
-                    label="Trusted Host Names"
-                    help="The Trusted Networks skip the password when XG is opened by an IP address, localhost or a name without dots, and under these names; separated by commas. List only names whose DNS you control (your LAN's): a page under such a name gets in without a password from a trusted network"
-                    error={errors.trustedHostNames}
-                  >
-                    {text('trustedHostNames')}
-                  </Setting>
-                ) : null}
-                <Setting
-                  name="allowedNetworks"
-                  label="Allowed Networks"
-                  help="Only these reach XG at all, the API of Prowlarr, Sonarr and Radarr too; empty for every network"
-                  error={errors.allowedNetworks}
-                >
-                  {text('allowedNetworks')}
                 </Setting>
               </FieldSet>
 

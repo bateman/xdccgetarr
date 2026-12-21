@@ -928,7 +928,8 @@ const config = {
   useWebserver: true, webserverPort: 5556, maxDownloads: 3,
   bindAddress: '*', urlBase: '', instanceName: 'XDCCGetarr',
   authenticationMethod: 'forms', authenticationRequired: 'enabled',
-  trustedNetworks: ['10.0.0.0/8', '192.168.0.0/16', '127.0.0.0/8'], trustedHostNames: [] as string[], allowedNetworks: [],
+  trustedNetworks: ['172.18.0.0/16'],
+  allowedHosts: [] as string[], fromEnvironment: [] as string[],
   clientAddress: '203.0.113.5', proxyAddress: '127.0.0.1',
 };
 
@@ -1117,87 +1118,62 @@ describe('GeneralSettingsPage', () => {
     expect(screen.getByText('Security')).toBeTruthy();
     const notice = screen.getByText(/XG sees this browser as/).closest('div') as HTMLElement;
     expect(notice.textContent).toContain('203.0.113.5 through the proxy 127.0.0.1');
+    // as in Sonarr: Forms only, Basic and External from xg.config or the environment
     const method = screen.getByLabelText('Authentication') as HTMLSelectElement;
     expect(method.value).toBe('forms');
-    expect(Array.from(method.options).map((option) => option.textContent)).toEqual([
-      'Forms (Login Page)',
-      'Basic (Browser Popup)',
-      'External',
+    expect(Array.from(method.options).map((option) => option.textContent)).toEqual(['Forms (Login Page)']);
+    const required = screen.getByLabelText('Authentication Required') as HTMLSelectElement;
+    expect(required.value).toBe('enabled');
+    expect(Array.from(required.options).map((option) => option.textContent)).toEqual([
+      'Enabled',
+      'Disabled for Local Addresses',
+      'Disabled for Localhost',
     ]);
-    expect((screen.getByLabelText('Authentication Required') as HTMLSelectElement).value).toBe('enabled');
-    expect((screen.getByLabelText('Trusted Networks') as HTMLInputElement).value).toBe('10.0.0.0/8, 192.168.0.0/16, 127.0.0.0/8');
-    expect((screen.getByLabelText('Allowed Networks') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText('Trusted Networks') as HTMLInputElement).value).toBe('172.18.0.0/16');
+    expect(screen.getByText(/that trusted reverse proxies are on/)).toBeTruthy();
+    expect(screen.queryByLabelText('Allowed Networks')).toBeNull();
+    expect(screen.queryByLabelText('Trusted Host Names')).toBeNull();
+  });
 
-    // External: no login of XG to require, and a warning
-    fireEvent.change(method, { target: { value: 'external' } });
-    expect(screen.queryByLabelText('Authentication Required')).toBeNull();
-    expect(screen.getByText(/XG asks for no password at all/)).toBeTruthy();
+  it('shows Basic and External while xg.config sets them, without offering them', async () => {
+    for (const [value, label] of [['basic', 'Basic (Browser Popup)'], ['external', 'External']]) {
+      mockApi((method, path, body) =>
+        path === '/config' && method === 'GET' ? { ...config, authenticationMethod: value } : configApi(method, path, body)
+      );
+      const { unmount } = renderAt('/settings/general');
+      const select = (await screen.findByLabelText('Authentication')) as HTMLSelectElement;
+      expect(select.value).toBe(value);
+      const options = Array.from(select.options);
+      expect(options.map((option) => option.textContent)).toEqual(['Forms (Login Page)', label]);
+      expect(options[1].disabled).toBe(true);
+      if (value === 'external') {
+        // no login of XG to require, and a warning
+        expect(screen.queryByLabelText('Authentication Required')).toBeNull();
+        expect(screen.getByText(/XG asks for no password at all/)).toBeTruthy();
+      }
+      unmount();
+    }
   });
 
   it('shows a network that is none under its list and saves nothing', async () => {
     const fetchMock = mockApi(configApi);
     renderAt('/settings/general');
-    const allowed = await screen.findByLabelText('Allowed Networks');
-    fireEvent.change(allowed, { target: { value: '10.0.0.0/8, 10.0.0/33' } });
+    const trusted = await screen.findByLabelText('Trusted Networks');
+    fireEvent.change(trusted, { target: { value: '172.18.0.0/16, 10.0.0/33' } });
     expect(screen.getByText('Not a network like 192.168.0.0/16 or fd00::/8: 10.0.0/33')).toBeTruthy();
     expect(save().disabled).toBe(true);
-    fireEvent.keyDown(allowed, { key: 's', ctrlKey: true });
+    fireEvent.keyDown(trusted, { key: 's', ctrlKey: true });
     expect(bodies(fetchMock, '/config', 'PUT')).toHaveLength(0);
 
     // the same networks written differently are no change
-    fireEvent.change(screen.getByLabelText('Trusted Networks'), { target: { value: '10.0.0.0/8 192.168.0.0/16,127.0.0.0/8' } });
-    fireEvent.change(allowed, { target: { value: '' } });
+    fireEvent.change(trusted, { target: { value: ' 172.18.0.0/16 ' } });
     expect(save().textContent).toBe('No Changes');
-  });
-
-  it('shows the Trusted Host Names only while the trusted networks skip the login', async () => {
-    const fetchMock = mockApi(configApi);
-    renderAt('/settings/general');
-    const required = (await screen.findByLabelText('Authentication Required')) as HTMLSelectElement;
-    expect(screen.queryByLabelText('Trusted Host Names')).toBeNull();
-
-    fireEvent.change(required, { target: { value: 'disabledForTrustedNetworks' } });
-    const names = screen.getByLabelText('Trusted Host Names') as HTMLInputElement;
-    expect(names.value).toBe('');
-    expect(screen.getByText(/List only names whose DNS you control/)).toBeTruthy();
-
-    // a port, a wildcard, an address: named under the field, nothing saved
-    for (const [value, error] of [
-      ['xg.home.lan:8080', 'Not a host name like xg.home.lan: xg.home.lan:8080'],
-      ['*.home.lan', 'Not a host name like xg.home.lan: *.home.lan'],
-      ['xg.home.lan, 192.168.1.10', 'An address skips the login already: 192.168.1.10'],
-      ['nas', 'A name without dots or localhost skips the login already: nas'],
-    ]) {
-      fireEvent.change(names, { target: { value } });
-      expect(screen.getByText(error)).toBeTruthy();
-      expect(save().disabled).toBe(true);
-    }
-    fireEvent.change(names, { target: { value: Array.from({ length: 21 }, (_, i) => `h${i}.lan`).join(', ') } });
-    expect(screen.getByText('At most 20 names')).toBeTruthy();
-
-    // hidden again: its error no longer keeps Save disabled, and it is not sent
-    fireEvent.change(required, { target: { value: 'enabled' } });
-    expect(screen.queryByLabelText('Trusted Host Names')).toBeNull();
-    expect(save().textContent).toBe('No Changes');
-    fireEvent.change(screen.getByLabelText('Authentication'), { target: { value: 'external' } });
-    expect(screen.queryByLabelText('Trusted Host Names')).toBeNull();
-    fireEvent.change(screen.getByLabelText('Authentication'), { target: { value: 'forms' } });
-
-    // its select is a new one after External
-    fireEvent.change(screen.getByLabelText('Authentication Required'), { target: { value: 'disabledForTrustedNetworks' } });
-    fireEvent.change(screen.getByLabelText('Trusted Host Names'), { target: { value: 'XG.Home.Lan., nas.local' } });
-    fireEvent.click(save());
-    await vi.waitFor(() =>
-      expect(bodies(fetchMock, '/config', 'PUT')).toEqual([
-        { authenticationRequired: 'disabledForTrustedNetworks', trustedHostNames: ['xg.home.lan', 'nas.local'] },
-      ])
-    );
   });
 
   it('asks once, listing what XG says will change, before a security change that needs it', async () => {
     const warnings = [
-      'Your address 203.0.113.5 via 127.0.0.1 is not in the new Allowed Networks: XG will refuse everything it asks (403), this page included.',
-      'Authentication becomes Basic: the browser asks for the web password in a window of its own (any user name), and there is no logout.',
+      'The host this page was opened under (xg) is not in the new Allowed Hosts: XG will answer 400 to everything under it, this page included.',
+      'Authentication is no longer required from local addresses: anyone in 10.0.0.0/8 uses XG without a password.',
     ];
     const fetchMock = mockApi((method, path, body) => {
       if (method === 'PUT' && path === '/config' && !(body as { confirm?: boolean }).confirm) {
@@ -1206,8 +1182,8 @@ describe('GeneralSettingsPage', () => {
       return configApi(method, path, body);
     });
     renderAt('/settings/general');
-    fireEvent.change(await screen.findByLabelText('Allowed Networks'), { target: { value: '10.0.0.0/8' } });
-    fireEvent.change(screen.getByLabelText('Authentication'), { target: { value: 'basic' } });
+    fireEvent.change(await screen.findByLabelText('Allowed Hosts'), { target: { value: 'xg.example.com' } });
+    fireEvent.change(screen.getByLabelText('Authentication Required'), { target: { value: 'disabledForLocalAddresses' } });
     fireEvent.click(save());
 
     let dialog = await screen.findByRole('dialog');
@@ -1227,11 +1203,62 @@ describe('GeneralSettingsPage', () => {
     fireEvent.click(within(dialog).getByText('Save Anyway'));
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(bodies(fetchMock, '/config', 'PUT')).toEqual([
-      { authenticationMethod: 'basic', allowedNetworks: ['10.0.0.0/8'] },
-      { authenticationMethod: 'basic', allowedNetworks: ['10.0.0.0/8'] },
-      { authenticationMethod: 'basic', allowedNetworks: ['10.0.0.0/8'], confirm: true },
+      { authenticationRequired: 'disabledForLocalAddresses', allowedHosts: ['xg.example.com'] },
+      { authenticationRequired: 'disabledForLocalAddresses', allowedHosts: ['xg.example.com'] },
+      { authenticationRequired: 'disabledForLocalAddresses', allowedHosts: ['xg.example.com'], confirm: true },
     ]);
     await vi.waitFor(() => expect(save().textContent).toBe('No Changes'));
+  });
+
+  it('shows what the environment sets read-only and leaves it out of the save', async () => {
+    const fetchMock = mockApi((method, path, body) =>
+      path === '/config' && method === 'GET'
+        ? {
+            ...config,
+            authenticationRequired: 'disabledForLocalAddresses',
+            trustedNetworks: ['172.18.0.0/16'],
+            allowedHosts: ['xg', 'localhost'],
+            fromEnvironment: ['authenticationRequired', 'trustedNetworks', 'allowedHosts'],
+          }
+        : configApi(method, path, body)
+    );
+    renderAt('/settings/general');
+    const required = (await screen.findByLabelText('Authentication Required')) as HTMLSelectElement;
+    expect(required.value).toBe('disabledForLocalAddresses');
+    expect(required.disabled).toBe(true);
+    expect(screen.getByText('Set by XG__AUTH__REQUIRED in the environment')).toBeTruthy();
+    const trusted = screen.getByLabelText('Trusted Networks') as HTMLInputElement;
+    expect(trusted.value).toBe('172.18.0.0/16');
+    expect(trusted.readOnly).toBe(true);
+    expect(screen.getByText('Set by XG__SERVER__TRUSTEDNETWORKS in the environment')).toBeTruthy();
+    const hosts = screen.getByLabelText('Allowed Hosts') as HTMLInputElement;
+    expect(hosts.value).toBe('xg, localhost');
+    expect(hosts.readOnly).toBe(true);
+    expect(screen.getByText('Set by XG__SERVER__ALLOWEDHOSTS in the environment')).toBeTruthy();
+    // what xg.config sets stays editable
+    expect((screen.getByLabelText('Authentication') as HTMLSelectElement).disabled).toBe(false);
+    expect(screen.queryByText(/XG__AUTH__METHOD/)).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Maximum Downloads'), { target: { value: '4' } });
+    fireEvent.click(save());
+    await vi.waitFor(() => expect(bodies(fetchMock, '/config', 'PUT')).toEqual([{ maxDownloads: 4 }]));
+  });
+
+  it('checks and saves the Allowed Hosts', async () => {
+    const fetchMock = mockApi(configApi);
+    renderAt('/settings/general');
+    const hosts = (await screen.findByLabelText('Allowed Hosts')) as HTMLInputElement;
+    expect(hosts.value).toBe('');
+    expect(hosts.readOnly).toBe(false);
+    expect(screen.getByText(/Leave empty to allow all hosts/)).toBeTruthy();
+    fireEvent.change(hosts, { target: { value: 'xg, xg.example.com:8080' } });
+    expect(screen.getByText('Not a host name like xg or xg.example.com, *.example.com, an IP address or *: xg.example.com:8080')).toBeTruthy();
+    expect(save().disabled).toBe(true);
+    fireEvent.change(hosts, { target: { value: 'xg, XG.Example.Com., localhost, [::1], *.example.org' } });
+    fireEvent.click(save());
+    await vi.waitFor(() =>
+      expect(bodies(fetchMock, '/config', 'PUT')).toEqual([{ allowedHosts: ['xg', 'xg.example.com', 'localhost', '::1', '*.example.org'] }])
+    );
   });
 
   it('saves the host settings for the next start', async () => {

@@ -38,7 +38,7 @@ namespace XG.Plugin.Webserver.V1
 			var policy = State.Security;
 			// who asks, as the policy in effect sees it: the host's decision, or the same one made here
 			var caller = aRequest.Caller ?? (aRequest.RemoteIp != null ? policy.Resolve(aRequest.RemoteIp, aRequest.ForwardedFor) : null);
-			return ConfigResource.From(State.Settings, policy, caller);
+			return ConfigResource.From(State.Settings, policy, caller, State.SecurityEnvironment);
 		}
 
 		public HttpResponseData GetConfig(HttpRequestData aRequest)
@@ -55,16 +55,21 @@ namespace XG.Plugin.Webserver.V1
 				return Invalid(errors);
 			}
 			var update = ConfigUpdate.Parse(body, errors);
+			var current = State.Security;
+			var environment = State.SecurityEnvironment;
+			if (errors.Count == 0)
+			{
+				update.CheckEnvironment(current, environment, errors);
+			}
 			if (errors.Count > 0)
 			{
 				return Invalid(errors);
 			}
-			var current = State.Security;
 			var next = update.SecurityOf(current);
 			if (next != null)
 			{
 				// what could lock the caller out, or opens XG wider, waits for confirm: true
-				var warnings = SecurityChange.Warnings(current, next, aRequest.RemoteIp, aRequest.ForwardedFor);
+				var warnings = SecurityChange.Warnings(current, next, aRequest.RemoteIp, aRequest.ForwardedFor, aRequest.Header("Host"));
 				if (warnings.Count > 0 && !update.Confirm)
 				{
 					return Ok(new JObject
@@ -80,7 +85,7 @@ namespace XG.Plugin.Webserver.V1
 			update.ApplyTo(settings);
 			if (next != null)
 			{
-				SecuritySettings.ApplyTo(next, settings);
+				SecuritySettings.ApplyTo(next, settings, environment);
 			}
 			settings.SaveOrUndo();
 			if (next != null)
@@ -88,9 +93,8 @@ namespace XG.Plugin.Webserver.V1
 				// in effect from the next request on
 				State.Security = next;
 				Log.Warn("UpdateConfig() " + aRequest.RemoteAddress + " changed the security settings: authentication " + next.Method +
-					", required " + next.Required + ", trusted networks " + IpNetwork.Join(next.TrustedNetworks) +
-					", trusted host names " + (next.TrustedHostNames.Count > 0 ? string.Join(",", next.TrustedHostNames) : "none") +
-					", allowed networks " + (next.AllowedNetworks.Count > 0 ? IpNetwork.Join(next.AllowedNetworks) : "all"));
+					", required " + next.Required + ", trusted networks " + (next.TrustedNetworks.Count > 0 ? IpNetwork.Join(next.TrustedNetworks) : "none") +
+					", allowed hosts " + (Security.AllowedHosts.AllowsAny(next.AllowedHosts) ? "any" : string.Join(",", next.AllowedHosts)));
 			}
 			else
 			{

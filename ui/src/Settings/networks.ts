@@ -45,38 +45,50 @@ export function isNetwork(entry: string): boolean {
 export function networksError(networks: string[]): string | undefined {
   const wrong = networks.find((entry) => !isNetwork(entry));
 
-  return wrong === undefined ? undefined : `Not a network like 192.168.0.0/16 or fd00::/8: ${wrong}`;
-}
+  if (wrong !== undefined) {
+    return `Not a network like 192.168.0.0/16 or fd00::/8: ${wrong}`;
+  }
 
-// Trusted Host Names: exact names XG is opened under, like xg.home.lan. No ports, no
-// wildcards; addresses, localhost and names without dots skip the login already.
-export const MAX_HOST_NAMES = 20;
+  // the Trusted Networks are reverse proxies: never every address
+  const every = networks.find((entry) => entry.split('/')[1] === '0' || /^::ffff:0(\.0){3}\/96$/i.test(entry));
+
+  return every === undefined ? undefined : `Every address, not a reverse proxy: ${every}`;
+}
 
 const LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i;
 
-export function hostNameError(entry: string): string | undefined {
-  const name = entry.replace(/\.$/, '');
+// Allowed Hosts: names with or without dots (xg, localhost, xg.example.com), addresses (IPv6
+// bare or in brackets), *.example.com for the names below it and * for any; written as XG
+// compares them.
+export const MAX_ALLOWED_HOSTS = 50;
+
+export function normalizeAllowedHost(entry: string): string {
+  const host = entry.toLowerCase().replace(/\.$/, '');
+
+  return /^\[.*:.*\]$/.test(host) ? host.slice(1, -1) : host;
+}
+
+export function allowedHostError(entry: string): string | undefined {
+  const host = normalizeAllowedHost(entry);
+
+  if (entry.trim() === '*' || isIpv4(host) || (isIpv6(host) && !host.includes('/'))) {
+    return undefined;
+  }
+
+  const name = host.startsWith('*.') ? host.slice(2) : host;
   const labels = name.split('.');
 
-  if (name.length === 0 || name.length > 253 || !labels.every((label) => LABEL.test(label))) {
-    return `Not a host name like xg.home.lan: ${entry}`;
-  }
-
-  if (/^\d+$/.test(labels[labels.length - 1])) {
-    return `An address skips the login already: ${entry}`;
-  }
-
-  if (labels.length === 1 || labels[labels.length - 1].toLowerCase() === 'localhost') {
-    return `A name without dots or localhost skips the login already: ${entry}`;
+  if (name.length === 0 || name.length > 253 || !labels.every((label) => LABEL.test(label)) || /^\d+$/.test(labels[labels.length - 1])) {
+    return `Not a host name like xg or xg.example.com, *.example.com, an IP address or *: ${entry}`;
   }
 
   return undefined;
 }
 
-export function hostNamesError(names: string[]): string | undefined {
-  if (names.length > MAX_HOST_NAMES) {
-    return `At most ${MAX_HOST_NAMES} names`;
+export function allowedHostsError(hosts: string[]): string | undefined {
+  if (hosts.length > MAX_ALLOWED_HOSTS) {
+    return `At most ${MAX_ALLOWED_HOSTS} hosts`;
   }
 
-  return names.map(hostNameError).find(Boolean);
+  return hosts.map(allowedHostError).find(Boolean);
 }

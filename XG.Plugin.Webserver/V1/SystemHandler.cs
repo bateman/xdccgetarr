@@ -47,7 +47,7 @@ namespace XG.Plugin.Webserver.V1
 
 		public HttpResponseData GetHealth(HttpRequestData aRequest)
 		{
-			return Ok(Health.Check(State.Servers.All, State.ApiKeys.All, Folders()));
+			return Ok(Health.Check(State.Servers.All, State.ApiKeys.All, Folders(), State.Security));
 		}
 
 		public HttpResponseData GetDiskSpace(HttpRequestData aRequest)

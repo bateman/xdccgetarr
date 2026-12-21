@@ -21,6 +21,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using System.Net.Sockets;
 
 namespace XG.Plugin.Webserver.Security
 {
@@ -36,12 +37,14 @@ namespace XG.Plugin.Webserver.Security
 	}
 
 	/// <summary>
-	/// Whether a client in the trusted networks needs the login.
+	/// Which requests need the login, as in Sonarr: all, all but those from a local address, or all
+	/// but those from the host itself.
 	/// </summary>
 	public enum AuthenticationRequired
 	{
 		Enabled,
-		DisabledForTrustedNetworks
+		DisabledForLocalAddresses,
+		DisabledForLocalhost
 	}
 
 	/// <summary>
@@ -61,13 +64,11 @@ namespace XG.Plugin.Webserver.Security
 
 	public enum Verdict
 	{
-		/// <summary>403: the client is not in the allowed networks</summary>
-		Forbidden,
 		/// <summary>401 with WWW-Authenticate Basic: no credentials yet</summary>
 		Challenge,
 		/// <summary>401 with WWW-Authenticate Basic, after the delay of a wrong password</summary>
 		WrongPassword,
-		/// <summary>no login needed: a trusted network, External, or the right Basic password</summary>
+		/// <summary>no login needed: a local address when it is not required there, External, or the right Basic password</summary>
 		Authenticated,
 		/// <summary>the route's own check decides: the cookie (v1, hub), none (the UI's files), the API key (compat)</summary>
 		Login
@@ -75,77 +76,40 @@ namespace XG.Plugin.Webserver.Security
 
 	/// <summary>
 	/// Who sent a request: the TCP peer, and the client XG decides for, which is the peer itself
-	/// unless the peer is a trusted proxy that named the client in X-Forwarded-For.
+	/// unless trusted proxies named it in X-Forwarded-For.
 	/// </summary>
 	public sealed class Caller
 	{
-		public Caller(IPAddress aPeer, IPAddress aClient, bool aForwarded, string aClientText)
+		public Caller(IPAddress aPeer, IPAddress aClient, bool aForwarded, bool aKnown, string aClientText)
 		{
 			Peer = aPeer;
 			Client = aClient;
 			Forwarded = aForwarded;
+			Known = aKnown;
 			ClientText = aClientText ?? (aClient != null ? aClient.ToString() : "unknown");
 		}
 
 		public static Caller Direct(IPAddress aPeer)
 		{
 			var peer = IpNetwork.Normalize(aPeer);
-			return new Caller(peer, peer, false, null);
+			return new Caller(peer, peer, false, peer != null, null);
 		}
 
 		/// <summary>the address of the TCP connection; null when the host does not know it</summary>
 		public IPAddress Peer { get; private set; }
 
-		/// <summary>
-		/// Whether the request named XG by an address, localhost, a name without dots or one of the
-		/// Trusted Host Names (its Host header). A page of any site can have its own name point at XG
-		/// (DNS rebinding): it is then of the same origin as itself, sends X-Requested-With and passes
-		/// the hub's origin check, so only the login stops it. The trusted networks skip the login for
-		/// such names only.
-		/// </summary>
-		public bool LocalHostName { get; set; } = true;
-
-		/// <summary>
-		/// Whether aHost (a Host header, with or without a port) is an IP address, localhost or a name
-		/// without dots.
-		/// </summary>
-		public static bool IsLocalHostName(string aHost)
-		{
-			if (string.IsNullOrWhiteSpace(aHost))
-			{
-				return false;
-			}
-			string host = aHost.Trim();
-			if (host.StartsWith("[", StringComparison.Ordinal))
-			{
-				int end = host.IndexOf(']');
-				IPAddress v6;
-				return end > 0 && IPAddress.TryParse(host.Substring(1, end - 1), out v6);
-			}
-			int colon = host.LastIndexOf(':');
-			if (colon >= 0)
-			{
-				host = host.Substring(0, colon);
-			}
-			host = host.TrimEnd('.');
-			if (host.Length == 0)
-			{
-				return false;
-			}
-			IPAddress address;
-			if (IpNetwork.TryParseAddress(host, out address))
-			{
-				return true;
-			}
-			return host.IndexOf('.') < 0 || host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
-				host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase);
-		}
-
-		/// <summary>the client the decision is for; null for an entry of X-Forwarded-For that is no address</summary>
+		/// <summary>the client the decision is for: the peer, or the left-most address the trusted proxies vouched for</summary>
 		public IPAddress Client { get; private set; }
 
 		/// <summary>whether the client is from X-Forwarded-For</summary>
 		public bool Forwarded { get; private set; }
+
+		/// <summary>
+		/// Whether XG knows the client for sure: no entry of X-Forwarded-For is left that no trusted
+		/// proxy vouched for. Only then may the login be skipped for a local address (Sonarr's
+		/// IsClientAddressKnown).
+		/// </summary>
+		public bool Known { get; private set; }
 
 		/// <summary>the client as the log and the interface show it</summary>
 		public string ClientText { get; private set; }
@@ -157,110 +121,129 @@ namespace XG.Plugin.Webserver.Security
 	}
 
 	/// <summary>
-	/// What XG's web server lets a request do, by the networks it comes from: the allowed networks
-	/// (empty for all) get an answer at all, the trusted ones may skip the login. Decided by the TCP
-	/// peer; X-Forwarded-For is read only when the peer itself is trusted, and then the client is the
-	/// right-most address of it that is not trusted (the left-most when all are): what is left of
-	/// that the client wrote itself. Without the web server, to be testable. Immutable: a change of
-	/// the settings makes a new one.
+	/// Who may skip XG's login, as Sonarr decides it. The client is found as ASP.NET's
+	/// ForwardedHeaders middleware does: from the TCP peer, each entry of X-Forwarded-For from the
+	/// right is taken while the address before it is a known proxy (the host itself, or one of the
+	/// Trusted Networks); the client is known when every entry was taken. A known client of a local
+	/// address (or of the host itself) skips the login when it is not required there. Without the
+	/// web server, to be testable. Immutable: a change of the settings makes a new one.
 	/// </summary>
 	public sealed class NetworkPolicy
 	{
 		public const string ForwardedForHeader = "X-Forwarded-For";
 
-		public static readonly string[] DefaultTrustedNetworks =
-		{
-			"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "::1/128", "fc00::/7", "fe80::/10"
-		};
+		// ASP.NET's KnownProxies and KnownNetworks, which Sonarr adds the Trusted Networks to
+		static readonly IpNetwork[] DefaultProxies = { IpNetwork.Parse("127.0.0.0/8"), IpNetwork.Parse("::1/128") };
 
-		/// <summary>Forms login, required everywhere, the private networks trusted, every network allowed</summary>
-		public static readonly NetworkPolicy Default = new NetworkPolicy(AuthenticationMethod.Forms, AuthenticationRequired.Enabled,
-			DefaultTrustedNetworks.Select(IpNetwork.Parse), new IpNetwork[0]);
+		static readonly IpNetwork Cgnat = IpNetwork.Parse("100.64.0.0/10");
 
-		/// <param name="aTrustedHostNames">names as HostName.Normalize makes them</param>
-		public NetworkPolicy(AuthenticationMethod aMethod, AuthenticationRequired aRequired, IEnumerable<IpNetwork> aTrusted, IEnumerable<IpNetwork> aAllowed,
-			IEnumerable<string> aTrustedHostNames = null)
+		/// <summary>Forms login, required for every request, no proxy trusted, any host</summary>
+		public static readonly NetworkPolicy Default = new NetworkPolicy(AuthenticationMethod.Forms, AuthenticationRequired.Enabled, new IpNetwork[0]);
+
+		/// <param name="aTrusted">the networks of the reverse proxies whose X-Forwarded-For is believed</param>
+		/// <param name="aAllowedHosts">hosts as AllowedHosts.Normalize makes them</param>
+		public NetworkPolicy(AuthenticationMethod aMethod, AuthenticationRequired aRequired, IEnumerable<IpNetwork> aTrusted,
+			IEnumerable<string> aAllowedHosts = null, bool aTrustCgnat = false)
 		{
 			Method = aMethod;
 			Required = aRequired;
 			TrustedNetworks = (aTrusted ?? new IpNetwork[0]).ToList().AsReadOnly();
-			AllowedNetworks = (aAllowed ?? new IpNetwork[0]).ToList().AsReadOnly();
-			TrustedHostNames = (aTrustedHostNames ?? new string[0]).ToList().AsReadOnly();
+			AllowedHosts = (aAllowedHosts ?? new string[0]).ToList().AsReadOnly();
+			TrustCgnatIpAddresses = aTrustCgnat;
 		}
 
 		public AuthenticationMethod Method { get; private set; }
 		public AuthenticationRequired Required { get; private set; }
+
+		/// <summary>the networks of the reverse proxies whose X-Forwarded-For is believed</summary>
 		public IList<IpNetwork> TrustedNetworks { get; private set; }
 
-		/// <summary>empty: every network</summary>
-		public IList<IpNetwork> AllowedNetworks { get; private set; }
+		/// <summary>the hosts XG answers under, as AllowedHosts.Normalize makes them; empty or * for any host</summary>
+		public IList<string> AllowedHosts { get; private set; }
 
-		/// <summary>the names besides addresses, localhost and names without dots that the trusted networks skip the login for</summary>
-		public IList<string> TrustedHostNames { get; private set; }
+		/// <summary>whether 100.64.0.0/10 counts as a local address too</summary>
+		public bool TrustCgnatIpAddresses { get; private set; }
 
-		/// <summary>
-		/// Whether aHost (a Host header, with or without a port) is one of the Trusted Host Names:
-		/// the same name in any case, with or without a trailing dot.
-		/// </summary>
-		public bool IsTrustedHostName(string aHost)
+		/// <summary>whether XG answers a request with this Host header</summary>
+		public bool IsAllowedHost(string aHost)
 		{
-			string name = HostName.OfHost(aHost);
-			return name != null && TrustedHostNames.Any(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+			return Security.AllowedHosts.Allows(AllowedHosts, aHost);
+		}
+
+		/// <summary>whether X-Forwarded-For from aAddress is believed: the host itself, or a Trusted Network</summary>
+		public bool IsKnownProxy(IPAddress aAddress)
+		{
+			var address = IpNetwork.Normalize(aAddress);
+			return address != null && (DefaultProxies.Any(n => n.Contains(address)) || TrustedNetworks.Any(n => n.Contains(address)));
 		}
 
 		/// <summary>
-		/// Whether the trusted networks may skip the login under aHost: Caller.LocalHostName.
+		/// Servarr's IsLocalAddress: loopback, 10/8, 172.16/12, 192.168/16, 169.254/16; for IPv6
+		/// loopback, link-local, unique-local and site-local.
 		/// </summary>
-		public bool IsLocalHostName(string aHost)
+		public static bool IsLocalAddress(IPAddress aAddress)
 		{
-			return Caller.IsLocalHostName(aHost) || IsTrustedHostName(aHost);
+			var address = IpNetwork.Normalize(aAddress);
+			if (address == null)
+			{
+				return false;
+			}
+			if (IPAddress.IsLoopback(address))
+			{
+				return true;
+			}
+			if (address.AddressFamily == AddressFamily.InterNetwork)
+			{
+				byte[] b = address.GetAddressBytes();
+				return (b[0] == 169 && b[1] == 254) || b[0] == 10 || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 192 && b[1] == 168);
+			}
+			return address.AddressFamily == AddressFamily.InterNetworkV6 &&
+				(address.IsIPv6LinkLocal || address.IsIPv6UniqueLocal || address.IsIPv6SiteLocal);
 		}
 
-		public bool IsTrusted(IPAddress aAddress)
+		public static bool IsCgnatAddress(IPAddress aAddress)
 		{
-			return aAddress != null && TrustedNetworks.Any(n => n.Contains(aAddress));
-		}
-
-		bool InAllowed(IPAddress aAddress)
-		{
-			return aAddress != null && AllowedNetworks.Any(n => n.Contains(aAddress));
+			var address = IpNetwork.Normalize(aAddress);
+			return address != null && Cgnat.Contains(address);
 		}
 
 		/// <summary>
 		/// The caller of a request from aPeer with the X-Forwarded-For header aForwardedFor (all of its
-		/// values, joined by commas; null without one).
+		/// values, joined by commas; null without one), as ASP.NET's ForwardedHeaders middleware
+		/// without a forward limit finds it.
 		/// </summary>
 		public Caller Resolve(IPAddress aPeer, string aForwardedFor)
 		{
 			var peer = IpNetwork.Normalize(aPeer);
-			// a client that is not trusted could write anything in the header
-			if (!IsTrusted(peer) || string.IsNullOrWhiteSpace(aForwardedFor))
-			{
-				return Caller.Direct(peer);
-			}
-			var entries = aForwardedFor.Split(',').Select(e => e.Trim()).Where(e => e.Length > 0).ToList();
+			var entries = (aForwardedFor ?? "").Split(',').Select(e => e.Trim()).Where(e => e.Length > 0).ToList();
 			if (entries.Count == 0)
 			{
 				return Caller.Direct(peer);
 			}
-			IPAddress client = null;
-			// each proxy appends whom it got the request from: from the right, the entries the
-			// trusted proxies wrote, until the first that is not one of them
+			IPAddress current = peer;
+			int taken = 0;
+			string unknown = null;
+			// each proxy appends whom it got the request from: from the right, while the address
+			// before an entry is a proxy XG believes
 			for (int i = entries.Count - 1; i >= 0; i--)
 			{
-				IPAddress address;
-				if (!TryParseForwarded(entries[i], out address))
-				{
-					// no address: a client nobody knows, neither trusted nor allowed
-					return new Caller(peer, null, true, "unknown (" + Clip(entries[i]) + ")");
-				}
-				client = address;
-				if (!IsTrusted(address))
+				if (!IsKnownProxy(current))
 				{
 					break;
 				}
+				IPAddress address;
+				if (!TryParseForwarded(entries[i], out address))
+				{
+					unknown = Clip(entries[i]);
+					break;
+				}
+				current = IpNetwork.Normalize(address);
+				taken++;
 			}
-			return new Caller(peer, client, true, null);
+			bool known = taken == entries.Count;
+			// what is left was written by someone XG does not believe: the client named there is unknown
+			string text = known ? null : (unknown != null ? "unknown (" + unknown + ")" : "unknown (" + Clip(entries[entries.Count - taken - 1]) + ")") + ", from " + current;
+			return new Caller(peer, current, taken > 0, known, text);
 		}
 
 		static string Clip(string aText)
@@ -311,27 +294,28 @@ namespace XG.Plugin.Webserver.Security
 		}
 
 		/// <summary>
-		/// Whether the caller may get any answer: every network when the list is empty, else the
-		/// peer and the client must both be in it (a trusted host that is not allowed can not get
-		/// in by naming an allowed client).
-		/// </summary>
-		public bool IsAllowed(Caller aCaller)
-		{
-			if (AllowedNetworks.Count == 0)
-			{
-				return true;
-			}
-			return InAllowed(aCaller.Peer) && InAllowed(aCaller.Client);
-		}
-
-		/// <summary>
-		/// Whether the caller needs no login: External always, a client of the trusted networks
-		/// when the login is not required there.
+		/// Whether the caller needs no login: External always; a known client of a local address
+		/// (100.64.0.0/10 too when trusted), or of the host itself, when the login is not required there.
 		/// </summary>
 		public bool LoginBypassed(Caller aCaller)
 		{
-			return Method == AuthenticationMethod.External ||
-				(Required == AuthenticationRequired.DisabledForTrustedNetworks && aCaller.LocalHostName && IsTrusted(aCaller.Peer) && IsTrusted(aCaller.Client));
+			if (Method == AuthenticationMethod.External)
+			{
+				return true;
+			}
+			if (aCaller == null || !aCaller.Known || aCaller.Client == null)
+			{
+				return false;
+			}
+			switch (Required)
+			{
+				case AuthenticationRequired.DisabledForLocalAddresses:
+					return IsLocalAddress(aCaller.Client) || (TrustCgnatIpAddresses && IsCgnatAddress(aCaller.Client));
+				case AuthenticationRequired.DisabledForLocalhost:
+					return IPAddress.IsLoopback(aCaller.Client);
+				default:
+					return false;
+			}
 		}
 
 		/// <summary>
@@ -340,10 +324,6 @@ namespace XG.Plugin.Webserver.Security
 		/// <param name="aBasicPasswordOk">for Basic: whether the password of its Authorization header is right, null without one</param>
 		public Verdict Decide(RouteKind aKind, Caller aCaller, bool? aBasicPasswordOk)
 		{
-			if (!IsAllowed(aCaller))
-			{
-				return Verdict.Forbidden;
-			}
 			// Prowlarr, Sonarr and Radarr: their API key, from anywhere, whatever the login
 			if (aKind == RouteKind.Compat)
 			{

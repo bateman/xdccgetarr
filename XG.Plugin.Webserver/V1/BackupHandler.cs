@@ -53,27 +53,6 @@ namespace XG.Plugin.Webserver.V1
 		public const string PasswordHeader = "X-XG-Password";
 
 		public const string RestorePasswordNeeded = "The web password is needed to restore a backup";
-		public const string RestorePasswordWrong = "The password is wrong";
-
-		/// <summary>
-		/// null when aPassword is XG's web password; else the 401 with passwordRequired, after the
-		/// delay of a wrong login, and one WARN without the password.
-		/// </summary>
-		async Task<HttpResponseData> PasswordDenied(HttpRequestData aRequest, string aPassword)
-		{
-			if (!string.IsNullOrEmpty(aPassword) && Auth.FixedTimeEquals(Auth.HashPassword(State.Salt, aPassword), State.PasswortHash))
-			{
-				return null;
-			}
-			Log.Warn("Restore() " + (string.IsNullOrEmpty(aPassword) ? "no" : "a wrong") + " password from " + aRequest.RemoteAddress + ": nothing is restored");
-			// slow, as a wrong login; passwordRequired: the browser stays logged in
-			await _delay(Auth.FailedLoginDelay);
-			return Ok(new JObject
-			{
-				{ "message", string.IsNullOrEmpty(aPassword) ? RestorePasswordNeeded : RestorePasswordWrong },
-				{ "passwordRequired", true }
-			}, HttpStatus.Unauthorized);
-		}
 
 		static string HeaderPassword(HttpRequestData aRequest)
 		{
@@ -92,12 +71,18 @@ namespace XG.Plugin.Webserver.V1
 			}
 		}
 
+		// as the file handlers ask it (ConfigHandler.UpdateFileHandlers)
+		Task<HttpResponseData> Denied(HttpRequestData aRequest, string aPassword)
+		{
+			return PasswordDenied(aRequest, aPassword, _delay, "Restore", RestorePasswordNeeded, "nothing is restored");
+		}
+
 		/// <summary>
 		/// The password check of an upload, before the host reads its body: null when it may go on.
 		/// </summary>
 		public Task<HttpResponseData> UploadDenied(HttpRequestData aRequest)
 		{
-			return PasswordDenied(aRequest, HeaderPassword(aRequest));
+			return Denied(aRequest, HeaderPassword(aRequest));
 		}
 
 		Backups Backups
@@ -186,24 +171,12 @@ namespace XG.Plugin.Webserver.V1
 		{
 			var errors = new List<string>();
 			var body = ReadBody(aRequest, errors);
-			string password = null;
-			JToken token;
-			if (body != null && body.TryGetValue("password", out token))
-			{
-				if (token.Type == JTokenType.String && ((string) token).Length <= PasswordChange.MaxLength)
-				{
-					password = (string) token;
-				}
-				else
-				{
-					errors.Add("password must be a string of at most " + PasswordChange.MaxLength + " characters");
-				}
-			}
+			string password = body != null ? new BodyReader(body, errors).String("password", PasswordChange.MaxLength) : null;
 			if (errors.Count > 0)
 			{
 				return Invalid(errors);
 			}
-			var denied = await PasswordDenied(aRequest, password);
+			var denied = await Denied(aRequest, password);
 			if (denied != null)
 			{
 				return denied;

@@ -7,7 +7,8 @@ interface ChartContainerProps {
   title: string;
   description?: ReactNode;
   height?: number;
-  keys?: { label: string; color: string }[];
+  // a hatched key is the swatch of the XG off bands
+  keys?: { label: string; color: string; hatched?: boolean }[];
   children: ReactNode;
 }
 
@@ -27,7 +28,14 @@ function ChartContainer({ title, description, height = 260, keys, children }: Ch
         <ul className={styles.keys}>
           {keys.map((key) => (
             <li key={key.label} className={styles.key}>
-              <span className={styles.swatch} style={{ backgroundColor: key.color }} />
+              <span
+                className={styles.swatch}
+                style={
+                  key.hatched
+                    ? { background: `repeating-linear-gradient(-45deg, ${key.color} 0 1px, transparent 1px 4px)` }
+                    : { backgroundColor: key.color }
+                }
+              />
               {key.label}
             </li>
           ))}

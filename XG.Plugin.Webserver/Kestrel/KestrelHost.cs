@@ -41,7 +41,7 @@ namespace XG.Plugin.Webserver.Kestrel
 {
 	/// <summary>
 	/// XG's web server: Kestrel with FrameGuard in front of every answer, then SecurityGate (the
-	/// URL base, the allowed networks, Basic and the login bypass), the messages hub on SignalR
+	/// Allowed Hosts, the URL base, Basic and the login bypass), the messages hub on SignalR
 	/// behind the login (HubAuthorize), then the web API v1 (V1Router), the Newznab and SABnzbd
 	/// APIs (CompatHttp) and the web interface (its files, then UiHandler) at the URL base.
 	/// </summary>

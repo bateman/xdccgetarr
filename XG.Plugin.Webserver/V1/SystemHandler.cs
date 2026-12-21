@@ -47,7 +47,7 @@ namespace XG.Plugin.Webserver.V1
 
 		public HttpResponseData GetHealth(HttpRequestData aRequest)
 		{
-			return Ok(Health.Check(State.Servers.All, State.ApiKeys.All, Folders()));
+			return Ok(Health.Check(State.Servers.All, State.ApiKeys.All, Folders(), State.Security));
 		}
 
 		public HttpResponseData GetDiskSpace(HttpRequestData aRequest)
@@ -65,7 +65,8 @@ namespace XG.Plugin.Webserver.V1
 			}
 			// a web server started without App's samples (the tests) has none
 			var samples = State.StatsSamples;
-			return Ok(Stats.Create(samples != null ? samples(from, to) : new List<global::XG.DB.Snapshot>(), from, to));
+			var first = State.FirstStatsSample;
+			return Ok(Stats.Create(samples != null ? samples(from, to) : new List<global::XG.DB.Snapshot>(), from, to, first != null ? first() : null));
 		}
 
 		public HttpResponseData ListNetworks(HttpRequestData aRequest)

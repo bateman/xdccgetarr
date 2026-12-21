@@ -61,6 +61,15 @@ namespace XG.Business
 			return store != null ? store.Snapshots(aFrom, aTo) : new List<Snapshot>();
 		}
 
+		/// <summary>
+		/// The time of the oldest sample of the Stats page; null without any.
+		/// </summary>
+		public DateTime? FirstStatsSample()
+		{
+			var store = _storage.Store;
+			return store != null ? store.FirstSnapshotTime() : null;
+		}
+
 		#endregion
 
 		#region EVENTS

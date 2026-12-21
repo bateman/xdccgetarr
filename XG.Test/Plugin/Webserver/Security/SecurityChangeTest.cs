@@ -32,47 +32,51 @@ namespace XG.Test.Plugin.Webserver.Security
 	[TestFixture]
 	public class SecurityChangeTest
 	{
-		static readonly NetworkPolicy Current = NetworkPolicy.Default;
+		// Forms, Enabled, the page's host xg allowed
+		static readonly NetworkPolicy Current = new NetworkPolicy(AuthenticationMethod.Forms, AuthenticationRequired.Enabled, null, new[] { "xg" });
 
-		static NetworkPolicy With(AuthenticationMethod? aMethod = null, AuthenticationRequired? aRequired = null, string aTrusted = null, string aAllowed = null, NetworkPolicy aFrom = null,
-			string aHostNames = null)
+		static NetworkPolicy With(AuthenticationMethod? aMethod = null, AuthenticationRequired? aRequired = null, string aTrusted = null, string aHosts = null,
+			NetworkPolicy aFrom = null, bool? aCgnat = null)
 		{
 			var from = aFrom ?? Current;
 			var invalid = new System.Collections.Generic.List<string>();
 			return new NetworkPolicy(aMethod ?? from.Method, aRequired ?? from.Required,
 				aTrusted != null ? IpNetwork.ParseList(aTrusted, invalid) : from.TrustedNetworks,
-				aAllowed != null ? IpNetwork.ParseList(aAllowed, invalid) : from.AllowedNetworks,
-				aHostNames != null ? HostName.ParseList(IpNetwork.Split(aHostNames), invalid) : from.TrustedHostNames);
+				aHosts != null ? AllowedHosts.ParseList(IpNetwork.Split(aHosts), invalid) : from.AllowedHosts,
+				aCgnat ?? from.TrustCgnatIpAddresses);
 		}
 
-		static string[] Warnings(NetworkPolicy aNext, string aPeer = "192.168.1.5", string aForwardedFor = null, NetworkPolicy aCurrent = null)
+		static string[] Warnings(NetworkPolicy aNext, string aPeer = "192.168.1.5", string aForwardedFor = null, NetworkPolicy aCurrent = null, string aHost = "xg:5556")
 		{
-			return SecurityChange.Warnings(aCurrent ?? Current, aNext, IPAddress.Parse(aPeer), aForwardedFor).ToArray();
+			return SecurityChange.Warnings(aCurrent ?? Current, aNext, IPAddress.Parse(aPeer), aForwardedFor, aHost).ToArray();
 		}
 
 		[Test]
 		public void NoChangeAndHarmlessChangesNeedNoConfirmation()
 		{
 			CollectionAssert.IsEmpty(Warnings(Current));
-			// the caller stays allowed
-			CollectionAssert.IsEmpty(Warnings(With(aAllowed: "192.168.0.0/16")));
-			// fewer trusted networks while they need the login anyway
-			CollectionAssert.IsEmpty(Warnings(With(aTrusted: "127.0.0.0/8")));
+			// the page's host stays allowed
+			CollectionAssert.IsEmpty(Warnings(With(aHosts: "xg,localhost")));
+			// proxies while the login is required everywhere
+			CollectionAssert.IsEmpty(Warnings(With(aTrusted: "172.18.0.0/16")));
 			// back to the login page
 			CollectionAssert.IsEmpty(Warnings(With(AuthenticationMethod.Forms), aCurrent: With(AuthenticationMethod.Basic)));
+			// from local addresses to the host itself only: narrower
+			var local = With(aRequired: AuthenticationRequired.DisabledForLocalAddresses);
+			CollectionAssert.IsEmpty(Warnings(With(aRequired: AuthenticationRequired.DisabledForLocalhost), "127.0.0.1", aCurrent: local));
 		}
 
 		[Test]
-		public void AllowedNetworksWithoutTheCallerLockItOut()
+		public void AllowedHostsWithoutThePagesHostLockItOut()
 		{
-			var warnings = Warnings(With(aAllowed: "10.0.0.0/8"), "127.0.0.1");
-			Assert.AreEqual(1, warnings.Length);
-			StringAssert.Contains("127.0.0.1 is not in the new Allowed Networks", warnings[0]);
-			// the caller as XG sees it: behind a trusted proxy, the client it names
-			warnings = Warnings(With(aAllowed: "127.0.0.0/8"), "127.0.0.1", "203.0.113.5");
-			StringAssert.Contains("203.0.113.5 via 127.0.0.1 is not in the new Allowed Networks", warnings.Single());
-			// a mapped address is the IPv4 one
-			CollectionAssert.IsEmpty(Warnings(With(aAllowed: "127.0.0.0/8"), "::ffff:127.0.0.1"));
+			var warning = Warnings(With(aHosts: "xg.example.com"), aHost: "xg:5556").Single();
+			StringAssert.Contains("(xg) is not in the new Allowed Hosts", warning);
+			// unchanged lists are not said again
+			var hosts = With(aHosts: "xg.example.com");
+			CollectionAssert.IsEmpty(Warnings(hosts, aCurrent: hosts, aHost: "xg:5556"));
+			// a wildcard and * count
+			CollectionAssert.IsEmpty(Warnings(With(aHosts: "*.example.com"), aHost: "xg.example.com"));
+			CollectionAssert.IsEmpty(Warnings(With(aHosts: "*"), aHost: "anything"));
 		}
 
 		[Test]
@@ -83,44 +87,60 @@ namespace XG.Test.Plugin.Webserver.Security
 		}
 
 		[Test]
-		public void NoLoginForTheTrustedNetworksIsConfirmed()
+		public void NoLoginForLocalAddressesIsConfirmed()
 		{
-			var next = With(aRequired: AuthenticationRequired.DisabledForTrustedNetworks);
-			StringAssert.Contains("no longer required from the Trusted Networks", Warnings(next).Single());
-			// more networks without the login, once it is off
-			StringAssert.Contains("203.0.113.0/24", Warnings(With(aTrusted: "192.168.0.0/16,203.0.113.0/24", aFrom: next), aCurrent: next).Single());
-			// fewer: nothing to confirm
-			CollectionAssert.IsEmpty(Warnings(With(aTrusted: "192.168.0.0/16", aFrom: next), aCurrent: next));
+			var local = With(aRequired: AuthenticationRequired.DisabledForLocalAddresses);
+			StringAssert.Contains("no longer required from local addresses", Warnings(local).Single());
+			StringAssert.Contains("100.64.0.0/10", Warnings(With(aRequired: AuthenticationRequired.DisabledForLocalAddresses, aCgnat: true)).Single());
+			StringAssert.Contains("no longer required from this host itself", Warnings(With(aRequired: AuthenticationRequired.DisabledForLocalhost), "127.0.0.1").Single());
+			// from the host itself to every local address: wider
+			var localhost = With(aRequired: AuthenticationRequired.DisabledForLocalhost);
+			StringAssert.Contains("no longer required from local addresses", Warnings(local, "127.0.0.1", aCurrent: localhost).Single());
 		}
 
 		[Test]
-		public void TrustedHostNamesWithoutTheLoginAreConfirmed()
+		public void SkippingTheLoginUnderAnyHostIsConfirmed()
 		{
-			// while the trusted networks need the login, the names change nothing
-			CollectionAssert.IsEmpty(Warnings(With(aHostNames: "xg.home.lan")));
-			var bypass = With(aRequired: AuthenticationRequired.DisabledForTrustedNetworks);
-			// names added once the login is off
-			var warning = Warnings(With(aHostNames: "xg.home.lan,nas.local", aFrom: bypass), aCurrent: bypass).Single();
-			StringAssert.Contains("no longer asked from the Trusted Networks under xg.home.lan, nas.local", warning);
-			// only the new ones
-			var named = With(aHostNames: "xg.home.lan", aFrom: bypass);
-			StringAssert.Contains("under nas.local either", Warnings(With(aHostNames: "xg.home.lan,nas.local", aFrom: bypass), aCurrent: named).Single());
-			// fewer: nothing to confirm
-			CollectionAssert.IsEmpty(Warnings(With(aHostNames: "", aFrom: bypass), aCurrent: named));
-			// the login turned off with names already listed: both are said
-			var warnings = Warnings(named, aCurrent: With(aHostNames: "xg.home.lan"));
+			const string Rebinding = "DNS rebinding";
+			// the login skipped while any host is allowed
+			var any = With(aHosts: "");
+			var warnings = Warnings(With(aRequired: AuthenticationRequired.DisabledForLocalAddresses, aFrom: any), aCurrent: any);
 			Assert.AreEqual(2, warnings.Length);
-			StringAssert.Contains("no longer required from the Trusted Networks", warnings[0]);
-			StringAssert.Contains("under xg.home.lan either", warnings[1]);
-			// External asks nobody anyway
-			StringAssert.Contains("becomes External", Warnings(With(AuthenticationMethod.External, aFrom: named), aCurrent: bypass).Single());
+			StringAssert.Contains("Any host is allowed while the login is skipped for local addresses", warnings[1]);
+			StringAssert.Contains(Rebinding, warnings[1]);
+			StringAssert.Contains("skipped for this host itself", Warnings(With(aRequired: AuthenticationRequired.DisabledForLocalhost, aFrom: any), "127.0.0.1", aCurrent: any)[1]);
+			// any host while the login is skipped: empty or *
+			var local = With(aRequired: AuthenticationRequired.DisabledForLocalAddresses);
+			foreach (string hosts in new[] { "", "*", "xg,*" })
+			{
+				StringAssert.Contains(Rebinding, Warnings(With(aHosts: hosts, aFrom: local), aCurrent: local).Single(), hosts);
+			}
+			// already so, or with Allowed Hosts, or External: not asked
+			var open = With(aHosts: "", aFrom: local);
+			CollectionAssert.IsEmpty(Warnings(With(aTrusted: "", aFrom: open), aCurrent: open));
+			CollectionAssert.IsEmpty(Warnings(With(aHosts: "xg,localhost", aFrom: local), aCurrent: local));
+			StringAssert.DoesNotContain(Rebinding, string.Join(" ", Warnings(With(AuthenticationMethod.External, AuthenticationRequired.DisabledForLocalAddresses, aHosts: ""), aCurrent: any)));
+		}
+
+		[Test]
+		public void NewProxiesAreConfirmedWhileTheLoginIsSkipped()
+		{
+			var local = With(aRequired: AuthenticationRequired.DisabledForLocalAddresses);
+			var warning = Warnings(With(aTrusted: "172.18.0.0/16,203.0.113.0/24", aFrom: local), aCurrent: local).Single();
+			StringAssert.Contains("X-Forwarded-For from 172.18.0.0/16, 203.0.113.0/24", warning);
+			// fewer: nothing to confirm
+			var proxied = With(aTrusted: "172.18.0.0/16,203.0.113.0/24", aFrom: local);
+			CollectionAssert.IsEmpty(Warnings(With(aTrusted: "172.18.0.0/16", aFrom: local), aCurrent: proxied));
 		}
 
 		[Test]
 		public void LosingTheBypassIsSaid()
 		{
-			var bypass = With(aRequired: AuthenticationRequired.DisabledForTrustedNetworks);
-			StringAssert.Contains("192.168.1.5 will need the web password", Warnings(With(aRequired: AuthenticationRequired.Enabled, aFrom: bypass), aCurrent: bypass).Single());
+			var local = With(aRequired: AuthenticationRequired.DisabledForLocalAddresses);
+			StringAssert.Contains("192.168.1.5 will need the web password", Warnings(With(aRequired: AuthenticationRequired.Enabled, aFrom: local), aCurrent: local).Single());
+			// a proxy that is no longer trusted: its clients are unknown now
+			var proxied = With(aTrusted: "172.18.0.0/16", aFrom: local);
+			StringAssert.Contains("will need the web password", Warnings(local, "172.18.0.2", "192.168.1.9", aCurrent: proxied).Single());
 		}
 
 		[Test]

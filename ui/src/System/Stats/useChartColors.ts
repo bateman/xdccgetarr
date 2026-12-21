@@ -78,8 +78,8 @@ export default function useChartColors(): ChartColors {
       accentFill: readThemeColor('--accent', 'rgba(160, 210, 40, 0.25)', 0.25),
       connected: readThemeColor('--successColor', 'rgb(70, 160, 100)'),
       down: readThemeColor('--dangerColor', 'rgb(200, 80, 60)'),
-      // XG off: grey bands behind the data
-      off: readThemeColor('--inkFaint', 'rgba(128, 128, 128, 0.2)', 0.2),
+      // XG off: the lines of the hatched bands behind the data
+      off: readThemeColor('--inkFaint', 'rgba(128, 128, 128, 0.35)', 0.35),
       text: readThemeColor('--inkMuted', 'rgb(110, 110, 120)'),
       grid: readThemeColor('--hairline', 'rgba(128, 128, 128, 0.3)'),
     }),

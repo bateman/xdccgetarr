@@ -18,6 +18,7 @@
 //
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using NUnit.Framework;
@@ -160,6 +161,14 @@ namespace XG.Test.Plugin.Webserver.Security
 				Assert.IsTrue(SecuritySettings.Migrate(open), hosts);
 				Assert.AreEqual("Enabled", open.AuthenticationRequired, hosts);
 			}
+
+			// the environment's Allowed Hosts take precedence: * there opens what xg.config's list closed
+			var overridden = new Settings { AuthenticationRequired = "DisabledForTrustedNetworks", AllowedHosts = "xg" };
+			Assert.IsTrue(SecuritySettings.Migrate(overridden, new List<string>()));
+			Assert.AreEqual("Enabled", overridden.AuthenticationRequired);
+			var listed = new Settings { AuthenticationRequired = "DisabledForTrustedNetworks", AllowedHosts = "" };
+			Assert.IsTrue(SecuritySettings.Migrate(listed, new List<string> { "xg" }));
+			Assert.AreEqual("DisabledForLocalAddresses", listed.AuthenticationRequired);
 
 			// a new install has nothing to drop
 			var fresh = new Settings();

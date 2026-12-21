@@ -49,7 +49,8 @@ namespace XG.Plugin.Webserver.Security
 		/// the reverse proxies whose X-Forwarded-For is believed, which the old list did not mean. Each
 		/// value that goes is logged. False when the settings were already of this model.
 		/// </summary>
-		public static bool Migrate(Settings aSettings)
+		/// <param name="aEnvironmentHosts">the Allowed Hosts of XG__SERVER__ALLOWEDHOSTS, which take precedence over xg.config's; null without them</param>
+		public static bool Migrate(Settings aSettings, IList<string> aEnvironmentHosts = null)
 		{
 			if (aSettings.SecuritySettingsVersion >= CurrentVersion)
 			{
@@ -57,7 +58,8 @@ namespace XG.Plugin.Webserver.Security
 			}
 			if (string.Equals((aSettings.AuthenticationRequired ?? "").Trim(), "DisabledForTrustedNetworks", StringComparison.OrdinalIgnoreCase))
 			{
-				var hosts = AllowedHosts.ParseList(IpNetwork.Split(aSettings.AllowedHosts), new List<string>());
+				// the hosts in effect: the environment's over xg.config's
+				var hosts = aEnvironmentHosts ?? AllowedHosts.ParseList(IpNetwork.Split(aSettings.AllowedHosts), new List<string>());
 				if (AllowedHosts.AllowsAny(hosts))
 				{
 					Log.Warn("Migrate() the login was skipped for trusted networks; it is now required everywhere: set Allowed Hosts " +

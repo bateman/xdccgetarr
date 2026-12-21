@@ -127,7 +127,13 @@ namespace XG.Plugin.Webserver.Security
 			if (host.StartsWith("[", StringComparison.Ordinal))
 			{
 				int end = host.IndexOf(']');
-				return end > 0 ? Address(host.Substring(0, end + 1)) ?? host.Substring(0, end + 1).ToLowerInvariant() : null;
+				string rest = end > 0 ? host.Substring(end + 1) : null;
+				// after the brackets only a port: [::1]x is no host
+				if (rest == null || (rest.Length > 0 && (rest[0] != ':' || rest.Length == 1 || !rest.Skip(1).All(char.IsDigit))))
+				{
+					return null;
+				}
+				return Address(host.Substring(0, end + 1)) ?? host.Substring(0, end + 1).ToLowerInvariant();
 			}
 			int colon = host.LastIndexOf(':');
 			if (colon >= 0)

@@ -228,6 +228,24 @@ namespace XG.Plugin.Webserver.Security
 			return networks;
 		}
 
+		/// <summary>
+		/// The Trusted Networks of a list: as ParseList, but a network of every address (0.0.0.0/0,
+		/// ::/0) is wrong too, as it would believe X-Forwarded-For from anyone. aErrors gets each
+		/// entry that is wrong, with the reason.
+		/// </summary>
+		public static List<IpNetwork> ParseTrusted(IEnumerable<string> aEntries, List<string> aErrors)
+		{
+			var invalid = new List<string>();
+			var networks = ParseList(aEntries, invalid);
+			aErrors.AddRange(invalid.Select(e => "'" + e + "' is not a network like 172.18.0.0/16, fd00::/8 or a single address"));
+			foreach (var every in networks.Where(n => n.PrefixLength == 0).ToList())
+			{
+				aErrors.Add("'" + every + "' is every address, not a reverse proxy: name the network your proxy is on");
+				networks.Remove(every);
+			}
+			return networks;
+		}
+
 		public static IEnumerable<string> Split(string aText)
 		{
 			return (aText ?? "").Split(new[] { ',', ';', ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);

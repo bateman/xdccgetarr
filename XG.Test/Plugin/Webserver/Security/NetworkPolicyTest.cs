@@ -90,7 +90,7 @@ namespace XG.Test.Plugin.Webserver.Security
 			{
 				AuthenticationMethod = "none",
 				AuthenticationRequired = "never",
-				TrustedNetworks = "10.0.0.0/8, nonsense",
+				TrustedNetworks = "10.0.0.0/8, nonsense, 0.0.0.0/0, ::ffff:0.0.0.0/96",
 				AllowedHosts = "http://xg:5556"
 			};
 			var policy = SecuritySettings.PolicyFrom(settings);
@@ -152,6 +152,14 @@ namespace XG.Test.Plugin.Webserver.Security
 			settings.TrustedNetworks = "172.18.0.0/16";
 			Assert.IsFalse(SecuritySettings.Migrate(settings));
 			Assert.AreEqual("172.18.0.0/16", settings.TrustedNetworks);
+
+			// without Allowed Hosts nothing stops DNS rebinding any more: the login is required
+			foreach (string hosts in new[] { "", "*", "xg,*", "xg:80" })
+			{
+				var open = new Settings { AuthenticationRequired = "DisabledForTrustedNetworks", AllowedHosts = hosts };
+				Assert.IsTrue(SecuritySettings.Migrate(open), hosts);
+				Assert.AreEqual("Enabled", open.AuthenticationRequired, hosts);
+			}
 
 			// a new install has nothing to drop
 			var fresh = new Settings();

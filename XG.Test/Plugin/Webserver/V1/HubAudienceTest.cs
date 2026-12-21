@@ -83,9 +83,20 @@ namespace XG.Test.Plugin.Webserver.V1
 			}
 		}
 
-		static KeyValuePair<string, HubLogin> Connection(string aId, string aCookie, string aPeer)
+		static KeyValuePair<string, HubLogin> Connection(string aId, string aCookie, string aPeer, string aForwardedFor = null)
 		{
-			return new KeyValuePair<string, HubLogin>(aId, new HubLogin(aCookie, Caller.Direct(IPAddress.Parse(aPeer))));
+			return new KeyValuePair<string, HubLogin>(aId, new HubLogin(aCookie, IPAddress.Parse(aPeer), aForwardedFor));
+		}
+
+		[Test]
+		public void AProxyTakenOutOfTheTrustedNetworksNoLongerVouchesForAnOpenConnection()
+		{
+			// connected through the proxy while it was trusted, without a cookie
+			var connections = new[] { Connection("proxied", null, "172.18.0.2", "192.168.1.9") };
+			var trusted = new NetworkPolicy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForLocalAddresses, new[] { IpNetwork.Parse("172.18.0.0/16") });
+			CollectionAssert.AreEqual(new[] { "proxied" }, HubAudience.Current(connections, "hash", trusted));
+			var untrusted = new NetworkPolicy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForLocalAddresses, null);
+			CollectionAssert.IsEmpty(HubAudience.Current(connections, "hash", untrusted));
 		}
 
 		[Test]

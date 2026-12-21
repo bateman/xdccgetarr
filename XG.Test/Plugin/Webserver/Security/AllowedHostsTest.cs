@@ -60,6 +60,11 @@ namespace XG.Test.Plugin.Webserver.Security
 		[TestCase("evil.example", false)]
 		[TestCase("a.xg.example.com", false)]
 		[TestCase("[::2]:5556", false)]
+		// after the brackets a port only
+		[TestCase("[::1]x", false)]
+		[TestCase("[::1]:", false)]
+		[TestCase("[::1]:55a", false)]
+		[TestCase("[::1]", true)]
 		// *.example.org: the names below it, not itself, as ASP.NET's host filtering
 		[TestCase("a.example.org", true)]
 		[TestCase("A.B.Example.Org:443", true)]

@@ -262,11 +262,8 @@ namespace XG.Plugin.Webserver.V1
 				return null;
 			}
 			var invalid = new List<string>();
-			var networks = IpNetwork.ParseList(entries, invalid);
-			foreach (string entry in invalid)
-			{
-				aErrors.Add(aName + ": '" + entry + "' is not a network like 192.168.0.0/16, fd00::/8 or a single address");
-			}
+			var networks = IpNetwork.ParseTrusted(entries, invalid);
+			aErrors.AddRange(invalid.Select(e => aName + ": " + e));
 			return networks;
 		}
 

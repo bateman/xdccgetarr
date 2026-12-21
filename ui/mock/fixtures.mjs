@@ -185,6 +185,10 @@ function securityWarnings(next, host) {
       ? `Authentication is no longer required from local addresses: anyone in ${LOCAL_ADDRESSES} uses XG without a password, and so does whoever a trusted proxy names as one.`
       : 'Authentication is no longer required from this host itself: whatever runs on it uses XG without a password.');
   }
+  const openToRebinding = (policy) => policy.authenticationMethod !== 'external' && policy.authenticationRequired !== 'enabled' && allowsHost(policy.allowedHosts, 'any.example');
+  if (openToRebinding(next) && !openToRebinding(config)) {
+    warnings.push(`Any host is allowed while the login is skipped for ${next.authenticationRequired === 'disabledForLocalhost' ? 'this host itself' : 'local addresses'}: any site a browser on your network opens can point a name of its own at XG and use it without a password (DNS rebinding). Set Allowed Hosts to the names you open XG under.`);
+  }
   if (next.authenticationMethod !== 'external' && next.authenticationRequired !== 'enabled') {
     const added = next.trustedNetworks.filter((network) => !config.trustedNetworks.includes(network));
     if (added.length > 0) {

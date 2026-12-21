@@ -137,7 +137,9 @@ namespace XG.Test.Plugin.Webserver.Security
 		[TestCase("XG__AUTH__REQUIRED", "", "'' is not Enabled")]
 		[TestCase("XG__AUTH__TRUSTCGNATIPADDRESSES", "yes", "'yes' is not true or false")]
 		[TestCase("XG__AUTH__TRUSTCGNATIPADDRESSES", "", "'' is not true or false")]
-		[TestCase("XG__SERVER__TRUSTEDNETWORKS", "0.0.0.0/0,10.0.0/33", "'10.0.0/33' is not a network")]
+		[TestCase("XG__SERVER__TRUSTEDNETWORKS", "172.18.0.0/16,10.0.0/33", "'10.0.0/33' is not a network")]
+		[TestCase("XG__SERVER__TRUSTEDNETWORKS", "172.18.0.0/16,0.0.0.0/0", "'0.0.0.0/0' is every address, not a reverse proxy")]
+		[TestCase("XG__SERVER__TRUSTEDNETWORKS", "::/0", "'::/0' is every address, not a reverse proxy")]
 		[TestCase("XG__SERVER__ALLOWEDHOSTS", "xg,evil.example:8080", "'evil.example:8080' is not a host name")]
 		public void AWrongValueIsLoggedAndXgConfigKept(string aVariable, string aValue, string aWhy)
 		{

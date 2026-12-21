@@ -209,7 +209,7 @@ namespace XG.Plugin.Webserver.Security
 			}
 			var invalid = new List<string>();
 			var entries = IpNetwork.Split(text).ToList();
-			var networks = IpNetwork.ParseList(entries, invalid);
+			var networks = IpNetwork.ParseTrusted(entries, invalid);
 			if (entries.Count > MaxNetworks)
 			{
 				Rejected(aVariable, "it has more than " + MaxNetworks + " networks");
@@ -217,7 +217,7 @@ namespace XG.Plugin.Webserver.Security
 			}
 			if (invalid.Count > 0)
 			{
-				Rejected(aVariable, string.Join(", ", invalid.Select(e => "'" + e + "'")) + " is not a network like 172.18.0.0/16, fd00::/8 or a single address");
+				Rejected(aVariable, string.Join("; ", invalid));
 				return null;
 			}
 			return networks;

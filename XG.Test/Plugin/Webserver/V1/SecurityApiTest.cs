@@ -87,7 +87,12 @@ namespace XG.Test.Plugin.Webserver.V1
 		public void AWrongValueIsNamed()
 		{
 			AssertError(Send(From("PUT", "/api/v1/config", "{\"trustedNetworks\":[\"10.0.0.0/8\",\"10.0.0/33\"]}", "10.0.0.1")),
-				HttpStatus.BadRequest, "trustedNetworks: '10.0.0/33' is not a network like 192.168.0.0/16, fd00::/8 or a single address");
+				HttpStatus.BadRequest, "trustedNetworks: '10.0.0/33' is not a network like 172.18.0.0/16, fd00::/8 or a single address");
+			foreach (string every in new[] { "0.0.0.0/0", "::/0", "::ffff:0.0.0.0/96" })
+			{
+				AssertError(Send(From("PUT", "/api/v1/config", "{\"trustedNetworks\":[\"" + every + "\"]}", "10.0.0.1")),
+					HttpStatus.BadRequest, "trustedNetworks: '" + (every == "::/0" ? "::/0" : "0.0.0.0/0") + "' is every address, not a reverse proxy: name the network your proxy is on");
+			}
 			AssertError(Send(From("PUT", "/api/v1/config", "{\"trustedNetworks\":\"10.0.0.0/8\"}", "10.0.0.1")),
 				HttpStatus.BadRequest, "trustedNetworks must be a list of at most 100 strings");
 			AssertError(Send(From("PUT", "/api/v1/config", "{\"authenticationMethod\":\"none\"}", "10.0.0.1")),
@@ -139,7 +144,8 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.AreEqual(HttpStatus.BadRequest, response.StatusCode);
 			var body = Body(response);
 			Assert.IsTrue((bool)body["confirmationRequired"]);
-			StringAssert.Contains(aWarning, (string)body["changes"].Single());
+			// the login skipped under any host asks about DNS rebinding too
+			StringAssert.Contains(aWarning, (string)body["changes"][0]);
 			StringAssert.StartsWith("Confirm these changes with confirm: true: ", (string)body["message"]);
 			Assert.AreSame(NetworkPolicy.Default, State.Security);
 

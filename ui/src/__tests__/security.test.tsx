@@ -20,6 +20,9 @@ describe('networks', () => {
     }
     expect(networksError(['10.0.0.0/8', 'nope'])).toBe('Not a network like 192.168.0.0/16 or fd00::/8: nope');
     expect(networksError(['10.0.0.0/8'])).toBeUndefined();
+    for (const every of ['0.0.0.0/0', '::/0', '::ffff:0.0.0.0/96']) {
+      expect(networksError(['172.18.0.0/16', every])).toBe(`Every address, not a reverse proxy: ${every}`);
+    }
   });
 });
 

@@ -45,7 +45,14 @@ export function isNetwork(entry: string): boolean {
 export function networksError(networks: string[]): string | undefined {
   const wrong = networks.find((entry) => !isNetwork(entry));
 
-  return wrong === undefined ? undefined : `Not a network like 192.168.0.0/16 or fd00::/8: ${wrong}`;
+  if (wrong !== undefined) {
+    return `Not a network like 192.168.0.0/16 or fd00::/8: ${wrong}`;
+  }
+
+  // the Trusted Networks are reverse proxies: never every address
+  const every = networks.find((entry) => entry.split('/')[1] === '0' || /^::ffff:0(\.0){3}\/96$/i.test(entry));
+
+  return every === undefined ? undefined : `Every address, not a reverse proxy: ${every}`;
 }
 
 const LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i;

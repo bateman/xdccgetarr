@@ -9,8 +9,8 @@
 # Expected: good, flaky, mute and passive downloads complete, the refusing and
 # the silent bot fail cleanly,
 # and grabbing the good release again completes quickly under a new name.
-# At the end the security settings: allowed networks (and undoing a lock-out in
-# xg.config), no login from trusted networks, Basic, and a URL base.
+# At the end the security settings: allowed hosts (and undoing a lock-out in
+# xg.config), no login from local addresses, the settings of 4.0, Basic, and a URL base.
 set -euo pipefail
 XG="$1"
 LAB="$(cd "$(dirname "$0")" && pwd)"
@@ -340,8 +340,8 @@ if grep -q "is already connected" "$STATE/xg.log"; then
 fi
 echo "ok   every DCC offer was handled once"
 
-# The security settings (Settings › General › Security and Host): allowed networks
-# refuse everything else, trusted networks skip the login but not the CSRF header
+# The security settings (Settings › General › Security and Host): allowed hosts
+# refuse every other Host, local addresses skip the login but not the CSRF header
 # nor the API key of the compat APIs, Basic asks the browser for the password, and
 # the URL base moves everything below it. A lock-out is undone by editing xg.config.
 CONFIG="$STATE/home/.config/XG/xg.config"
@@ -439,6 +439,8 @@ setting AllowedNetworks "10.0.0.0/8"
 setting TrustedHostNames "xg.example.com"
 setting TrustedNetworks "10.0.0.0/8,127.0.0.0/8"
 setting SecuritySettingsVersion 0
+# with Allowed Hosts: without them the login would be required everywhere
+setting AllowedHosts "localhost,127.0.0.1"
 start_xg "$U/"
 grep -q "AuthenticationRequired DisabledForTrustedNetworks is now DisabledForLocalAddresses" "$STATE/xg.log" || fail "the requirement of XG 4.0 is not migrated"
 grep -q "AllowedNetworks '10.0.0.0/8' is dropped" "$STATE/xg.log" || fail "the allowed networks are not dropped"

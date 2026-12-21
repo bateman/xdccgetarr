@@ -116,24 +116,31 @@ namespace XG.Plugin.Webserver.V1
 
 	/// <summary>
 	/// How a connection of the hub logged in: the cookie it connected with (for Basic, the hash of
-	/// the password it was let in with) and who it is.
+	/// the password it was let in with), and the peer and X-Forwarded-For it came with, which the
+	/// security settings XG has at each message decide about: a proxy taken out of the Trusted
+	/// Networks no longer vouches for the client of an open connection.
 	/// </summary>
 	public sealed class HubLogin
 	{
-		public HubLogin(string aCookie, Caller aCaller)
+		/// <param name="aPeer">the TCP peer, null when the host does not know it</param>
+		/// <param name="aForwardedFor">its X-Forwarded-For, null without one</param>
+		public HubLogin(string aCookie, System.Net.IPAddress aPeer = null, string aForwardedFor = null)
 		{
 			Cookie = aCookie;
-			Caller = aCaller;
+			Peer = aPeer;
+			ForwardedFor = aForwardedFor;
 		}
 
 		public string Cookie { get; private set; }
 
-		/// <summary>null for a connection the host made no decision for</summary>
-		public Caller Caller { get; private set; }
+		public System.Net.IPAddress Peer { get; private set; }
+
+		public string ForwardedFor { get; private set; }
 
 		public static HubLogin Of(HttpContext aContext)
 		{
-			return new HubLogin(Kestrel.SecurityGate.CredentialOf(aContext) ?? HubAudience.CookieOf(aContext), Kestrel.SecurityGate.CallerOf(aContext));
+			return new HubLogin(Kestrel.SecurityGate.CredentialOf(aContext) ?? HubAudience.CookieOf(aContext),
+				Kestrel.KestrelHttp.RemoteIp(aContext), Kestrel.SecurityGate.ForwardedFor(aContext.Request));
 		}
 	}
 
@@ -160,7 +167,8 @@ namespace XG.Plugin.Webserver.V1
 			return aLoginsById.Where(connection =>
 			{
 				var login = connection.Value;
-				var caller = login != null && login.Caller != null ? login.Caller : Caller.Direct(null);
+				// decided again with the settings of now, not those of the connect
+				var caller = login != null ? policy.Resolve(login.Peer, login.ForwardedFor) : Caller.Direct(null);
 				return (policy.LoginBypassed(caller) || (login != null && Auth.IsLoggedIn(login.Cookie, aPasswordHash)));
 			}).Select(connection => connection.Key).ToList();
 		}

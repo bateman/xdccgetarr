@@ -32,7 +32,8 @@ namespace XG.Test.Plugin.Webserver.Security
 	[TestFixture]
 	public class SecurityChangeTest
 	{
-		static readonly NetworkPolicy Current = NetworkPolicy.Default;
+		// Forms, Enabled, the page's host xg allowed
+		static readonly NetworkPolicy Current = new NetworkPolicy(AuthenticationMethod.Forms, AuthenticationRequired.Enabled, null, new[] { "xg" });
 
 		static NetworkPolicy With(AuthenticationMethod? aMethod = null, AuthenticationRequired? aRequired = null, string aTrusted = null, string aHosts = null,
 			NetworkPolicy aFrom = null, bool? aCgnat = null)
@@ -95,6 +96,30 @@ namespace XG.Test.Plugin.Webserver.Security
 			// from the host itself to every local address: wider
 			var localhost = With(aRequired: AuthenticationRequired.DisabledForLocalhost);
 			StringAssert.Contains("no longer required from local addresses", Warnings(local, "127.0.0.1", aCurrent: localhost).Single());
+		}
+
+		[Test]
+		public void SkippingTheLoginUnderAnyHostIsConfirmed()
+		{
+			const string Rebinding = "DNS rebinding";
+			// the login skipped while any host is allowed
+			var any = With(aHosts: "");
+			var warnings = Warnings(With(aRequired: AuthenticationRequired.DisabledForLocalAddresses, aFrom: any), aCurrent: any);
+			Assert.AreEqual(2, warnings.Length);
+			StringAssert.Contains("Any host is allowed while the login is skipped for local addresses", warnings[1]);
+			StringAssert.Contains(Rebinding, warnings[1]);
+			StringAssert.Contains("skipped for this host itself", Warnings(With(aRequired: AuthenticationRequired.DisabledForLocalhost, aFrom: any), "127.0.0.1", aCurrent: any)[1]);
+			// any host while the login is skipped: empty or *
+			var local = With(aRequired: AuthenticationRequired.DisabledForLocalAddresses);
+			foreach (string hosts in new[] { "", "*", "xg,*" })
+			{
+				StringAssert.Contains(Rebinding, Warnings(With(aHosts: hosts, aFrom: local), aCurrent: local).Single(), hosts);
+			}
+			// already so, or with Allowed Hosts, or External: not asked
+			var open = With(aHosts: "", aFrom: local);
+			CollectionAssert.IsEmpty(Warnings(With(aTrusted: "", aFrom: open), aCurrent: open));
+			CollectionAssert.IsEmpty(Warnings(With(aHosts: "xg,localhost", aFrom: local), aCurrent: local));
+			StringAssert.DoesNotContain(Rebinding, string.Join(" ", Warnings(With(AuthenticationMethod.External, AuthenticationRequired.DisabledForLocalAddresses, aHosts: ""), aCurrent: any)));
 		}
 
 		[Test]

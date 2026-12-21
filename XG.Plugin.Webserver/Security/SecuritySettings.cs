@@ -41,11 +41,13 @@ namespace XG.Plugin.Webserver.Security
 		static readonly string[] LocalHosts = { "localhost", "127.0.0.1", "::1" };
 
 		/// <summary>
-		/// Brings settings of XG 4.0 and before to Sonarr's model once, and saves them: the requirement
-		/// DisabledForTrustedNetworks becomes DisabledForLocalAddresses, and Allowed Networks, Trusted
-		/// Host Names and the Trusted Networks go, as the Trusted Networks now name the reverse proxies
-		/// whose X-Forwarded-For is believed, which the old list did not mean. Each value that goes is
-		/// logged. False when the settings were already of this model.
+		/// Brings settings of XG 4.0 and before to Sonarr's model once; the caller saves them. The
+		/// requirement DisabledForTrustedNetworks becomes DisabledForLocalAddresses when xg.config has
+		/// Allowed Hosts (not empty, not *), and Enabled without them: the old bypass asked for a local
+		/// Host name too, which stopped DNS rebinding, and without Allowed Hosts nothing would. Allowed
+		/// Networks, Trusted Host Names and the Trusted Networks go, as the Trusted Networks now name
+		/// the reverse proxies whose X-Forwarded-For is believed, which the old list did not mean. Each
+		/// value that goes is logged. False when the settings were already of this model.
 		/// </summary>
 		public static bool Migrate(Settings aSettings)
 		{
@@ -55,8 +57,18 @@ namespace XG.Plugin.Webserver.Security
 			}
 			if (string.Equals((aSettings.AuthenticationRequired ?? "").Trim(), "DisabledForTrustedNetworks", StringComparison.OrdinalIgnoreCase))
 			{
-				Log.Info("Migrate() AuthenticationRequired DisabledForTrustedNetworks is now DisabledForLocalAddresses, as in Sonarr");
-				aSettings.AuthenticationRequired = AuthenticationRequired.DisabledForLocalAddresses.ToString();
+				var hosts = AllowedHosts.ParseList(IpNetwork.Split(aSettings.AllowedHosts), new List<string>());
+				if (AllowedHosts.AllowsAny(hosts))
+				{
+					Log.Warn("Migrate() the login was skipped for trusted networks; it is now required everywhere: set Allowed Hosts " +
+						"(Settings › General › Host), then choose Disabled for Local Addresses");
+					aSettings.AuthenticationRequired = AuthenticationRequired.Enabled.ToString();
+				}
+				else
+				{
+					Log.Info("Migrate() AuthenticationRequired DisabledForTrustedNetworks is now DisabledForLocalAddresses, as in Sonarr");
+					aSettings.AuthenticationRequired = AuthenticationRequired.DisabledForLocalAddresses.ToString();
+				}
 			}
 			Drop("TrustedNetworks", aSettings.TrustedNetworks, () => aSettings.TrustedNetworks = "",
 				"the Trusted Networks now name the reverse proxies whose X-Forwarded-For XG believes, as in Sonarr");
@@ -109,10 +121,10 @@ namespace XG.Plugin.Webserver.Security
 				required = AuthenticationRequired.Enabled;
 			}
 			var invalid = new List<string>();
-			var trusted = IpNetwork.ParseList(aSettings.TrustedNetworks, invalid);
+			var trusted = IpNetwork.ParseTrusted(IpNetwork.Split(aSettings.TrustedNetworks), invalid);
 			if (invalid.Count > 0)
 			{
-				Log.Error("PolicyFrom() TrustedNetworks without what is no network: " + string.Join(", ", invalid));
+				Log.Error("PolicyFrom() TrustedNetworks without what is wrong: " + string.Join("; ", invalid));
 			}
 			invalid.Clear();
 			var allowedHosts = AllowedHosts.ParseList(IpNetwork.Split(aSettings.AllowedHosts), invalid);

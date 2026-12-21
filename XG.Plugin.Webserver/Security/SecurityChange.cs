@@ -76,11 +76,25 @@ namespace XG.Plugin.Webserver.Security
 					warnings.Add("XG believes X-Forwarded-For from " + List(added) + " too: whoever is there can name a local address and skip the login. Add only your reverse proxy.");
 				}
 			}
+			if (OpenToRebinding(aNext) && !OpenToRebinding(aCurrent))
+			{
+				warnings.Add("Any host is allowed while the login is skipped for " +
+					(aNext.Required == AuthenticationRequired.DisabledForLocalhost ? "this host itself" : "local addresses") +
+					": any site a browser on your network opens can point a name of its own at XG and use it without a password (DNS rebinding). Set Allowed Hosts to the names you open XG under.");
+			}
 			if (aCurrent.LoginBypassed(now) && !aNext.LoginBypassed(next))
 			{
 				warnings.Add("Your address " + next + " will need the web password.");
 			}
 			return warnings;
+		}
+
+		// the login skipped for some browsers, under any Host: only Allowed Hosts stop a page that
+		// points its own name at XG
+		static bool OpenToRebinding(NetworkPolicy aPolicy)
+		{
+			return aPolicy.Method != AuthenticationMethod.External && aPolicy.Required != AuthenticationRequired.Enabled &&
+				AllowedHosts.AllowsAny(aPolicy.AllowedHosts);
 		}
 
 		static string List(IEnumerable<IpNetwork> aNetworks)

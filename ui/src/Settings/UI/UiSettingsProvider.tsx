@@ -66,6 +66,7 @@ function UiSettingsProvider({ enabled, children }: UiSettingsProviderProps) {
 
   // before the pages render, which format every date in it (Sonarr's moment.tz.setDefault);
   // a new zone is a new settings value, which renders them again
+  // deliberately during render, not in an effect, so that the first frame has the zone already
   setTimeZone(settings.timeZone);
 
   useEffect(() => {

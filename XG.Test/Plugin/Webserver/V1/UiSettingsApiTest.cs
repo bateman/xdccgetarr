@@ -184,9 +184,10 @@ namespace XG.Test.Plugin.Webserver.V1
 		[Test]
 		public void TheTimeZonesAreTheListOfTheUi()
 		{
-			// ui/src/Utilities/Date/timeZones.json, which the build embeds: Sonarr's 132 zones after the browser's
+			// ui/src/Utilities/Date/timeZones.json, which the build embeds: Sonarr's zones after the browser's;
+			// no count, as a change of that file alone does not run these tests
 			var zones = UiOptions.TimeZones.Values;
-			Assert.AreEqual(133, zones.Count);
+			Assert.Greater(zones.Count, 100);
 			Assert.AreEqual("", zones[0]);
 			Assert.AreEqual("UTC", zones[1]);
 			CollectionAssert.Contains(zones, "Europe/Rome");

@@ -107,6 +107,11 @@ describe('the time zone of Settings › UI', () => {
     const kolkata = timeTicks(rangeBounds('day', utc('2027-03-28T10:00:00Z')));
     expect(hours(kolkata).slice(0, 2)).toEqual(['18:00', '21:00']);
     expect(iso(kolkata[0])).toBe('2027-03-27T12:30:00.000Z');
+
+    // Havana goes back from 01:00 to 00:00 (1 November 2026): one 00:00 mark, not two
+    setTimeZone('America/Havana');
+    const havana = hours(timeTicks(rangeBounds('day', utc('2026-11-01T18:00:00Z'))));
+    expect(havana.filter((hour) => hour === '00:00')).toHaveLength(1);
   });
 
   it("starts the Stats page's days at the zone's midnight, a DST day too", () => {

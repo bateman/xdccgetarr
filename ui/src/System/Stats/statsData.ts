@@ -265,7 +265,8 @@ export function timeTicks(bounds: Bounds): number[] {
     for (let tick = first; tick <= bounds.axisMax; tick += QUARTER_HOUR) {
       const { hour, minute } = partsOf(tick);
 
-      if (minute === 0 && hour % 3 === 0) {
+      // once per wall-clock hour: where the clock goes back at 01:00, 00:00 comes twice
+      if (minute === 0 && hour % 3 === 0 && (ticks.length === 0 || partsOf(ticks[ticks.length - 1]).hour !== hour)) {
         ticks.push(tick);
       }
     }

@@ -107,7 +107,8 @@ export function useStats(range: StatsRange) {
 
       return { bounds, stats };
     },
-    placeholderData: (previous) => previous,
+    // the last answer while the next loads, but not one of another zone, whose days are other hours
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === timeZone ? previous : undefined),
     // a new sample every 5 minutes; week and month (a few MB) are asked again only hourly
     refetchInterval: range === 'day' ? 5 * 60 * 1000 : 60 * 60 * 1000,
   });

@@ -4,6 +4,8 @@
 }
 
 .error {
+  composes: alert from 'Components/Alert.module.css';
+
   margin-top: 15px;
 }
 

@@ -180,6 +180,8 @@ export interface XgNotification {
   parentName1?: string | null;
   objectName2?: string | null;
   parentName2?: string | null;
+  // why it failed, as XG logged it; null when the event says it all
+  reason?: string | null;
 }
 
 // A file handler runs its processes, one after the other, on every finished file whose

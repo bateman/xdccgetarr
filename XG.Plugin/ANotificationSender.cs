@@ -35,14 +35,10 @@ namespace XG.Plugin
 
 		public event EventHandler<EventArgs<Notification>> OnNotificationAdded = delegate {};
 
-		public void FireNotificationAdded(Notification.Types aType, AObject aObject)
+		/// <param name="aReason">why it failed, as logged (<see cref="Notification.Reason"/>)</param>
+		public void FireNotificationAdded(Notification.Types aType, AObject aObject1, AObject aObject2 = null, string aReason = null)
 		{
-			FireNotificationAdded(this, new EventArgs<Notification>(new Notification(aType, aObject)));
-		}
-
-		public void FireNotificationAdded(Notification.Types aType, AObject aObject1, AObject aObject2)
-		{
-			FireNotificationAdded(this, new EventArgs<Notification>(new Notification(aType, aObject1, aObject2)));
+			FireNotificationAdded(this, new EventArgs<Notification>(new Notification(aType, aObject1, aObject2, aReason)));
 		}
 
 		public void FireNotificationAdded(object aSender, EventArgs<Notification> aEventArgs)

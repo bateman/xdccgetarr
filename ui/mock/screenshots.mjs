@@ -151,6 +151,13 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
   await shot('events-filter');
   await page.keyboard.press('Escape');
 
+  // the details of an event that failed: its message and the reason XG logged
+  await page.locator('tbody tr', { hasText: 'Packet could not be downloaded' }).first().click();
+  await page.waitForSelector('[role=dialog]');
+  await shot('events-details');
+  await page.click('[role=dialog] >> text=Close');
+  await page.waitForSelector('[role=dialog]', { state: 'detached' });
+
   // the rows behind Show Advanced, and a change that is not saved yet
   await page.goto(base + '/settings/general');
   await page.getByTitle('Hidden, click to show').click();

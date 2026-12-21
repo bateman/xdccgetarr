@@ -1,3 +1,4 @@
+import classNames from 'classnames';
 import React, { ReactNode, useCallback, useState } from 'react';
 import { ApiError } from 'Api/client';
 import { useConfig, useSaveConfig } from 'Api/hooks';
@@ -5,25 +6,28 @@ import { ConfigUpdate, XgConfig } from 'Api/types';
 import Alert from 'Components/Alert';
 import FieldSet from 'Components/FieldSet';
 import CheckInput from 'Components/Form/CheckInput';
+import FormInputButton from 'Components/Form/FormInputButton';
 import FormInputHelpText from 'Components/Form/FormInputHelpText';
 import FormLabel from 'Components/Form/FormLabel';
 import FormRow from 'Components/Form/FormRow';
 import PasswordInput from 'Components/Form/PasswordInput';
 import SelectInput, { SelectInputOption } from 'Components/Form/SelectInput';
 import TextInput from 'Components/Form/TextInput';
+import Icon from 'Components/Icon';
 import Button from 'Components/Link/Button';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import ConfirmModal from 'Components/Modal/ConfirmModal';
 import PageContentBody from 'Components/Page/PageContentBody';
 import PageHeading from 'Components/Page/PageHeading';
-import { kinds } from 'Helpers/Props';
+import { icons, kinds } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
 import { AUTHENTICATION_REQUIRED, CERTIFICATE_VALIDATION, authenticationMethods } from './securityOptions';
 import { useShowAdvancedSettings } from './advancedSettingsStore';
-import ChangePasswordModal from './ChangePasswordModal';
+import ChangePasswordModal, { CredentialChange } from './ChangePasswordModal';
 import FileHandlers from './FileHandlers';
 import { allowedHostsError, networksError, normalizeAllowedHost, parseNetworks } from './networks';
 import SettingsPage from './SettingsPage';
+import formInputStyles from 'Components/Form/FormInput.module.css';
 import styles from './Settings.module.css';
 
 // The fields of the form. Left out on purpose: useWebserver (off, XG would start without
@@ -52,6 +56,7 @@ const ENVIRONMENT_VARIABLES: Record<string, string> = {
   trustedNetworks: 'XG__SERVER__TRUSTEDNETWORKS',
   allowedHosts: 'XG__SERVER__ALLOWEDHOSTS',
   logLevel: 'XG__LOG__LEVEL',
+  username: 'XG__AUTH__USERNAME',
 };
 
 // the variable that sets a field, undefined when xg.config does
@@ -223,7 +228,7 @@ function GeneralSettingsPage() {
   const save = useSaveConfig();
   // what was typed, over the settings as XG has them (Sonarr's pending changes)
   const [edits, setEdits] = useState<Partial<Draft>>({});
-  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const [credentialChange, setCredentialChange] = useState<CredentialChange | null>(null);
 
   // the consequences XG wants confirmed before it saves a security change
   const [confirmChanges, setConfirmChanges] = useState<string[] | null>(null);
@@ -483,7 +488,7 @@ function GeneralSettingsPage() {
                 <Setting
                   name="authenticationMethod"
                   label={translate('Authentication')}
-                  help="Require the web password to access XDCCGetarr"
+                  help={translate('AuthenticationMethodHelpText')}
                   environment={env('authenticationMethod')}
                   warning={
                     isExternal
@@ -504,12 +509,43 @@ function GeneralSettingsPage() {
                   </Setting>
                 )}
                 <Setting
+                  name="username"
+                  label={translate('Username')}
+                  help="Changed with the current password, at once: every other browser will have to log in again"
+                  environment={env('username')}
+                >
+                  <div className={formInputStyles.inputGroupContainer}>
+                    <div className={classNames(formInputStyles.inputGroup, !env('username') && formInputStyles.hasButtons)}>
+                      <div className={formInputStyles.inputContainer}>
+                        <TextInput
+                          id="username"
+                          name="username"
+                          value={config.username ?? ''}
+                          readOnly={true}
+                          hasButton={!env('username')}
+                          onChange={() => undefined}
+                        />
+                      </div>
+                      {env('username') ? null : (
+                        <FormInputButton
+                          kind={kinds.DEFAULT}
+                          title="Change Username"
+                          aria-label="Change Username"
+                          onPress={() => setCredentialChange('username')}
+                        >
+                          <Icon name={icons.EDIT} />
+                        </FormInputButton>
+                      )}
+                    </div>
+                  </div>
+                </Setting>
+                <Setting
                   name="changePassword"
                   label="Password"
                   help="Changed at once: every other browser will have to log in again"
                 >
                   {/* named by its text: the row's label would name it "Password" */}
-                  <Button onPress={() => setIsPasswordModalOpen(true)}>
+                  <Button onPress={() => setCredentialChange('password')}>
                     Change Password
                   </Button>
                 </Setting>
@@ -589,7 +625,11 @@ function GeneralSettingsPage() {
 
               <FileHandlers handlers={config.fileHandlers ?? []} />
 
-              <ChangePasswordModal isOpen={isPasswordModalOpen} onModalClose={() => setIsPasswordModalOpen(false)} />
+              <ChangePasswordModal
+                what={credentialChange}
+                username={config.username ?? ''}
+                onModalClose={() => setCredentialChange(null)}
+              />
 
               <ConfirmModal
                 isOpen={confirmChanges !== null}

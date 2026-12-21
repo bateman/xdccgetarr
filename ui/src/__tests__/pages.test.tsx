@@ -947,6 +947,7 @@ const config = {
   useWebserver: true, webserverPort: 5556, maxDownloads: 3,
   bindAddress: '*', urlBase: '', instanceName: 'XDCCGetarr', logLevel: 'info', logSizeLimit: 1,
   authenticationMethod: 'forms', authenticationRequired: 'enabled', certificateValidation: 'enabled',
+  username: 'xdccgetarr',
   trustedNetworks: ['172.18.0.0/16'],
   allowedHosts: [] as string[], fromEnvironment: [] as string[],
   clientAddress: '203.0.113.5', proxyAddress: '127.0.0.1',
@@ -1131,6 +1132,52 @@ describe('GeneralSettingsPage', () => {
     expect(bodies(fetchMock, '/config', 'PUT')).toHaveLength(0);
   });
 
+  it('changes the username in its modal, with the current password', async () => {
+    let username = 'xdccgetarr';
+    const fetchMock = mockApi((method, path, body) => {
+      if (method === 'PUT' && path === '/password') {
+        const change = body as { currentPassword: string; username: string };
+        if (change.currentPassword !== 'xgisgreat') {
+          return new Response(JSON.stringify({ message: 'The current password is wrong' }), { status: 400 });
+        }
+        username = change.username;
+        return new Response(null, { status: 204 });
+      }
+      return path === '/config' && method === 'GET' ? { ...config, username } : configApi(method, path, body);
+    });
+    renderAt('/settings/general');
+    const shown = (await screen.findByLabelText('Username')) as HTMLInputElement;
+    expect(shown.value).toBe('xdccgetarr');
+    expect(shown.readOnly).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change Username' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Change Username')).toBeTruthy();
+    // no new password asked
+    expect(within(dialog).queryByLabelText('New Password')).toBeNull();
+    const saveButton = within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+    const field = within(dialog).getByLabelText('Username') as HTMLInputElement;
+    expect(field.value).toBe('xdccgetarr');
+    fireEvent.change(field, { target: { value: 'me:you' } });
+    fireEvent.change(within(dialog).getByLabelText('Current Password'), { target: { value: 'wrong' } });
+    expect(within(dialog).getByText("Must not contain ':'")).toBeTruthy();
+    expect(saveButton.disabled).toBe(true);
+
+    fireEvent.change(field, { target: { value: 'me' } });
+    fireEvent.click(saveButton);
+    expect(await within(dialog).findByText('The current password is wrong')).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText('Current Password'), { target: { value: 'xgisgreat' } });
+    fireEvent.click(saveButton);
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(bodies(fetchMock, '/password', 'PUT')).toEqual([
+      { currentPassword: 'wrong', username: 'me' },
+      { currentPassword: 'xgisgreat', username: 'me' },
+    ]);
+    // shown as XG has it now, and not saved with the page
+    await vi.waitFor(() => expect((screen.getByLabelText('Username') as HTMLInputElement).value).toBe('me'));
+    expect(bodies(fetchMock, '/config', 'PUT')).toHaveLength(0);
+  });
+
   it('shows the host and security settings, and the address XG sees', async () => {
     mockApi(configApi);
     renderAt('/settings/general');
@@ -1269,11 +1316,13 @@ describe('GeneralSettingsPage', () => {
             authenticationRequired: 'disabledForLocalAddresses',
             trustedNetworks: ['172.18.0.0/16'],
             allowedHosts: ['xg', 'localhost'],
-            fromEnvironment: ['authenticationRequired', 'trustedNetworks', 'allowedHosts'],
+            fromEnvironment: ['authenticationRequired', 'trustedNetworks', 'allowedHosts', 'username'],
           }
         : configApi(method, path, body)
     );
     renderAt('/settings/general');
+    expect(await screen.findByText('Set by XG__AUTH__USERNAME in the environment')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Change Username' })).toBeNull();
     const required = (await screen.findByLabelText('Authentication Required')) as HTMLSelectElement;
     expect(required.value).toBe('disabledForLocalAddresses');
     expect(required.disabled).toBe(true);

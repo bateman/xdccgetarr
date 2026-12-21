@@ -238,6 +238,8 @@ export interface XgConfig {
   backupRetention: number;
   // Security: in effect at once
   authenticationMethod: AuthenticationMethod;
+  // the username of the login, changed with the current password only (PUT /password)
+  username: string;
   authenticationRequired: AuthenticationRequired;
   // the reverse proxies whose X-Forwarded-For XG believes
   trustedNetworks: string[];
@@ -265,7 +267,7 @@ export interface XgConfig {
 
 // A PUT /config: a field left out keeps its value, and so does an empty password
 export type ConfigUpdate = Partial<
-  Omit<XgConfig, 'fileHandlers' | 'ircPasswordSet' | 'clientAddress' | 'proxyAddress' | 'fromEnvironment'>
+  Omit<XgConfig, 'fileHandlers' | 'ircPasswordSet' | 'clientAddress' | 'proxyAddress' | 'fromEnvironment' | 'username'>
 > & {
   ircPassword?: string;
   // a security change that could lock this browser out, or lets more in, is saved with it only

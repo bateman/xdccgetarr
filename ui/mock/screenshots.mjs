@@ -38,6 +38,7 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
   await page.goto(base + '/');
   await shot('login');
   // a wrong password: the error under the button
+  await page.fill('#username', 'xdccgetarr');
   await page.fill('#password', 'wrong');
   await page.click('button[type=submit]');
   await page.waitForSelector('[role=alert]');

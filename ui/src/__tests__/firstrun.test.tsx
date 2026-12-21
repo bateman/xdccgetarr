@@ -7,6 +7,7 @@ import { createQueryClient, ROUTES } from 'App/App';
 
 const config = {
   authenticationMethod: 'forms',
+  username: 'xdccgetarr',
   authenticationRequired: 'enabled',
   trustedNetworks: [],
   allowedHosts: [],
@@ -121,7 +122,7 @@ describe('Authentication Required at first start', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     // the password first: its cookie keeps this browser in whatever the requirement becomes
     expect(calls).toEqual([
-      { method: 'PUT', path: '/password', body: { currentPassword: 'xgisgreat', newPassword: 'my own' } },
+      { method: 'PUT', path: '/password', body: { currentPassword: 'xgisgreat', newPassword: 'my own', username: 'xdccgetarr' } },
       { method: 'PUT', path: '/config', body: { authenticationRequired: 'enabled', allowedHosts: ['xg', 'xg.example.com'] } },
     ]);
     // in with the new password and the new requirement, not on the login page
@@ -204,18 +205,46 @@ describe('Authentication Required at first start', () => {
     expect(calls.map((c) => c.path)).toEqual(['/password']);
   });
 
+  it('sets the username with the password, without a colon', async () => {
+    const calls = mockApi();
+    renderAt('/');
+    const dialog = await screen.findByRole('dialog');
+    // XG's default, as XG answers it
+    const username = (await within(dialog).findByLabelText('Username')) as HTMLInputElement;
+    expect(username.value).toBe('xdccgetarr');
+    fireEvent.change(within(dialog).getByLabelText('Password'), { target: { value: 'my own' } });
+    fireEvent.change(within(dialog).getByLabelText('Password Confirmation'), { target: { value: 'my own' } });
+
+    fireEvent.change(username, { target: { value: '' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(within(dialog).getByText('Enter a new username')).toBeTruthy();
+    fireEvent.change(username, { target: { value: 'me:you' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(within(dialog).getByText("Must not contain ':'")).toBeTruthy();
+    expect(calls).toEqual([]);
+
+    fireEvent.change(username, { target: { value: 'me' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(calls).toEqual([{ method: 'PUT', path: '/password', body: { currentPassword: 'xgisgreat', newPassword: 'my own', username: 'me' } }]);
+  });
+
   it('keeps what the environment sets read-only', async () => {
-    const calls = mockApi({ environment: ['authenticationRequired', 'allowedHosts'] });
+    const calls = mockApi({ environment: ['authenticationRequired', 'allowedHosts', 'username'] });
     renderAt('/');
     const dialog = await screen.findByRole('dialog');
     await within(dialog).findByLabelText('Password Confirmation');
     expect((within(dialog).getByLabelText('Authentication Required') as HTMLSelectElement).disabled).toBe(true);
     expect(within(dialog).getByText('Set by XG__AUTH__REQUIRED in the environment')).toBeTruthy();
+    expect((within(dialog).getByLabelText('Username') as HTMLInputElement).readOnly).toBe(true);
+    expect(within(dialog).getByText('Set by XG__AUTH__USERNAME in the environment')).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText('Password'), { target: { value: 'my own' } });
     fireEvent.change(within(dialog).getByLabelText('Password Confirmation'), { target: { value: 'my own' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(calls.map((c) => c.path)).toEqual(['/password']);
+    // not XG's to change: no username sent
+    expect(calls[0].body).toEqual({ currentPassword: 'xgisgreat', newPassword: 'my own' });
   });
 
   it('never shows with a password of your own', async () => {

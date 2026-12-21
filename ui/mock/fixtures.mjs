@@ -164,6 +164,7 @@ const config = {
   shortDateFormat: 'MMM D YYYY', longDateFormat: 'dddd, MMMM D YYYY', timeFormat: 'HH:mm', showRelativeDates: true,
   theme: 'auto', headerColor: 'fullColor', enableColorImpairedMode: false,
   authenticationMethod: 'forms', authenticationRequired: 'enabled', certificateValidation: 'enabled',
+  username: 'xdccgetarr',
   trustedNetworks: [],
   allowedHosts: [],
   // what XG__AUTH__* or XG__SERVER__* set in the environment: XG keeps them out of a PUT
@@ -189,7 +190,7 @@ function securityWarnings(next, host) {
     warnings.push('Authentication becomes External: XG asks nobody for a password. Only safe behind a proxy that does the login, with XG reachable through that proxy only.');
   }
   if (next.authenticationMethod !== config.authenticationMethod && next.authenticationMethod === 'basic') {
-    warnings.push('Authentication becomes Basic: the browser asks for the web password in a window of its own (any user name), and there is no logout.');
+    warnings.push('Authentication becomes Basic: the browser asks for the username and the web password in a window of its own, and there is no logout.');
   }
   const wider = next.authenticationRequired !== config.authenticationRequired && next.authenticationRequired !== 'enabled' &&
     (config.authenticationRequired === 'enabled' || next.authenticationRequired === 'disabledForLocalAddresses');
@@ -684,12 +685,17 @@ export function fixtures(method, route, body) {
     config.fileHandlers = handlers;
     return config;
   }
-  // the login of the mock stays "test", for the next pass of the screenshots
+  // the login of the mock stays xdccgetarr and "test", for the next pass of the screenshots
   if (method === 'PUT' && path === '/password') {
     // xgisgreat: the default, which the Authentication Required modal sends (cookie mockDefault=1)
     if (body?.currentPassword !== 'test' && body?.currentPassword !== 'xgisgreat') return { status: 400, message: 'The current password is wrong' };
     if (body?.newPassword === 'xgisgreat') return { status: 400, message: "newPassword must not be XG's default password" };
-    return body?.newPassword?.trim() ? { status: 204 } : { status: 400, message: 'newPassword must not be empty' };
+    if (body?.username !== undefined && (!String(body.username).trim() || String(body.username).includes(':'))) {
+      return { status: 400, message: "username must not be empty or contain ':'" };
+    }
+    return body?.newPassword?.trim() || (body?.newPassword === undefined && body?.username !== undefined)
+      ? { status: 204 }
+      : { status: 400, message: 'newPassword must not be empty' };
   }
   if (method === 'GET' && path === '/searches') return [...searches].sort((a, b) => a.name.localeCompare(b.name));
   // as XG (SavedSearches): a term, the same term and size only once

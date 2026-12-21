@@ -150,6 +150,7 @@ const config = {
   maxDownloadSpeedInKB: 0, readyPath: '/downloads/', tempPath: '/config/temp/',
   useWebserver: true, webserverPort: 5556, maxDownloads: 3,
   bindAddress: '*', urlBase: '', instanceName: 'XDCCGetarr',
+  backupFolder: 'Backups', backupInterval: 7, backupRetention: 28,
   authenticationMethod: 'forms', authenticationRequired: 'enabled',
   trustedNetworks: ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.0/8', '::1/128', 'fc00::/7', 'fe80::/10'],
   trustedHostNames: [],

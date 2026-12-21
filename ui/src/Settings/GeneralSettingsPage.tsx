@@ -27,11 +27,14 @@ import styles from './Settings.module.css';
 
 // The fields of the form. Left out on purpose: useWebserver (off, XG would start without
 // this interface and without the API of Prowlarr, Sonarr and Radarr).
-const TEXT_FIELDS = ['tempPath', 'readyPath', 'ircNick', 'ircRegisterEmail', 'bindAddress', 'urlBase', 'instanceName'] as const;
+const TEXT_FIELDS = ['tempPath', 'readyPath', 'ircNick', 'ircRegisterEmail', 'bindAddress', 'urlBase', 'instanceName', 'backupFolder'] as const;
 const NUMBER_FIELDS = {
   maxDownloadSpeedInKB: [0, 2147483647],
   maxDownloads: [0, 2147483647],
   webserverPort: [1, 65535],
+  // days, Sonarr's ranges
+  backupInterval: [1, 7],
+  backupRetention: [1, 90],
 } as const;
 const CHECK_FIELDS = ['autoRegisterNickserv'] as const;
 const SELECT_FIELDS = ['authenticationMethod', 'authenticationRequired'] as const;
@@ -497,6 +500,36 @@ function GeneralSettingsPage() {
                   error={errors.allowedNetworks}
                 >
                   {text('allowedNetworks')}
+                </Setting>
+              </FieldSet>
+
+              <FieldSet legend={translate('Backups')} caption={translate('BackupsCaption')}>
+                <Setting
+                  name="backupFolder"
+                  label={translate('Folder')}
+                  help={translate('BackupFolderHelpText')}
+                  isAdvanced={true}
+                  error={errors.backupFolder}
+                >
+                  {text('backupFolder')}
+                </Setting>
+                <Setting
+                  name="backupInterval"
+                  label={translate('Interval')}
+                  help={`${translate('BackupIntervalHelpText')}, in days`}
+                  isAdvanced={true}
+                  error={errors.backupInterval}
+                >
+                  {text('backupInterval', 'number')}
+                </Setting>
+                <Setting
+                  name="backupRetention"
+                  label={translate('Retention')}
+                  help={`${translate('BackupRetentionHelpText')}, in days`}
+                  isAdvanced={true}
+                  error={errors.backupRetention}
+                >
+                  {text('backupRetention', 'number')}
                 </Setting>
               </FieldSet>
 

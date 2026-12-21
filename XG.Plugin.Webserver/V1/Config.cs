@@ -54,6 +54,11 @@ namespace XG.Plugin.Webserver.V1
 		public string UrlBase { get; set; }
 		public string InstanceName { get; set; }
 
+		// Backups (System › Backup): relative to the data folder or absolute; days
+		public string BackupFolder { get; set; }
+		public int BackupInterval { get; set; }
+		public int BackupRetention { get; set; }
+
 		// Security: in effect at once
 		public AuthenticationMethod AuthenticationMethod { get; set; }
 		public AuthenticationRequired AuthenticationRequired { get; set; }
@@ -117,7 +122,10 @@ namespace XG.Plugin.Webserver.V1
 				MaxDownloads = aSettings.MaxDownloads,
 				BindAddress = aSettings.BindAddress,
 				UrlBase = aSettings.UrlBase,
-				InstanceName = aSettings.InstanceName
+				InstanceName = aSettings.InstanceName,
+				BackupFolder = aSettings.BackupFolder,
+				BackupInterval = aSettings.BackupInterval,
+				BackupRetention = aSettings.BackupRetention
 			};
 		}
 	}
@@ -143,6 +151,10 @@ namespace XG.Plugin.Webserver.V1
 		public string BindAddress { get; private set; }
 		public string UrlBase { get; private set; }
 		public string InstanceName { get; private set; }
+
+		public string BackupFolder { get; private set; }
+		public int? BackupInterval { get; private set; }
+		public int? BackupRetention { get; private set; }
 
 		public AuthenticationMethod? AuthenticationMethod { get; private set; }
 		public AuthenticationRequired? AuthenticationRequired { get; private set; }
@@ -175,7 +187,10 @@ namespace XG.Plugin.Webserver.V1
 				TempPath = reader.String("tempPath"),
 				UseWebserver = reader.Bool("useWebserver"),
 				WebserverPort = reader.Int("webserverPort", 1, 65535),
-				MaxDownloads = reader.Int("maxDownloads", 0, int.MaxValue)
+				MaxDownloads = reader.Int("maxDownloads", 0, int.MaxValue),
+				// Sonarr's ranges
+				BackupInterval = reader.Int("backupInterval", 1, 7),
+				BackupRetention = reader.Int("backupRetention", 1, 90)
 			};
 			// the nick goes into IRC commands
 			if (update.IrcNick != null && (update.IrcNick.Trim().Length == 0 || update.IrcNick.Any(char.IsWhiteSpace)))
@@ -201,6 +216,19 @@ namespace XG.Plugin.Webserver.V1
 			{
 				update.InstanceName = HostOptions.NormalizeInstanceName(text, out error);
 				AddError(aErrors, "instanceName", error);
+			}
+
+			text = reader.String("backupFolder", 1024);
+			if (text != null)
+			{
+				if (text.Trim().Length == 0 || text.Any(char.IsControl))
+				{
+					aErrors.Add("backupFolder must not be empty or hold control characters");
+				}
+				else
+				{
+					update.BackupFolder = text.Trim();
+				}
 			}
 
 			text = reader.String("authenticationMethod", 64);
@@ -313,6 +341,9 @@ namespace XG.Plugin.Webserver.V1
 			if (BindAddress != null) aSettings.BindAddress = BindAddress;
 			if (UrlBase != null) aSettings.UrlBase = UrlBase;
 			if (InstanceName != null) aSettings.InstanceName = InstanceName;
+			if (BackupFolder != null) aSettings.BackupFolder = BackupFolder;
+			if (BackupInterval.HasValue) aSettings.BackupInterval = BackupInterval.Value;
+			if (BackupRetention.HasValue) aSettings.BackupRetention = BackupRetention.Value;
 		}
 
 		static readonly ILog Log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);

@@ -111,6 +111,26 @@ namespace XG.Test.Plugin.Webserver.V1
 		}
 
 		[Test]
+		public void TheBackupSettings()
+		{
+			var config = JObject.Parse(Send(Request("GET", "/api/v1/config")).BodyText());
+			Assert.AreEqual("Backups", (string) config["backupFolder"]);
+			Assert.AreEqual(7, (int) config["backupInterval"]);
+			Assert.AreEqual(28, (int) config["backupRetention"]);
+
+			// Sonarr's ranges
+			Assert.AreEqual(HttpStatus.BadRequest, Send(Request("PUT", "/api/v1/config", "{\"backupInterval\":8}")).StatusCode);
+			Assert.AreEqual(HttpStatus.BadRequest, Send(Request("PUT", "/api/v1/config", "{\"backupRetention\":0}")).StatusCode);
+			Assert.AreEqual(HttpStatus.BadRequest, Send(Request("PUT", "/api/v1/config", "{\"backupFolder\":\" \"}")).StatusCode);
+
+			var saved = Send(Request("PUT", "/api/v1/config", "{\"backupFolder\":\" /backups \",\"backupInterval\":1,\"backupRetention\":90}"));
+			Assert.AreEqual(HttpStatus.OK, saved.StatusCode, saved.BodyText());
+			Assert.AreEqual("/backups", State.Settings.BackupFolder);
+			Assert.AreEqual(1, State.Settings.BackupInterval);
+			Assert.AreEqual(90, State.Settings.BackupRetention);
+		}
+
+		[Test]
 		public void BehindTheLogin()
 		{
 			foreach (var route in new[] { "GET /api/v1/system/backup", "POST /api/v1/system/backup", "GET /api/v1/system/backup/1/file",

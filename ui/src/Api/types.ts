@@ -207,6 +207,10 @@ export interface XgConfig {
   bindAddress: string;
   urlBase: string;
   instanceName: string;
+  // Backups: relative to XG's data folder or absolute; days
+  backupFolder: string;
+  backupInterval: number;
+  backupRetention: number;
   // Security: in effect at once
   authenticationMethod: AuthenticationMethod;
   authenticationRequired: AuthenticationRequired;

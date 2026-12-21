@@ -306,6 +306,8 @@ namespace XG.Business.Helper
 					var request = (HttpWebRequest) WebRequest.Create(url);
 					request.Timeout = 5000;
 					request.ReadWriteTimeout = 5000;
+					// a redirect would be checked under the first host's name
+					request.AllowAutoRedirect = false;
 					request.ServerCertificateValidationCallback = CertificateValidation.For(request.RequestUri.Host);
 					using (var response = request.GetResponse())
 					using (var reader = new StreamReader(response.GetResponseStream()))

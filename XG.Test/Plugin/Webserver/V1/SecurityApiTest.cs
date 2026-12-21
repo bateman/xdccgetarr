@@ -165,7 +165,7 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.AreEqual(CertificateValidationType.Enabled, CertificateValidation.Mode);
 		}
 
-		[TestCase("disabledForLocalAddresses", CertificateValidationType.DisabledForLocalAddresses, "anyone on your network can pose as such an IRC server")]
+		[TestCase("disabledForLocalAddresses", CertificateValidationType.DisabledForLocalAddresses, "or makes a server's name resolve to a local address")]
 		[TestCase("disabled", CertificateValidationType.Disabled, "no certificate is checked")]
 		public void LoweringCertificateValidationNeedsAConfirmation(string aValue, CertificateValidationType aMode, string aWarning)
 		{

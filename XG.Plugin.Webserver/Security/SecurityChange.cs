@@ -100,7 +100,7 @@ namespace XG.Plugin.Webserver.Security
 			{
 				warnings.Add(aNext == CertificateValidationType.Disabled
 					? "Certificate Validation becomes Disabled: no certificate is checked, so anyone between XG and xdcc.eu, an IRC server on TLS, the IP lookup or a webhook can read and change what XG sends, the NickServ password and webhook tokens included."
-					: "Certificate Validation becomes Disabled for Local Addresses: certificates of servers that resolve to local addresses only are no longer checked, so anyone on your network can pose as such an IRC server, webhook or IP lookup.");
+					: "Certificate Validation becomes Disabled for Local Addresses: certificates of servers that resolve to local addresses only are no longer checked, so anyone on your network who poses as such a server, or makes a server's name resolve to a local address, can read and change what XG sends it, the NickServ password and webhook tokens included.");
 			}
 			return warnings;
 		}

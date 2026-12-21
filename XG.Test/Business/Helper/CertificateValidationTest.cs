@@ -378,7 +378,7 @@ namespace XG.Test.Business.Helper
 		public void TheWebhooksFollowTheSetting()
 		{
 			using (var server = Https())
-			using (var service = new ConnectService(() => "XG"))
+			using (var service = new ConnectService(() => new ConnectContext { InstanceName = "XG" }))
 			{
 				var hook = new Connection
 				{

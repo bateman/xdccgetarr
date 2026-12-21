@@ -107,7 +107,7 @@ namespace XG.Application
 			{
 				ConfigureLog();
 				LogRestore(aFatal);
-				LogManager.GetLogger(typeof(Programm)).Fatal("Main() a restore left XG's data folder half done: move the *.restoring files back by hand, see the lines above");
+				LogManager.GetLogger(typeof(Programm)).Fatal("Main() a restore could not put every file in place: XG stops before it reads or writes anything; restart XG and it sorts the *.restoring files out itself (do not rename them by hand), see the lines above");
 				WaitAndExit();
 			}, () => PrepareSettings(lockFailure == null));
 

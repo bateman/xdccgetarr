@@ -183,6 +183,19 @@ namespace XG.Plugin.Irc.Parser.Types.Dcc
 				tFile = FileActions.TryGetFile(tPacket.RealName, tPacket.RealSize);
 				startSize = tFile != null ? ResumePosition(tFile) : 0;
 
+				// Minimum Free Space: while paused only an offer that fits; the packet stays enabled
+				// and is asked for again once there is space
+				string noSpace = FreeSpace.Paused && (tFile == null || !tFile.Connected) ? FreeSpace.OfferDoesNotFit(tPacket.RealSize - startSize) : null;
+				if (noSpace != null)
+				{
+					Log.Warn("Parse() refusing the offer of " + tBot + " for " + tPacket + ", the downloads are paused and " + noSpace + "; asking again when there is space");
+					tPacket.Commit();
+					FireSendMessage(this, new EventArgs<Server, SendType, string, string>(aMessage.Channel.Parent, SendType.Message, tBot.Name, "XDCC CANCEL"));
+					tBot.State = Bot.States.Idle;
+					FireQueueRequestFromBot(this, new EventArgs<Bot, int>(tBot, Settings.Default.CommandWaitTime));
+					return true;
+				}
+
 				if (tFile != null)
 				{
 					if (tFile.Connected)

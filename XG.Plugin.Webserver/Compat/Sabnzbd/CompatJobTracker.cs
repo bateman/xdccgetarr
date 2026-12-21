@@ -353,6 +353,11 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			{
 				item.Status = "Downloading";
 			}
+			else if (FreeSpace.Paused)
+			{
+				// Minimum Free Space: not asked for until there is space
+				item.Status = "Paused";
+			}
 			return item;
 		}
 
@@ -557,6 +562,9 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 		/// </summary>
 		public int CheckSilentBots(DateTime aNowUtc)
 		{
+			// Minimum Free Space: XG asks no bot while paused, so the time does not count; it starts
+			// again on resume, as after a busy bot
+			bool paused = FreeSpace.Paused;
 			var packetsToStop = new List<Packet>();
 			lock (_lock)
 			{
@@ -568,7 +576,7 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 					{
 						continue;
 					}
-					if (bot.Packets.Any(p => p.Connected))
+					if (paused || bot.Packets.Any(p => p.Connected))
 					{
 						_botBusy[bot.Guid] = aNowUtc;
 						continue;

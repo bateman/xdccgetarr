@@ -126,6 +126,46 @@ namespace XG.Test.Plugin.Irc.Parser.Types.Dcc
 		}
 
 		[Test]
+		public void AnOfferWhilePausedIsTakenOnlyIfItFitsTest()
+		{
+			var disks = new XG.Test.Business.Helper.FakeDisks().Install().Pause();
+			try
+			{
+				var parser = new XG.Plugin.Irc.Parser.Types.Dcc.DownloadFromBot();
+				EventArgs<Packet, Int64, IPAddress, int> raisedEvent = null;
+				var sent = new List<string>();
+				EventArgs<Bot, int> queued = null;
+				Notification notification = null;
+				parser.OnAddDownload += (sender, e) => raisedEvent = e;
+				parser.OnSendMessage += (sender, e) => sent.Add(e.Value3 + ": " + e.Value4);
+				parser.OnQueueRequestFromBot += (sender, e) => queued = e;
+				parser.OnNotificationAdded += (sender, e) => notification = e.Value1;
+				Bot.State = Bot.States.Waiting;
+
+				// 930 MB, 50 MB free
+				Parse(parser, "\u0001DCC SEND Testfile.with.a.long.name.mkv 1203194610 45000 975304559\u0001");
+				Assert.IsNull(raisedEvent, "no download started");
+				CollectionAssert.AreEqual(new[] { Bot.Name + ": XDCC CANCEL" }, sent);
+				Assert.IsTrue(Packet.Enabled, "the packet is asked for again when there is space");
+				Assert.IsNull(notification, "nothing disabled, nothing blocklisted");
+				Assert.AreSame(Bot, queued.Value1);
+				Assert.AreEqual(Bot.States.Idle, Bot.State);
+
+				// it fits: 930 MB + 100 MB kept free
+				disks.Free[disks.Temp] = 1100 * XG.Test.Business.Helper.FakeDisks.MB;
+				sent.Clear();
+				Parse(parser, "\u0001DCC SEND Testfile.with.a.long.name.mkv 1203194610 45000 975304559\u0001");
+				Assert.IsNotNull(raisedEvent);
+				CollectionAssert.IsEmpty(sent);
+			}
+			finally
+			{
+				disks.Uninstall();
+				Bot.State = Bot.States.Idle;
+			}
+		}
+
+		[Test]
 		public void PassiveDccOfferTest()
 		{
 			// port 0 asks XG to listen (reverse DCC), which it does not support

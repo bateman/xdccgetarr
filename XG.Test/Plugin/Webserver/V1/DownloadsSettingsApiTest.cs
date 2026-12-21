@@ -68,6 +68,7 @@ namespace XG.Test.Plugin.Webserver.V1
 			State.Settings.PassiveDccPortsFile = "";
 			State.Settings.PassiveDccAddress = "";
 			State.Settings.PassiveDccAddressUrl = "";
+			State.Settings.MinimumFreeSpace = FreeSpace.DefaultMinimum;
 			State.Settings.Save();
 			PassiveDcc.Load(new PassiveDcc.Options(), aName => null);
 		}
@@ -107,6 +108,27 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.AreEqual("", (string)config["passiveDccAddress"]);
 			Assert.AreEqual(JTokenType.Null, config["passiveDccDetectedAddress"].Type);
 			CollectionAssert.IsEmpty(config["fromEnvironment"]);
+		}
+
+		[Test]
+		public void MinimumFreeSpaceAsSonarrs()
+		{
+			Assert.AreEqual(100, (int)Config()["minimumFreeSpace"]);
+
+			// Sonarr's lowest is 100 MB
+			var refused = Put(new JObject { { "minimumFreeSpace", 99 } });
+			Assert.AreEqual(HttpStatus.BadRequest, refused.StatusCode);
+			StringAssert.Contains("minimumFreeSpace must be a whole number from 100 to", refused.BodyText());
+			Assert.AreEqual(HttpStatus.BadRequest, Put(new JObject { { "minimumFreeSpace", "lots" } }).StatusCode);
+
+			var saved = Put(new JObject { { "minimumFreeSpace", 2048 } });
+			Assert.AreEqual(HttpStatus.OK, saved.StatusCode, saved.BodyText());
+			Assert.AreEqual(2048, (int)Body(saved)["minimumFreeSpace"]);
+			Assert.AreEqual(2048, State.Settings.MinimumFreeSpace);
+
+			// left out: kept
+			Assert.AreEqual(HttpStatus.OK, Put(new JObject { { "maxDownloads", 0 } }).StatusCode);
+			Assert.AreEqual(2048, (int)Config()["minimumFreeSpace"]);
 		}
 
 		[Test]

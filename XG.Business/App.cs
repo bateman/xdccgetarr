@@ -160,6 +160,9 @@ namespace XG.Business
 				new JobItem("Store", _storage.Store), new JobItem("Servers", Servers));
 			Scheduler.ListAsTask("StatsSampler", "Core", "StatsSample", "Stats Sample", false);
 
+			// Minimum Free Space: every few seconds, so the downloads go on soon after there is space
+			AddRepeatingJob(typeof(Job.FreeSpaceCheck), "FreeSpace", "Core", TimeSpan.Zero, FreeSpace.PollInterval);
+
 			// System → Backup: the scheduled backups
 			AddRepeatingJob(typeof(Job.BackupJob), "Backup", "Core", Job.BackupJob.FirstCheck, Job.BackupJob.CheckInterval,
 				new JobItem("Backups", Backups));

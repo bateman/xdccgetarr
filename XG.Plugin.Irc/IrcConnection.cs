@@ -378,6 +378,15 @@ namespace XG.Plugin.Irc
 
 		void RequestFromBot(Bot aBot)
 		{
+			// Minimum Free Space: no new request while paused; asked at the next run, or at once on resume
+			if (FreeSpace.Paused)
+			{
+				if (aBot.State == Bot.States.Idle && aBot.OldestActivePacket() != null)
+				{
+					AddBotToQueue(aBot, 1);
+				}
+				return;
+			}
 			if (aBot.State == Bot.States.Idle)
 			{
 				// check if the packet is already downloaded, or active - than disable it and get the next one

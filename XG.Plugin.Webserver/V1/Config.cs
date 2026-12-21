@@ -99,6 +99,8 @@ namespace XG.Plugin.Webserver.V1
 		public IEnumerable<CategoryFolder> CategoryFolders { get; set; }
 		/// <summary>Folder for Every Category: one named after a category without a row</summary>
 		public bool AllCategoryFolders { get; set; }
+		/// <summary>Sonarr's Minimum Free Space, in MB, at least 100: below it on a disk XG downloads to, the downloads pause</summary>
+		public int MinimumFreeSpace { get; set; }
 		public string PassiveDccPorts { get; set; }
 		public string PassiveDccPortsFile { get; set; }
 		public string PassiveDccAddress { get; set; }
@@ -196,6 +198,7 @@ namespace XG.Plugin.Webserver.V1
 				EnableColorImpairedMode = aSettings.EnableColorImpairedMode,
 				CategoryFolders = folders.Folders.Select(f => new CategoryFolder { Category = f.Category, Folder = f.Folder ?? f.Category }).ToList(),
 				AllCategoryFolders = folders.All,
+				MinimumFreeSpace = Math.Max(FreeSpace.DefaultMinimum, aSettings.MinimumFreeSpace),
 				PassiveDccPorts = passive.Ports ?? saved.Ports ?? "",
 				PassiveDccPortsFile = passive.PortsFile ?? saved.PortsFile ?? "",
 				PassiveDccAddress = passive.Address ?? saved.Address ?? "",
@@ -269,6 +272,7 @@ namespace XG.Plugin.Webserver.V1
 
 		public List<CategoryFolder> CategoryFolders { get; private set; }
 		public bool? AllCategoryFolders { get; private set; }
+		public int? MinimumFreeSpace { get; private set; }
 		/// <summary>passiveDccPorts and the others, by their name of ConfigResource.PassiveDccFields; trimmed</summary>
 		public Dictionary<string, string> PassiveDccValues { get; private set; }
 
@@ -528,6 +532,8 @@ namespace XG.Plugin.Webserver.V1
 				update.CategoryFolders = Compat.Sabnzbd.CategoryFolders.Parse(aBody["categoryFolders"], aErrors);
 			}
 			update.AllCategoryFolders = reader.Bool("allCategoryFolders");
+			// Sonarr's lowest
+			update.MinimumFreeSpace = reader.Int("minimumFreeSpace", FreeSpace.DefaultMinimum, int.MaxValue);
 			// none needs the password: XG only listens and asks, and the ports file is never shown
 			update.PassiveDccValues = new Dictionary<string, string>();
 			foreach (var field in ConfigResource.PassiveDccFields)
@@ -707,6 +713,7 @@ namespace XG.Plugin.Webserver.V1
 			if (CertificateValidation.HasValue) aSettings.CertificateValidation = CertificateValidation.Value.ToString();
 			if (CategoryFolders != null) aSettings.CategoryFolders = Compat.Sabnzbd.CategoryFolders.Serialize(CategoryFolders);
 			if (AllCategoryFolders.HasValue) aSettings.AllCategoryFolders = AllCategoryFolders.Value;
+			if (MinimumFreeSpace.HasValue) aSettings.MinimumFreeSpace = MinimumFreeSpace.Value;
 			string passive;
 			if (PassiveDccValues.TryGetValue("passiveDccPorts", out passive)) aSettings.PassiveDccPorts = passive;
 			if (PassiveDccValues.TryGetValue("passiveDccPortsFile", out passive)) aSettings.PassiveDccPortsFile = passive;

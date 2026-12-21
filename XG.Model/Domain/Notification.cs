@@ -58,7 +58,11 @@ namespace XG.Model.Domain
 
 			BotConnected = 16,
 			BotConnectFailed = 17,
-			BotSubmittedWrongData = 18
+			BotSubmittedWrongData = 18,
+
+			// Minimum Free Space: the reason names the folder and its free space
+			DownloadsPaused = 20,
+			DownloadsResumed = 21
 		}
 
 		#endregion

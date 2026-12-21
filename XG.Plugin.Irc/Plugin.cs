@@ -100,6 +100,7 @@ namespace XG.Plugin.Irc
 			_parser.OnRemoveDownload += (aSender, aEventArgs) => BotDisconnect(aEventArgs.Value1);
 			_parser.FindSearch = FindSearch;
 			_parser.Initialize();
+			FreeSpace.OnResumed += FreeSpaceResumed;
 			// Settings › Downloads under XG_PASSIVE_DCC_*, read once; then the public address,
 			// known before the first passive offer arrives
 			PassiveDcc.Load(PassiveDcc.SavedIn(Settings.Default));
@@ -156,6 +157,7 @@ namespace XG.Plugin.Irc
 			}
 
 			_parser.DeInitialize();
+			FreeSpace.OnResumed -= FreeSpaceResumed;
 
 			foreach (var connection in Connections())
 			{
@@ -710,6 +712,12 @@ namespace XG.Plugin.Irc
 		#endregion
 
 		#region Functions
+
+		// the bots held back while paused are asked now, not at the next run
+		void FreeSpaceResumed(object aSender, EventArgs aEventArgs)
+		{
+			TriggerTimer();
+		}
 
 		internal void TriggerTimer()
 		{

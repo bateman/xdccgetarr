@@ -352,6 +352,57 @@ namespace XG.Test.Plugin.Webserver.Compat
 		}
 
 		[Test]
+		public void PausedForFreeSpaceTest()
+		{
+			AddFile(_data.Episode205);
+			AddFile(_data.Movie, "movies");
+			_data.Movie.File = new XG.Model.Domain.File(_data.Movie.Name, 2000) { CurrentSize = 500 };
+			_data.Movie.Connected = true;
+			var disks = new XG.Test.Business.Helper.FakeDisks().Install().Pause();
+			try
+			{
+				// SABnzbd's own pause, as Sonarr reads it; the running transfer goes on
+				var queue = Call("mode", "queue")["queue"];
+				Assert.AreEqual(true, (bool)queue["paused"]);
+				Assert.AreEqual("Paused", (string)queue["status"]);
+				var slots = queue["slots"].ToDictionary(s => (string)s["cat"], s => (string)s["status"]);
+				Assert.AreEqual("Paused", slots["tv"]);
+				Assert.AreEqual("Downloading", slots["movies"]);
+			}
+			finally
+			{
+				disks.Uninstall();
+			}
+			var resumed = Call("mode", "queue")["queue"];
+			Assert.AreEqual(false, (bool)resumed["paused"]);
+			Assert.AreEqual("Downloading", (string)resumed["status"]);
+			Assert.AreEqual("Queued", (string)resumed["slots"].Single(s => (string)s["cat"] == "tv")["status"]);
+			_data.Movie.Connected = false;
+		}
+
+		[Test]
+		public void TheSilentBotTimerStopsWhilePausedTest()
+		{
+			AddFile(_data.Episode205);
+			var added = DateTime.UtcNow;
+			var disks = new XG.Test.Business.Helper.FakeDisks().Install().Pause();
+			try
+			{
+				// XG asks no bot while paused: an hour of it fails nothing
+				Assert.AreEqual(0, _tracker.CheckSilentBots(added.AddMinutes(10)));
+				Assert.AreEqual(0, _tracker.CheckSilentBots(added.AddMinutes(60)));
+			}
+			finally
+			{
+				disks.Uninstall();
+			}
+			// from the resume on, the whole timeout again
+			Assert.AreEqual(0, _tracker.CheckSilentBots(added.AddMinutes(74)));
+			Assert.AreEqual(1, _tracker.CheckSilentBots(added.AddMinutes(76)));
+			Assert.IsFalse(_data.Episode205.Enabled);
+		}
+
+		[Test]
 		public void PassiveOfferFailMessageTest()
 		{
 			AddFile(_data.Episode205);

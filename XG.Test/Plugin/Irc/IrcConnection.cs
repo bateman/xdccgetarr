@@ -60,6 +60,41 @@ namespace XG.Test.Plugin.Irc
 		}
 
 		[Test]
+		public void NoRequestWhilePausedTest()
+		{
+			var server = new XG.Model.Domain.Server { Name = "irc.test" };
+			var channel = new XG.Model.Domain.Channel { Name = "#test" };
+			server.AddChannel(channel);
+			var bot = new XG.Model.Domain.Bot { Name = "Bot" };
+			channel.AddBot(bot);
+			var packet = new XG.Model.Domain.Packet { Id = 1, Name = "Some.Show.S01E04.mkv", Size = 100 };
+			bot.AddPacket(packet);
+			packet.Enabled = true;
+			var connection = new XG.Plugin.Irc.IrcConnection { Server = server };
+			var queue = (XG.Plugin.Irc.TimedList<XG.Model.Domain.Bot>) typeof(XG.Plugin.Irc.IrcConnection)
+				.GetField("_botQueue", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(connection);
+			var request = typeof(XG.Plugin.Irc.IrcConnection).GetMethod("RequestFromBot", BindingFlags.NonPublic | BindingFlags.Instance);
+			XG.Model.Domain.Notification requested = null;
+			connection.OnNotificationAdded += (s, e) => requested = e.Value1;
+			var oldFiles = XG.Business.Helper.FileActions.Files;
+			XG.Business.Helper.FileActions.Files = new XG.Model.Domain.Files();
+			var disks = new XG.Test.Business.Helper.FakeDisks().Install().Pause();
+			try
+			{
+				request.Invoke(connection, new object[] { bot });
+				Assert.IsNull(requested, "nothing asked for");
+				// asked again at the next run of the queue, which goes on at once on resume
+				Assert.IsTrue(queue.Contains(bot));
+				Assert.LessOrEqual(queue.GetMissingSeconds(bot), 1);
+			}
+			finally
+			{
+				disks.Uninstall();
+				XG.Business.Helper.FileActions.Files = oldFiles;
+			}
+		}
+
+		[Test]
 		public void AChannelMessageGoesOutAsOneLineOnlyTest()
 		{
 			Assert.IsTrue(XG.Plugin.Irc.IrcConnection.CanSend("!rules"));

@@ -240,7 +240,7 @@ namespace XG.Plugin.Webserver.V1
 				string ui = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Ui.UiHandler.Folder));
 				folder = folder.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
 				ui = ui.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-				return folder.StartsWith(ui, StringComparison.Ordinal);
+				return folder.StartsWith(ui, StringComparison.OrdinalIgnoreCase);
 			}
 			catch (Exception)
 			{

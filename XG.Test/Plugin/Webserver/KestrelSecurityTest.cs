@@ -465,6 +465,12 @@ namespace XG.Test.Plugin.Webserver
 			Assert.IsFalse(response.Headers.WwwAuthenticate.Any());
 			// the UI's files need no login
 			Assert.AreEqual(HttpStatusCode.OK, Get(url + "/assets/app.js").StatusCode);
+			// but a file written into the ui folder after the start is never served: no backup
+			// there, by whatever path its folder was set
+			System.IO.File.WriteAllText(Path.Combine(_folder, "xg_backup.zip"), "secrets");
+			System.IO.File.WriteAllText(Path.Combine(_folder, "assets", "late.js"), "secrets");
+			Assert.AreEqual(HttpStatusCode.NotFound, Get(url + "/xg_backup.zip").StatusCode);
+			Assert.AreEqual(HttpStatusCode.NotFound, Get(url + "/assets/late.js").StatusCode);
 			// the cookie still works
 			Assert.AreEqual(HttpStatusCode.OK, Get(url + "/api/v1/system/status", "X-Requested-With", "test", "Cookie", "xg.password=" + Hash).StatusCode);
 		}

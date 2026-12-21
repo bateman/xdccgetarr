@@ -18,6 +18,7 @@
 //
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Threading.Tasks;
@@ -32,18 +33,27 @@ namespace XG.Plugin.Webserver.Kestrel
 	/// The files of the UI, as Nancy's static convention served them: a file of the ui folder with
 	/// an extension, nothing outside it, with an ETag and a Last-Modified of its write time and a
 	/// 304 when the browser has it already. No Cache-Control: the browser asks again, the
-	/// index.html (UiHandler) says no-cache itself.
+	/// index.html (UiHandler) says no-cache itself. Only the files the folder had when XG started:
+	/// nothing written there later (a backup folder set into it, by whatever path) is served.
 	/// </summary>
 	public class StaticFiles
 	{
 		static readonly FileExtensionContentTypeProvider ContentTypes = new FileExtensionContentTypeProvider();
 
 		readonly string _folder;
+		readonly HashSet<string> _files = new HashSet<string>(StringComparer.Ordinal);
 
 		/// <param name="aFolder">the full path of the ui folder</param>
 		public StaticFiles(string aFolder)
 		{
 			_folder = Path.GetFullPath(aFolder).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+			if (Directory.Exists(_folder))
+			{
+				foreach (string file in Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories))
+				{
+					_files.Add(Path.GetFullPath(file));
+				}
+			}
 		}
 
 		/// <summary>
@@ -64,7 +74,7 @@ namespace XG.Plugin.Webserver.Kestrel
 					return null;
 				}
 				string file = Path.GetFullPath(Path.Combine(_folder, relative.Replace('/', Path.DirectorySeparatorChar)));
-				return file.StartsWith(_folder, StringComparison.Ordinal) && File.Exists(file) ? file : null;
+				return file.StartsWith(_folder, StringComparison.Ordinal) && _files.Contains(file) && File.Exists(file) ? file : null;
 			}
 			catch (Exception)
 			{

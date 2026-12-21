@@ -79,12 +79,19 @@ namespace XG.Plugin.Webserver.V1
 		public HttpResponseData LoggedIn(HttpRequestData aRequest)
 		{
 			bool cookie = Auth.IsLoggedIn(aRequest.Cookie(Auth.CookieName), State.PasswortHash);
-			return Ok(new JObject
+			bool loggedIn = cookie || aRequest.Authenticated;
+			var auth = new JObject
 			{
-				{ "loggedIn", cookie || aRequest.Authenticated },
+				{ "loggedIn", loggedIn },
 				{ "authenticationMethod", Security.SecuritySettings.ApiName(State.Security.Method) },
 				{ "loginRequired", !aRequest.Authenticated }
-			});
+			};
+			// for whom is in only: a stranger learns nothing of the password
+			if (loggedIn)
+			{
+				auth["passwordIsDefault"] = Auth.IsDefaultPassword(State.Salt, State.PasswortHash);
+			}
+			return Ok(auth);
 		}
 
 		/// <summary>

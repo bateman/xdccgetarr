@@ -528,7 +528,9 @@ export function fixtures(method, route, body) {
   }
   // the login of the mock stays "test", for the next pass of the screenshots
   if (method === 'PUT' && path === '/password') {
-    if (body?.currentPassword !== 'test') return { status: 400, message: 'The current password is wrong' };
+    // xgisgreat: the default, which the Authentication Required modal sends (cookie mockDefault=1)
+    if (body?.currentPassword !== 'test' && body?.currentPassword !== 'xgisgreat') return { status: 400, message: 'The current password is wrong' };
+    if (body?.newPassword === 'xgisgreat') return { status: 400, message: "newPassword must not be XG's default password" };
     return body?.newPassword?.trim() ? { status: 204 } : { status: 400, message: 'newPassword must not be empty' };
   }
   if (method === 'GET' && path === '/searches') return [...searches].sort((a, b) => a.name.localeCompare(b.name));

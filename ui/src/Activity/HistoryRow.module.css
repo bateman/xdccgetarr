@@ -1,4 +1,12 @@
 /* the details cell as Sonarr's HistoryRow.module.css */
+/* a release name has no spaces: on a wide screen it wraps anywhere rather than widen
+   the table; under the cells' nowrap (992px and less) it stays one line */
+.name {
+  composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
+
+  overflow-wrap: anywhere;
+}
+
 .details {
   composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
 

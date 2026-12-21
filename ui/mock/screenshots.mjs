@@ -25,7 +25,13 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
       return;
     }
     const wide = await page.evaluate(() => {
-      const scrollsSideways = (element) => ['auto', 'scroll'].includes(getComputedStyle(element).overflowX);
+      // a container that scrolls sideways only, as a table's (overflow-x set, overflow-y
+      // hidden); not a vertical scroller such as the sidebar, whose overflow-x only
+      // computes to auto from its overflow-y
+      const scrollsSideways = (element) => {
+        const style = getComputedStyle(element);
+        return ['auto', 'scroll'].includes(style.overflowX) && style.overflowY === 'hidden';
+      };
       const inScroller = (element) => {
         for (let parent = element.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
           if (scrollsSideways(parent)) {

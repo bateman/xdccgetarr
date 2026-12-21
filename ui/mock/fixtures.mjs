@@ -75,6 +75,9 @@ const packets = Array.from({ length: 63 }, (_, i) => ({
   downloading: i === 2,
 }));
 
+// a long release name, to see it wrap on a wide screen and stay one line on a phone
+const longName = 'Some.Long.Show.Name.S01E01.The.Episode.Title.Here.ITALiAN.ENGLiSH.1080p.AMZN.WEB.DDP5.1.H.264.mkv';
+
 const files = [
   {
     guid: 'f1', name: 'Example.Movie.2002.iTALiAN.1080p.WEB-DL.x264-EX.mkv', size: 1_574_000_000, currentSize: 612_000_000,
@@ -84,6 +87,11 @@ const files = [
   {
     guid: 'f2', name: 'Example.Show.1x05.ITA.WEBRip.x264-EX.mkv', size: 420_000_000, currentSize: 0,
     speed: 0, timeMissing: 0, botName: 'EX|Serie|01', state: 'incomplete',
+  },
+  {
+    guid: 'f3', name: longName, size: 2_150_000_000, currentSize: 0,
+    speed: 0, timeMissing: 0, botName: 'EX|Serie|02', state: 'incomplete',
+    arrJob: { nzoId: 'xg_3', category: 'sonarr', client: 'Sonarr' },
   },
 ];
 
@@ -99,7 +107,7 @@ const history = Array.from({ length: 57 }, (_, i) => {
   const finished = Date.UTC(2026, 11, 19, 21, 0) - i * 47 * 60_000;
   return {
     nzoId: `xg_h${i}`,
-    name: show ? `Example.Show.2x${String(10 - (i % 10)).padStart(2, '0')}.iTALiAN.1080p.WEB-DL.x264-EX.mkv` : `Example.Movie.${1990 + i}.iTALiAN.1080p.BluRay.x264-EX.mkv`,
+    name: i === 0 ? longName : show ? `Example.Show.2x${String(10 - (i % 10)).padStart(2, '0')}.iTALiAN.1080p.WEB-DL.x264-EX.mkv` : `Example.Movie.${1990 + i}.iTALiAN.1080p.BluRay.x264-EX.mkv`,
     category: show ? 'sonarr' : 'radarr',
     client: i > 50 ? null : show ? 'Sonarr' : 'Radarr',
     status: failed ? 'failed' : 'completed',
@@ -113,6 +121,7 @@ const history = Array.from({ length: 57 }, (_, i) => {
 
 // [type, object 1, its parent, object 2]: a packet of its bot, a channel of its server
 const events = [
+  ['packetRequested', longName, 'EX|Serie|02'],
   ['packetCompleted', 'Example.Movie.2002.iTALiAN.1080p.WEB-DL.x264-EX.mkv', 'EX|Film|03'],
   ['botConnected', 'Example.Movie.2002.iTALiAN.1080p.WEB-DL.x264-EX.mkv', 'EX|Film|03'],
   ['packetRequested', 'Example.Movie.2002.iTALiAN.1080p.WEB-DL.x264-EX.mkv', 'EX|Film|03'],

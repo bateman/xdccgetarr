@@ -66,7 +66,7 @@ function QueueRow({
             );
           case 'name':
             return (
-              <TableRowCell key={column.name}>
+              <TableRowCell key={column.name} className={styles.name}>
                 {name}
               </TableRowCell>
             );

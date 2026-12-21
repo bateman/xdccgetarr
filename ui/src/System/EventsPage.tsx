@@ -245,7 +245,7 @@ function EventsPage() {
                             );
                           case 'objects':
                             return (
-                              <TableRowCell key={name}>
+                              <TableRowCell key={name} className={styles.objects}>
                                 {objectNames(notification)}
                               </TableRowCell>
                             );

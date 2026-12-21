@@ -5,6 +5,14 @@
   width: 30px;
 }
 
+/* a release name has no spaces: on a wide screen it wraps anywhere rather than widen
+   the table; under the cells' nowrap (992px and less) it stays one line */
+.name {
+  composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
+
+  overflow-wrap: anywhere;
+}
+
 .timeLeft {
   composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
 

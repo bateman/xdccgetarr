@@ -20,3 +20,11 @@
 .error {
   color: var(--dangerColor);
 }
+
+/* packet and file names have no spaces: on a wide screen they wrap anywhere rather than
+   widen the table; under the cells' nowrap (992px and less) they stay one line */
+.objects {
+  composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
+
+  overflow-wrap: anywhere;
+}

@@ -45,7 +45,7 @@ function HistoryRow({ item, columns }: HistoryRowProps) {
             return <HistoryEventTypeCell key={name} status={item.status} />;
           case 'name':
             return (
-              <TableRowCell key={name}>
+              <TableRowCell key={name} className={styles.name}>
                 {item.name}
               </TableRowCell>
             );

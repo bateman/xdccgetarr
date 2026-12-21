@@ -1043,6 +1043,8 @@ describe('GeneralSettingsPage', () => {
     expect(screen.queryByLabelText('URL Base')).toBeNull();
     // as Sonarr's: the port is no advanced setting
     expect((screen.getByLabelText('Port Number') as HTMLInputElement).value).toBe('5556');
+    // not advanced, unlike Sonarr's
+    expect(screen.getByLabelText('Retention')).toBeTruthy();
 
     fireEvent.click(screen.getByTitle('Hidden, click to show'));
     expect(screen.queryByLabelText('Temporary Folder')).toBeNull();

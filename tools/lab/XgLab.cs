@@ -64,6 +64,13 @@ class XgLab
 		Settings.Default.WebserverPort = webPort;
 		Directory.CreateDirectory(Settings.Default.TempPath);
 		Directory.CreateDirectory(Settings.Default.ReadyPath);
+		// as XG's start: a web password in plain text is written as its hash (builds that have it;
+		// by reflection, as this file is built against older refs too)
+		var credentials = Type.GetType("XG.Plugin.Webserver.Security.WebCredentials, XG.Plugin.Webserver");
+		if (credentials != null && (bool)credentials.GetMethod("MigratePlainText").Invoke(null, new object[] { Settings.Default }))
+		{
+			Console.WriteLine("LAB hashed the web password of xg.config");
+		}
 		Settings.Default.Save();
 
 		_app = new App();

@@ -424,6 +424,23 @@ cookie=$(login "$U")
 [[ -n $cookie ]] || fail "no login after undoing the lock-out in xg.config"
 echo "ok   the lock-out is undone by emptying AllowedHosts in xg.config and restarting"
 
+# the web password as Sonarr keeps it: one in plain text in xg.config (an older XG, an old
+# backup) is hashed at the start, and an emptied one is the default again
+stop_xg
+setting Password "lab plain one"
+setting PasswordSalt ""
+start_xg "$U/"
+grep -q 'lab plain one' "$CONFIG" && fail "xg.config still holds the web password in plain text"
+grep -q '<value>220000</value>' "$CONFIG" || fail "xg.config has no hash of 220,000 iterations"
+[[ -z $(login "$U") ]] || fail "the default password logs in while xg.config has another"
+[[ $(json_post -o /dev/null -w '%{http_code}' -d '{"username":"xdccgetarr","password":"lab plain one"}' "$V/login") == 204 ]] || fail "no login with the hashed password"
+stop_xg
+setting Password ""
+start_xg "$U/"
+cookie=$(login "$U")
+[[ -n $cookie ]] || fail "no login with the default password once Password is emptied"
+echo "ok   a web password in plain text in xg.config is hashed at the start; emptied, it is the default again"
+
 answer=$(config_put -b "xg.password=$cookie" -d '{"authenticationRequired":"disabledForLocalAddresses"}' "$V/config")
 [[ $(tail -1 <<<"$answer") == 400 && $answer == *'no longer required from local addresses'* ]] || fail "no login for local addresses, not confirmed: $answer"
 answer=$(config_put -b "xg.password=$cookie" -d '{"authenticationRequired":"disabledForLocalAddresses","confirm":true}' "$V/config")
@@ -466,15 +483,16 @@ answer=$(config_put -d '{"authenticationMethod":"basic","authenticationRequired"
 [[ $(tail -1 <<<"$answer") == 200 ]] || fail "Basic, confirmed: $answer"
 headers=$(curl -sS -o /dev/null -D - "$U/" | tr -d '\r')
 grep -q '^HTTP/1\.[01] 401' <<<"$headers" && grep -q '^WWW-Authenticate: Basic realm="XDCCGetarr"' <<<"$headers" || fail "Basic: $headers"
-[[ $(code_of -u lab:xgisgreat "$U/") == 200 ]] || fail "Basic with the web password"
-[[ $(code_of -u lab:xgisgreat -H "X-Requested-With: lab" "$V/system/status") == 200 ]] || fail "v1 with Basic"
-[[ $(code_of -u lab:wrong "$U/") == 401 ]] || fail "Basic with a wrong password"
-grep -q "wrong Basic password from 127.0.0.1" "$STATE/xg.log" || fail "a wrong Basic password is not logged"
+[[ $(code_of -u xdccgetarr:xgisgreat "$U/") == 200 ]] || fail "Basic with the username and the web password"
+[[ $(code_of -u XdccGetarr:xgisgreat -H "X-Requested-With: lab" "$V/system/status") == 200 ]] || fail "v1 with Basic"
+[[ $(code_of -u xdccgetarr:wrong "$U/") == 401 ]] || fail "Basic with a wrong password"
+[[ $(code_of -u lab:xgisgreat "$U/") == 401 ]] || fail "Basic with a wrong username"
+grep -q "wrong Basic username or password from 127.0.0.1" "$STATE/xg.log" || fail "a wrong Basic password is not logged"
 [[ $(curl -sS "$U/sabnzbd/api?mode=version&output=json") == '{"version":"4.3.0"}' ]] || fail "SABnzbd asks for Basic"
-answer=$(config_put -u lab:xgisgreat -d '{"authenticationMethod":"forms"}' "$V/config")
+answer=$(config_put -u xdccgetarr:xgisgreat -d '{"authenticationMethod":"forms"}' "$V/config")
 [[ $(tail -1 <<<"$answer") == 200 ]] || fail "back to Forms: $answer"
 [[ $(code_of "$U/") == 200 ]] || fail "the UI after going back to Forms"
-echo "ok   Basic: 401 with WWW-Authenticate until the web password comes, never for the compat APIs"
+echo "ok   Basic: 401 with WWW-Authenticate until the username and the web password come, never for the compat APIs"
 
 cookie=$(login "$U")
 answer=$(config_put -b "xg.password=$cookie" -d '{"urlBase":"xg/","instanceName":"Lab XG"}' "$V/config")

@@ -27,21 +27,59 @@ namespace XG.Plugin.Webserver.Security
 {
 	/// <summary>
 	/// The security settings of xg.config as a NetworkPolicy, and their names in the web API
-	/// (camelCase, as Sonarr's: forms, basic, external; enabled, disabledForTrustedNetworks).
+	/// (camelCase, as Sonarr's: forms, basic, external; enabled, disabledForLocalAddresses,
+	/// disabledForLocalhost).
 	/// </summary>
 	public static class SecuritySettings
 	{
 		static readonly ILog Log = LogManager.GetLogger(typeof(SecuritySettings));
 
-		// what XG answers when xg.config was edited into allowing no network at all: the host itself
-		static readonly IpNetwork[] Loopback = { IpNetwork.Parse("127.0.0.0/8"), IpNetwork.Parse("::1/128") };
+		/// <summary>the settings as Sonarr's: Trusted Networks are reverse proxies, no Allowed Networks or Trusted Host Names</summary>
+		public const int CurrentVersion = 1;
+
+		// what XG answers under when xg.config was edited into allowing no host at all: the host itself
 		static readonly string[] LocalHosts = { "localhost", "127.0.0.1", "::1" };
+
+		/// <summary>
+		/// Brings settings of XG 4.0 and before to Sonarr's model once, and saves them: the requirement
+		/// DisabledForTrustedNetworks becomes DisabledForLocalAddresses, and Allowed Networks, Trusted
+		/// Host Names and the Trusted Networks go, as the Trusted Networks now name the reverse proxies
+		/// whose X-Forwarded-For is believed, which the old list did not mean. Each value that goes is
+		/// logged. False when the settings were already of this model.
+		/// </summary>
+		public static bool Migrate(Settings aSettings)
+		{
+			if (aSettings.SecuritySettingsVersion >= CurrentVersion)
+			{
+				return false;
+			}
+			if (string.Equals((aSettings.AuthenticationRequired ?? "").Trim(), "DisabledForTrustedNetworks", StringComparison.OrdinalIgnoreCase))
+			{
+				Log.Info("Migrate() AuthenticationRequired DisabledForTrustedNetworks is now DisabledForLocalAddresses, as in Sonarr");
+				aSettings.AuthenticationRequired = AuthenticationRequired.DisabledForLocalAddresses.ToString();
+			}
+			Drop("TrustedNetworks", aSettings.TrustedNetworks, () => aSettings.TrustedNetworks = "",
+				"the Trusted Networks now name the reverse proxies whose X-Forwarded-For XG believes, as in Sonarr");
+			Drop("TrustedHostNames", aSettings.TrustedHostNames, () => aSettings.TrustedHostNames = "", "Sonarr has no Trusted Host Names");
+			Drop("AllowedNetworks", aSettings.AllowedNetworks, () => aSettings.AllowedNetworks = "", "Sonarr has no Allowed Networks");
+			aSettings.SecuritySettingsVersion = CurrentVersion;
+			return true;
+		}
+
+		static void Drop(string aName, string aValue, Action aClear, string aWhy)
+		{
+			if (!string.IsNullOrWhiteSpace(aValue))
+			{
+				Log.Info("Migrate() " + aName + " '" + aValue.Trim() + "' is dropped: " + aWhy);
+				aClear();
+			}
+		}
 
 		/// <summary>
 		/// The policy of the settings. xg.config is edited by hand to get out of a lock-out, so a
 		/// mistake in it never opens more: an unknown method is Forms, an unknown requirement
-		/// Enabled, a wrong network or host name is left out, and allowed networks or hosts that are all
-		/// wrong allow the host itself only. Each mistake is logged.
+		/// Enabled, a wrong network or host is left out, and allowed hosts that are all wrong allow
+		/// localhost only. Each mistake is logged.
 		/// </summary>
 		public static NetworkPolicy PolicyFrom(Settings aSettings)
 		{
@@ -67,7 +105,7 @@ namespace XG.Plugin.Webserver.Security
 			AuthenticationRequired required;
 			if (!TryParseRequired(aSettings.AuthenticationRequired, out required))
 			{
-				Log.Error("PolicyFrom() AuthenticationRequired '" + aSettings.AuthenticationRequired + "' is not Enabled or DisabledForTrustedNetworks: Enabled");
+				Log.Error("PolicyFrom() AuthenticationRequired '" + aSettings.AuthenticationRequired + "' is not Enabled, DisabledForLocalAddresses or DisabledForLocalhost: Enabled");
 				required = AuthenticationRequired.Enabled;
 			}
 			var invalid = new List<string>();
@@ -75,23 +113,6 @@ namespace XG.Plugin.Webserver.Security
 			if (invalid.Count > 0)
 			{
 				Log.Error("PolicyFrom() TrustedNetworks without what is no network: " + string.Join(", ", invalid));
-			}
-			invalid.Clear();
-			var allowed = IpNetwork.ParseList(aSettings.AllowedNetworks, invalid);
-			if (invalid.Count > 0)
-			{
-				Log.Error("PolicyFrom() AllowedNetworks without what is no network: " + string.Join(", ", invalid));
-				if (allowed.Count == 0)
-				{
-					Log.Error("PolicyFrom() no allowed network is left: only this host may connect");
-					allowed = Loopback.ToList();
-				}
-			}
-			invalid.Clear();
-			var hostNames = HostName.ParseList(IpNetwork.Split(aSettings.TrustedHostNames), invalid);
-			if (invalid.Count > 0)
-			{
-				Log.Error("PolicyFrom() TrustedHostNames without what is no name: " + string.Join(", ", invalid));
 			}
 			invalid.Clear();
 			var allowedHosts = AllowedHosts.ParseList(IpNetwork.Split(aSettings.AllowedHosts), invalid);
@@ -104,12 +125,13 @@ namespace XG.Plugin.Webserver.Security
 					allowedHosts = LocalHosts.ToList();
 				}
 			}
-			return new NetworkPolicy(method, required, trusted, allowed, hostNames, allowedHosts);
+			return new NetworkPolicy(method, required, trusted, allowedHosts, aSettings.TrustCgnatIpAddresses);
 		}
 
 		/// <summary>
 		/// Writes the policy to the settings, but for what the environment sets: xg.config keeps its
-		/// own value of that. The caller saves them.
+		/// own value of that. Trust CGNAT IP Addresses is not written: as in Sonarr, it is set in
+		/// xg.config or the environment only. The caller saves them.
 		/// </summary>
 		public static void ApplyTo(NetworkPolicy aPolicy, Settings aSettings, SecurityEnvironment aEnvironment = null)
 		{
@@ -117,8 +139,6 @@ namespace XG.Plugin.Webserver.Security
 			if (!env.Method.HasValue) aSettings.AuthenticationMethod = aPolicy.Method.ToString();
 			if (!env.Required.HasValue) aSettings.AuthenticationRequired = aPolicy.Required.ToString();
 			if (env.TrustedNetworks == null) aSettings.TrustedNetworks = IpNetwork.Join(aPolicy.TrustedNetworks);
-			if (env.AllowedNetworks == null) aSettings.AllowedNetworks = IpNetwork.Join(aPolicy.AllowedNetworks);
-			if (env.TrustedHostNames == null) aSettings.TrustedHostNames = string.Join(",", aPolicy.TrustedHostNames);
 			if (env.AllowedHosts == null) aSettings.AllowedHosts = string.Join(",", aPolicy.AllowedHosts);
 		}
 

@@ -25,23 +25,43 @@ using System.Net;
 namespace XG.Plugin.Webserver.Security
 {
 	/// <summary>
-	/// The Allowed Hosts, as the *arr apps have them: the names and addresses XG answers under. A
-	/// request with another Host header gets a 400, which stops DNS rebinding: a page whose name
-	/// was pointed at XG sends its own name. Empty: any host.
+	/// The Allowed Hosts, as the *arr apps have them (ASP.NET's host filtering): the names and
+	/// addresses XG answers under. A request with another Host header gets a 400, which stops DNS
+	/// rebinding: a page whose name was pointed at XG sends its own name. Empty or * for any host;
+	/// *.example.com for every name below example.com (not example.com itself).
 	/// </summary>
 	public static class AllowedHosts
 	{
 		public const int MaxEntries = 50;
 
+		/// <summary>the entry that allows any host</summary>
+		public const string Any = "*";
+
+		const string Wildcard = "*.";
+
 		/// <summary>
 		/// An entry as it is compared: a name in lower case without a trailing dot (xg, localhost,
-		/// xg.home.lan) or an address as IPAddress writes it, IPv6 without brackets; null and the
+		/// xg.example.com) or an address as IPAddress writes it, IPv6 without brackets; null and the
 		/// reason for anything else.
 		/// </summary>
 		public static string Normalize(string aEntry, out string aError)
 		{
 			aError = null;
 			string entry = (aEntry ?? "").Trim();
+			if (entry == Any)
+			{
+				return Any;
+			}
+			if (entry.StartsWith(Wildcard, StringComparison.Ordinal))
+			{
+				string below = Normalize(entry.Substring(Wildcard.Length), out aError);
+				if (below == null || below == Any || Address(below) != null)
+				{
+					aError = "is not a wildcard like *.example.com";
+					return null;
+				}
+				return Wildcard + below;
+			}
 			string address = Address(entry);
 			if (address != null)
 			{
@@ -54,7 +74,7 @@ namespace XG.Plugin.Webserver.Security
 			}
 			if (name == null)
 			{
-				aError = "is not a host name like xg or xg.home.lan, or an IP address (without a port or a scheme)";
+				aError = "is not a host name like xg or xg.example.com, *.example.com, an IP address (without a port or a scheme) or *";
 			}
 			return name;
 		}
@@ -122,17 +142,29 @@ namespace XG.Plugin.Webserver.Security
 			return Address(host) ?? host;
 		}
 
+		/// <summary>whether the list allows any host: empty, or with *</summary>
+		public static bool AllowsAny(ICollection<string> aAllowed)
+		{
+			return aAllowed == null || aAllowed.Count == 0 || aAllowed.Contains(Any);
+		}
+
 		/// <summary>
-		/// Whether XG answers a request with this Host header.
+		/// Whether XG answers a request with this Host header. A request without one (HTTP/1.0) is
+		/// answered, as ASP.NET's host filtering does.
 		/// </summary>
 		public static bool Allows(ICollection<string> aAllowed, string aHost)
 		{
-			if (aAllowed == null || aAllowed.Count == 0)
+			if (AllowsAny(aAllowed) || string.IsNullOrWhiteSpace(aHost))
 			{
 				return true;
 			}
 			string host = OfHost(aHost);
-			return host != null && aAllowed.Contains(host);
+			if (host == null)
+			{
+				return false;
+			}
+			return aAllowed.Any(entry => entry == host ||
+				(entry.StartsWith(Wildcard, StringComparison.Ordinal) && host.EndsWith(entry.Substring(1), StringComparison.Ordinal) && host.Length > entry.Length - 1));
 		}
 	}
 }

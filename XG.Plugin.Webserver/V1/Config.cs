@@ -57,15 +57,13 @@ namespace XG.Plugin.Webserver.V1
 		// Security: in effect at once
 		public AuthenticationMethod AuthenticationMethod { get; set; }
 		public AuthenticationRequired AuthenticationRequired { get; set; }
+		/// <summary>the networks of the reverse proxies whose X-Forwarded-For XG believes</summary>
 		public IEnumerable<string> TrustedNetworks { get; set; }
-		public IEnumerable<string> TrustedHostNames { get; set; }
-		/// <summary>empty: every network</summary>
-		public IEnumerable<string> AllowedNetworks { get; set; }
 
-		/// <summary>the hosts XG answers under; empty: any host. In effect at once, as the security settings</summary>
+		/// <summary>the hosts XG answers under; empty or *: any host. In effect at once, as the security settings</summary>
 		public IEnumerable<string> AllowedHosts { get; set; }
 
-		/// <summary>the security fields the environment sets (XG__AUTH__*), as authenticationRequired: PUT keeps them</summary>
+		/// <summary>the security fields the environment sets (XG__AUTH__*, XG__SERVER__*), as authenticationRequired: PUT keeps them</summary>
 		public IEnumerable<string> FromEnvironment { get; set; }
 
 		/// <summary>the client the request is decided for, as XG sees it; null when the host does not know it</summary>
@@ -87,8 +85,6 @@ namespace XG.Plugin.Webserver.V1
 			resource.AuthenticationMethod = aPolicy.Method;
 			resource.AuthenticationRequired = aPolicy.Required;
 			resource.TrustedNetworks = aPolicy.TrustedNetworks.Select(n => n.ToString()).ToList();
-			resource.AllowedNetworks = aPolicy.AllowedNetworks.Select(n => n.ToString()).ToList();
-			resource.TrustedHostNames = aPolicy.TrustedHostNames.ToList();
 			resource.AllowedHosts = aPolicy.AllowedHosts.ToList();
 			resource.FromEnvironment = (aEnvironment ?? SecurityEnvironment.None).Fields;
 			if (aCaller != null)
@@ -155,8 +151,6 @@ namespace XG.Plugin.Webserver.V1
 		public AuthenticationMethod? AuthenticationMethod { get; private set; }
 		public AuthenticationRequired? AuthenticationRequired { get; private set; }
 		public List<IpNetwork> TrustedNetworks { get; private set; }
-		public List<IpNetwork> AllowedNetworks { get; private set; }
-		public List<string> TrustedHostNames { get; private set; }
 		public List<string> AllowedHosts { get; private set; }
 
 		/// <summary>a change of the security settings that needs a confirmation (SecurityChange) is saved with it only</summary>
@@ -164,7 +158,7 @@ namespace XG.Plugin.Webserver.V1
 
 		public bool ChangesSecurity
 		{
-			get { return AuthenticationMethod.HasValue || AuthenticationRequired.HasValue || TrustedNetworks != null || AllowedNetworks != null || TrustedHostNames != null || AllowedHosts != null; }
+			get { return AuthenticationMethod.HasValue || AuthenticationRequired.HasValue || TrustedNetworks != null || AllowedHosts != null; }
 		}
 
 		ConfigUpdate() {}
@@ -239,8 +233,6 @@ namespace XG.Plugin.Webserver.V1
 				}
 			}
 			update.TrustedNetworks = Networks(reader, "trustedNetworks", aErrors);
-			update.AllowedNetworks = Networks(reader, "allowedNetworks", aErrors);
-			update.TrustedHostNames = HostNames(reader, "trustedHostNames", aErrors);
 			var hosts = reader.Strings("allowedHosts", Security.AllowedHosts.MaxEntries, HostName.MaxLength + 2);
 			if (hosts != null)
 			{
@@ -278,22 +270,6 @@ namespace XG.Plugin.Webserver.V1
 			return networks;
 		}
 
-		static List<string> HostNames(BodyReader aReader, string aName, List<string> aErrors)
-		{
-			var entries = aReader.Strings(aName, HostName.MaxNames, HostName.MaxLength + 1);
-			if (entries == null)
-			{
-				return null;
-			}
-			var invalid = new List<string>();
-			var names = HostName.ParseList(entries, invalid);
-			foreach (string entry in invalid)
-			{
-				aErrors.Add(aName + ": " + entry);
-			}
-			return names;
-		}
-
 		/// <summary>
 		/// What the update changes of a setting the environment sets: such a change is refused, the
 		/// same value is taken as sent back.
@@ -303,8 +279,6 @@ namespace XG.Plugin.Webserver.V1
 			Refuse(aErrors, aEnvironment, "authenticationMethod", AuthenticationMethod.HasValue && AuthenticationMethod.Value != aCurrent.Method);
 			Refuse(aErrors, aEnvironment, "authenticationRequired", AuthenticationRequired.HasValue && AuthenticationRequired.Value != aCurrent.Required);
 			Refuse(aErrors, aEnvironment, "trustedNetworks", TrustedNetworks != null && !SameItems(TrustedNetworks, aCurrent.TrustedNetworks));
-			Refuse(aErrors, aEnvironment, "allowedNetworks", AllowedNetworks != null && !SameItems(AllowedNetworks, aCurrent.AllowedNetworks));
-			Refuse(aErrors, aEnvironment, "trustedHostNames", TrustedHostNames != null && !SameItems(TrustedHostNames, aCurrent.TrustedHostNames));
 			Refuse(aErrors, aEnvironment, "allowedHosts", AllowedHosts != null && !SameItems(AllowedHosts, aCurrent.AllowedHosts));
 		}
 
@@ -334,9 +308,8 @@ namespace XG.Plugin.Webserver.V1
 				AuthenticationMethod ?? aCurrent.Method,
 				AuthenticationRequired ?? aCurrent.Required,
 				TrustedNetworks ?? aCurrent.TrustedNetworks,
-				AllowedNetworks ?? aCurrent.AllowedNetworks,
-				TrustedHostNames ?? aCurrent.TrustedHostNames,
-				AllowedHosts ?? aCurrent.AllowedHosts);
+				AllowedHosts ?? aCurrent.AllowedHosts,
+				aCurrent.TrustCgnatIpAddresses);
 		}
 
 		/// <summary>

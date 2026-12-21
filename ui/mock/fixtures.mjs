@@ -151,9 +151,7 @@ const config = {
   useWebserver: true, webserverPort: 5556, maxDownloads: 3,
   bindAddress: '*', urlBase: '', instanceName: 'XDCCGetarr',
   authenticationMethod: 'forms', authenticationRequired: 'enabled',
-  trustedNetworks: ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.0/8', '::1/128', 'fc00::/7', 'fe80::/10'],
-  trustedHostNames: [],
-  allowedNetworks: [],
+  trustedNetworks: [],
   allowedHosts: [],
   // what XG__AUTH__* or XG__SERVER__* set in the environment: XG keeps them out of a PUT
   fromEnvironment: [],
@@ -161,39 +159,18 @@ const config = {
   clientAddress: '192.168.1.20', proxyAddress: null,
 };
 
-// whether an IPv4 address is in one of the networks (the mock's browser is IPv4)
-function inNetworks(address, networks) {
-  const bits = (ip) => ip.split('.').reduce((n, part) => n * 256 + Number(part), 0);
-  return networks.some((network) => {
-    const [base, prefix = '32'] = network.split('/');
-    if (!/^\d+\.\d+\.\d+\.\d+$/.test(base)) return false;
-    const size = 2 ** (32 - Number(prefix));
-    return Math.floor(bits(address) / size) === Math.floor(bits(base) / size);
-  });
+// as XG (AllowedHosts): whether the list lets the host in; empty or * for any
+function allowsHost(hosts, host) {
+  return hosts.length === 0 || hosts.includes('*') || hosts.some((entry) => entry === host || (entry.startsWith('*.') && host.endsWith(entry.slice(1))));
 }
 
-const hostNamesWarning = (names) =>
-  `The login is no longer asked from the Trusted Networks under ${names.join(', ')} either: a page of any site that gets such a name pointed at XG gets in without a password from there. List only names whose DNS you control.`;
-
-// as XG (HostName): exact names with a dot, no address, port or wildcard; at most 20
-function trustedHostNames(body) {
-  const names = body?.trustedHostNames;
-  if (names === undefined || names === null) return {};
-  if (!Array.isArray(names) || names.length > 20 || names.some((n) => typeof n !== 'string')) {
-    return { status: 400, message: 'trustedHostNames must be a list of at most 20 strings' };
-  }
-  const normalized = [...new Set(names.map((n) => n.trim().replace(/\.$/, '').toLowerCase()).filter(Boolean))];
-  const label = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
-  const wrong = normalized.find((n) => n.length > 253 || !n.includes('.') || !n.split('.').every((l) => label.test(l)) || /^\d+$/.test(n.split('.').pop()) || n.endsWith('.localhost'));
-  if (wrong !== undefined) return { status: 400, message: `trustedHostNames: '${wrong}' is not a host name like xg.home.lan` };
-  return { value: normalized };
-}
+const LOCAL_ADDRESSES = '10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 or a local IPv6 network';
 
 // as XG (SecurityChange): what must be confirmed before a security change is saved
-function securityWarnings(next) {
+function securityWarnings(next, host) {
   const warnings = [];
-  if (next.allowedNetworks.length > 0 && !inNetworks(config.clientAddress, next.allowedNetworks)) {
-    warnings.push(`Your address ${config.clientAddress} is not in the new Allowed Networks: XG will refuse everything it asks (403), this page included. Only editing xg.config undoes it.`);
+  if (next.allowedHosts.join(',') !== config.allowedHosts.join(',') && !allowsHost(next.allowedHosts, host)) {
+    warnings.push(`The host this page was opened under (${host}) is not in the new Allowed Hosts: XG will answer 400 to everything under it, this page included. Only editing xg.config undoes it.`);
   }
   if (next.authenticationMethod !== config.authenticationMethod && next.authenticationMethod === 'external') {
     warnings.push('Authentication becomes External: XG asks nobody for a password. Only safe behind a proxy that does the login, with XG reachable through that proxy only.');
@@ -201,12 +178,18 @@ function securityWarnings(next) {
   if (next.authenticationMethod !== config.authenticationMethod && next.authenticationMethod === 'basic') {
     warnings.push('Authentication becomes Basic: the browser asks for the web password in a window of its own (any user name), and there is no logout.');
   }
-  if (next.authenticationMethod !== 'external' && next.authenticationRequired === 'disabledForTrustedNetworks' && config.authenticationRequired !== 'disabledForTrustedNetworks') {
-    warnings.push(`Authentication is no longer required from the Trusted Networks: anyone in ${next.trustedNetworks.join(', ')} uses XG without a password.`);
-    if (next.trustedHostNames.length > 0) warnings.push(hostNamesWarning(next.trustedHostNames));
-  } else if (next.authenticationMethod !== 'external' && next.authenticationRequired === 'disabledForTrustedNetworks') {
-    const added = next.trustedHostNames.filter((name) => !config.trustedHostNames.includes(name));
-    if (added.length > 0) warnings.push(hostNamesWarning(added));
+  const wider = next.authenticationRequired !== config.authenticationRequired && next.authenticationRequired !== 'enabled' &&
+    (config.authenticationRequired === 'enabled' || next.authenticationRequired === 'disabledForLocalAddresses');
+  if (next.authenticationMethod !== 'external' && wider) {
+    warnings.push(next.authenticationRequired === 'disabledForLocalAddresses'
+      ? `Authentication is no longer required from local addresses: anyone in ${LOCAL_ADDRESSES} uses XG without a password, and so does whoever a trusted proxy names as one.`
+      : 'Authentication is no longer required from this host itself: whatever runs on it uses XG without a password.');
+  }
+  if (next.authenticationMethod !== 'external' && next.authenticationRequired !== 'enabled') {
+    const added = next.trustedNetworks.filter((network) => !config.trustedNetworks.includes(network));
+    if (added.length > 0) {
+      warnings.push(`XG believes X-Forwarded-For from ${added.join(', ')} too: whoever is there can name a local address and skip the login. Add only your reverse proxy.`);
+    }
   }
   return warnings;
 }
@@ -457,10 +440,9 @@ export function fixtures(method, route, body) {
     const { fileHandlers, ircPasswordSet, ircPassword, clientAddress, proxyAddress, confirm, fromEnvironment, ...rest } = body ?? {};
     const setByEnvironment = config.fromEnvironment.find((name) => name in rest && JSON.stringify(rest[name]) !== JSON.stringify(config[name]));
     if (setByEnvironment) return { status: 400, message: `${setByEnvironment} is set from the environment: change it there` };
-    const hostNames = trustedHostNames(body);
-    if (hostNames.status) return hostNames;
-    if (hostNames.value) rest.trustedHostNames = hostNames.value;
-    const warnings = securityWarnings({ ...config, ...rest });
+    delete rest.allowedNetworks;
+    delete rest.trustedHostNames;
+    const warnings = securityWarnings({ ...config, ...rest }, 'localhost');
     if (warnings.length > 0 && !confirm) {
       return { status: 400, body: { message: 'Confirm these changes with confirm: true: ' + warnings.join(' '), confirmationRequired: true, changes: warnings } };
     }

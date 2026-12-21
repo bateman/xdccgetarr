@@ -187,7 +187,7 @@ export interface AuthState {
 // Settings › General › Security, as Sonarr's: the login page, the browser's own
 // password prompt, or none because a proxy in front of XG does the login
 export type AuthenticationMethod = 'forms' | 'basic' | 'external';
-export type AuthenticationRequired = 'enabled' | 'disabledForTrustedNetworks';
+export type AuthenticationRequired = 'enabled' | 'disabledForLocalAddresses' | 'disabledForLocalhost';
 
 export interface XgConfig {
   autoRegisterNickserv: boolean;
@@ -210,12 +210,9 @@ export interface XgConfig {
   // Security: in effect at once
   authenticationMethod: AuthenticationMethod;
   authenticationRequired: AuthenticationRequired;
+  // the reverse proxies whose X-Forwarded-For XG believes
   trustedNetworks: string[];
-  // names besides addresses, localhost and names without dots under which the trusted networks skip the login
-  trustedHostNames: string[];
-  // empty: every network
-  allowedNetworks: string[];
-  // the hosts XG answers under, in effect at once; empty: any host
+  // the hosts XG answers under, in effect at once; empty or *: any host
   allowedHosts: string[];
   // the security fields set by XG__AUTH__* or XG__SERVER__* in the environment: read-only here
   fromEnvironment?: string[];

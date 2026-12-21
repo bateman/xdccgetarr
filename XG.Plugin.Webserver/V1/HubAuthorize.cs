@@ -151,8 +151,8 @@ namespace XG.Plugin.Webserver.V1
 		}
 
 		/// <summary>
-		/// The ids of the connections the policy XG has now lets in: from an allowed network, with
-		/// the cookie of the password XG has now or without the need for one.
+		/// The ids of the connections the policy XG has now lets in: with the cookie of the password
+		/// XG has now, or without the need for one.
 		/// </summary>
 		public static List<string> Current(IEnumerable<KeyValuePair<string, HubLogin>> aLoginsById, string aPasswordHash, NetworkPolicy aPolicy)
 		{
@@ -161,7 +161,7 @@ namespace XG.Plugin.Webserver.V1
 			{
 				var login = connection.Value;
 				var caller = login != null && login.Caller != null ? login.Caller : Caller.Direct(null);
-				return policy.IsAllowed(caller) && (policy.LoginBypassed(caller) || (login != null && Auth.IsLoggedIn(login.Cookie, aPasswordHash)));
+				return (policy.LoginBypassed(caller) || (login != null && Auth.IsLoggedIn(login.Cookie, aPasswordHash)));
 			}).Select(connection => connection.Key).ToList();
 		}
 	}

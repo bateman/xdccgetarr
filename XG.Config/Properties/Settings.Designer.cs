@@ -383,7 +383,7 @@ namespace XG.Config.Properties {
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Configuration.SettingsProviderAttribute(typeof(XgSettingsProvider))]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
-        [global::System.Configuration.DefaultSettingValueAttribute("10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,::1/128,fc00::/7,fe80::/10")]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
         public string TrustedNetworks {
             get {
                 return ((string)(this["TrustedNetworks"]));
@@ -429,6 +429,32 @@ namespace XG.Config.Properties {
             }
             set {
                 this["AllowedHosts"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Configuration.SettingsProviderAttribute(typeof(XgSettingsProvider))]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        public bool TrustCgnatIpAddresses {
+            get {
+                return ((bool)(this["TrustCgnatIpAddresses"]));
+            }
+            set {
+                this["TrustCgnatIpAddresses"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Configuration.SettingsProviderAttribute(typeof(XgSettingsProvider))]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("0")]
+        public int SecuritySettingsVersion {
+            get {
+                return ((int)(this["SecuritySettingsVersion"]));
+            }
+            set {
+                this["SecuritySettingsVersion"] = value;
             }
         }
         

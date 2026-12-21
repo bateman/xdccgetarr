@@ -387,58 +387,66 @@ code_of() { curl -sS -o /dev/null -w '%{http_code}' "$@"; }
 cookie=$(login "$U")
 [[ -n $cookie ]] || fail "no v1 login cookie for the security settings"
 answer=$(curl -sS -b "xg.password=$cookie" -H "X-Requested-With: lab" "$V/config")
-[[ $answer == *'"authenticationMethod":"forms"'* && $answer == *'"authenticationRequired":"enabled"'* && $answer == *'"allowedNetworks":[]'* \
-	&& $answer == *'"trustedNetworks":["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","127.0.0.0/8","::1/128","fc00::/7","fe80::/10"]'* \
+[[ $answer == *'"authenticationMethod":"forms"'* && $answer == *'"authenticationRequired":"enabled"'* && $answer == *'"trustedNetworks":[]'* \
+	&& $answer == *'"allowedHosts":[]'* && $answer != *allowedNetworks* && $answer != *trustedHostNames* \
 	&& $answer == *'"clientAddress":"127.0.0.1"'* && $answer == *'"urlBase":""'* && $answer == *'"bindAddress":"*"'* ]] || fail "v1 security settings: $answer"
-echo "ok   v1 config has the security and host settings, at their defaults, and the caller as XG sees it"
+echo "ok   v1 config has the security and host settings, at Sonarr's defaults, and the caller as XG sees it"
 
-answer=$(config_put -b "xg.password=$cookie" -d '{"allowedNetworks":["10.0.0.0/8"]}' "$V/config")
-[[ $(tail -1 <<<"$answer") == 400 && $answer == *'"confirmationRequired":true'* && $answer == *'127.0.0.1 is not in the new Allowed Networks'* ]] || fail "allowed networks without the caller, not confirmed: $answer"
-[[ $(code_of "$U/") == 200 ]] || fail "a refused change of the allowed networks was applied"
-answer=$(config_put -b "xg.password=$cookie" -d '{"allowedNetworks":["10.0.0.0/8"],"confirm":true}' "$V/config")
-[[ $(tail -1 <<<"$answer") == 200 ]] || fail "allowed networks, confirmed: $answer"
+answer=$(config_put -b "xg.password=$cookie" -d '{"allowedHosts":["xg.example.com"]}' "$V/config")
+[[ $(tail -1 <<<"$answer") == 400 && $answer == *'"confirmationRequired":true'* && $answer == *'(127.0.0.1) is not in the new Allowed Hosts'* ]] || fail "allowed hosts without the page's host, not confirmed: $answer"
+[[ $(code_of "$U/") == 200 ]] || fail "a refused change of the allowed hosts was applied"
+answer=$(config_put -b "xg.password=$cookie" -d '{"allowedHosts":["xg.example.com"],"confirm":true}' "$V/config")
+[[ $(tail -1 <<<"$answer") == 200 ]] || fail "allowed hosts, confirmed: $answer"
 for path in / /settings/general /assets/lab.js /api/v1/auth /api/v1/system/status "/sabnzbd/api?mode=version" "/newznab/api?t=caps&apikey=$K" /signalr/messages/negotiate; do
 	headers=$(curl -sS -o /dev/null -D - -b "xg.password=$cookie" -H "X-Requested-With: lab" "$U$path" | tr -d '\r')
-	grep -q '^HTTP/1\.[01] 403' <<<"$headers" || fail "$path from 127.0.0.1 outside the allowed networks: $(head -1 <<<"$headers")"
-	grep -qi '^X-Frame-Options: DENY' <<<"$headers" || fail "the 403 of $path has no frame headers"
+	grep -q '^HTTP/1\.[01] 400' <<<"$headers" || fail "$path under 127.0.0.1, not an allowed host: $(head -1 <<<"$headers")"
+	grep -qi '^X-Frame-Options: DENY' <<<"$headers" || fail "the 400 of $path has no frame headers"
 done
-grep -q "refused 127.0.0.1: not in the Allowed Networks" "$STATE/xg.log" || fail "the refusal is not logged"
-echo "ok   allowed networks 10.0.0.0/8: 127.0.0.1 gets a 403 for everything, once the change was confirmed"
+[[ $(code_of -H "Host: xg.example.com:15556" "$U/") == 200 ]] || fail "the allowed host gets no answer"
+grep -q "refused the host '127.0.0.1' of 127.0.0.1: not in the Allowed Hosts" "$STATE/xg.log" || fail "the refused host is not logged"
+echo "ok   allowed hosts xg.example.com: 127.0.0.1 gets a 400 for everything, once the change was confirmed"
 stop_xg
-setting AllowedNetworks ""
+setting AllowedHosts ""
 start_xg "$U/"
 cookie=$(login "$U")
 [[ -n $cookie ]] || fail "no login after undoing the lock-out in xg.config"
-echo "ok   the lock-out is undone by emptying AllowedNetworks in xg.config and restarting"
+echo "ok   the lock-out is undone by emptying AllowedHosts in xg.config and restarting"
 
-answer=$(config_put -b "xg.password=$cookie" -d '{"authenticationRequired":"disabledForTrustedNetworks"}' "$V/config")
-[[ $(tail -1 <<<"$answer") == 400 && $answer == *'no longer required from the Trusted Networks'* ]] || fail "no login for trusted networks, not confirmed: $answer"
-answer=$(config_put -b "xg.password=$cookie" -d '{"authenticationRequired":"disabledForTrustedNetworks","confirm":true}' "$V/config")
-[[ $(tail -1 <<<"$answer") == 200 ]] || fail "no login for trusted networks, confirmed: $answer"
-[[ $(code_of -H "X-Requested-With: lab" "$V/system/status") == 200 ]] || fail "v1 status from a trusted network needs the cookie"
-[[ $(code_of "$V/system/status") == 403 ]] || fail "v1 status from a trusted network without X-Requested-With is no 403"
-[[ $(curl -sS "$V/auth") == '{"loggedIn":true,"authenticationMethod":"forms","loginRequired":false}' ]] || fail "v1 auth from a trusted network: $(curl -sS "$V/auth")"
-[[ $(code_of -X POST "$U/signalr/messages/negotiate?negotiateVersion=1") == 200 ]] || fail "the hub from a trusted network needs the cookie"
+answer=$(config_put -b "xg.password=$cookie" -d '{"authenticationRequired":"disabledForLocalAddresses"}' "$V/config")
+[[ $(tail -1 <<<"$answer") == 400 && $answer == *'no longer required from local addresses'* ]] || fail "no login for local addresses, not confirmed: $answer"
+answer=$(config_put -b "xg.password=$cookie" -d '{"authenticationRequired":"disabledForLocalAddresses","confirm":true}' "$V/config")
+[[ $(tail -1 <<<"$answer") == 200 ]] || fail "no login for local addresses, confirmed: $answer"
+[[ $(code_of -H "X-Requested-With: lab" "$V/system/status") == 200 ]] || fail "v1 status from a local address needs the cookie"
+[[ $(code_of "$V/system/status") == 403 ]] || fail "v1 status from a local address without X-Requested-With is no 403"
+[[ $(curl -sS "$V/auth") == '{"loggedIn":true,"authenticationMethod":"forms","loginRequired":false}' ]] || fail "v1 auth from a local address: $(curl -sS "$V/auth")"
+[[ $(code_of -X POST "$U/signalr/messages/negotiate?negotiateVersion=1") == 200 ]] || fail "the hub from a local address needs the cookie"
 answer=$(curl -sS "$U/sabnzbd/api?mode=queue&output=json")
-[[ $answer == *'"status":false'* && $answer == *'API Key Required'* ]] || fail "SABnzbd from a trusted network without apikey: $answer"
-[[ $(curl -sS "$U/newznab/api?t=search&q=good") == *'code="100"'* ]] || fail "Newznab from a trusted network without apikey answers"
-# behind the proxy on this host: the client it names is not trusted
-[[ $(code_of -H "X-Requested-With: lab" -H "X-Forwarded-For: 203.0.113.5" "$V/system/status") == 401 ]] || fail "a client named by a trusted proxy is trusted"
-echo "ok   trusted 127.0.0.0/8 without login: v1 status passes without the cookie, still needs X-Requested-With; SABnzbd and Newznab still need the key"
+[[ $answer == *'"status":false'* && $answer == *'API Key Required'* ]] || fail "SABnzbd from a local address without apikey: $answer"
+[[ $(curl -sS "$U/newznab/api?t=search&q=good") == *'code="100"'* ]] || fail "Newznab from a local address without apikey answers"
+# behind the proxy on this host, always a known one: the client it names decides
+[[ $(code_of -H "X-Requested-With: lab" -H "X-Forwarded-For: 203.0.113.5" "$V/system/status") == 401 ]] || fail "a client on the internet named by the proxy skips the login"
+[[ $(code_of -H "X-Requested-With: lab" -H "X-Forwarded-For: 192.168.1.5" "$V/system/status") == 200 ]] || fail "a local client named by the proxy needs the login"
+[[ $(code_of -H "X-Requested-With: lab" -H "X-Forwarded-For: 192.168.1.5, 203.0.113.5" "$V/system/status") == 401 ]] || fail "what no known proxy vouches for skips the login"
+# as in Sonarr: without Allowed Hosts any name gets in, and the health check says so
+[[ $(code_of -H "Host: evil.example:15556" -H "X-Requested-With: lab" "$V/system/status") == 200 ]] || fail "a local address under any name"
+[[ $(curl -sS -H "X-Requested-With: lab" "$V/health") == *'Allowed Hosts is not configured'* ]] || fail "no health warning without Allowed Hosts"
+echo "ok   no login from local addresses: v1 status passes without the cookie, still needs X-Requested-With; SABnzbd and Newznab still need the key"
 
-# under a name with dots only once it is a Trusted Host Name
-[[ $(code_of -H "Host: xg.home.lan:15556" -H "X-Requested-With: lab" "$V/system/status") == 401 ]] || fail "a name that is not trusted skips the login"
-answer=$(config_put -d '{"trustedHostNames":["XG.home.lan."]}' "$V/config")
-[[ $(tail -1 <<<"$answer") == 400 && $answer == *'no longer asked from the Trusted Networks under xg.home.lan'* ]] || fail "trusted host names, not confirmed: $answer"
-answer=$(config_put -d '{"trustedHostNames":["xg.home.lan:80"]}' "$V/config")
-[[ $(tail -1 <<<"$answer") == 400 && $answer == *"trustedHostNames: 'xg.home.lan:80' is not a host name"* ]] || fail "a trusted host name with a port: $answer"
-answer=$(config_put -d '{"trustedHostNames":["XG.home.lan."],"confirm":true}' "$V/config")
-[[ $(tail -1 <<<"$answer") == 200 && $answer == *'"trustedHostNames":["xg.home.lan"]'* ]] || fail "trusted host names, confirmed: $answer"
-[[ $(code_of -H "Host: xg.home.lan:15556" -H "X-Requested-With: lab" "$V/system/status") == 200 ]] || fail "a trusted host name needs the login"
-[[ $(code_of -H "Host: xg.home.lan:15556" -H "Origin: http://xg.home.lan:15556" -X POST "$U/signalr/messages/negotiate?negotiateVersion=1") == 200 ]] || fail "the hub under a trusted host name needs the cookie"
-[[ $(code_of -H "Host: nas.home.lan:15556" -H "X-Requested-With: lab" "$V/system/status") == 401 ]] || fail "a name that is not listed skips the login"
-grep -q "<value>xg.home.lan</value>" "$CONFIG" || fail "the trusted host names are not saved in xg.config"
-echo "ok   trusted host name xg.home.lan: skips the login once confirmed, other names with dots still need it"
+# the settings of XG 4.0 become Sonarr's at the next start
+stop_xg
+setting AuthenticationRequired DisabledForTrustedNetworks
+setting AllowedNetworks "10.0.0.0/8"
+setting TrustedHostNames "xg.example.com"
+setting TrustedNetworks "10.0.0.0/8,127.0.0.0/8"
+setting SecuritySettingsVersion 0
+start_xg "$U/"
+grep -q "AuthenticationRequired DisabledForTrustedNetworks is now DisabledForLocalAddresses" "$STATE/xg.log" || fail "the requirement of XG 4.0 is not migrated"
+grep -q "AllowedNetworks '10.0.0.0/8' is dropped" "$STATE/xg.log" || fail "the allowed networks are not dropped"
+grep -q "TrustedHostNames 'xg.example.com' is dropped" "$STATE/xg.log" || fail "the trusted host names are not dropped"
+grep -q "TrustedNetworks '10.0.0.0/8,127.0.0.0/8' is dropped" "$STATE/xg.log" || fail "the trusted networks of XG 4.0 are not dropped"
+grep -q "<value>DisabledForLocalAddresses</value>" "$CONFIG" || fail "the migration is not saved in xg.config"
+[[ $(code_of -H "X-Requested-With: lab" "$V/system/status") == 200 ]] || fail "the migrated requirement does not skip the login from 127.0.0.1"
+echo "ok   the settings of XG 4.0: DisabledForTrustedNetworks becomes DisabledForLocalAddresses, the dropped lists are logged"
 
 answer=$(config_put -d '{"authenticationMethod":"basic","authenticationRequired":"enabled","confirm":true}' "$V/config")
 [[ $(tail -1 <<<"$answer") == 200 ]] || fail "Basic, confirmed: $answer"

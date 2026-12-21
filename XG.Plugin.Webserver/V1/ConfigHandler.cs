@@ -93,10 +93,8 @@ namespace XG.Plugin.Webserver.V1
 				// in effect from the next request on
 				State.Security = next;
 				Log.Warn("UpdateConfig() " + aRequest.RemoteAddress + " changed the security settings: authentication " + next.Method +
-					", required " + next.Required + ", trusted networks " + IpNetwork.Join(next.TrustedNetworks) +
-					", trusted host names " + (next.TrustedHostNames.Count > 0 ? string.Join(",", next.TrustedHostNames) : "none") +
-					", allowed networks " + (next.AllowedNetworks.Count > 0 ? IpNetwork.Join(next.AllowedNetworks) : "all") +
-					", allowed hosts " + (next.AllowedHosts.Count > 0 ? string.Join(",", next.AllowedHosts) : "any"));
+					", required " + next.Required + ", trusted networks " + (next.TrustedNetworks.Count > 0 ? IpNetwork.Join(next.TrustedNetworks) : "none") +
+					", allowed hosts " + (Security.AllowedHosts.AllowsAny(next.AllowedHosts) ? "any" : string.Join(",", next.AllowedHosts)));
 			}
 			else
 			{

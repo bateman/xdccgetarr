@@ -25,12 +25,13 @@ using log4net;
 namespace XG.Plugin.Webserver.Security
 {
 	/// <summary>
-	/// The security settings the environment sets, as Sonarr's SONARR__AUTH__* and
-	/// SONARR__SERVER__*: they take precedence
-	/// over xg.config and are never written to it, so removing a variable brings xg.config's value back.
+	/// The security settings the environment sets, with the names Sonarr gives them
+	/// (SONARR__AUTH__METHOD, SONARR__AUTH__REQUIRED, SONARR__AUTH__TRUSTCGNATIPADDRESSES,
+	/// SONARR__SERVER__TRUSTEDNETWORKS, SONARR__SERVER__ALLOWEDHOSTS): they take precedence over
+	/// xg.config and are never written to it, so removing a variable brings xg.config's value back.
 	/// A variable that is not set changes nothing; one that is wrong in any part changes nothing
-	/// either and is logged, so a typo never opens more than xg.config does. An empty value of the
-	/// trusted lists means none (it can only narrow); the allowed lists open everything only with an
+	/// either and is logged, so a typo never opens more than xg.config does. An empty Trusted
+	/// Networks means none (it can only narrow); Allowed Hosts open to any host only with an
 	/// explicit `*`, as an empty value is also what an unset ${VARIABLE} of a compose file gives.
 	/// </summary>
 	public sealed class SecurityEnvironment
@@ -39,19 +40,17 @@ namespace XG.Plugin.Webserver.Security
 
 		public const string MethodVariable = "XG__AUTH__METHOD";
 		public const string RequiredVariable = "XG__AUTH__REQUIRED";
-		public const string TrustedNetworksVariable = "XG__AUTH__TRUSTEDNETWORKS";
-		public const string TrustedHostNamesVariable = "XG__AUTH__TRUSTEDHOSTNAMES";
-		public const string AllowedNetworksVariable = "XG__AUTH__ALLOWEDNETWORKS";
+		public const string TrustCgnatVariable = "XG__AUTH__TRUSTCGNATIPADDRESSES";
+		public const string TrustedNetworksVariable = "XG__SERVER__TRUSTEDNETWORKS";
 		public const string AllowedHostsVariable = "XG__SERVER__ALLOWEDHOSTS";
 
-		// the variable of each field of the web API, in its order
+		// the variable of each field of the web API, in its order; Trust CGNAT IP Addresses has no field
 		static readonly KeyValuePair<string, string>[] Variables =
 		{
 			new KeyValuePair<string, string>("authenticationMethod", MethodVariable),
 			new KeyValuePair<string, string>("authenticationRequired", RequiredVariable),
+			new KeyValuePair<string, string>("trustCgnatIpAddresses", TrustCgnatVariable),
 			new KeyValuePair<string, string>("trustedNetworks", TrustedNetworksVariable),
-			new KeyValuePair<string, string>("trustedHostNames", TrustedHostNamesVariable),
-			new KeyValuePair<string, string>("allowedNetworks", AllowedNetworksVariable),
 			new KeyValuePair<string, string>("allowedHosts", AllowedHostsVariable)
 		};
 
@@ -62,9 +61,8 @@ namespace XG.Plugin.Webserver.Security
 
 		public AuthenticationMethod? Method { get; private set; }
 		public AuthenticationRequired? Required { get; private set; }
+		public bool? TrustCgnatIpAddresses { get; private set; }
 		public List<IpNetwork> TrustedNetworks { get; private set; }
-		public List<string> TrustedHostNames { get; private set; }
-		public List<IpNetwork> AllowedNetworks { get; private set; }
 		public List<string> AllowedHosts { get; private set; }
 
 		SecurityEnvironment() {}
@@ -79,9 +77,8 @@ namespace XG.Plugin.Webserver.Security
 				var fields = new List<string>();
 				if (Method.HasValue) fields.Add("authenticationMethod");
 				if (Required.HasValue) fields.Add("authenticationRequired");
+				if (TrustCgnatIpAddresses.HasValue) fields.Add("trustCgnatIpAddresses");
 				if (TrustedNetworks != null) fields.Add("trustedNetworks");
-				if (TrustedHostNames != null) fields.Add("trustedHostNames");
-				if (AllowedNetworks != null) fields.Add("allowedNetworks");
 				if (AllowedHosts != null) fields.Add("allowedHosts");
 				return fields;
 			}
@@ -130,38 +127,26 @@ namespace XG.Plugin.Webserver.Security
 				}
 				else
 				{
-					Rejected(RequiredVariable, "'" + text + "' is not Enabled or DisabledForTrustedNetworks");
+					Rejected(RequiredVariable, "'" + text + "' is not Enabled, DisabledForLocalAddresses or DisabledForLocalhost");
 				}
 			}
-			env.TrustedNetworks = Networks(get, TrustedNetworksVariable, false);
-			env.AllowedNetworks = Networks(get, AllowedNetworksVariable, true);
-
-			text = get(TrustedHostNamesVariable);
+			text = get(TrustCgnatVariable);
 			if (text != null)
 			{
-				var invalid = new List<string>();
-				var entries = IpNetwork.Split(text).ToList();
-				var names = HostName.ParseList(entries, invalid);
-				if (entries.Count > HostName.MaxNames)
+				bool trust;
+				if (bool.TryParse(text.Trim(), out trust))
 				{
-					Rejected(TrustedHostNamesVariable, "it has more than " + HostName.MaxNames + " names");
-				}
-				else if (invalid.Count > 0)
-				{
-					Rejected(TrustedHostNamesVariable, string.Join("; ", invalid));
+					env.TrustCgnatIpAddresses = trust;
 				}
 				else
 				{
-					env.TrustedHostNames = names;
+					Rejected(TrustCgnatVariable, "'" + text + "' is not true or false");
 				}
 			}
+			env.TrustedNetworks = Networks(get, TrustedNetworksVariable);
 
 			text = get(AllowedHostsVariable);
-			if (text != null && IsAll(text))
-			{
-				env.AllowedHosts = new List<string>();
-			}
-			else if (text != null && IsEmpty(text))
+			if (text != null && IsEmpty(text))
 			{
 				Rejected(AllowedHostsVariable, "it is empty: write * to allow any host");
 			}
@@ -195,11 +180,6 @@ namespace XG.Plugin.Webserver.Security
 			return env;
 		}
 
-		static bool IsAll(string aText)
-		{
-			return aText.Trim() == "*";
-		}
-
 		static bool IsEmpty(string aText)
 		{
 			return !IpNetwork.Split(aText).Any();
@@ -219,26 +199,13 @@ namespace XG.Plugin.Webserver.Security
 			}
 		}
 
-		// a list that is wrong in a single entry is not taken at all: dropping the entry could leave
-		// Allowed Networks without the owner's own network
-		static List<IpNetwork> Networks(Func<string, string> aGet, string aVariable, bool aStarIsAll)
+		// a list that is wrong in a single entry is not taken at all
+		static List<IpNetwork> Networks(Func<string, string> aGet, string aVariable)
 		{
 			string text = aGet(aVariable);
 			if (text == null)
 			{
 				return null;
-			}
-			if (aStarIsAll)
-			{
-				if (IsAll(text))
-				{
-					return new List<IpNetwork>();
-				}
-				if (IsEmpty(text))
-				{
-					Rejected(aVariable, "it is empty: write * to allow every network");
-					return null;
-				}
 			}
 			var invalid = new List<string>();
 			var entries = IpNetwork.Split(text).ToList();
@@ -250,7 +217,7 @@ namespace XG.Plugin.Webserver.Security
 			}
 			if (invalid.Count > 0)
 			{
-				Rejected(aVariable, string.Join(", ", invalid.Select(e => "'" + e + "'")) + " is not a network like 192.168.0.0/16, fd00::/8 or a single address");
+				Rejected(aVariable, string.Join(", ", invalid.Select(e => "'" + e + "'")) + " is not a network like 172.18.0.0/16, fd00::/8 or a single address");
 				return null;
 			}
 			return networks;
@@ -262,16 +229,15 @@ namespace XG.Plugin.Webserver.Security
 		}
 
 		/// <summary>
-		/// The settings the environment sets and their values, as XG__AUTH__REQUIRED=DisabledForTrustedNetworks.
+		/// The settings the environment sets and their values, as XG__AUTH__REQUIRED=DisabledForLocalAddresses.
 		/// </summary>
 		public string Describe()
 		{
 			var parts = new List<string>();
 			if (Method.HasValue) parts.Add(MethodVariable + "=" + Method.Value);
 			if (Required.HasValue) parts.Add(RequiredVariable + "=" + Required.Value);
+			if (TrustCgnatIpAddresses.HasValue) parts.Add(TrustCgnatVariable + "=" + (TrustCgnatIpAddresses.Value ? "true" : "false"));
 			if (TrustedNetworks != null) parts.Add(TrustedNetworksVariable + "=" + IpNetwork.Join(TrustedNetworks));
-			if (TrustedHostNames != null) parts.Add(TrustedHostNamesVariable + "=" + string.Join(",", TrustedHostNames));
-			if (AllowedNetworks != null) parts.Add(AllowedNetworksVariable + "=" + IpNetwork.Join(AllowedNetworks));
 			if (AllowedHosts != null) parts.Add(AllowedHostsVariable + "=" + string.Join(",", AllowedHosts));
 			return parts.Count > 0 ? string.Join(" ", parts) : "none";
 		}
@@ -285,9 +251,8 @@ namespace XG.Plugin.Webserver.Security
 				Method ?? aConfig.Method,
 				Required ?? aConfig.Required,
 				TrustedNetworks ?? aConfig.TrustedNetworks,
-				AllowedNetworks ?? aConfig.AllowedNetworks,
-				TrustedHostNames ?? aConfig.TrustedHostNames,
-				AllowedHosts ?? aConfig.AllowedHosts);
+				AllowedHosts ?? aConfig.AllowedHosts,
+				TrustCgnatIpAddresses ?? aConfig.TrustCgnatIpAddresses);
 		}
 	}
 }

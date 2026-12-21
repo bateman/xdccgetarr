@@ -30,9 +30,9 @@ namespace XG.Plugin.Webserver.Kestrel
 {
 	/// <summary>
 	/// The middleware after FrameGuard, in front of everything else: the Allowed Hosts (a 400), the
-	/// URL base, then the NetworkPolicy of WebState.Security for every request, the APIs, the hub and the UI's files
-	/// alike. A client outside the allowed networks gets a 403, in Basic mode one without the
-	/// password a 401 that makes the browser ask for it. What is left goes on with the caller and
+	/// URL base, then the NetworkPolicy of WebState.Security for every request, the APIs, the hub and
+	/// the UI's files alike. In Basic mode a request without the password gets a 401 that makes the
+	/// browser ask for it. What is left goes on with the caller and
 	/// whether it still needs the login in HttpContext.Items, for the web API v1 (KestrelHttp.ToData)
 	/// and the hub (HubAuthorize).
 	/// </summary>
@@ -40,7 +40,7 @@ namespace XG.Plugin.Webserver.Kestrel
 	{
 		static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(SecurityGate));
 
-		/// <summary>true when the request needs no login (a trusted network, External, the Basic password)</summary>
+		/// <summary>true when the request needs no login (a local address when not required there, External, the Basic password)</summary>
 		public const string AuthenticatedItem = "xg.authenticated";
 
 		/// <summary>the Security.Caller of the request</summary>
@@ -123,19 +123,10 @@ namespace XG.Plugin.Webserver.Kestrel
 			}
 
 			var caller = policy.Resolve(KestrelHttp.RemoteIp(aContext), ForwardedFor(request));
-			caller.LocalHostName = policy.IsLocalHostName(request.Host.Value);
 			aContext.Items[CallerItem] = caller;
 			var kind = inside ? Kind(KestrelHttp.RawPath(aContext)) : RouteKind.Ui;
 			var verdict = policy.Decide(kind, caller, null);
 
-			if (verdict == Verdict.Forbidden)
-			{
-				LogRefused(caller);
-				// the address XG saw, never what a header said instead of one
-				string address = caller.Client != null ? caller.Client.ToString() : "this address";
-				await Answer(aContext, StatusCodes.Status403Forbidden, "Forbidden: " + address + " is not in the Allowed Networks of XDCCGetarr\n");
-				return;
-			}
 			if (!inside)
 			{
 				// XG is below its URL base only: / leads there, nothing else is answered
@@ -179,14 +170,6 @@ namespace XG.Plugin.Webserver.Kestrel
 					break;
 			}
 			await aNext(aContext);
-		}
-
-		void LogRefused(Caller aCaller)
-		{
-			if (Once(aCaller.ToString()))
-			{
-				Log.Warn("Check() refused " + aCaller + ": not in the Allowed Networks");
-			}
 		}
 
 		void LogRefusedHost(string aHost, System.Net.IPAddress aPeer)

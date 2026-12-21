@@ -29,7 +29,7 @@ using Settings = XG.Config.Properties.Settings;
 namespace XG.Test.Plugin.Webserver.Security
 {
 	/// <summary>
-	/// XG__AUTH__* of the environment over xg.config, read from a dictionary instead of the process.
+	/// XG__AUTH__* and XG__SERVER__* of the environment over xg.config, read from a dictionary instead of the process.
 	/// </summary>
 	[TestFixture]
 	public class SecurityEnvironmentTest
@@ -76,8 +76,7 @@ namespace XG.Test.Plugin.Webserver.Security
 				AuthenticationMethod = "Basic",
 				AuthenticationRequired = "Enabled",
 				TrustedNetworks = "10.0.0.0/8",
-				TrustedHostNames = "nas.home.lan",
-				AllowedNetworks = "10.0.0.0/8,127.0.0.0/8"
+				AllowedHosts = "xg,localhost"
 			};
 		}
 
@@ -89,7 +88,8 @@ namespace XG.Test.Plugin.Webserver.Security
 			var policy = SecuritySettings.PolicyFrom(Config(), env);
 			Assert.AreEqual(AuthenticationMethod.Basic, policy.Method);
 			Assert.AreEqual(AuthenticationRequired.Enabled, policy.Required);
-			CollectionAssert.AreEqual(new[] { "nas.home.lan" }, policy.TrustedHostNames);
+			Assert.IsFalse(policy.TrustCgnatIpAddresses);
+			CollectionAssert.AreEqual(new[] { "xg", "localhost" }, policy.AllowedHosts);
 			CollectionAssert.IsEmpty(Logged(Level.Info));
 			CollectionAssert.IsEmpty(Logged(Level.Error));
 		}
@@ -99,43 +99,46 @@ namespace XG.Test.Plugin.Webserver.Security
 		{
 			var env = Read(
 				"XG__AUTH__METHOD", "forms",
-				"XG__AUTH__REQUIRED", " disabledfortrustednetworks ",
-				"XG__AUTH__TRUSTEDNETWORKS", "192.168.0.0/16, 127.0.0.1",
-				"XG__AUTH__TRUSTEDHOSTNAMES", "XG.Home.Lan,other.lan",
-				"XG__AUTH__ALLOWEDNETWORKS", "192.168.0.0/16");
-			CollectionAssert.AreEqual(new[] { "authenticationMethod", "authenticationRequired", "trustedNetworks", "trustedHostNames", "allowedNetworks" }, env.Fields);
+				"XG__AUTH__REQUIRED", " disabledforlocaladdresses ",
+				"XG__AUTH__TRUSTCGNATIPADDRESSES", "True",
+				"XG__SERVER__TRUSTEDNETWORKS", "172.18.0.0/16, 127.0.0.1",
+				"XG__SERVER__ALLOWEDHOSTS", "XG.Example.Com,xg");
+			CollectionAssert.AreEqual(new[] { "authenticationMethod", "authenticationRequired", "trustCgnatIpAddresses", "trustedNetworks", "allowedHosts" }, env.Fields);
 			var policy = SecuritySettings.PolicyFrom(Config(), env);
 			Assert.AreEqual(AuthenticationMethod.Forms, policy.Method);
-			Assert.AreEqual(AuthenticationRequired.DisabledForTrustedNetworks, policy.Required);
-			CollectionAssert.AreEqual(new[] { "192.168.0.0/16", "127.0.0.1/32" }, policy.TrustedNetworks.Select(n => n.ToString()));
-			CollectionAssert.AreEqual(new[] { "xg.home.lan", "other.lan" }, policy.TrustedHostNames);
-			CollectionAssert.AreEqual(new[] { "192.168.0.0/16" }, policy.AllowedNetworks.Select(n => n.ToString()));
+			Assert.AreEqual(AuthenticationRequired.DisabledForLocalAddresses, policy.Required);
+			Assert.IsTrue(policy.TrustCgnatIpAddresses);
+			CollectionAssert.AreEqual(new[] { "172.18.0.0/16", "127.0.0.1/32" }, policy.TrustedNetworks.Select(n => n.ToString()));
+			CollectionAssert.AreEqual(new[] { "xg.example.com", "xg" }, policy.AllowedHosts);
 
 			// one line of what the environment sets
 			var info = Logged(Level.Info);
 			Assert.AreEqual(1, info.Length);
-			StringAssert.Contains("XG__AUTH__REQUIRED=DisabledForTrustedNetworks", info[0]);
-			StringAssert.Contains("XG__AUTH__TRUSTEDHOSTNAMES=xg.home.lan,other.lan", info[0]);
+			StringAssert.Contains("XG__AUTH__REQUIRED=DisabledForLocalAddresses", info[0]);
+			StringAssert.Contains("XG__AUTH__TRUSTCGNATIPADDRESSES=true", info[0]);
+			StringAssert.Contains("XG__SERVER__ALLOWEDHOSTS=xg.example.com,xg", info[0]);
 			CollectionAssert.IsEmpty(Logged(Level.Error));
 		}
 
 		[Test]
 		public void OnlyWhatIsSetIsOverridden()
 		{
-			var env = Read("XG__AUTH__REQUIRED", "DisabledForTrustedNetworks");
+			var env = Read("XG__AUTH__REQUIRED", "DisabledForLocalhost");
 			CollectionAssert.AreEqual(new[] { "authenticationRequired" }, env.Fields);
 			var policy = SecuritySettings.PolicyFrom(Config(), env);
 			Assert.AreEqual(AuthenticationMethod.Basic, policy.Method);
-			Assert.AreEqual(AuthenticationRequired.DisabledForTrustedNetworks, policy.Required);
+			Assert.AreEqual(AuthenticationRequired.DisabledForLocalhost, policy.Required);
 			CollectionAssert.AreEqual(new[] { "10.0.0.0/8" }, policy.TrustedNetworks.Select(n => n.ToString()));
 		}
 
 		[TestCase("XG__AUTH__METHOD", "none", "'none' is not Forms, Basic or External")]
-		[TestCase("XG__AUTH__REQUIRED", "Disabled", "'Disabled' is not Enabled or DisabledForTrustedNetworks")]
-		[TestCase("XG__AUTH__REQUIRED", "", "'' is not Enabled or DisabledForTrustedNetworks")]
-		[TestCase("XG__AUTH__TRUSTEDNETWORKS", "0.0.0.0/0,10.0.0/33", "'10.0.0/33' is not a network")]
-		[TestCase("XG__AUTH__ALLOWEDNETWORKS", "10.0.0.0/8,192.168.1.0/240", "'192.168.1.0/240' is not a network")]
-		[TestCase("XG__AUTH__TRUSTEDHOSTNAMES", "xg.home.lan,evil.example:8080", "'evil.example:8080' is not a host name")]
+		[TestCase("XG__AUTH__REQUIRED", "Disabled", "'Disabled' is not Enabled, DisabledForLocalAddresses or DisabledForLocalhost")]
+		[TestCase("XG__AUTH__REQUIRED", "DisabledForTrustedNetworks", "'DisabledForTrustedNetworks' is not Enabled")]
+		[TestCase("XG__AUTH__REQUIRED", "", "'' is not Enabled")]
+		[TestCase("XG__AUTH__TRUSTCGNATIPADDRESSES", "yes", "'yes' is not true or false")]
+		[TestCase("XG__AUTH__TRUSTCGNATIPADDRESSES", "", "'' is not true or false")]
+		[TestCase("XG__SERVER__TRUSTEDNETWORKS", "0.0.0.0/0,10.0.0/33", "'10.0.0/33' is not a network")]
+		[TestCase("XG__SERVER__ALLOWEDHOSTS", "xg,evil.example:8080", "'evil.example:8080' is not a host name")]
 		public void AWrongValueIsLoggedAndXgConfigKept(string aVariable, string aValue, string aWhy)
 		{
 			var env = Read(aVariable, aValue);
@@ -149,56 +152,66 @@ namespace XG.Test.Plugin.Webserver.Security
 			var policy = SecuritySettings.PolicyFrom(Config(), env);
 			Assert.AreEqual(AuthenticationMethod.Basic, policy.Method);
 			Assert.AreEqual(AuthenticationRequired.Enabled, policy.Required);
+			Assert.IsFalse(policy.TrustCgnatIpAddresses);
 			CollectionAssert.AreEqual(new[] { "10.0.0.0/8" }, policy.TrustedNetworks.Select(n => n.ToString()));
-			CollectionAssert.AreEqual(new[] { "nas.home.lan" }, policy.TrustedHostNames);
-			CollectionAssert.AreEqual(new[] { "10.0.0.0/8", "127.0.0.0/8" }, policy.AllowedNetworks.Select(n => n.ToString()));
+			CollectionAssert.AreEqual(new[] { "xg", "localhost" }, policy.AllowedHosts);
 		}
 
 		[Test]
-		public void AnEmptyTrustedListIsNoneAndAllNeedsAStar()
+		public void AnEmptyTrustedListIsNone()
 		{
-			// the trusted lists can only narrow: empty is none
-			var env = Read("XG__AUTH__TRUSTEDNETWORKS", "", "XG__AUTH__TRUSTEDHOSTNAMES", " ", "XG__AUTH__ALLOWEDNETWORKS", "*");
-			CollectionAssert.AreEqual(new[] { "trustedNetworks", "trustedHostNames", "allowedNetworks" }, env.Fields);
-			var policy = SecuritySettings.PolicyFrom(Config(), env);
-			CollectionAssert.IsEmpty(policy.TrustedNetworks);
-			CollectionAssert.IsEmpty(policy.TrustedHostNames);
-			// * is every network
-			CollectionAssert.IsEmpty(policy.AllowedNetworks);
+			// the Trusted Networks can only narrow: empty is none
+			var env = Read("XG__SERVER__TRUSTEDNETWORKS", "");
+			CollectionAssert.AreEqual(new[] { "trustedNetworks" }, env.Fields);
+			CollectionAssert.IsEmpty(SecuritySettings.PolicyFrom(Config(), env).TrustedNetworks);
 			CollectionAssert.IsEmpty(Logged(Level.Error));
 		}
 
 		[Test]
-		public void AnEmptyAllowedListKeepsXgConfig()
+		public void AnEmptyAllowedHostsKeepsXgConfig()
 		{
 			// an empty value is also what an unset ${VARIABLE} of a compose file gives: it must not open everything
 			foreach (string empty in new[] { "", "   ", ",", " ; " })
 			{
 				_log.Clear();
-				var env = Read("XG__AUTH__ALLOWEDNETWORKS", empty);
+				var env = Read("XG__SERVER__ALLOWEDHOSTS", empty);
 				CollectionAssert.IsEmpty(env.Fields, "'" + empty + "'");
-				CollectionAssert.AreEqual(new[] { "10.0.0.0/8", "127.0.0.0/8" }, SecuritySettings.PolicyFrom(Config(), env).AllowedNetworks.Select(n => n.ToString()));
-				StringAssert.Contains("XG__AUTH__ALLOWEDNETWORKS is ignored, xg.config's value stays: it is empty: write * to allow every network", Logged(Level.Error).Single());
+				CollectionAssert.AreEqual(new[] { "xg", "localhost" }, SecuritySettings.PolicyFrom(Config(), env).AllowedHosts);
+				StringAssert.Contains("XG__SERVER__ALLOWEDHOSTS is ignored, xg.config's value stays: it is empty: write * to allow any host", Logged(Level.Error).Single());
 			}
+		}
+
+		[Test]
+		public void TheNamesOfXg40AreNotReadAnyMore()
+		{
+			var env = Read("XG__AUTH__TRUSTEDNETWORKS", "0.0.0.0/0", "XG__AUTH__ALLOWEDNETWORKS", "*", "XG__AUTH__TRUSTEDHOSTNAMES", "evil.example");
+			CollectionAssert.IsEmpty(env.Fields);
 		}
 
 		[Test]
 		public void XgConfigKeepsItsOwnValues()
 		{
 			var settings = Config();
-			var env = Read("XG__AUTH__REQUIRED", "DisabledForTrustedNetworks", "XG__AUTH__ALLOWEDNETWORKS", "*");
+			var env = Read("XG__AUTH__REQUIRED", "DisabledForLocalAddresses", "XG__SERVER__ALLOWEDHOSTS", "*", "XG__AUTH__TRUSTCGNATIPADDRESSES", "true");
 			var policy = SecuritySettings.PolicyFrom(settings, env);
 			// a change of the other settings is written, the environment's are not
-			var next = new NetworkPolicy(AuthenticationMethod.Forms, policy.Required, policy.TrustedNetworks, policy.AllowedNetworks, new[] { "xg.home.lan" });
+			var next = new NetworkPolicy(AuthenticationMethod.Forms, policy.Required, IpNetworkList("172.18.0.0/16"), policy.AllowedHosts, policy.TrustCgnatIpAddresses);
 			SecuritySettings.ApplyTo(next, settings, env);
 			Assert.AreEqual("Forms", settings.AuthenticationMethod);
-			Assert.AreEqual("xg.home.lan", settings.TrustedHostNames);
+			Assert.AreEqual("172.18.0.0/16", settings.TrustedNetworks);
 			Assert.AreEqual("Enabled", settings.AuthenticationRequired);
-			Assert.AreEqual("10.0.0.0/8,127.0.0.0/8", settings.AllowedNetworks);
+			Assert.AreEqual("xg,localhost", settings.AllowedHosts);
+			Assert.IsFalse(settings.TrustCgnatIpAddresses);
 			// without the variables xg.config's values are back
 			var without = SecuritySettings.PolicyFrom(settings, Read());
 			Assert.AreEqual(AuthenticationRequired.Enabled, without.Required);
-			Assert.AreEqual(2, without.AllowedNetworks.Count);
+			Assert.AreEqual(2, without.AllowedHosts.Count);
+			Assert.IsFalse(without.TrustCgnatIpAddresses);
+		}
+
+		static IpNetwork[] IpNetworkList(params string[] aNetworks)
+		{
+			return aNetworks.Select(IpNetwork.Parse).ToArray();
 		}
 	}
 }

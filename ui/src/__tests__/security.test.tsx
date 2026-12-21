@@ -4,7 +4,7 @@ import React from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient, ROUTES } from 'App/App';
-import { allowedHostError, allowedHostsError, hostNameError, hostNamesError, isNetwork, networksError, parseNetworks } from 'Settings/networks';
+import { allowedHostError, allowedHostsError, isNetwork, networksError, parseNetworks } from 'Settings/networks';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -23,30 +23,13 @@ describe('networks', () => {
   });
 });
 
-describe('trusted host names', () => {
-  it('are exact names with a dot, no address, port or wildcard', () => {
-    for (const good of ['xg.home.lan', 'NAS.local', 'xg.home.lan.', 'a-1.b2.example', `${'a'.repeat(63)}.lan`]) {
-      expect(hostNameError(good)).toBeUndefined();
-    }
-    for (const bad of ['*.home.lan', '*', 'xg.home.lan:8080', 'http://xg.home.lan', 'xg..lan', '-xg.lan', 'xg-.lan', 'xg_1.lan', `${'a'.repeat(64)}.lan`, '::1']) {
-      expect(hostNameError(bad)).toBe(`Not a host name like xg.home.lan: ${bad}`);
-    }
-    expect(hostNameError('192.168.1.10')).toBe('An address skips the login already: 192.168.1.10');
-    expect(hostNameError('nas')).toBe('A name without dots or localhost skips the login already: nas');
-    expect(hostNameError('xg.localhost')).toBe('A name without dots or localhost skips the login already: xg.localhost');
-    expect(hostNamesError(['xg.home.lan', 'nas.local'])).toBeUndefined();
-    expect(hostNamesError(['xg.home.lan', 'x:1'])).toBe('Not a host name like xg.home.lan: x:1');
-    expect(hostNamesError(Array.from({ length: 21 }, (_, i) => `h${i}.lan`))).toBe('At most 20 names');
-  });
-});
-
 describe('allowed hosts', () => {
-  it('are names with or without dots and addresses, no port or wildcard', () => {
-    for (const good of ['xg', 'localhost', 'gluetun', 'xg.home.local', 'XG.Home.Local.', '192.168.1.10', '::1', '[::1]', 'fd00::1']) {
+  it('are names with or without dots, addresses, *.domain and *, no port', () => {
+    for (const good of ['xg', 'localhost', 'vpn', 'xg.example.com', 'XG.Example.Com.', '192.168.1.10', '::1', '[::1]', 'fd00::1', '*.example.org', '*']) {
       expect(allowedHostError(good)).toBeUndefined();
     }
-    for (const bad of ['xg:5556', '*.home.lan', 'http://xg', '10.0.0', 'xg..lan', '-xg', '10.0.0.0/8', '[xg]']) {
-      expect(allowedHostError(bad)).toBe(`Not a host name like xg or xg.home.lan, or an IP address: ${bad}`);
+    for (const bad of ['xg:5556', 'http://xg', '10.0.0', 'xg..lan', '-xg', '10.0.0.0/8', '[xg]', '*.', '**', 'a.*.b', '*.10.0.0.1']) {
+      expect(allowedHostError(bad)).toBe(`Not a host name like xg or xg.example.com, *.example.com, an IP address or *: ${bad}`);
     }
     expect(allowedHostsError(Array.from({ length: 51 }, (_, i) => `h${i}`))).toBe('At most 50 hosts');
     expect(allowedHostsError(['xg', 'localhost'])).toBeUndefined();
@@ -82,7 +65,7 @@ describe('the logout', () => {
   it.each([
     ['Basic', { loggedIn: true, authenticationMethod: 'basic', loginRequired: false }],
     ['External', { loggedIn: true, authenticationMethod: 'external', loginRequired: false }],
-    ['a trusted network', { loggedIn: true, authenticationMethod: 'forms', loginRequired: false }],
+    ['a local address', { loggedIn: true, authenticationMethod: 'forms', loginRequired: false }],
   ])('is not there for %s', async (_name, auth) => {
     renderWithAuth(auth);
     await screen.findByText('Uptime');

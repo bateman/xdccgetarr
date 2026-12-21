@@ -139,6 +139,15 @@ const notifications = Array.from({ length: 74 }, (_, i) => {
   };
 });
 
+// the choices of Settings › UI, XG's default first
+const uiChoices = {
+  shortDateFormat: ['MMM D YYYY', 'DD MMM YYYY', 'MM/D/YYYY', 'MM/DD/YYYY', 'DD/MM/YYYY', 'YYYY-MM-DD'],
+  longDateFormat: ['dddd, MMMM D YYYY', 'dddd, D MMMM YYYY'],
+  timeFormat: ['HH:mm', 'h(:mm)a'],
+  theme: ['auto', 'light', 'dark'],
+  headerColor: ['fullColor', 'gradient'],
+};
+
 // the settings without secrets, as GET /config answers them
 const config = {
   autoRegisterNickserv: false,
@@ -151,6 +160,9 @@ const config = {
   useWebserver: true, webserverPort: 5556, maxDownloads: 3,
   bindAddress: '*', urlBase: '', instanceName: 'XDCCGetarr', logLevel: 'info', logSizeLimit: 1,
   backupFolder: 'Backups', backupInterval: 7, backupRetention: 28,
+  // Settings › UI: XG's defaults
+  shortDateFormat: 'MMM D YYYY', longDateFormat: 'dddd, MMMM D YYYY', timeFormat: 'HH:mm', showRelativeDates: true,
+  theme: 'auto', headerColor: 'fullColor', enableColorImpairedMode: false,
   authenticationMethod: 'forms', authenticationRequired: 'enabled',
   trustedNetworks: [],
   allowedHosts: [],
@@ -540,6 +552,9 @@ export function fixtures(method, route, body) {
     const { fileHandlers, ircPasswordSet, ircPassword, clientAddress, proxyAddress, confirm, fromEnvironment, ...rest } = body ?? {};
     const setByEnvironment = config.fromEnvironment.find((name) => name in rest && JSON.stringify(rest[name]) !== JSON.stringify(config[name]));
     if (setByEnvironment) return { status: 400, message: `${setByEnvironment} is set from the environment: change it there` };
+    // as XG (UiOptions): Sonarr's choices only
+    const wrongChoice = Object.entries(uiChoices).find(([name, values]) => name in rest && !values.includes(rest[name]));
+    if (wrongChoice) return { status: 400, message: `${wrongChoice[0]} must be one of ${wrongChoice[1].join(', ')}` };
     delete rest.allowedNetworks;
     delete rest.trustedHostNames;
     const warnings = securityWarnings({ ...config, ...rest }, 'localhost');

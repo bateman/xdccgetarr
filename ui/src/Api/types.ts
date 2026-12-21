@@ -233,6 +233,14 @@ export interface XgConfig {
   // Logging, in effect at once: the level of the log files, and the MB a file grows to before it rolls
   logLevel: 'info' | 'debug' | 'trace';
   logSizeLimit: number;
+  // UI, the same in every browser: Sonarr's moment formats, its themes and header colours
+  shortDateFormat: string;
+  longDateFormat: string;
+  timeFormat: string;
+  showRelativeDates: boolean;
+  theme: 'auto' | 'light' | 'dark';
+  headerColor: 'fullColor' | 'gradient';
+  enableColorImpairedMode: boolean;
   // the fields set by XG__AUTH__*, XG__SERVER__* or XG__LOG__LEVEL in the environment: read-only here
   fromEnvironment?: string[];
   // this browser as XG sees it, and the trusted proxy that named it

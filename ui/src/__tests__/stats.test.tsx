@@ -8,6 +8,9 @@ import { createQueryClient, ROUTES } from 'App/App';
 import {
   dailyDownloads,
   findGaps,
+  formatDay,
+  formatMoment,
+  formatTick,
   networkSegments,
   rangeBounds,
   samplesOf,
@@ -29,6 +32,7 @@ vi.mock('react-chartjs-2', () => {
 });
 
 const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
 const INTERVAL = 5 * MINUTE;
 const DAY = 24 * 60 * MINUTE;
 const T0 = Date.parse('2026-12-20T00:00:00Z');
@@ -79,7 +83,26 @@ describe('statsData', () => {
     expect(gapAt(ranges, T0 + 30 * MINUTE)).toEqual(ranges[1]);
     expect(gapAt(ranges, T0 + 15 * MINUTE)).toBeUndefined();
     const bounds = rangeBounds('week', T0 + DAY);
-    expect(gapLabel(bounds, ranges[1])).toMatch(/^XG off: Dec 20, .+ – Dec 20, .+$/);
+    expect(gapLabel(bounds, ranges[1])).toMatch(/^XG off: Dec 20 2026 .+ – Dec 20 2026 .+$/);
+  });
+
+  it('writes the times and days in the formats of Settings › UI', () => {
+    const formats = { shortDateFormat: 'YYYY-MM-DD', longDateFormat: 'dddd, D MMMM YYYY', timeFormat: 'h(:mm)a', showRelativeDates: true };
+    // local times: the test holds in every time zone
+    const afternoon = new Date(2026, 11, 20, 15, 0).getTime();
+    const day = rangeBounds('day', afternoon + HOUR);
+    const week = rangeBounds('week', afternoon + DAY);
+    // the axis: whole hours as Sonarr's calendar ("3pm"), or on 24 hours by default
+    expect(formatTick(day, afternoon, formats)).toBe('3pm');
+    expect(formatTick(day, afternoon)).toBe('15:00');
+    // a tooltip: the time of the last day, the short date and the time of a week or month
+    expect(formatMoment(day, afternoon + 5 * MINUTE, formats)).toBe('3:05pm');
+    expect(formatMoment(day, afternoon, formats)).toBe('3:00pm');
+    expect(formatMoment(week, afternoon, formats)).toBe('2026-12-20 3:00pm');
+    expect(formatMoment(week, afternoon)).toBe('Dec 20 2026 15:00');
+    expect(formatDay(afternoon, formats)).toBe('Sun, 2026-12-20');
+    expect(formatDay(afternoon)).toBe('Sun, Dec 20 2026');
+    expect(gapLabel(week, [afternoon, afternoon + HOUR], formats)).toBe('XG off: 2026-12-20 3:00pm – 2026-12-20 4:00pm');
   });
 
   it('turns the bytes of a sample into MB/s, and stops the line in a gap', () => {

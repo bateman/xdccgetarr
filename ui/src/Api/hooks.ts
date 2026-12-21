@@ -380,6 +380,17 @@ export function useConfig() {
   });
 }
 
+// The config for Settings › UI on every page: read once, then kept current by the saves
+// (the settings pages read it again); none before the login
+export function useUiConfig(enabled: boolean) {
+  return useQuery({
+    queryKey: ['config'],
+    queryFn: () => api<XgConfig>('GET', '/config'),
+    staleTime: Infinity,
+    enabled,
+  });
+}
+
 export function useSaveConfig() {
   const queryClient = useQueryClient();
 

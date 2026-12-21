@@ -144,20 +144,30 @@ namespace XG.Test.Plugin.Webserver.V1
 		{
 			string ui = System.IO.Path.Combine(System.AppDomain.CurrentDomain.BaseDirectory, "ui");
 			string link = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "xg-ui-link-" + System.Guid.NewGuid().ToString("N"));
-			System.IO.Directory.CreateDirectory(ui);
+			string deep = link + "-deep";
+			System.IO.Directory.CreateDirectory(System.IO.Path.Combine(ui, "sub"));
 			System.IO.Directory.CreateSymbolicLink(link, ui);
+			// a link into a folder below ui, and up from there: the system ends in ui, a text walk in the temp folder
+			System.IO.Directory.CreateSymbolicLink(deep, System.IO.Path.Combine(ui, "sub"));
+			string loopA = link + "-a", loopB = link + "-b";
+			System.IO.Directory.CreateSymbolicLink(loopA, loopB);
+			System.IO.Directory.CreateSymbolicLink(loopB, loopA);
 			try
 			{
 				foreach (string field in new[] { "readyPath", "tempPath", "backupFolder" })
 				{
 					// the folder itself, below it, by another case, and by a symbolic link to it
-					foreach (string folder in new[] { ui, System.IO.Path.Combine(ui, "dl"), ui.ToUpperInvariant(), System.IO.Path.Combine(link, "dl"), "/proc/self/root" + ui })
+					foreach (string folder in new[] { ui, System.IO.Path.Combine(ui, "dl"), ui.ToUpperInvariant(), System.IO.Path.Combine(link, "dl"), "/proc/self/root" + ui, deep + "/../dl", deep + "/./../../ui" })
 					{
 						var errors = new List<string>();
 						Parse(new JObject { { field, folder } }.ToString(), errors);
 						Assert.AreEqual(1, errors.Count, field + " " + folder);
 						StringAssert.Contains("inside XG's ui folder", errors[0]);
 					}
+					// a loop of links can not be walked: refused, not a crash
+					var loop = new List<string>();
+					Parse(new JObject { { field, System.IO.Path.Combine(loopA, "x") } }.ToString(), loop);
+					Assert.AreEqual(1, loop.Count, field + " loop");
 					var none = new List<string>();
 					Parse(new JObject { { field, System.IO.Path.Combine(System.IO.Path.GetTempPath(), "xg-elsewhere") } }.ToString(), none);
 					Assert.IsEmpty(none, field);
@@ -166,6 +176,9 @@ namespace XG.Test.Plugin.Webserver.V1
 			finally
 			{
 				System.IO.Directory.Delete(link);
+				System.IO.Directory.Delete(deep);
+				System.IO.File.Delete(loopA);
+				System.IO.File.Delete(loopB);
 			}
 		}
 }

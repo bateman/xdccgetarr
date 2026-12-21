@@ -240,42 +240,60 @@ namespace XG.Plugin.Webserver.V1
 		{
 			try
 			{
-				string folder = RealPath(Path.GetFullPath(Path.IsPathRooted(aFolder) ? aFolder : Path.Combine(aBase, aFolder)));
-				string ui = RealPath(Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Ui.UiHandler.Folder)));
+				// no GetFullPath first: it would take /link/../x for /x, where the system goes to the
+				// link's target first and then up from there
+				string folder = RealPath(Path.IsPathRooted(aFolder) ? aFolder : Path.Combine(aBase, aFolder));
+				string ui = RealPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Ui.UiHandler.Folder));
 				folder = folder.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
 				ui = ui.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
 				return folder.StartsWith(ui, StringComparison.OrdinalIgnoreCase);
 			}
 			catch (Exception)
 			{
-				// a path that is no path at all is refused as such where it is used
-				return false;
+				// a path the system can not walk (a loop of links, a name it refuses) is refused too
+				return true;
 			}
 		}
 
-		/// <summary>a full path with each symbolic link on it followed, as the system will write there
-		/// (/proc/self/root/app/ui is /app/ui); the part that does not exist yet as it is</summary>
-		internal static string RealPath(string aFullPath)
+		/// <summary>a rooted path as the system walks it, part after part: each symbolic link
+		/// followed where it stands, a ".." taken from where the walk is then (/proc/self/root/app/ui
+		/// is /app/ui; /link/../x is the parent of the link's target, not /x). What does not exist yet
+		/// is walked as text.</summary>
+		internal static string RealPath(string aRootedPath)
 		{
-			string root = Path.GetPathRoot(aFullPath);
+			int links = 0;
+			return RealPath(aRootedPath, ref links);
+		}
+
+		static string RealPath(string aRootedPath, ref int aLinks)
+		{
+			string root = Path.GetPathRoot(aRootedPath);
 			string path = root;
-			string[] parts = aFullPath.Substring(root.Length).Split(new[] { Path.DirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries);
-			for (int i = 0; i < parts.Length; i++)
+			var separators = new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar };
+			foreach (string part in aRootedPath.Substring(root.Length).Split(separators, StringSplitOptions.RemoveEmptyEntries))
 			{
-				path = Path.Combine(path, parts[i]);
-				var info = new DirectoryInfo(path);
-				if (!info.Exists && !File.Exists(path))
+				if (part == ".")
 				{
-					// the rest is created below what exists
-					return Path.Combine(new[] { path }.Concat(parts.Skip(i + 1)).ToArray());
+					continue;
 				}
+				if (part == "..")
+				{
+					path = Path.GetDirectoryName(path.TrimEnd(separators)) ?? root;
+					continue;
+				}
+				path = Path.Combine(path, part);
+				var info = new DirectoryInfo(path);
 				if (info.LinkTarget != null)
 				{
-					var target = info.ResolveLinkTarget(true);
-					path = target != null ? Path.GetFullPath(target.FullName) : path;
+					if (++aLinks > 40)
+					{
+						throw new IOException("too many symbolic links: " + aRootedPath);
+					}
+					// a relative target is relative to the link's folder; the target may be a link again
+					path = RealPath(Path.IsPathRooted(info.LinkTarget) ? info.LinkTarget : Path.Combine(Path.GetDirectoryName(path), info.LinkTarget), ref aLinks);
 				}
 			}
-			return path;
+			return Path.GetFullPath(path);
 		}
 
 		/// <param name="aErrors">gets what is wrong; nothing may be applied then</param>

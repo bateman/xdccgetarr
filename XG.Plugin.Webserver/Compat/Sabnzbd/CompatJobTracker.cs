@@ -89,6 +89,14 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 		/// </summary>
 		public string CategoryFolderName(string aCategory)
 		{
+			return CategoryFolderName(aCategory, _readyPath());
+		}
+
+		// the guarded places already told in the log: the *Arr apps ask for the categories at every poll
+		readonly HashSet<string> _warned = new HashSet<string>();
+
+		string CategoryFolderName(string aCategory, string aReadyPath)
+		{
 			string folder = Folders.FolderOf(aCategory);
 			if (folder == null)
 			{
@@ -97,10 +105,18 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			// checked when it is used: the Download Folder or a link below it may have changed since it was
 			// saved. Never where the UI's files are served without the login (a category named ui below a
 			// download folder that is XG's install folder: a page or a script of XG's own address)
-			string error = CategoryFolders.PlaceError(folder, _readyPath());
+			string error = CategoryFolders.PlaceError(folder, aReadyPath);
 			if (error != null)
 			{
-				Log.Warn("CategoryFolderName(" + aCategory + ") the download folder instead: " + error);
+				bool first;
+				lock (_warned)
+				{
+					first = _warned.Add(aCategory + "\n" + error);
+				}
+				if (first)
+				{
+					Log.Warn("CategoryFolderName(" + aCategory + ") the download folder instead: " + error);
+				}
 				return null;
 			}
 			return folder;
@@ -123,8 +139,10 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 				category = job.Category;
 			}
 			// right before the move: checked again there
-			string folder = CategoryFolderName(category);
-			return folder != null ? Path.Combine(_readyPath(), folder) : null;
+			// the Download Folder read once: the folder returned is the one checked
+			string readyPath = _readyPath();
+			string folder = CategoryFolderName(category, readyPath);
+			return folder != null ? Path.Combine(readyPath, folder) : null;
 		}
 
 		readonly object _lock = new object();

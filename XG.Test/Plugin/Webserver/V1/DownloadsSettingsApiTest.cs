@@ -168,7 +168,9 @@ namespace XG.Test.Plugin.Webserver.V1
 				new[] { "~/tv", "~/tv" },
 				// a name that shows another one than written
 				new[] { "tv\u202e", "tv\u202e" },
-				new[] { "t\u200bv", "t\u200bv" }
+				new[] { "t\u200bv", "t\u200bv" },
+				// a tag beyond U+FFFF (two UTF-16 halves): shows as "tv"
+				new[] { "tv\U000E0061", "tv\U000E0061" }
 			})
 			{
 				var answer = Put(Folders(null, "tv", refused[0]));

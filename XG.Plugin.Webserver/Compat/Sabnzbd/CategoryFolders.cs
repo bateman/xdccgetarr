@@ -23,6 +23,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 using System.Text.RegularExpressions;
 using log4net;
 using Newtonsoft.Json;
@@ -233,8 +234,8 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			{
 				return "a folder must not be empty";
 			}
-			// format characters (right-to-left marks, zero-width spaces) would show another name than the one written
-			if (folder.Length > MaxFolderLength || folder.Any(c => char.IsControl(c) || char.GetUnicodeCategory(c) == UnicodeCategory.Format) ||
+			// format characters (right-to-left marks, zero-width spaces, the tags beyond U+FFFF) would show another name than the one written
+			if (folder.Length > MaxFolderLength || folder.EnumerateRunes().Any(r => Rune.IsControl(r) || Rune.GetUnicodeCategory(r) == UnicodeCategory.Format) ||
 			    folder.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
 			{
 				return "the folder '" + folder + "' must be at most " + MaxFolderLength + " characters, without control or format characters";

@@ -95,16 +95,34 @@ namespace XG.Model.Domain
 			get { return _time; }
 		}
 
+		/// <summary>
+		/// The longest reason kept: the newest events are kept in memory (<see cref="Notifications.Max"/>).
+		/// </summary>
+		public const int MaxReasonLength = 2000;
+
+		readonly string _reason;
+
+		/// <summary>
+		/// Why it failed, as the log says it; null when the event says it all.
+		/// Not masked: the web API masks the secrets as the log does.
+		/// </summary>
+		public string Reason
+		{
+			get { return _reason; }
+		}
+
 		#endregion
 
 		#region CONSTRUCTOR
 
-		public Notification(Notification.Types aType, AObject aObject1, AObject aObject2 = null)
+		public Notification(Notification.Types aType, AObject aObject1, AObject aObject2 = null, string aReason = null)
 		{
 			_type = aType;
 			_object1 = aObject1;
 			_object2 = aObject2;
 			_time = DateTime.Now;
+			_reason = string.IsNullOrWhiteSpace(aReason) ? null
+				: aReason.Length > MaxReasonLength ? aReason.Substring(0, MaxReasonLength - 1) + "…" : aReason;
 		}
 
 		#endregion

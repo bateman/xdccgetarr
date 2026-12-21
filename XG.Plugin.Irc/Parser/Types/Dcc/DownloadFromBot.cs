@@ -142,11 +142,12 @@ namespace XG.Plugin.Irc.Parser.Types.Dcc
 				// we cant connect to port <= 0
 				if (tPort < 0 || tPort > 65535 || (tPort == 0 && !passive))
 				{
-					Log.Error("Parse() " + tBot + " submitted wrong port: " + tPort + (tPort == 0 ? " (passive DCC is not configured, see XG_PASSIVE_DCC_PORTS)" : "") + ", disabling packet");
+					string reason = "submitted wrong port: " + tPort + (tPort == 0 ? " (passive DCC is not configured, see XG_PASSIVE_DCC_PORTS)" : "");
+					Log.Error("Parse() " + tBot + " " + reason + ", disabling packet");
 					tPacket.Enabled = false;
 					tPacket.Commit();
 
-					FireNotificationAdded(Notification.Types.BotSubmittedWrongData, tPacket);
+					FireNotificationAdded(Notification.Types.BotSubmittedWrongData, tPacket, aReason: reason);
 					return false;
 				}
 
@@ -168,11 +169,12 @@ namespace XG.Plugin.Irc.Parser.Types.Dcc
 
 				if (tPacket.RealSize <= 0)
 				{
-					Log.Error("Parse() " + tBot + " submitted wrong file size: " + tPacket.RealSize + ", disabling packet");
+					string reason = "submitted wrong file size: " + tPacket.RealSize;
+					Log.Error("Parse() " + tBot + " " + reason + ", disabling packet");
 					tPacket.Enabled = false;
 					tPacket.Commit();
 
-					FireNotificationAdded(Notification.Types.BotSubmittedWrongData, tPacket);
+					FireNotificationAdded(Notification.Types.BotSubmittedWrongData, tPacket, aReason: reason);
 					return false;
 				}
 
@@ -265,10 +267,11 @@ namespace XG.Plugin.Irc.Parser.Types.Dcc
 			var address = PassiveDcc.PublicAddress;
 			if (address == null)
 			{
-				Log.Error("Parse() can not answer the passive offer of " + aBot + ", the public address is unknown (set XG_PASSIVE_DCC_IP)");
+				string reason = "the public address is unknown (set XG_PASSIVE_DCC_IP)";
+				Log.Error("Parse() can not answer the passive offer of " + aBot + ", " + reason);
 				aPacket.Enabled = false;
 				aPacket.Commit();
-				FireNotificationAdded(Notification.Types.BotSubmittedWrongData, aPacket);
+				FireNotificationAdded(Notification.Types.BotSubmittedWrongData, aPacket, aReason: reason);
 				return;
 			}
 
@@ -296,10 +299,11 @@ namespace XG.Plugin.Irc.Parser.Types.Dcc
 		/// </summary>
 		bool RejectOffer(Bot aBot, Packet aPacket, string aReason, Message aMessage)
 		{
-			Log.Error("Parse() " + aBot + " submitted wrong data (" + aReason + "): " + aMessage.Text + ", disabling packet");
+			string reason = "submitted wrong data (" + aReason + "): " + aMessage.Text;
+			Log.Error("Parse() " + aBot + " " + reason + ", disabling packet");
 			aPacket.Enabled = false;
 			aPacket.Commit();
-			FireNotificationAdded(Notification.Types.BotSubmittedWrongData, aPacket);
+			FireNotificationAdded(Notification.Types.BotSubmittedWrongData, aPacket, aReason: reason);
 			return true;
 		}
 

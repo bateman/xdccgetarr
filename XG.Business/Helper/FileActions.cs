@@ -69,9 +69,9 @@ namespace XG.Business.Helper
 
 		public static event EventHandler<EventArgs<Notification>> OnNotificationAdded = delegate {};
 
-		public static void FireNotificationAdded(Notification.Types aType, AObject aObject)
+		public static void FireNotificationAdded(Notification.Types aType, AObject aObject, string aReason = null)
 		{
-			var eventArgs = new EventArgs<Notification>(new Notification(aType, aObject));
+			var eventArgs = new EventArgs<Notification>(new Notification(aType, aObject, null, aReason));
 			OnNotificationAdded(null, eventArgs);
 		}
 
@@ -271,7 +271,8 @@ namespace XG.Business.Helper
 
 				try
 				{
-					if (FileSystem.MoveFile(tmpPath, readyPath))
+					string error;
+					if (FileSystem.MoveFile(tmpPath, readyPath, out error))
 					{
 						Files.Remove(aFile);
 						FireFileFinished(aFile, matchedPackets.ToArray(), readyPath, true);
@@ -294,10 +295,11 @@ namespace XG.Business.Helper
 					}
 					else
 					{
-						Log.Fatal("FinishFile(" + aFile + ") cant move file");
+						string reason = "cant move the file to " + readyPath + ": " + error;
+						Log.Fatal("FinishFile(" + aFile + ") " + reason);
 						FireFileFinished(aFile, matchedPackets.ToArray(), readyPath, false);
 
-						FireNotificationAdded(Notification.Types.FileFinishFailed, aFile);
+						FireNotificationAdded(Notification.Types.FileFinishFailed, aFile, reason);
 					}
 				}
 				catch (Exception ex)
@@ -305,7 +307,7 @@ namespace XG.Business.Helper
 					Log.Fatal("FinishFile(" + aFile + ") cant finish file", ex);
 					FireFileFinished(aFile, matchedPackets.ToArray(), readyPath, false);
 
-					FireNotificationAdded(Notification.Types.FileFinishFailed, aFile);
+					FireNotificationAdded(Notification.Types.FileFinishFailed, aFile, "cant finish file: " + ex.Message);
 				}
 			}
 		}

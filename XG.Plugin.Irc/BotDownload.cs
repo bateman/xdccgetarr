@@ -70,6 +70,11 @@ namespace XG.Plugin.Irc
 		/// The bot's DCC port could not be connected; the plugin decides whether to ask again.
 		/// </summary>
 		public bool ConnectFailed { get; private set; }
+
+		/// <summary>
+		/// Why the connection failed, as logged; for the event when the plugin gives the packet up.
+		/// </summary>
+		public string ConnectError { get; private set; }
 		public IPAddress IP { get; set; }
 		public int Port { get; set; }
 
@@ -205,11 +210,14 @@ namespace XG.Plugin.Irc
 				try
 				{
 					client.Connect(IP, Port);
+					// a refusal before does not stand for what happens next
+					ConnectError = null;
 					return client;
 				}
 				catch (SocketException ex)
 				{
 					client.Close();
+					ConnectError = IP + ":" + Port + " " + ex.Message;
 					_log.Warn("ConnectToBot() " + IP + ":" + Port + " attempt " + attempt + " failed: " + ex.Message);
 					if (ex.SocketErrorCode != SocketError.ConnectionRefused)
 					{
@@ -220,6 +228,7 @@ namespace XG.Plugin.Irc
 				catch (Exception ex)
 				{
 					client.Close();
+					ConnectError = IP + ":" + Port + " " + ex.Message;
 					_log.Error("ConnectToBot() " + IP + ":" + Port, ex);
 					break;
 				}
@@ -261,7 +270,8 @@ namespace XG.Plugin.Irc
 			{
 				_log.Error("AcceptFromBot() port " + Passive.ListenPort, ex);
 			}
-			_log.Error("AcceptFromBot() the bot did not connect to port " + Passive.ListenPort + " (is the port forwarded to XG?)");
+			ConnectError = "the bot did not connect to port " + Passive.ListenPort + " (is the port forwarded to XG?)";
+			_log.Error("AcceptFromBot() " + ConnectError);
 			return null;
 		}
 
@@ -431,12 +441,13 @@ namespace XG.Plugin.Irc
 					// that should not happen
 					else if (CurrentSize > File.Size)
 					{
-						_log.Error("FinishWriting(" + Packet + ") size is bigger than excepted: " + CurrentSize + " > " + File.Size);
+						string reason = "size is bigger than excepted: " + CurrentSize + " > " + File.Size;
+						_log.Error("FinishWriting(" + Packet + ") " + reason);
 						// lets remove the file and load the package again
 						Files.Remove(File);
 						_log.Error("FinishWriting(" + Packet + ") removing corupted " + File);
 
-						FireNotificationAdded(Notification.Types.PacketBroken, Packet);
+						FireNotificationAdded(Notification.Types.PacketBroken, Packet, aReason: reason);
 					}
 					// it did not start
 					else if (_receivedBytes == 0)
@@ -445,7 +456,8 @@ namespace XG.Plugin.Irc
 						if (Packet.Enabled)
 						{
 							// connected, but the bot sent nothing; the plugin retries or disables the packet, like a refused connection
-							_log.Error("FinishWriting(" + Packet + ") downloading did not start");
+							ConnectError = "downloading did not start";
+							_log.Error("FinishWriting(" + Packet + ") " + ConnectError);
 							ConnectFailed = true;
 
 							Packet.Parent.HasNetworkProblems = true;
@@ -455,9 +467,10 @@ namespace XG.Plugin.Irc
 					// it is incomplete
 					else
 					{
-						_log.Error("FinishWriting(" + Packet + ") incomplete");
+						string reason = "incomplete: " + CurrentSize + " of " + File.Size + " bytes";
+						_log.Error("FinishWriting(" + Packet + ") " + reason);
 
-						FireNotificationAdded(Notification.Types.PacketIncomplete, Packet);
+						FireNotificationAdded(Notification.Types.PacketIncomplete, Packet, aReason: reason);
 					}
 				}
 			}
@@ -467,6 +480,8 @@ namespace XG.Plugin.Irc
 				// the bot seems to have a broken config or is firewalled; the plugin retries or disables the packet
 				_log.Error("FinishWriting(" + Packet + ") connection did not work");
 				ConnectFailed = true;
+				// the more precise one of ConnectToBot or AcceptFromBot stays
+				ConnectError = ConnectError ?? "connection did not work";
 
 				Packet.Parent.HasNetworkProblems = true;
 				Packet.Parent.Commit();
@@ -523,8 +538,9 @@ namespace XG.Plugin.Irc
 					// data mismatch
 					else
 					{
-						_log.Error("SaveData(" + Packet + ") rollback check failed");
-						FireNotificationAdded(Notification.Types.PacketFileMismatch, Packet, File);
+						string reason = "rollback check failed: the " + refL + " bytes sent from " + StartSize + " on differ from the part already downloaded";
+						_log.Error("SaveData(" + Packet + ") " + reason);
+						FireNotificationAdded(Notification.Types.PacketFileMismatch, Packet, File, reason);
 
 						// unregister from the event because if this is triggered
 						// it will remove the part

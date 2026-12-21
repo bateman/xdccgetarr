@@ -481,8 +481,9 @@ namespace XG.Plugin.Irc
 				{
 					channel.ErrorCode = (int)e.Data.ReplyCode;
 					channel.Connected = false;
-					_log.Warn("could not join " + channel + ": " + e.Data.ReplyCode);
-					FireNotificationAdded(notificationType, channel);
+					string reason = "could not join " + channel.Name + ": " + e.Data.ReplyCode;
+					_log.Warn(reason);
+					FireNotificationAdded(notificationType, channel, aReason: reason);
 					OnQueueChannel(this, new EventArgs<Model.Domain.Channel, int>(channel, tWaitTime));
 				}
 				channel.Commit();
@@ -533,8 +534,9 @@ namespace XG.Plugin.Irc
 				if (_iam == e.Whom)
 				{
 					channel.Connected = false;
-					_log.Warn("kicked from " + channel.Name + " (" + e.KickReason + ")");
-					FireNotificationAdded(Notification.Types.ChannelKicked, channel);
+					string reason = "kicked from " + channel.Name + " (" + e.KickReason + ")";
+					_log.Warn(reason);
+					FireNotificationAdded(Notification.Types.ChannelKicked, channel, aReason: reason);
 				}
 				else
 				{
@@ -786,7 +788,7 @@ namespace XG.Plugin.Irc
 			{
 				_log.Warn("Connect() connection failed " + ex.Message);
 
-				FireNotificationAdded(Notification.Types.ServerConnectFailed, Server);
+				FireNotificationAdded(Notification.Types.ServerConnectFailed, Server, aReason: ex.Message);
 			}
 
 			_log.Info("connection stoped " + Server);

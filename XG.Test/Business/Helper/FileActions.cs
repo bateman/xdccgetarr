@@ -90,6 +90,50 @@ namespace XG.Test.Business.Helper
 			}
 		}
 
+		[Test]
+		public void FinishFileFailedCarriesTheMoveErrorTest()
+		{
+			string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "xg-finish-test-" + System.Guid.NewGuid().ToString("N"));
+			var settings = XG.Config.Properties.Settings.Default;
+			string oldTemp = settings.TempPath, oldReady = settings.ReadyPath;
+			var oldFiles = XG.Business.Helper.FileActions.Files;
+			var oldServers = XG.Business.Helper.FileActions.Servers;
+			Notification notification = null;
+			System.EventHandler<XG.Extensions.EventArgs<Notification>> added = (s, e) => notification = e.Value1;
+			try
+			{
+				settings.TempPath = System.IO.Path.Combine(dir, "tmp") + System.IO.Path.DirectorySeparatorChar;
+				settings.ReadyPath = System.IO.Path.Combine(dir, "dl") + System.IO.Path.DirectorySeparatorChar;
+				System.IO.Directory.CreateDirectory(settings.TempPath);
+				System.IO.Directory.CreateDirectory(settings.ReadyPath);
+
+				// complete, but its part is gone
+				var file = new XG.Model.Domain.File("Some.Show.S01E02.mkv", 10);
+				file.CurrentSize = 10;
+				var files = new XG.Model.Domain.Files();
+				files.Add(file);
+				XG.Business.Helper.FileActions.Files = files;
+				XG.Business.Helper.FileActions.Servers = new XG.Model.Domain.Servers();
+				XG.Business.Helper.FileActions.OnNotificationAdded += added;
+
+				XG.Business.Helper.FileActions.FinishFile(file);
+
+				Assert.AreEqual(Notification.Types.FileFinishFailed, notification.Type);
+				Assert.AreSame(file, notification.Object1);
+				Assert.AreEqual("cant move the file to " + settings.ReadyPath + "Some.Show.S01E02.mkv: the file " + settings.TempPath + file.TmpName + " does not exist",
+					notification.Reason);
+			}
+			finally
+			{
+				XG.Business.Helper.FileActions.OnNotificationAdded -= added;
+				XG.Business.Helper.FileActions.Files = oldFiles;
+				XG.Business.Helper.FileActions.Servers = oldServers;
+				settings.TempPath = oldTemp;
+				settings.ReadyPath = oldReady;
+				System.IO.Directory.Delete(dir, true);
+			}
+		}
+
 		/// <summary>
 		/// Finishes a file of 10 bytes and returns the names of the packets FinishFile disabled.
 		/// </summary>

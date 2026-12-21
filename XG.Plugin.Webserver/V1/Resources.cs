@@ -171,6 +171,8 @@ namespace XG.Plugin.Webserver.V1
 		public string ParentName1 { get; set; }
 		public string ObjectName2 { get; set; }
 		public string ParentName2 { get; set; }
+		/// <summary>why it failed, as logged, with the secrets masked as in the log; null when the event says it all</summary>
+		public string Reason { get; set; }
 	}
 
 	public class NetworkResource
@@ -440,7 +442,8 @@ namespace XG.Plugin.Webserver.V1
 				ObjectName1 = NameOf(aNotification.Object1),
 				ParentName1 = aNotification.Object1 != null ? NameOf(aNotification.Object1.Parent) : null,
 				ObjectName2 = NameOf(aNotification.Object2),
-				ParentName2 = aNotification.Object2 != null ? NameOf(aNotification.Object2.Parent) : null
+				ParentName2 = aNotification.Object2 != null ? NameOf(aNotification.Object2.Parent) : null,
+				Reason = LogSecrets.Redact(aNotification.Reason)
 			};
 		}
 

@@ -142,6 +142,8 @@ namespace XG.Test.Plugin.Irc.Parser.Types.Dcc
 			Assert.AreEqual(Notification.Types.BotSubmittedWrongData, notification.Type);
 			// the message template names the packet and its bot
 			Assert.AreSame(Packet, notification.Object1);
+			// and the details of the event the reason, as logged
+			Assert.AreEqual("submitted wrong port: 0 (passive DCC is not configured, see XG_PASSIVE_DCC_PORTS)", notification.Reason);
 		}
 
 		[Test]
@@ -279,6 +281,7 @@ namespace XG.Test.Plugin.Irc.Parser.Types.Dcc
 				"\u0001DCC ACCEPT Testfile.with.a.long.name.mkv 45000 notanumber\u0001",
 				"\u0001DCC SEND Testfile.with.a.long.name.mkv"
 			};
+			var reasons = new System.Collections.Generic.List<string>();
 			foreach (string offer in broken)
 			{
 				Packet.Enabled = true;
@@ -292,7 +295,13 @@ namespace XG.Test.Plugin.Irc.Parser.Types.Dcc
 				Assert.IsNull(raisedEvent, offer);
 				Assert.IsFalse(Packet.Enabled, "a broken offer ends the request instead of asking forever: " + offer);
 				Assert.AreEqual(Notification.Types.BotSubmittedWrongData, notification.Type, offer);
+				// the reason of the log, with what the bot sent
+				StringAssert.StartsWith("submitted wrong ", notification.Reason, offer);
+				reasons.Add(notification.Reason);
 			}
+			Assert.AreEqual("submitted wrong port: 99999999", reasons[3]);
+			StringAssert.StartsWith("submitted wrong data (no valid position in the resume): ", reasons[7]);
+			StringAssert.Contains("45000 notanumber", reasons[7]);
 		}
 
 		[Test]

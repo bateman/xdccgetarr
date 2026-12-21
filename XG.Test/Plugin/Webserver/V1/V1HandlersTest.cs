@@ -200,6 +200,31 @@ namespace XG.Test.Plugin.Webserver.V1
 		}
 
 		[Test]
+		public void AnEventAnswersItsReasonMaskedAsTheLog()
+		{
+			var server = new global::XG.Model.Domain.Server { Name = "irc.example.org" };
+			State.Notifications.Add(new global::XG.Model.Domain.Notification(global::XG.Model.Domain.Notification.Types.ServerConnected, server));
+			State.Notifications.Add(new global::XG.Model.Domain.Notification(global::XG.Model.Domain.Notification.Types.ServerConnectFailed, server, null,
+				"Could not connect to irc.example.org:6667 as xg/s3cret-pass, see https://irc.example.org/?pass=hunter22 " + new string('x', 3000)));
+			try
+			{
+				LogSecrets.Set("nickserv", new[] { "s3cret-pass" });
+				var records = (JArray)Body(Send("GET", "/api/v1/notifications?sortDirection=ascending"))["records"];
+
+				Assert.IsNull((string)records[0]["reason"], "an event that says it all has none");
+				string reason = (string)records[1]["reason"];
+				StringAssert.StartsWith("Could not connect to irc.example.org:6667 as xg/[redacted], see https://irc.example.org/?pass=[redacted] xxx", reason);
+				// kept short, with the newest 1,000 events
+				Assert.AreEqual(global::XG.Model.Domain.Notification.MaxReasonLength, State.Notifications.All.Last().Reason.Length);
+				StringAssert.EndsWith("x…", reason);
+			}
+			finally
+			{
+				LogSecrets.Reset();
+			}
+		}
+
+		[Test]
 		public void ConfigIsReadAndChecked()
 		{
 			var config = Body(Send("GET", "/api/v1/config"));

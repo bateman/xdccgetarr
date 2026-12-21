@@ -154,6 +154,7 @@ namespace XG.Test.Plugin.Webserver.V1
 				"GET /apikeys", "POST /apikeys", "PUT /apikeys/{id}", "DELETE /apikeys/{id}",
 				"GET /networks",
 				"GET /notifications", "DELETE /notifications",
+				"GET /notification", "GET /notification/schema", "POST /notification", "POST /notification/test", "PUT /notification/{id}", "DELETE /notification/{id}",
 				"GET /config", "PUT /config", "PUT /config/filehandlers", "PUT /password",
 				"GET /release", "POST /release"
 			};

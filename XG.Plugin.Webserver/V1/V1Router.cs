@@ -186,6 +186,15 @@ namespace XG.Plugin.Webserver.V1
 			Add("GET", "/notifications", system.ListNotifications);
 			Add("DELETE", "/notifications", system.ClearNotifications);
 
+			// what XG sends out on events: changed with the web password, as the file handlers
+			var notifications = new NotificationHandler(aState, aDelay => Delay(aDelay));
+			Add("GET", "/notification", notifications.ListNotifications);
+			Add("GET", "/notification/schema", notifications.GetSchema);
+			AddAsync("POST", "/notification", notifications.AddNotification);
+			AddAsync("POST", "/notification/test", notifications.TestNotification);
+			AddAsync("PUT", "/notification/{id}", notifications.UpdateNotification);
+			AddAsync("DELETE", "/notification/{id}", notifications.DeleteNotification);
+
 			Add("GET", "/config", config.GetConfig);
 			Add("PUT", "/config", config.UpdateConfig);
 			// commands XG runs: behind the login and the CSRF header, and the web password every time

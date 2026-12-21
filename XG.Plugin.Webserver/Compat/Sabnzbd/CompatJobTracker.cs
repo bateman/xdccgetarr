@@ -750,6 +750,9 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			Log.Info("Complete() " + aJob.Id + " stored at " + aPath);
 		}
 
+		/// <summary>a job failed, with why (Settings › Connect: On Failure)</summary>
+		public event Action<CompatJob, string> OnJobFailed;
+
 		void Fail(CompatJob aJob, string aMessage)
 		{
 			aJob.State = CompatJobState.Failed;
@@ -757,6 +760,11 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			aJob.FailMessage = aMessage;
 			aJob.Finished = DateTime.UtcNow;
 			Log.Warn("Fail() " + aJob.Id + " for packet " + aJob.PacketGuid + ": " + aMessage);
+			var failed = OnJobFailed;
+			if (failed != null)
+			{
+				failed(aJob, aMessage);
+			}
 		}
 
 		static bool MatchesCategory(CompatJob aJob, string aCategory)

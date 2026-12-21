@@ -19,6 +19,7 @@ import NetworksPage from 'Network/NetworksPage';
 import SearchPage from 'Search/SearchPage';
 import ApiKeysPage from 'Settings/ApiKeysPage';
 import Settings from 'Settings/Settings';
+import ConnectSettingsPage from 'Settings/ConnectSettingsPage';
 import GeneralSettingsPage from 'Settings/GeneralSettingsPage';
 import AuthenticationRequiredModal from 'FirstRun/AuthenticationRequiredModal';
 import BackupsPage from 'System/Backup/BackupsPage';
@@ -81,6 +82,7 @@ export function AppRoutes() {
         <Route path="/activity/queue" element={<QueuePage />} />
         <Route path="/activity/history" element={<HistoryPage />} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="/settings/connect" element={<ConnectSettingsPage />} />
         <Route path="/settings/general" element={<GeneralSettingsPage />} />
         <Route path="/settings/apikeys" element={<ApiKeysPage />} />
         <Route path="/system/status" element={<StatusPage />} />

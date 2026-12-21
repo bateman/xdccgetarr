@@ -42,6 +42,8 @@ namespace XG.Plugin.Webserver
 		Kestrel.KestrelHost _server;
 		V1.MessageForwarder _messageForwarder;
 		CompatJobTracker _compatJobTracker;
+		System.Threading.Timer _healthTimer;
+		Connect.ConnectService _connect;
 
 		static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(Plugin));
 
@@ -119,6 +121,7 @@ namespace XG.Plugin.Webserver
 			}
 
 			WebState.Current.Security = Security.SecuritySettings.PolicyFrom(Settings.Default, WebState.Current.SecurityEnvironment);
+			StartConnect();
 			_server = new Kestrel.KestrelHost(HostOptions.From(Settings.Default), WebState.Current);
 			_server.Start();
 
@@ -144,6 +147,168 @@ namespace XG.Plugin.Webserver
 				_server.Dispose();
 			}
 			StopCompat();
+			StopConnect();
+		}
+
+		#endregion
+
+		#region CONNECT
+
+		// Settings › Connect: what happened, to Discord or a webhook
+		void StartConnect()
+		{
+			_connect = new Connect.ConnectService(() => Settings.Default.InstanceName);
+			_connect.SetConnections(Connect.Connection.Parse(Settings.Default.Connections));
+			WebState.Current.Connect = _connect;
+			Notifications.OnAdded += NotificationAdded;
+			FileActions.OnFileFinished += FileFinishedForConnect;
+			if (_compatJobTracker != null)
+			{
+				_compatJobTracker.OnJobFailed += JobFailed;
+			}
+			_healthTimer = new System.Threading.Timer(CheckHealth, null, TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(1));
+		}
+
+		void StopConnect()
+		{
+			var connect = _connect;
+			if (connect == null)
+			{
+				return;
+			}
+			// first no one finds it any more (ObjectEnabledChanged and the others read _connect), then it stops
+			_connect = null;
+			WebState.Current.Connect = null;
+			_healthTimer.Dispose();
+			Notifications.OnAdded -= NotificationAdded;
+			FileActions.OnFileFinished -= FileFinishedForConnect;
+			if (_compatJobTracker != null)
+			{
+				_compatJobTracker.OnJobFailed -= JobFailed;
+			}
+			connect.Dispose();
+		}
+
+		static Connect.ConnectEvent EventOf(Connect.ConnectEventType aType, Packet aPacket)
+		{
+			var bot = aPacket.Parent;
+			var channel = bot != null ? bot.Parent : null;
+			var server = channel != null ? channel.Parent : null;
+			return new Connect.ConnectEvent
+			{
+				Type = aType,
+				Title = string.IsNullOrEmpty(aPacket.RealName) ? aPacket.Name : aPacket.RealName,
+				Size = aPacket.RealSize > 0 ? aPacket.RealSize : aPacket.Size,
+				Bot = bot != null ? bot.Name : null,
+				Channel = channel != null ? channel.Name : null,
+				Network = server != null ? server.Name : null,
+				PacketGuid = aPacket.Guid
+			};
+		}
+
+		// a packet failed for good: the bot refused it three times, sent wrong data, or the file could not be finished
+		void NotificationAdded(object aSender, EventArgs<AObject, AObject> aEventArgs)
+		{
+			var notification = aEventArgs.Value2 as Notification;
+			var connect = _connect;
+			if (notification == null || connect == null)
+			{
+				return;
+			}
+			string reason;
+			switch (notification.Type)
+			{
+				case Notification.Types.BotConnectFailed:
+					reason = "XG could not connect to the bot";
+					break;
+				case Notification.Types.BotSubmittedWrongData:
+					reason = "The bot sent wrong data";
+					break;
+				case Notification.Types.PacketFileMismatch:
+					reason = "The bot sent another file than the packet";
+					break;
+				default:
+					return;
+			}
+			var packet = notification.Object1 as Packet;
+			if (packet == null)
+			{
+				return;
+			}
+			var ev = EventOf(Connect.ConnectEventType.Failure, packet);
+			ev.Message = reason;
+			connect.Publish(ev);
+		}
+
+		void FileFinishedForConnect(object aSender, EventArgs<File, Packet[], string, bool> aEventArgs)
+		{
+			var connect = _connect;
+			if (connect == null)
+			{
+				return;
+			}
+			connect.Publish(FinishedEvent(aEventArgs.Value1, aEventArgs.Value2, aEventArgs.Value3, aEventArgs.Value4));
+		}
+
+		/// <summary>
+		/// A finished file: Download, or Failure when it could not be moved, with the packet, so the
+		/// SABnzbd job's failure of the same move is the same failure and sent once.
+		/// </summary>
+		public static Connect.ConnectEvent FinishedEvent(File aFile, Packet[] aPackets, string aPath, bool aMoved)
+		{
+			var type = aMoved ? Connect.ConnectEventType.Download : Connect.ConnectEventType.Failure;
+			var packet = aPackets != null ? aPackets.FirstOrDefault() : null;
+			var ev = packet != null ? EventOf(type, packet) : new Connect.ConnectEvent { Type = type };
+			ev.Title = aMoved ? System.IO.Path.GetFileName(aPath) : aFile.Name;
+			ev.Size = aFile.Size;
+			if (aMoved)
+			{
+				ev.Path = aPath;
+			}
+			else
+			{
+				ev.Message = "XG could not move the finished file into its download folder";
+			}
+			return ev;
+		}
+
+		void JobFailed(CompatJob aJob, string aMessage)
+		{
+			var connect = _connect;
+			if (connect == null)
+			{
+				return;
+			}
+			var packet = Search.Packets.GetPacket(aJob.PacketGuid);
+			var ev = packet != null ? EventOf(Connect.ConnectEventType.Failure, packet)
+				: new Connect.ConnectEvent { Type = Connect.ConnectEventType.Failure, Title = aJob.Title, PacketGuid = aJob.PacketGuid };
+			ev.Message = aMessage;
+			connect.Publish(ev);
+		}
+
+		void CheckHealth(object aState)
+		{
+			var connect = _connect;
+			if (connect == null)
+			{
+				return;
+			}
+			try
+			{
+				var folders = new[]
+				{
+					new KeyValuePair<string, string>("Temporary Folder", Settings.Default.TempPath),
+					new KeyValuePair<string, string>("Download Folder", Settings.Default.ReadyPath)
+				};
+				var problems = V1.Health.Check(Servers.All, ApiKeys.All, folders, WebState.Current.Security);
+				// one per check, as Sonarr's: its type and message
+				connect.Health(problems.GroupBy(p => p.Source).Select(g => new KeyValuePair<string, Tuple<string, string>>(g.Key,
+					Tuple.Create(g.Any(p => p.Type == V1.Health.Error) ? Connect.HealthLevels.Error : Connect.HealthLevels.Warning, string.Join(" ", g.Select(p => p.Message))))));
+			}
+			catch (Exception ex)
+			{
+				Log.Error("CheckHealth()", ex);
+			}
 		}
 
 		#endregion
@@ -209,6 +374,12 @@ namespace XG.Plugin.Webserver
 			if (packet != null && _compatJobTracker != null)
 			{
 				_compatJobTracker.PacketEnabledChanged(packet);
+			}
+			// a packet asked for: the download started (On Grab)
+			var connect = _connect;
+			if (packet != null && packet.Enabled && connect != null)
+			{
+				connect.Publish(EventOf(Connect.ConnectEventType.Grab, packet));
 			}
 		}
 

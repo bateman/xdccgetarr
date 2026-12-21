@@ -17,6 +17,7 @@ import {
   Channel,
   Command,
   ConfigUpdate,
+  Connection,
   DiskSpace,
   FileHandler,
   HealthItem,
@@ -598,5 +599,51 @@ export function useClearLogFiles() {
   return useMutation({
     mutationFn: () => api<void>('DELETE', '/log/file'),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['log', 'files'] }),
+  });
+}
+
+// Settings › Connect: the connections, the providers' templates, save, delete, test
+export function useConnections() {
+  return useQuery({
+    queryKey: ['connections'],
+    queryFn: () => api<Connection[]>('GET', '/notification'),
+  });
+}
+
+export function useConnectionSchema() {
+  return useQuery({
+    queryKey: ['connections', 'schema'],
+    queryFn: () => api<Connection[]>('GET', '/notification/schema'),
+    staleTime: Infinity,
+  });
+}
+
+// without an id a new one; the web password every time, as for the file handlers
+export function useSaveConnection() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ connection, password }: { connection: Connection; password: string }) =>
+      connection.id
+        ? api<Connection>('PUT', `/notification/${connection.id}`, { ...connection, password })
+        : api<Connection>('POST', '/notification', { ...connection, password }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['connections'] }),
+  });
+}
+
+export function useDeleteConnection() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, password }: { id: number; password: string }) => api<void>('DELETE', `/notification/${id}`, { password }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['connections'] }),
+  });
+}
+
+export function useTestConnection() {
+  return useMutation({
+    // a saved one (an id) uses its saved secrets: the web password too
+    mutationFn: ({ connection, password }: { connection: Connection; password?: string }) =>
+      api<Record<string, never>>('POST', '/notification/test', password ? { ...connection, password } : connection),
   });
 }

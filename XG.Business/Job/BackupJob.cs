@@ -31,8 +31,9 @@ namespace XG.Business.Job
 	/// The scheduled backups, as Sonarr's: every Backup Interval days, the scheduled ones older than
 	/// Backup Retention days deleted first; the first at the first check. Checked FirstCheck
 	/// after the start, as Sonarr runs an overdue task at its start, then every CheckInterval,
-	/// so a changed setting counts at once and a restart does not start the interval again. In System → Tasks it is Backup, with the Backup Interval; a run from there
-	/// makes a manual backup, as Sonarr's.
+	/// so a changed setting counts at once and a restart does not start the interval again.
+	/// In System → Tasks it is Backup, with the Backup Interval; a run from there makes a
+	/// manual backup, as Sonarr's.
 	/// </summary>
 	public class BackupJob : ITaskJob
 	{
@@ -40,7 +41,7 @@ namespace XG.Business.Job
 
 		public static readonly TimeSpan CheckInterval = TimeSpan.FromHours(1);
 
-		// not at once: the IRC networks connect first
+		// soon after the start, as Sonarr's overdue tasks, but after the start's own work
 		public static readonly TimeSpan FirstCheck = TimeSpan.FromMinutes(1);
 
 		public Backups Backups { get; set; }

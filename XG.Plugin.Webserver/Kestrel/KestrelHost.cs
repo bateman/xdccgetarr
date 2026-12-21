@@ -248,7 +248,7 @@ namespace XG.Plugin.Webserver.Kestrel
 		async Task V1(HttpContext aContext)
 		{
 			if (HttpMethods.IsPost(aContext.Request.Method) &&
-				string.Equals(KestrelHttp.RawPath(aContext), V1Router.BasePath + BackupHandler.UploadPath, StringComparison.OrdinalIgnoreCase))
+				string.Equals(KestrelHttp.RawPath(aContext).TrimEnd('/'), V1Router.BasePath + BackupHandler.UploadPath, StringComparison.OrdinalIgnoreCase))
 			{
 				await Upload(aContext);
 				return;
@@ -320,7 +320,7 @@ namespace XG.Plugin.Webserver.Kestrel
 				else
 				{
 					request.UploadPath = path;
-					response = await _router.Dispatch(request);
+					response = await _router.Dispatch(request) ?? V1Handler.Error(HttpStatus.NotFound, "Not found");
 				}
 				await KestrelHttp.Write(aContext, response);
 			}

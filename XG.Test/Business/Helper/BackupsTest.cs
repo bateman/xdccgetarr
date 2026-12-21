@@ -359,5 +359,88 @@ namespace XG.Test.Business.Helper
 			Assert.AreEqual("[1]", File.ReadAllText(_dir + Backups.JobsFile + Backups.PreRestoreSuffix));
 			StringAssert.Contains("<value>xg</value>", File.ReadAllText(_dir + Backups.ConfigFile));
 		}
+	
+		[Test]
+		public void SettingsThatCanNotGoBackStayAsTheyWere()
+		{
+			_backups.PrepareRestore(_backups.Create(BackupType.Manual).Path);
+			_store.Dispose();
+			string config = File.ReadAllText(_dir + Backups.ConfigFile);
+			bool undoing = false;
+			var result = Backups.ApplyPendingRestore(_dir, (aFrom, aTo) =>
+			{
+				if (aFrom.EndsWith(Backups.JobsFile + Backups.RestoreSuffix))
+				{
+					undoing = true;
+					throw new IOException("disk full");
+				}
+				if (undoing && aFrom.EndsWith(Backups.ConfigFile + ".restoring"))
+				{
+					throw new IOException("read-only");
+				}
+				File.Move(aFrom, aTo);
+			});
+
+			// XG stops here, before it reads or writes xg.config (Program): no default one takes its place
+			Assert.IsTrue(result.Fatal, string.Join("\n", result.Lines));
+			Assert.IsFalse(File.Exists(_dir + Backups.ConfigFile));
+			Assert.AreEqual(config, File.ReadAllText(_dir + Backups.ConfigFile + ".restoring"));
+
+			result = Backups.ApplyPendingRestore(_dir);
+			Assert.IsFalse(result.Fatal, string.Join("\n", result.Lines));
+			StringAssert.StartsWith("put back xg.config", result.Lines[0]);
+			Assert.AreEqual(config, File.ReadAllText(_dir + Backups.ConfigFile + Backups.PreRestoreSuffix));
+			Assert.IsTrue(File.Exists(_dir + Backups.ConfigFile));
+		}
+
+		[Test]
+		public void AnOldWalNeverGoesBesideTheRestoredStore()
+		{
+			_store.ApiKeys.Add(new ApiKey { Name = "from the backup", Enabled = true });
+			_backups.PrepareRestore(_backups.Create(BackupType.Manual).Path);
+			_store.ApiKeys.Add(new ApiKey { Name = "after the backup", Enabled = true });
+			_store.Dispose();
+			File.WriteAllText(_dir + Backups.DatabaseFile + "-wal", "the old store's WAL");
+
+			// the restore is in place, but the old WAL can not be kept as *.pre-restore: it stays set aside
+			var result = Backups.ApplyPendingRestore(_dir, (aFrom, aTo) =>
+			{
+				if (aFrom.EndsWith("-wal.restoring"))
+				{
+					throw new IOException("busy");
+				}
+				File.Move(aFrom, aTo);
+			});
+			Assert.IsFalse(result.Fatal);
+			Assert.IsTrue(File.Exists(_dir + Backups.DatabaseFile + "-wal.restoring"));
+			Assert.IsFalse(File.Exists(_dir + Backups.DatabaseFile + "-wal"));
+
+			// the next start keeps it, it does not put it back beside the restored store
+			result = Backups.ApplyPendingRestore(_dir);
+			Assert.IsFalse(result.Fatal, string.Join("\n", result.Lines));
+			CollectionAssert.AreEqual(new[] { "kept xgobjects.sqlite-wal.restoring of an earlier restore as xgobjects.sqlite.pre-restore-wal" }, result.Lines);
+			Assert.IsFalse(File.Exists(_dir + Backups.DatabaseFile + "-wal"));
+			Assert.AreEqual("the old store's WAL", File.ReadAllText(_dir + Backups.DatabaseFile + Backups.PreRestoreSuffix + "-wal"));
+			_store = new SqliteStore(_dir + Backups.DatabaseFile, "4.0.0.0", TimeSpan.FromHours(1));
+			CollectionAssert.AreEqual(new[] { "from the backup" }, _store.ApiKeys.All.Select(k => k.Name).ToArray());
+		}
+
+		[Test]
+		public void AStorePutBackTakesItsWalWithIt()
+		{
+			_backups.PrepareRestore(_backups.Create(BackupType.Manual).Path);
+			_store.Dispose();
+			// XG stopped after it set the store and its WAL aside, before the restore went in
+			File.Move(_dir + Backups.DatabaseFile, _dir + Backups.DatabaseFile + ".restoring");
+			File.WriteAllText(_dir + Backups.DatabaseFile + "-wal.restoring", "its WAL");
+
+			var result = Backups.ApplyPendingRestore(_dir);
+			Assert.IsFalse(result.Fatal, string.Join("\n", result.Lines));
+			StringAssert.StartsWith("put back xgobjects.sqlite,", result.Lines[0]);
+			StringAssert.StartsWith("put back xgobjects.sqlite-wal,", result.Lines[1]);
+			// then the restore set both aside again, as the ones it replaced
+			Assert.AreEqual("its WAL", File.ReadAllText(_dir + Backups.DatabaseFile + Backups.PreRestoreSuffix + "-wal"));
+			Assert.IsEmpty(Directory.GetFiles(_dir, "*.restoring"));
+		}
 	}
 }

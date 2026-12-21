@@ -61,14 +61,8 @@ namespace XG.Plugin.Webserver.V1
 			{
 				return null;
 			}
-			try
-			{
-				return Uri.UnescapeDataString(value);
-			}
-			catch (UriFormatException)
-			{
-				return null;
-			}
+			// a malformed escape stays as it is, and is a wrong password then
+			return Uri.UnescapeDataString(value);
 		}
 
 		// as the file handlers ask it (ConfigHandler.UpdateFileHandlers)

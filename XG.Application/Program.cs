@@ -106,6 +106,15 @@ namespace XG.Application
 			{
 				restored = Backups.ApplyPendingRestore(Settings.Default.GetAppDataPath());
 			}
+			if (restored.Fatal)
+			{
+				// a file of XG's data is not where it belongs: nothing may read or write the settings
+				// or the store now, or a default xg.config, an empty store, would take its place
+				ConfigureLog();
+				LogRestore(restored);
+				LogManager.GetLogger(typeof(Programm)).Fatal("Main() a restore left XG's data folder half done: move the *.restoring files back by hand, see the lines above");
+				WaitAndExit();
+			}
 
 			if (string.IsNullOrWhiteSpace(Settings.Default.TempPath))
 			{
@@ -140,42 +149,9 @@ namespace XG.Application
 				}
 			}
 
-			if (File.Exists(Settings.Default.GetAppDataPath() + "log4net.xml"))
-			{
-				// load settings from file
-				XmlConfigurator.Configure(new FileInfo(Settings.Default.GetAppDataPath() + "log4net.xml"));
-			}
-			else
-			{
-				// build our own, who logs only fatals to console
-				Logger root = ((Hierarchy)LogManager.GetRepository()).Root;
+			ConfigureLog();
 
-				var lAppender = new ConsoleAppender
-				{
-					Name = "Console",
-					Layout = new PatternLayout("%date{dd-MM-yyyy HH:mm:ss,fff} %5level [%2thread] %line:%logger.%message%n"),
-#if DEBUG
-					Threshold = Level.Info
-#else
-					Threshold = Level.Fatal
-#endif
-				};
-				lAppender.ActivateOptions();
-
-				root.AddAppender(lAppender);
-				root.Repository.Configured = true;
-			}
-
-			foreach (string line in restored.Lines)
-			{
-				LogManager.GetLogger(typeof(Programm)).Warn("Main() " + line);
-			}
-			if (restored.Fatal)
-			{
-				// a file of XG's data is not where it belongs: started, XG would make an empty store
-				LogManager.GetLogger(typeof(Programm)).Fatal("Main() a restore left XG's data folder half done: move the *.restoring files back by hand, see the lines above");
-				WaitAndExit();
-			}
+			LogRestore(restored);
 
 			// Don't allow running as root on Linux or Mac
 			if ((OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()) && geteuid() == 0)
@@ -219,6 +195,46 @@ namespace XG.Application
 
 			app.OnShutdownComplete += delegate { Environment.Exit(0); };
 			app.Start(typeof(App).ToString());
+		}
+
+		/// <summary>
+		/// log4net.xml in the data folder, else XG's own console; reads no setting.
+		/// </summary>
+		static void ConfigureLog()
+		{
+			if (File.Exists(Settings.Default.GetAppDataPath() + "log4net.xml"))
+			{
+				// load settings from file
+				XmlConfigurator.Configure(new FileInfo(Settings.Default.GetAppDataPath() + "log4net.xml"));
+			}
+			else
+			{
+				// build our own, who logs only fatals to console
+				Logger root = ((Hierarchy)LogManager.GetRepository()).Root;
+
+				var lAppender = new ConsoleAppender
+				{
+					Name = "Console",
+					Layout = new PatternLayout("%date{dd-MM-yyyy HH:mm:ss,fff} %5level [%2thread] %line:%logger.%message%n"),
+#if DEBUG
+					Threshold = Level.Info
+#else
+					Threshold = Level.Fatal
+#endif
+				};
+				lAppender.ActivateOptions();
+
+				root.AddAppender(lAppender);
+				root.Repository.Configured = true;
+			}
+		}
+
+		static void LogRestore(RestoreResult aRestored)
+		{
+			foreach (string line in aRestored.Lines)
+			{
+				LogManager.GetLogger(typeof(Programm)).Warn("Main() " + line);
+			}
 		}
 
 		/// <summary>

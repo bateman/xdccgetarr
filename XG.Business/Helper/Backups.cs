@@ -539,49 +539,77 @@ namespace XG.Business.Helper
 		/// <summary>
 		/// What an apply left set aside (*.restoring: XG stopped in the middle, or keeping a file as
 		/// *.pre-restore failed): without the real file it is the real one and goes back; beside it,
-		/// it is the one replaced and becomes the *.pre-restore one.
+		/// it is the one replaced and becomes the *.pre-restore one. The store's WAL files follow the
+		/// store: they go back only with it, else they are kept, never beside a store they do not
+		/// belong to (SQLite would apply an old WAL to a restored store).
 		/// </summary>
 		static void Leftovers(string aAppData, Action<string, string> aMove, RestoreResult aResult)
 		{
-			foreach (string path in Replaced(aAppData, Entries.Keys))
+			foreach (string name in Entries.Keys)
 			{
-				if (!File.Exists(path + Aside))
+				string path = System.IO.Path.Combine(aAppData, name);
+				bool putBack = !File.Exists(path) && File.Exists(path + Aside);
+				if (!Leftover(path, putBack, aMove, aResult))
 				{
-					continue;
+					return;
 				}
+				if (name == DatabaseFile)
+				{
+					foreach (string wal in new[] { path + "-wal", path + "-shm" })
+					{
+						// beside the store it was set aside with, and only where nothing took its place
+						if (!Leftover(wal, putBack && !File.Exists(wal), aMove, aResult))
+						{
+							return;
+						}
+					}
+				}
+			}
+		}
+
+		/// <returns>false when XG must not start</returns>
+		static bool Leftover(string aPath, bool aPutBack, Action<string, string> aMove, RestoreResult aResult)
+		{
+			if (!File.Exists(aPath + Aside))
+			{
+				return true;
+			}
+			string name = System.IO.Path.GetFileName(aPath);
+			try
+			{
+				if (aPutBack)
+				{
+					aMove(aPath + Aside, aPath);
+					aResult.Lines.Add("put back " + name + ", which a restore had set aside");
+				}
+				else
+				{
+					Keep(aPath, aMove);
+					aResult.Lines.Add("kept " + name + Aside + " of an earlier restore as " + System.IO.Path.GetFileName(PreRestoreOf(aPath)));
+				}
+				return true;
+			}
+			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+			{
+				if (aPutBack)
+				{
+					aResult.Fatal = true;
+					aResult.Lines.Add("can not put back " + name + " from " + name + Aside + ": " + ex.Message);
+					return false;
+				}
+				// not needed where it is: the stale one goes
 				try
 				{
-					if (!File.Exists(path))
-					{
-						aMove(path + Aside, path);
-						aResult.Lines.Add("put back " + System.IO.Path.GetFileName(path) + ", which a restore had set aside");
-					}
-					else
-					{
-						Keep(path, aMove);
-						aResult.Lines.Add("kept " + System.IO.Path.GetFileName(path + Aside) + " of an earlier restore as " + System.IO.Path.GetFileName(PreRestoreOf(path)));
-					}
+					File.Delete(aPath + Aside);
+					aResult.Lines.Add("deleted " + name + Aside + " of an earlier restore: " + ex.Message);
+					return true;
 				}
-				catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+				catch (Exception again) when (again is IOException || again is UnauthorizedAccessException)
 				{
-					if (!File.Exists(path))
-					{
-						aResult.Fatal = true;
-						aResult.Lines.Add("can not put back " + System.IO.Path.GetFileName(path) + " from " + System.IO.Path.GetFileName(path + Aside) + ": " + ex.Message);
-						return;
-					}
-					// the real file is there: the stale one goes
-					try
-					{
-						File.Delete(path + Aside);
-						aResult.Lines.Add("deleted " + System.IO.Path.GetFileName(path + Aside) + " of an earlier restore: " + ex.Message);
-					}
-					catch (Exception again) when (again is IOException || again is UnauthorizedAccessException)
-					{
-						aResult.Fatal = true;
-						aResult.Lines.Add("can not move or delete " + System.IO.Path.GetFileName(path + Aside) + ": " + again.Message);
-						return;
-					}
+					// neither moved nor deleted: XG stops rather than guess what belongs where
+					aResult.Fatal = true;
+					aResult.Lines.Add("can not move or delete " + name + Aside + ": " + again.Message);
+					return false;
 				}
 			}
 		}

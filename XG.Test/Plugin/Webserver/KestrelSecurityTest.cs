@@ -205,6 +205,32 @@ namespace XG.Test.Plugin.Webserver
 		}
 
 		[Test]
+		public void ARefusedUploadIsNotRead()
+		{
+			string url = Start(State(Policy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForLocalAddresses)));
+			var port = new Uri(url).Port;
+			foreach (string path in new[] { "/api/v1/system/backup/restore/upload", "/api/v1/system/backup/restore/upload/" })
+			{
+				// a client that waits for 100 Continue before it sends the zip: XG answers before it
+				// reads a byte, so it never asks for the body
+				using (var tcp = new System.Net.Sockets.TcpClient("127.0.0.1", port))
+				using (var stream = tcp.GetStream())
+				{
+					string head = "POST " + path + " HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\nX-Requested-With: test\r\n" +
+						"Content-Type: application/zip\r\nContent-Length: 104857600\r\nExpect: 100-continue\r\n\r\n";
+					var bytes = Encoding.ASCII.GetBytes(head);
+					stream.Write(bytes, 0, bytes.Length);
+					stream.ReadTimeout = 10000;
+					var buffer = new byte[4096];
+					int read = stream.Read(buffer, 0, buffer.Length);
+					string answer = Encoding.ASCII.GetString(buffer, 0, read);
+					StringAssert.StartsWith("HTTP/1.1 401", answer, path);
+					StringAssert.DoesNotContain("100 Continue", answer, path);
+				}
+			}
+		}
+
+		[Test]
 		public void LocalAddressesNeedNoLoginButTheApiKeyAndTheHeaderStay()
 		{
 			string url = Start(State(Policy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForLocalAddresses)));

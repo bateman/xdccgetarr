@@ -398,3 +398,37 @@ export interface Backup {
   size: number;
   time: string;
 }
+
+// A scheduled task of System › Tasks, as Sonarr's: interval in minutes, lastDuration in seconds;
+// lastExecution and lastStartTime null before its first run since XG started
+export interface Task {
+  id: number;
+  name: string;
+  taskName: string;
+  interval: number;
+  lastExecution: string | null;
+  lastStartTime: string | null;
+  lastDuration: number | null;
+  nextExecution: string | null;
+  // XG's: whether POST /command may run it now, and whether a run is going
+  canRunNow: boolean;
+  isRunning: boolean;
+}
+
+export type CommandStatus = 'queued' | 'started' | 'completed' | 'failed';
+
+// A run of a task in the queue, as Sonarr's commands: name is the task's taskName
+export interface Command {
+  id: number;
+  name: string;
+  commandName: string;
+  message: string | null;
+  body: Record<string, unknown>;
+  status: CommandStatus;
+  trigger: 'manual' | 'scheduled';
+  queued: string;
+  started: string | null;
+  ended: string | null;
+  // seconds
+  duration: number | null;
+}

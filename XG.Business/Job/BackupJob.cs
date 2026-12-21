@@ -19,6 +19,7 @@
 //
 
 using System;
+using System.Linq;
 using log4net;
 using XG.Business.Helper;
 using XG.Config.Properties;
@@ -30,9 +31,10 @@ namespace XG.Business.Job
 	/// The scheduled backups, as Sonarr's: every Backup Interval days, the scheduled ones older than
 	/// Backup Retention days deleted first; the first at the first check. Checked every
 	/// CheckInterval, so a changed setting counts at once and a restart does not start the
-	/// interval again.
+	/// interval again. In System → Tasks it is Backup, with the Backup Interval; a run from there
+	/// makes a manual backup, as Sonarr's.
 	/// </summary>
-	public class BackupJob : IJob
+	public class BackupJob : ITaskJob
 	{
 		static readonly ILog Log = LogManager.GetLogger(typeof(BackupJob));
 
@@ -40,15 +42,44 @@ namespace XG.Business.Job
 
 		public Backups Backups { get; set; }
 
+		public bool Executed { get; private set; }
+
 		public void Execute()
 		{
-			Run(Backups, DateTime.UtcNow, Settings.Default.BackupInterval, Settings.Default.BackupRetention);
+			Executed = Run(Backups, DateTime.UtcNow, Settings.Default.BackupInterval, Settings.Default.BackupRetention);
+		}
+
+		public void ExecuteOnDemand()
+		{
+			if (Backups == null)
+			{
+				throw new InvalidOperationException("XG has no store to back up");
+			}
+			var file = Backups.Create(BackupType.Manual);
+			Log.Info("ExecuteOnDemand() made " + file.Name);
+			Executed = true;
+		}
+
+		public static TimeSpan Interval(int aIntervalDays)
+		{
+			return TimeSpan.FromDays(Math.Clamp(aIntervalDays, 1, 7));
+		}
+
+		/// <summary>when the next scheduled backup is due, as IsDue decides it; null: now</summary>
+		public static DateTime? DueUtc(Backups aBackups, int aIntervalDays)
+		{
+			if (aBackups == null)
+			{
+				return null;
+			}
+			var newest = aBackups.List().Where(f => f.Type == BackupType.Scheduled).Select(f => (DateTime?) f.Time).FirstOrDefault();
+			return newest.HasValue ? newest.Value + Interval(aIntervalDays) : (DateTime?)null;
 		}
 
 		/// <returns>whether it made a backup</returns>
 		public static bool Run(Backups aBackups, DateTime aNowUtc, int aIntervalDays, int aRetentionDays)
 		{
-			if (aBackups == null || !aBackups.IsDue(aNowUtc, TimeSpan.FromDays(Math.Clamp(aIntervalDays, 1, 7))))
+			if (aBackups == null || !aBackups.IsDue(aNowUtc, Interval(aIntervalDays)))
 			{
 				return false;
 			}

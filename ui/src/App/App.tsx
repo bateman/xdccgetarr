@@ -29,6 +29,7 @@ import EventsPage from 'System/EventsPage';
 import LogFilesPage from 'System/LogFilesPage';
 import StatsPage from 'System/StatsPage';
 import StatusPage from 'System/StatusPage';
+import TasksPage from 'System/Tasks/TasksPage';
 import { URL_BASE } from 'Utilities/instance';
 
 // The path XG serves the UI at: its URL base, '' for /
@@ -88,6 +89,7 @@ function LoggedInRoutes() {
         <Route path="/settings/ui" element={<UISettingsPage />} />
         <Route path="/settings/apikeys" element={<ApiKeysPage />} />
         <Route path="/system/status" element={<StatusPage />} />
+        <Route path="/system/tasks" element={<TasksPage />} />
         <Route path="/system/events" element={<EventsPage />} />
         <Route path="/system/backup" element={<BackupsPage />} />
         <Route path="/system/logs/files" element={<LogFilesPage />} />

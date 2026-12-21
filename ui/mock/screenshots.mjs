@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 
 const base = process.env.BASE ?? 'http://localhost:5558';
 const out = process.env.OUT ?? 'screenshots';
-const pages = ['/networks', '/networks/s1', '/activity/queue', '/activity/history', '/settings', '/settings/connect', '/settings/general', '/settings/ui', '/settings/apikeys', '/system/status', '/system/backup', '/system/events', '/system/logs/files', '/system/stats'];
+const pages = ['/networks', '/networks/s1', '/activity/queue', '/activity/history', '/settings', '/settings/connect', '/settings/general', '/settings/ui', '/settings/apikeys', '/system/status', '/system/tasks', '/system/backup', '/system/events', '/system/logs/files', '/system/stats'];
 // CHROMIUM=/path/to/chrome: a browser of the system instead of Playwright's own
 const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 
@@ -108,6 +108,14 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
     await page.getByText('Disk Space', { exact: true }).evaluate((legend) => legend.scrollIntoView({ block: 'start' }));
     await shot('system-status-more');
   }
+
+  // a task run now: its button spins, its run is first in the queue
+  await page.goto(base + '/system/tasks');
+  await page.click('button[aria-label="Run Remove Offline Bots"]');
+  await page.waitForSelector('svg[class*="spinning"]');
+  await shot('system-tasks-running');
+  // the mock ends it 2 seconds later
+  await page.waitForSelector('button[aria-label="Run Remove Offline Bots"]:not([aria-disabled="true"]):not([disabled])', { timeout: 10000 });
 
   // the stats of a week and a month: GB per day instead of MB/s, and the longer gap
   for (const range of ['week', 'month']) {

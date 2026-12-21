@@ -42,10 +42,10 @@ namespace XG.Test.Plugin.Webserver.V1
 		{
 			var errors = new List<string>();
 			var credentials = TestCredentials.Of();
-			Assert.IsTrue(Parse("{\"currentPassword\":\"xgisgreat\",\"newPassword\":\"new one\"}", errors).IsCurrent(credentials));
-			Assert.IsFalse(Parse("{\"currentPassword\":\"xgisgreat \",\"newPassword\":\"new one\"}", errors).IsCurrent(credentials));
-			Assert.IsFalse(Parse("{\"currentPassword\":\"\",\"newPassword\":\"new one\"}", errors).IsCurrent(credentials));
-			Assert.IsFalse(Parse("{\"currentPassword\":\"xgisgreat\",\"username\":\"new\"}", errors).IsCurrent(null));
+			Assert.IsTrue(Parse("{\"currentPassword\":\"xgisgreat\",\"newPassword\":\"new one\"}", errors).IsCurrentAsync(credentials).Result);
+			Assert.IsFalse(Parse("{\"currentPassword\":\"xgisgreat \",\"newPassword\":\"new one\"}", errors).IsCurrentAsync(credentials).Result);
+			Assert.IsFalse(Parse("{\"currentPassword\":\"\",\"newPassword\":\"new one\"}", errors).IsCurrentAsync(credentials).Result);
+			Assert.IsFalse(Parse("{\"currentPassword\":\"xgisgreat\",\"username\":\"new\"}", errors).IsCurrentAsync(null).Result);
 			CollectionAssert.IsEmpty(errors);
 		}
 
@@ -109,8 +109,8 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.AreEqual(next.Salt, settings.PasswordSalt);
 			Assert.AreEqual(WebCredentials.Iterations, settings.PasswordIterations);
 			Assert.AreEqual(WebCredentials.DefaultUsername, settings.Username);
-			Assert.IsTrue(next.Verify("xdccgetarr", "a new one"));
-			Assert.IsFalse(next.VerifyPassword("xgisgreat"));
+			Assert.IsTrue(next.VerifyAsync("xdccgetarr", "a new one").Result);
+			Assert.IsFalse(next.VerifyPasswordAsync("xgisgreat").Result);
 			// the cookie of the new password; the old one logs in no more
 			string hash = next.SessionToken;
 			Assert.AreEqual(Access.Allowed, Auth.Decide("GET", "/servers", hash, hash, "XMLHttpRequest"));
@@ -130,8 +130,8 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.AreEqual("someone", settings.Username);
 			Assert.AreEqual("someone", next.Username);
 			Assert.AreEqual(credentials.PasswordHash, settings.Password);
-			Assert.IsTrue(next.Verify("someone", "an own one"));
-			Assert.IsFalse(next.Verify("xdccgetarr", "an own one"));
+			Assert.IsTrue(next.VerifyAsync("someone", "an own one").Result);
+			Assert.IsFalse(next.VerifyAsync("xdccgetarr", "an own one").Result);
 			Assert.AreNotEqual(credentials.SessionToken, next.SessionToken);
 		}
 

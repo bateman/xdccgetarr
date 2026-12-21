@@ -25,7 +25,7 @@ using XG.Plugin.Webserver.Security;
 namespace XG.Test.Plugin.Webserver
 {
 	/// <summary>
-	/// Credentials as xg.config stores them, but of one iteration: a test logs in in no time. XG's
+	/// Credentials as xg.config stores them, but of the fewest iterations XG takes: a test logs in in no time. XG's
 	/// own are of 220,000 (WebCredentialsTest).
 	/// </summary>
 	public static class TestCredentials
@@ -35,8 +35,8 @@ namespace XG.Test.Plugin.Webserver
 		public static WebCredentials Of(string aUsername = WebCredentials.DefaultUsername, string aPassword = WebCredentials.DefaultPassword)
 		{
 			byte[] salt = Encoding.ASCII.GetBytes("0123456789abcdef");
-			byte[] hash = Rfc2898DeriveBytes.Pbkdf2(aPassword, salt, 1, HashAlgorithmName.SHA512, WebCredentials.HashSize);
-			return WebCredentials.FromStored(aUsername, Convert.ToBase64String(hash), Convert.ToBase64String(salt), 1, SessionKey);
+			byte[] hash = Rfc2898DeriveBytes.Pbkdf2(aPassword, salt, WebCredentials.MinIterations, HashAlgorithmName.SHA512, WebCredentials.HashSize);
+			return WebCredentials.FromStored(aUsername, Convert.ToBase64String(hash), Convert.ToBase64String(salt), WebCredentials.MinIterations, SessionKey);
 		}
 
 		/// <summary>the login cookie of the default username and password</summary>

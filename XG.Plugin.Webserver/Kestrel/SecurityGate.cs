@@ -145,7 +145,7 @@ namespace XG.Plugin.Webserver.Kestrel
 			var credentials = _state.Credentials;
 			if (verdict == Verdict.Challenge && credentials != null)
 			{
-				bool? right = credentials.VerifyBasic(request.Headers.Authorization.ToString());
+				bool? right = await credentials.VerifyBasicAsync(request.Headers.Authorization.ToString());
 				if (right.HasValue)
 				{
 					verdict = policy.Decide(kind, caller, right.Value);

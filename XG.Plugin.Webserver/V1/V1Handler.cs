@@ -210,7 +210,7 @@ namespace XG.Plugin.Webserver.V1
 			string aWhat, string aNeeded, string aUnchanged)
 		{
 			var credentials = State.Credentials;
-			if (credentials != null && credentials.VerifyPassword(aPassword))
+			if (credentials != null && await credentials.VerifyPasswordAsync(aPassword))
 			{
 				return null;
 			}

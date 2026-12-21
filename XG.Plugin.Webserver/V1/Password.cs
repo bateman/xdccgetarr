@@ -20,6 +20,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using XG.Config.Properties;
 using XG.Plugin.Webserver.Security;
@@ -83,15 +84,15 @@ namespace XG.Plugin.Webserver.V1
 			return change;
 		}
 
-		public bool IsCurrent(WebCredentials aCredentials)
+		public Task<bool> IsCurrentAsync(WebCredentials aCredentials)
 		{
-			return aCredentials != null && aCredentials.VerifyPassword(Current);
+			return aCredentials != null ? aCredentials.VerifyPasswordAsync(Current) : Task.FromResult(false);
 		}
 
 		/// <summary>whether the username changes: not when it is the one XG has, in any case</summary>
 		public bool ChangesUsername(WebCredentials aCredentials)
 		{
-			return Username != null && Username.ToLowerInvariant() != aCredentials.Username;
+			return Username != null && WebCredentials.Canonical(Username) != aCredentials.Username;
 		}
 
 		/// <summary>

@@ -161,7 +161,7 @@ namespace XG.Plugin.Webserver.V1
 		/// The ids of the connections the policy XG has now lets in: with the cookie of the password
 		/// XG has now, or without the need for one.
 		/// </summary>
-		public static List<string> Current(IEnumerable<KeyValuePair<string, HubLogin>> aLoginsById, string aPasswordHash, NetworkPolicy aPolicy)
+		public static List<string> Current(IEnumerable<KeyValuePair<string, HubLogin>> aLoginsById, string aSessionToken, NetworkPolicy aPolicy)
 		{
 			var policy = aPolicy ?? NetworkPolicy.Default;
 			return aLoginsById.Where(connection =>
@@ -169,7 +169,7 @@ namespace XG.Plugin.Webserver.V1
 				var login = connection.Value;
 				// decided again with the settings of now, not those of the connect
 				var caller = login != null ? policy.Resolve(login.Peer, login.ForwardedFor) : Caller.Direct(null);
-				return (policy.LoginBypassed(caller) || (login != null && Auth.IsLoggedIn(login.Cookie, aPasswordHash)));
+				return (policy.LoginBypassed(caller) || (login != null && Auth.IsLoggedIn(login.Cookie, aSessionToken)));
 			}).Select(connection => connection.Key).ToList();
 		}
 	}

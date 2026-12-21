@@ -19,9 +19,10 @@
 
 using System;
 using System.Collections.Concurrent;
-using System.Linq;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading.Tasks;
 using XG.Config.Properties;
 
 namespace XG.Plugin.Webserver.Security
@@ -36,13 +37,16 @@ namespace XG.Plugin.Webserver.Security
 	public sealed class WebCredentials
 	{
 		public const int Iterations = 220000;
+
+		/// <summary>the iterations a stored hash may have; outside them xg.config's hash counts as broken</summary>
+		public const int MinIterations = 10000, MaxIterations = 10000000;
 		public const int SaltSize = 128 / 8;
 		public const int HashSize = 256 / 8;
 
 		/// <summary>the username of a new XG, and of one that had none</summary>
 		public const string DefaultUsername = "xdccgetarr";
 
-		/// <summary>the web password of a new XG, and of one whose Password in xg.config is empty</summary>
+		/// <summary>the web password of a new XG, and of one whose Password in xg.config was emptied</summary>
 		public const string DefaultPassword = "xgisgreat";
 
 		public const int MaxUsernameLength = 256;
@@ -103,24 +107,25 @@ namespace XG.Plugin.Webserver.Security
 
 		/// <summary>
 		/// The credentials of a hash already made; null when salt or hash are no base64, the hash is no
-		/// 32 bytes or the iterations no positive number.
+		/// 32 bytes or the iterations are outside MinIterations to MaxIterations.
 		/// </summary>
 		public static WebCredentials FromStored(string aUsername, string aHash, string aSalt, int aIterations, string aSessionKey)
 		{
 			byte[] hash, salt;
-			if (aIterations < 1 || !TryBase64(aHash, out hash) || hash.Length != HashSize || !TryBase64(aSalt, out salt) || salt.Length == 0)
+			if (aIterations < MinIterations || aIterations > MaxIterations || !TryBase64(aHash, out hash) || hash.Length != HashSize ||
+				!TryBase64(aSalt, out salt) || salt.Length == 0)
 			{
 				return null;
 			}
 			var credentials = Of(aUsername, hash, salt, aIterations, aSessionKey);
-			credentials.IsDefaultPassword = credentials.VerifyPassword(DefaultPassword);
+			// once, here: /auth asks for it with every page
+			credentials.IsDefaultPassword = credentials.Matches(DefaultPassword);
 			return credentials;
 		}
 
 		/// <summary>
-		/// The credentials of xg.config, or of the environment's username: the default password
-		/// while Password is empty (nothing is written for it), Password hashed when it is plain text
-		/// (MigratePlainText, in memory only: the caller saves). Broken ones let nobody in.
+		/// The credentials of xg.config, or of the environment's username, once the start hashed a
+		/// password in plain text and an emptied one (MigrateAndSave). Anything but a hash lets nobody in.
 		/// </summary>
 		/// <param name="aEnvironmentUsername">XG__AUTH__USERNAME, null when it is not set</param>
 		/// <param name="aProblem">what is wrong with xg.config, to be logged; null when nothing is</param>
@@ -133,11 +138,6 @@ namespace XG.Plugin.Webserver.Security
 				aProblem = "the Username in xg.config is wrong (" + UsernameError(username) + "): the username is " + DefaultUsername;
 				username = DefaultUsername;
 			}
-			if (string.IsNullOrWhiteSpace(aSettings.Password))
-			{
-				return Create(username, DefaultPassword, aSessionKey);
-			}
-			MigratePlainText(aSettings);
 			var credentials = FromStored(username, aSettings.Password, aSettings.PasswordSalt, aSettings.PasswordIterations, aSessionKey);
 			if (credentials == null)
 			{
@@ -149,18 +149,32 @@ namespace XG.Plugin.Webserver.Security
 		}
 
 		/// <summary>
-		/// A Password of xg.config in plain text (PasswordSalt empty: an XG before the hash, an old
-		/// backup restored, or typed in by hand) becomes its hash; true when it was plain text.
-		/// The settings are not saved.
+		/// A Password of xg.config that is no hash becomes one: in plain text (PasswordSalt empty: an XG
+		/// before the hash, an old backup restored, or typed in by hand) its own, and an emptied one
+		/// (the reset of a lost password) the default's. Never left empty: an older XG would take that
+		/// for an empty password. True when it changed something; the settings are not saved.
 		/// </summary>
 		public static bool MigratePlainText(Settings aSettings)
 		{
-			if (string.IsNullOrWhiteSpace(aSettings.Password) || !string.IsNullOrEmpty(aSettings.PasswordSalt))
+			bool empty = string.IsNullOrWhiteSpace(aSettings.Password);
+			if (!empty && !string.IsNullOrEmpty(aSettings.PasswordSalt))
 			{
 				return false;
 			}
-			Create(DefaultUsername, aSettings.Password, "").WriteTo(aSettings, false);
+			Create(DefaultUsername, empty ? DefaultPassword : aSettings.Password, "").WriteTo(aSettings, false);
 			return true;
+		}
+
+		/// <summary>
+		/// What XG's start does with xg.config before anything reads the web password
+		/// (Programm.PrepareSettings): MigratePlainText, then the settings saved. True when the
+		/// password was migrated; a failed save is thrown.
+		/// </summary>
+		public static bool MigrateAndSave(Settings aSettings)
+		{
+			bool migrated = MigratePlainText(aSettings);
+			aSettings.Save();
+			return migrated;
 		}
 
 		/// <summary>what is wrong with a username, null when nothing is</summary>
@@ -170,9 +184,31 @@ namespace XG.Plugin.Webserver.Security
 			{
 				return "username must not be empty";
 			}
-			if (aUsername.Length > MaxUsernameLength || aUsername.Any(char.IsControl))
+			if (aUsername.Length > MaxUsernameLength)
 			{
-				return "username must be at most " + MaxUsernameLength + " characters, without control characters";
+				return "username must be at most " + MaxUsernameLength + " characters";
+			}
+			// typed with a space at an end, it would never be typed the same again
+			if (char.IsWhiteSpace(aUsername[0]) || char.IsWhiteSpace(aUsername[aUsername.Length - 1]))
+			{
+				return "username must not start or end with a space";
+			}
+			// by Rune: a character beyond U+FFFF is two chars, and a lone half is no text at all
+			for (int i = 0; i < aUsername.Length;)
+			{
+				Rune rune;
+				int length;
+				if (Rune.DecodeFromUtf16(aUsername.AsSpan(i), out rune, out length) != System.Buffers.OperationStatus.Done)
+				{
+					return "username must be valid text";
+				}
+				var category = Rune.GetUnicodeCategory(rune);
+				// invisible ones (zero-width spaces, direction marks) would make two usernames look the same
+				if (category == UnicodeCategory.Control || category == UnicodeCategory.Format)
+				{
+					return "username must not contain control or invisible format characters";
+				}
+				i += length;
 			}
 			// Basic sends username:password, and the first ':' ends the username
 			if (aUsername.Contains(':'))
@@ -180,6 +216,27 @@ namespace XG.Plugin.Webserver.Security
 				return "username must not contain ':'";
 			}
 			return null;
+		}
+
+		/// <summary>
+		/// The username as it is kept and compared: NFC, so that é typed either way is the same, then
+		/// lower case, as Sonarr's. Null for what is no valid text.
+		/// </summary>
+		public static string Canonical(string aUsername)
+		{
+			if (aUsername == null)
+			{
+				return null;
+			}
+			try
+			{
+				return aUsername.Normalize(NormalizationForm.FormC).ToLowerInvariant();
+			}
+			catch (ArgumentException)
+			{
+				// a lone surrogate
+				return null;
+			}
 		}
 
 		/// <summary>the same password with another username</summary>
@@ -194,6 +251,24 @@ namespace XG.Plugin.Webserver.Security
 		public WebCredentials WithPassword(string aPassword)
 		{
 			return Create(Username, aPassword, _sessionKey);
+		}
+
+		/// <summary>whether the hash has other iterations than Sonarr's: hashed again at the next login</summary>
+		public bool NeedsRehash
+		{
+			get { return _hash != null && HashIterations != Iterations; }
+		}
+
+		/// <summary>
+		/// The same password, verified a moment ago, hashed again with Iterations and a new salt, as
+		/// Sonarr's login does. The login cookie stays: neither the username nor the password changed.
+		/// </summary>
+		public WebCredentials Rehashed(string aPassword)
+		{
+			var credentials = Create(Username, aPassword, _sessionKey);
+			credentials.SessionToken = SessionToken;
+			credentials.IsDefaultPassword = IsDefaultPassword;
+			return credentials;
 		}
 
 		/// <summary>
@@ -211,27 +286,36 @@ namespace XG.Plugin.Webserver.Security
 		}
 
 		/// <summary>
-		/// Whether the password is the web password, in a time that does not depend on where it differs.
+		/// Whether the password is the web password, in a time that does not depend on where it differs;
+		/// hashed in a slot of HashGate.Default, false without one in time.
 		/// </summary>
-		public bool VerifyPassword(string aPassword)
+		public Task<bool> VerifyPasswordAsync(string aPassword)
 		{
 			if (_hash == null || string.IsNullOrEmpty(aPassword))
 			{
-				return false;
+				return Task.FromResult(false);
 			}
-			return CryptographicOperations.FixedTimeEquals(Derive(aPassword, _salt, HashIterations, _hash.Length), _hash);
+			return HashGate.Default.Run(() => Matches(aPassword));
 		}
 
 		/// <summary>
 		/// Whether both are right, as Sonarr's login: the username in any case. The password is hashed
 		/// also for a wrong username, so the time does not tell a username that exists.
 		/// </summary>
-		public bool Verify(string aUsername, string aPassword)
+		public async Task<bool> VerifyAsync(string aUsername, string aPassword)
 		{
-			bool username = aUsername != null &&
-				CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(aUsername.ToLowerInvariant())), _usernameDigest);
-			bool password = VerifyPassword(aPassword);
-			return username & password;
+			string username = Canonical(aUsername);
+			bool usernameRight = username != null &&
+				CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(username)), _usernameDigest);
+			bool passwordRight = await VerifyPasswordAsync(aPassword).ConfigureAwait(false);
+			return usernameRight & passwordRight;
+		}
+
+		// the hash compared, outside the gate: for the default at load time only
+		bool Matches(string aPassword)
+		{
+			return _hash != null && !string.IsNullOrEmpty(aPassword) &&
+				CryptographicOperations.FixedTimeEquals(Derive(aPassword, _salt, HashIterations, _hash.Length), _hash);
 		}
 
 		/// <summary>
@@ -240,7 +324,7 @@ namespace XG.Plugin.Webserver.Security
 		/// 220,000 iterations each: a header once verified is remembered (by its HMAC with a key of
 		/// this object only, so neither it nor the password is kept) until the credentials change.
 		/// </summary>
-		public bool? VerifyBasic(string aAuthorization)
+		public async Task<bool?> VerifyBasicAsync(string aAuthorization)
 		{
 			string username, password;
 			if (!BasicCredentials.TryParse(aAuthorization, out username, out password))
@@ -252,7 +336,7 @@ namespace XG.Plugin.Webserver.Security
 			{
 				return true;
 			}
-			if (!Verify(username, password))
+			if (!await VerifyAsync(username, password).ConfigureAwait(false))
 			{
 				return false;
 			}
@@ -271,7 +355,7 @@ namespace XG.Plugin.Webserver.Security
 
 		static WebCredentials Of(string aUsername, byte[] aHash, byte[] aSalt, int aIterations, byte[] aSessionKey)
 		{
-			string username = (aUsername ?? DefaultUsername).ToLowerInvariant();
+			string username = Canonical(aUsername ?? DefaultUsername) ?? DefaultUsername;
 			var credentials = new WebCredentials
 			{
 				Username = username,

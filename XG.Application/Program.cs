@@ -146,7 +146,7 @@ namespace XG.Application
 			LogRestore(restored);
 			if (_passwordMigrated)
 			{
-				LogManager.GetLogger(typeof(Programm)).Info("Main() the web password of xg.config was in plain text: it is a salted hash now");
+				LogManager.GetLogger(typeof(Programm)).Info("Main() the web password of xg.config was in plain text or empty: it is a salted hash now");
 			}
 
 			// every TLS connection checks its certificate as this says, with or without the web server
@@ -223,13 +223,12 @@ namespace XG.Application
 
 			if (aSave)
 			{
-				// a web password in plain text (an XG before the hash, a restored old backup) is written
-				// as its hash, with or without the web server; logged once the log is set up
-				bool migrated = Plugin.Webserver.Security.WebCredentials.MigratePlainText(Settings.Default);
 				try
 				{
-					Settings.Default.Save();
-					_passwordMigrated = migrated;
+					// a web password in plain text (an XG before the hash, a restored old backup) or an
+					// emptied one is written as a hash, with or without the web server; logged once the
+					// log is set up
+					_passwordMigrated = Plugin.Webserver.Security.WebCredentials.MigrateAndSave(Settings.Default);
 				}
 				catch (Exception ex)
 				{

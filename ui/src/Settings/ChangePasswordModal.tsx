@@ -42,9 +42,13 @@ function ChangePasswordModalContent({ what, username: currentUsername, onModalCl
   const isUsername = what === 'username';
   const isMismatch = confirmation !== '' && confirmation !== password;
   const usernameProblem = usernameError(username);
+  // as XG compares them: NFC, any case
+  const isSameUsername = username.normalize('NFC').toLowerCase() === currentUsername.normalize('NFC').toLowerCase();
   const canSave =
     current !== '' &&
-    (isUsername ? username.trim() !== '' && !usernameProblem : password.trim() !== '' && confirmation === password);
+    (isUsername
+      ? username.trim() !== '' && !usernameProblem && !isSameUsername
+      : password.trim() !== '' && confirmation === password);
 
   const edit = (set: (value: string) => void) => ({ value }: { value: string }) => {
     if (change.isError) {

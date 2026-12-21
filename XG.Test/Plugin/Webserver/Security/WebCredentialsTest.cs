@@ -62,15 +62,15 @@ namespace XG.Test.Plugin.Webserver.Security
 		public void TheHashIsSonarrs()
 		{
 			var stored = WebCredentials.FromStored("xdccgetarr", Hash, Salt, 220000, "key");
-			Assert.IsTrue(stored.VerifyPassword("xgisgreat"));
+			Assert.IsTrue(stored.VerifyPasswordAsync("xgisgreat").Result);
 			Assert.IsTrue(stored.IsDefaultPassword);
-			Assert.IsFalse(stored.VerifyPassword("xgisgreat "));
+			Assert.IsFalse(stored.VerifyPasswordAsync("xgisgreat ").Result);
 
 			var created = WebCredentials.Create("xdccgetarr", "pässwört", "key");
 			Assert.AreEqual(220000, created.HashIterations);
 			Assert.AreEqual(16, Convert.FromBase64String(created.Salt).Length);
 			Assert.AreEqual(32, Convert.FromBase64String(created.PasswordHash).Length);
-			Assert.IsTrue(WebCredentials.FromStored("xdccgetarr", created.PasswordHash, created.Salt, created.HashIterations, "key").VerifyPassword("pässwört"));
+			Assert.IsTrue(WebCredentials.FromStored("xdccgetarr", created.PasswordHash, created.Salt, created.HashIterations, "key").VerifyPasswordAsync("pässwört").Result);
 			Assert.IsFalse(created.IsDefaultPassword);
 
 			// a salt of its own every time
@@ -84,16 +84,16 @@ namespace XG.Test.Plugin.Webserver.Security
 		{
 			var credentials = TestCredentials.Of("Someone", "an own one");
 			Assert.AreEqual("someone", credentials.Username);
-			Assert.IsTrue(credentials.Verify("someone", "an own one"));
-			Assert.IsTrue(credentials.Verify("SOMEONE", "an own one"));
-			Assert.IsFalse(credentials.Verify("someone ", "an own one"));
-			Assert.IsFalse(credentials.Verify("xdccgetarr", "an own one"));
-			Assert.IsFalse(credentials.Verify("someone", "An own one"));
-			Assert.IsFalse(credentials.Verify(null, "an own one"));
-			Assert.IsFalse(credentials.Verify("someone", null));
-			Assert.IsFalse(credentials.Verify("someone", ""));
+			Assert.IsTrue(credentials.VerifyAsync("someone", "an own one").Result);
+			Assert.IsTrue(credentials.VerifyAsync("SOMEONE", "an own one").Result);
+			Assert.IsFalse(credentials.VerifyAsync("someone ", "an own one").Result);
+			Assert.IsFalse(credentials.VerifyAsync("xdccgetarr", "an own one").Result);
+			Assert.IsFalse(credentials.VerifyAsync("someone", "An own one").Result);
+			Assert.IsFalse(credentials.VerifyAsync(null, "an own one").Result);
+			Assert.IsFalse(credentials.VerifyAsync("someone", null).Result);
+			Assert.IsFalse(credentials.VerifyAsync("someone", "").Result);
 			// the password alone, as X-XG-Password and the file handlers send it
-			Assert.IsTrue(credentials.VerifyPassword("an own one"));
+			Assert.IsTrue(credentials.VerifyPasswordAsync("an own one").Result);
 		}
 
 		[Test]
@@ -116,6 +116,10 @@ namespace XG.Test.Plugin.Webserver.Security
 		[TestCase("novLPKt3YwdoQrnYpC+f/QhjspkDp84d3qTXRpz1beQ=", "not base64!", 220000)]
 		[TestCase("novLPKt3YwdoQrnYpC+f/QhjspkDp84d3qTXRpz1beQ=", "AAECAwQFBgcICQoLDA0ODw==", 0)]
 		[TestCase("novLPKt3YwdoQrnYpC+f/QhjspkDp84d3qTXRpz1beQ=", "AAECAwQFBgcICQoLDA0ODw==", -1)]
+		// out of a sane range: a typo, or a hash that would take minutes
+		[TestCase("novLPKt3YwdoQrnYpC+f/QhjspkDp84d3qTXRpz1beQ=", "AAECAwQFBgcICQoLDA0ODw==", 9999)]
+		[TestCase("novLPKt3YwdoQrnYpC+f/QhjspkDp84d3qTXRpz1beQ=", "AAECAwQFBgcICQoLDA0ODw==", 10000001)]
+		[TestCase("novLPKt3YwdoQrnYpC+f/QhjspkDp84d3qTXRpz1beQ=", "AAECAwQFBgcICQoLDA0ODw==", int.MaxValue)]
 		public void ABrokenHashLetsNobodyIn(string aHash, string aSalt, int aIterations)
 		{
 			Assert.IsNull(WebCredentials.FromStored("xdccgetarr", aHash, aSalt, aIterations, "key"));
@@ -123,22 +127,29 @@ namespace XG.Test.Plugin.Webserver.Security
 			string problem;
 			var credentials = FromSettings(Stored(aHash.Length > 0 ? aHash : "x", aSalt, aIterations), null, out problem);
 			StringAssert.Contains("is broken: nobody can log in. Empty Password and restart XG for the default password xgisgreat", problem);
-			Assert.IsFalse(credentials.Verify("xdccgetarr", "xgisgreat"));
+			Assert.IsFalse(credentials.VerifyAsync("xdccgetarr", "xgisgreat").Result);
 			Assert.IsFalse(credentials.IsDefaultPassword);
 			Assert.IsNull(credentials.SessionToken, "no cookie logs in");
 		}
 
 		[Test]
-		public void AnEmptyPasswordIsTheDefaultAndIsNotWritten()
+		public void AnEmptyPasswordBecomesTheHashOfTheDefault()
 		{
 			foreach (string empty in new[] { "", "  " })
 			{
-				// the salt of the password that was there stays, and does not matter
+				// the salt of the password that was there is replaced
 				var settings = Stored(empty, Salt, 220000, "someone");
+				Assert.IsTrue(WebCredentials.MigratePlainText(settings));
+				// never left empty: an older XG would take that for an empty password
+				Assert.AreEqual(32, Convert.FromBase64String(settings.Password).Length);
+				Assert.AreNotEqual(Salt, settings.PasswordSalt);
+				Assert.AreEqual(220000, settings.PasswordIterations);
+				Assert.AreEqual("someone", settings.Username);
+
 				var credentials = FromSettings(settings);
+				// the first start setup asks for an own password again
 				Assert.IsTrue(credentials.IsDefaultPassword);
-				Assert.IsTrue(credentials.Verify("someone", "xgisgreat"));
-				Assert.AreEqual(empty, settings.Password, "nothing to write: it is the default at every start");
+				Assert.IsTrue(credentials.VerifyAsync("someone", "xgisgreat").Result);
 			}
 		}
 
@@ -146,8 +157,9 @@ namespace XG.Test.Plugin.Webserver.Security
 		public void APlainTextPasswordBecomesItsHash()
 		{
 			var settings = Stored("my old one");
+			Assert.IsTrue(WebCredentials.MigratePlainText(settings));
 			var credentials = FromSettings(settings);
-			Assert.IsTrue(credentials.Verify("xdccgetarr", "my old one"));
+			Assert.IsTrue(credentials.VerifyAsync("xdccgetarr", "my old one").Result);
 			Assert.IsFalse(credentials.IsDefaultPassword);
 			Assert.AreNotEqual("my old one", settings.Password);
 			Assert.AreEqual(credentials.PasswordHash, settings.Password);
@@ -155,26 +167,50 @@ namespace XG.Test.Plugin.Webserver.Security
 			Assert.AreEqual(220000, settings.PasswordIterations);
 
 			// the default in plain text too: still the default
-			Assert.IsTrue(FromSettings(Stored("xgisgreat")).IsDefaultPassword);
+			var plainDefault = Stored("xgisgreat");
+			WebCredentials.MigratePlainText(plainDefault);
+			Assert.IsTrue(FromSettings(plainDefault).IsDefaultPassword);
 
 			// once
 			Assert.IsFalse(WebCredentials.MigratePlainText(settings));
 			Assert.AreEqual(credentials.PasswordHash, settings.Password);
-			Assert.IsFalse(WebCredentials.MigratePlainText(Stored("")));
+
+			// what is not migrated is no hash, and lets nobody in
+			string problem;
+			Assert.IsNull(FromSettings(Stored("my old one"), null, out problem).SessionToken);
+			Assert.IsNotNull(problem);
+		}
+
+		[Test]
+		public void AHashOfOtherIterationsIsTakenAndHashedAgainAtTheLogin()
+		{
+			var stored = TestCredentials.Of("xdccgetarr", "an own one");
+			Assert.AreEqual(WebCredentials.MinIterations, stored.HashIterations);
+			Assert.IsTrue(stored.NeedsRehash);
+			Assert.IsTrue(stored.VerifyAsync("xdccgetarr", "an own one").Result);
+
+			var rehashed = stored.Rehashed("an own one");
+			Assert.AreEqual(220000, rehashed.HashIterations);
+			Assert.IsFalse(rehashed.NeedsRehash);
+			Assert.AreNotEqual(stored.Salt, rehashed.Salt);
+			Assert.IsTrue(rehashed.VerifyAsync("xdccgetarr", "an own one").Result);
+			// nobody is logged out: neither the username nor the password changed
+			Assert.AreEqual(stored.SessionToken, rehashed.SessionToken);
+			Assert.IsFalse(WebCredentials.Create("xdccgetarr", "x", "key").NeedsRehash);
 		}
 
 		[Test]
 		public void TheEnvironmentsUsernameGoesFirst()
 		{
-			var settings = Stored("", aUsername: "someone");
+			var settings = Stored(Hash, Salt, 220000, "someone");
 			Assert.AreEqual("other", FromSettings(settings, "other").Username);
 			Assert.AreEqual("someone", settings.Username, "never written");
 
 			string problem;
-			var credentials = FromSettings(Stored("", aUsername: "a:b"), null, out problem);
+			var credentials = FromSettings(Stored(Hash, Salt, 220000, "a:b"), null, out problem);
 			Assert.AreEqual("xdccgetarr", credentials.Username);
 			StringAssert.Contains("the Username in xg.config is wrong (username must not contain ':')", problem);
-			Assert.AreEqual("xdccgetarr", FromSettings(Stored("", aUsername: ""), null, out problem).Username);
+			Assert.AreEqual("xdccgetarr", FromSettings(Stored(Hash, Salt, 220000, ""), null, out problem).Username);
 			Assert.IsNotNull(problem);
 		}
 
@@ -186,10 +222,39 @@ namespace XG.Test.Plugin.Webserver.Security
 		[TestCase("", "username must not be empty")]
 		[TestCase("  ", "username must not be empty")]
 		[TestCase(null, "username must not be empty")]
-		[TestCase("a\nb", "username must be at most 256 characters, without control characters")]
+		[TestCase("a\nb", "username must not contain control or invisible format characters")]
+		[TestCase(" admin", "username must not start or end with a space")]
+		[TestCase("admin\u00a0", "username must not start or end with a space")]
+		[TestCase("ad min", null)]
+		// a zero-width space, a direction mark, and a tag character beyond U+FFFF
+		[TestCase("ad\u200bmin", "username must not contain control or invisible format characters")]
+		[TestCase("\u200fadmin", "username must not contain control or invisible format characters")]
+		[TestCase("admin\U000E0041", "username must not contain control or invisible format characters")]
+		[TestCase("\U0001F600", null)]
 		public void AUsernameHasNoColon(string aUsername, string aError)
 		{
 			Assert.AreEqual(aError, WebCredentials.UsernameError(aUsername));
+		}
+
+		[Test]
+		public void AUsernameIsValidText()
+		{
+			// a lone half of a surrogate pair, as JSON can send it (an attribute could not hold it)
+			Assert.AreEqual("username must be valid text", WebCredentials.UsernameError("ad" + (char)0xD800 + "min"));
+			Assert.AreEqual("username must be valid text", WebCredentials.UsernameError("admin" + (char)0xDC00));
+		}
+
+		[Test]
+		public void AUsernameIsInNfcAndLowerCase()
+		{
+			// é as one character and as e with a combining accent
+			var credentials = TestCredentials.Of("Ren\u00e9", "an own one");
+			Assert.AreEqual("ren\u00e9", credentials.Username);
+			Assert.IsTrue(credentials.VerifyAsync("RENE\u0301", "an own one").Result);
+			Assert.IsTrue(credentials.WithUsername("Rene\u0301").VerifyAsync("ren\u00e9", "an own one").Result);
+			Assert.IsFalse(credentials.VerifyAsync("rene", "an own one").Result);
+			Assert.IsFalse(credentials.VerifyAsync("ren" + (char)0xD800, "an own one").Result);
+			Assert.IsNull(WebCredentials.Canonical("ren" + (char)0xD800));
 		}
 
 		static string Basic(string aText)
@@ -201,39 +266,38 @@ namespace XG.Test.Plugin.Webserver.Security
 		public void BasicChecksBothAndRemembersWhatItVerified()
 		{
 			var credentials = WebCredentials.Create("xdccgetarr", "an own one", "key");
-			Assert.IsNull(credentials.VerifyBasic(null));
-			Assert.IsNull(credentials.VerifyBasic("Bearer x"));
-			Assert.IsNull(credentials.VerifyBasic(Basic("no colon")));
-			Assert.AreEqual(false, credentials.VerifyBasic(Basic("admin:an own one")));
-			Assert.AreEqual(false, credentials.VerifyBasic(Basic("xdccgetarr:wrong")));
-			Assert.AreEqual(false, credentials.VerifyBasic(Basic(":an own one")));
+			Assert.IsNull(credentials.VerifyBasicAsync(null).Result);
+			Assert.IsNull(credentials.VerifyBasicAsync("Bearer x").Result);
+			Assert.IsNull(credentials.VerifyBasicAsync(Basic("no colon")).Result);
+			Assert.AreEqual(false, credentials.VerifyBasicAsync(Basic("admin:an own one")).Result);
+			Assert.AreEqual(false, credentials.VerifyBasicAsync(Basic("xdccgetarr:wrong")).Result);
+			Assert.AreEqual(false, credentials.VerifyBasicAsync(Basic(":an own one")).Result);
 
 			var first = Stopwatch.StartNew();
-			Assert.AreEqual(true, credentials.VerifyBasic(Basic("xdccgetarr:an own one")));
+			Assert.AreEqual(true, credentials.VerifyBasicAsync(Basic("xdccgetarr:an own one")).Result);
 			first.Stop();
 			var second = Stopwatch.StartNew();
 			for (int i = 0; i < 10; i++)
 			{
-				Assert.AreEqual(true, credentials.VerifyBasic(Basic("xdccgetarr:an own one")));
+				Assert.AreEqual(true, credentials.VerifyBasicAsync(Basic("xdccgetarr:an own one")).Result);
 			}
 			second.Stop();
 			// 220,000 iterations once, not for every request
 			Assert.Less(second.Elapsed.TotalMilliseconds, first.Elapsed.TotalMilliseconds, "ten remembered take less than one hashed");
 
 			// a wrong one is never remembered as right, and new credentials remember nothing
-			Assert.AreEqual(false, credentials.VerifyBasic(Basic("xdccgetarr:an own one ")));
-			Assert.AreEqual(false, credentials.WithPassword("another").VerifyBasic(Basic("xdccgetarr:an own one")));
-			Assert.AreEqual(false, credentials.WithUsername("someone").VerifyBasic(Basic("xdccgetarr:an own one")));
-			Assert.AreEqual(true, credentials.WithUsername("someone").VerifyBasic(Basic("SomeOne:an own one")));
+			Assert.AreEqual(false, credentials.VerifyBasicAsync(Basic("xdccgetarr:an own one ")).Result);
+			Assert.AreEqual(false, credentials.WithPassword("another").VerifyBasicAsync(Basic("xdccgetarr:an own one")).Result);
+			Assert.AreEqual(false, credentials.WithUsername("someone").VerifyBasicAsync(Basic("xdccgetarr:an own one")).Result);
+			Assert.AreEqual(true, credentials.WithUsername("someone").VerifyBasicAsync(Basic("SomeOne:an own one")).Result);
 		}
 
 		[Test]
 		public void TheMigrationLeavesNoPlainTextInXgConfig()
 		{
-			string file = Path.Combine(new XgSettingsProvider().GetAppPath(), "xg.config");
-			string before = File.Exists(file) ? File.ReadAllText(file) : null;
-			try
+			using (var snapshot = new XgConfigSnapshot())
 			{
+				string file = snapshot.File;
 				// an xg.config of an XG before the hash, or of an old backup restored
 				File.WriteAllText(file, "<?xml version=\"1.0\" encoding=\"utf-8\"?><configuration><userSettings><XG.Config.Properties.Settings>" +
 					"<setting name=\"Password\" serializeAs=\"String\"><value>my plain old one</value></setting>" +
@@ -243,8 +307,8 @@ namespace XG.Test.Plugin.Webserver.Security
 				Assert.AreEqual("my plain old one", settings.Password);
 				Assert.AreEqual("xdccgetarr", settings.Username, "an existing install gets the default username");
 
-				Assert.IsTrue(WebCredentials.MigratePlainText(settings));
-				settings.Save();
+				// what XG's start runs (Programm.PrepareSettings)
+				Assert.IsTrue(WebCredentials.MigrateAndSave(settings));
 
 				string text = File.ReadAllText(file);
 				StringAssert.DoesNotContain("my plain old one", text);
@@ -261,19 +325,19 @@ namespace XG.Test.Plugin.Webserver.Security
 
 				// the next start logs in with the same password, and changes nothing
 				var next = new Settings();
-				Assert.IsFalse(WebCredentials.MigratePlainText(next));
-				Assert.IsTrue(FromSettings(next).Verify("xdccgetarr", "my plain old one"));
-			}
-			finally
-			{
-				if (before != null)
-				{
-					File.WriteAllText(file, before);
-				}
-				else
-				{
-					File.Delete(file);
-				}
+				Assert.IsFalse(WebCredentials.MigrateAndSave(next));
+				Assert.AreEqual(text, File.ReadAllText(file));
+				Assert.IsTrue(FromSettings(next).VerifyAsync("xdccgetarr", "my plain old one").Result);
+
+				// emptied (a lost password): the default's hash is written, never an empty Password
+				next.Password = "";
+				next.Save();
+				var reset = new Settings();
+				Assert.AreEqual("", reset.Password);
+				Assert.IsTrue(WebCredentials.MigrateAndSave(reset));
+				xml.Load(file);
+				Assert.AreEqual(32, Convert.FromBase64String(value("Password")).Length);
+				Assert.IsTrue(FromSettings(new Settings()).IsDefaultPassword);
 			}
 		}
 	}

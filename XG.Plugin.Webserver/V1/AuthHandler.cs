@@ -59,17 +59,45 @@ namespace XG.Plugin.Webserver.V1
 			}
 
 			var credentials = State.Credentials;
-			if (credentials == null || !credentials.Verify(username, password))
+			if (credentials == null || !await credentials.VerifyAsync(username, password))
 			{
 				// neither the username nor the password in the log: one is often typed into the other's field
 				Log.Warn("Login() wrong username or password from " + aRequest.RemoteAddress);
 				await _delay(Auth.FailedLoginDelay);
 				return Error(HttpStatus.Unauthorized, LoginFailed);
 			}
+			if (credentials.NeedsRehash)
+			{
+				Rehash(credentials, password);
+			}
 
 			var response = new HttpResponseData(HttpStatus.NoContent);
 			response.SetCookies.Add(Auth.LoginCookie(credentials.SessionToken, aRequest.Header("X-Forwarded-Proto")));
 			return response;
+		}
+
+		// a hash of other iterations (typed into xg.config) becomes Sonarr's, as Sonarr's login does
+		void Rehash(WebCredentials aCredentials, string aPassword)
+		{
+			var settings = State.Settings;
+			var next = aCredentials.Rehashed(aPassword);
+			string oldPassword = settings.Password, oldSalt = settings.PasswordSalt;
+			int oldIterations = settings.PasswordIterations;
+			next.WriteTo(settings, false);
+			try
+			{
+				settings.Save();
+				State.Credentials = next;
+				Log.Info("Login() hashed the web password again with " + WebCredentials.Iterations + " iterations, it had " + aCredentials.HashIterations);
+			}
+			catch (Exception ex)
+			{
+				// the login itself worked; the next one tries again
+				settings.Password = oldPassword;
+				settings.PasswordSalt = oldSalt;
+				settings.PasswordIterations = oldIterations;
+				Log.Warn("Login() can not save the web password hashed again", ex);
+			}
 		}
 
 		public HttpResponseData Logout(HttpRequestData aRequest)
@@ -85,8 +113,9 @@ namespace XG.Plugin.Webserver.V1
 		/// </summary>
 		public HttpResponseData LoggedIn(HttpRequestData aRequest)
 		{
+			// one snapshot: a change in between does not mix two credentials
 			var credentials = State.Credentials;
-			bool cookie = Auth.IsLoggedIn(aRequest.Cookie(Auth.CookieName), State.SessionToken);
+			bool cookie = credentials != null && Auth.IsLoggedIn(aRequest.Cookie(Auth.CookieName), credentials.SessionToken);
 			bool loggedIn = cookie || aRequest.Authenticated;
 			var auth = new JObject
 			{
@@ -126,7 +155,7 @@ namespace XG.Plugin.Webserver.V1
 				return Invalid(errors);
 			}
 			// a 400, not a 401: the browser is still logged in. Slow, as a wrong login
-			if (!change.IsCurrent(credentials))
+			if (!await change.IsCurrentAsync(credentials))
 			{
 				Log.Warn("ChangePassword() wrong current password from " + aRequest.RemoteAddress);
 				await _delay(Auth.FailedLoginDelay);

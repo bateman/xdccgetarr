@@ -47,14 +47,12 @@ namespace XG.Test.Plugin.Webserver.V1
 		protected List<TimeSpan> Delays;
 
 		// what a change saves goes to the tests' xg.config: put back, for the next test's new Settings()
-		string _configFile;
-		string _config;
+		XgConfigSnapshot _config;
 
 		[SetUp]
 		public void SetUpRouter()
 		{
-			_configFile = System.IO.Path.Combine(new XG.Config.XgSettingsProvider().GetAppPath(), "xg.config");
-			_config = System.IO.File.Exists(_configFile) ? System.IO.File.ReadAllText(_configFile) : null;
+			_config = new XgConfigSnapshot();
 			State = new WebState
 			{
 				Servers = new Servers(),
@@ -79,14 +77,7 @@ namespace XG.Test.Plugin.Webserver.V1
 		[TearDown]
 		public void PutBackXgConfig()
 		{
-			if (_config != null)
-			{
-				System.IO.File.WriteAllText(_configFile, _config);
-			}
-			else if (System.IO.File.Exists(_configFile))
-			{
-				System.IO.File.Delete(_configFile);
-			}
+			_config.Dispose();
 		}
 
 		/// <summary>

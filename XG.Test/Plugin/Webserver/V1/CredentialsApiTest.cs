@@ -88,7 +88,7 @@ namespace XG.Test.Plugin.Webserver.V1
 		{
 			var saved = Send("PUT", "/api/v1/password", "{\"currentPassword\":\"xgisgreat\",\"username\":\"someone\",\"newPassword\":\"an own one\"}");
 			Assert.AreEqual(HttpStatus.NoContent, saved.StatusCode, saved.BodyText());
-			Assert.IsTrue(State.Credentials.Verify("someone", "an own one"));
+			Assert.IsTrue(State.Credentials.VerifyAsync("someone", "an own one").Result);
 			Assert.IsFalse(State.Credentials.IsDefaultPassword);
 			StringAssert.DoesNotContain("an own one", State.Settings.Password);
 			Assert.AreEqual(WebCredentials.Iterations, State.Settings.PasswordIterations);
@@ -120,7 +120,7 @@ namespace XG.Test.Plugin.Webserver.V1
 			// its own value, or none: the password changes, xg.config's username stays
 			var saved = Send(Current("PUT", "/api/v1/password", "{\"currentPassword\":\"xgisgreat\",\"username\":\"ADMIN\",\"newPassword\":\"an own one\"}"));
 			Assert.AreEqual(HttpStatus.NoContent, saved.StatusCode, saved.BodyText());
-			Assert.IsTrue(State.Credentials.Verify("admin", "an own one"));
+			Assert.IsTrue(State.Credentials.VerifyAsync("admin", "an own one").Result);
 			Assert.AreEqual("xdccgetarr", State.Settings.Username);
 		}
 
@@ -131,6 +131,8 @@ namespace XG.Test.Plugin.Webserver.V1
 			var settings = State.Settings;
 			WebCredentials.Create("someone", "forgotten", "salt").WriteTo(settings, true);
 			settings.Password = "";
+			// as XG's start
+			Assert.IsTrue(WebCredentials.MigratePlainText(settings));
 			string problem;
 			State.Credentials = WebCredentials.FromSettings(settings, null, "salt", out problem);
 			Assert.IsNull(problem);
@@ -143,6 +145,24 @@ namespace XG.Test.Plugin.Webserver.V1
 			var own = Send(Current("PUT", "/api/v1/password", "{\"currentPassword\":\"xgisgreat\",\"newPassword\":\"an own one\"}"));
 			Assert.AreEqual(HttpStatus.NoContent, own.StatusCode, own.BodyText());
 			Assert.IsFalse((bool)Body(Send(Current("GET", "/api/v1/auth")))["passwordIsDefault"]);
+		}
+
+		[Test]
+		public void TheLoginHashesAgainWithSonarrsIterations()
+		{
+			// the fixture's hash has the fewest iterations XG takes
+			State.Settings.Password = "";
+			Assert.AreEqual(WebCredentials.MinIterations, State.Credentials.HashIterations);
+			var login = LoginAs("xdccgetarr", "xgisgreat");
+			Assert.AreEqual(HttpStatus.NoContent, login.StatusCode);
+			Assert.AreEqual(WebCredentials.Iterations, State.Credentials.HashIterations);
+			Assert.AreEqual(WebCredentials.Iterations, State.Settings.PasswordIterations);
+			Assert.AreEqual(State.Credentials.PasswordHash, State.Settings.Password);
+			// nobody is logged out by it
+			Assert.AreEqual(Hash, State.SessionToken);
+			StringAssert.StartsWith("xg.password=" + Hash + ";", login.SetCookies.Single());
+			Assert.AreEqual(HttpStatus.NoContent, LoginAs("xdccgetarr", "xgisgreat").StatusCode);
+			Assert.AreEqual(WebCredentials.Iterations, State.Credentials.HashIterations);
 		}
 
 		[Test]

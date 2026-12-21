@@ -1173,6 +1173,9 @@ describe('GeneralSettingsPage', () => {
     const fetchMock = mockApi((method, path, body) => {
       if (method === 'PUT' && path === '/password') {
         const change = body as { currentPassword: string; username: string };
+        if (change.username !== change.username.trim()) {
+          return new Response(JSON.stringify({ message: 'username must not start or end with a space' }), { status: 400 });
+        }
         if (change.currentPassword !== 'xgisgreat') {
           return new Response(JSON.stringify({ message: 'The current password is wrong' }), { status: 400 });
         }
@@ -1194,10 +1197,21 @@ describe('GeneralSettingsPage', () => {
     const saveButton = within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement;
     const field = within(dialog).getByLabelText('Username') as HTMLInputElement;
     expect(field.value).toBe('xdccgetarr');
+    // nothing to save while it is the same, in any case
+    fireEvent.change(within(dialog).getByLabelText('Current Password'), { target: { value: 'xgisgreat' } });
+    expect(saveButton.disabled).toBe(true);
+    fireEvent.change(field, { target: { value: 'XdccGetarr' } });
+    expect(saveButton.disabled).toBe(true);
     fireEvent.change(field, { target: { value: 'me:you' } });
     fireEvent.change(within(dialog).getByLabelText('Current Password'), { target: { value: 'wrong' } });
     expect(within(dialog).getByText("Must not contain ':'")).toBeTruthy();
     expect(saveButton.disabled).toBe(true);
+
+    // what XG refuses beyond the ':' is its answer, as it gives it; nothing is trimmed
+    fireEvent.change(field, { target: { value: ' me' } });
+    expect(saveButton.disabled).toBe(false);
+    fireEvent.click(saveButton);
+    expect(await within(dialog).findByText('username must not start or end with a space')).toBeTruthy();
 
     fireEvent.change(field, { target: { value: 'me' } });
     fireEvent.click(saveButton);
@@ -1206,6 +1220,7 @@ describe('GeneralSettingsPage', () => {
     fireEvent.click(saveButton);
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(bodies(fetchMock, '/password', 'PUT')).toEqual([
+      { currentPassword: 'wrong', username: ' me' },
       { currentPassword: 'wrong', username: 'me' },
       { currentPassword: 'xgisgreat', username: 'me' },
     ]);

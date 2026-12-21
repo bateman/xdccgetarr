@@ -53,3 +53,37 @@ public class SettingsFolder
 		catch (IOException) {}
 	}
 }
+
+/// <summary>
+/// The tests' xg.config, kept by a test that writes it and put back afterwards for the next test's
+/// new Settings(), in one move (a file next to it, then replaced). Only ever the one of
+/// SettingsFolder, never the user's own.
+/// </summary>
+public sealed class XgConfigSnapshot : IDisposable
+{
+	public readonly string File;
+	readonly string _kept;
+
+	public XgConfigSnapshot()
+	{
+		File = Path.Combine(new XG.Config.XgSettingsProvider().GetAppPath(), "xg.config");
+		string folder = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") ?? "";
+		if (!Path.GetFileName(folder).StartsWith("xg-test-config-", StringComparison.Ordinal) || !File.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+		{
+			throw new InvalidOperationException("not the tests' own xg.config: " + File);
+		}
+		_kept = System.IO.File.Exists(File) ? System.IO.File.ReadAllText(File) : null;
+	}
+
+	public void Dispose()
+	{
+		if (_kept == null)
+		{
+			System.IO.File.Delete(File);
+			return;
+		}
+		string next = File + ".test";
+		System.IO.File.WriteAllText(next, _kept);
+		System.IO.File.Move(next, File, true);
+	}
+}

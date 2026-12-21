@@ -486,12 +486,12 @@ namespace XG.Test.Plugin.Webserver.Compat
 		{
 			Assert.IsNull(_tracker.CategoryFolderName("tv"), "off by default");
 
-			_tracker.ConfigureCategoryFolders("tv, Movies");
+			_tracker.Folders = CategoryFolders.FromVariable("tv, Movies");
 			Assert.AreEqual("tv", _tracker.CategoryFolderName("tv"));
 			Assert.AreEqual("movies", _tracker.CategoryFolderName("movies"));
 			Assert.IsNull(_tracker.CategoryFolderName("prowlarr"));
 
-			_tracker.ConfigureCategoryFolders("all");
+			_tracker.Folders = CategoryFolders.FromVariable("all");
 			Assert.AreEqual("prowlarr", _tracker.CategoryFolderName("prowlarr"));
 			Assert.AreEqual("tv-sonarr", _tracker.CategoryFolderName("tv-sonarr"));
 			// categories come from the clients, only plain names become folders
@@ -502,14 +502,14 @@ namespace XG.Test.Plugin.Webserver.Compat
 			Assert.IsNull(_tracker.CategoryFolderName(".hidden"));
 			Assert.IsNull(_tracker.CategoryFolderName(""));
 
-			_tracker.ConfigureCategoryFolders("false");
+			_tracker.Folders = CategoryFolders.FromVariable("false");
 			Assert.IsNull(_tracker.CategoryFolderName("tv"));
 		}
 
 		[Test]
 		public void CategoryFolderRoutingTest()
 		{
-			_tracker.ConfigureCategoryFolders("tv");
+			_tracker.Folders = CategoryFolders.FromVariable("tv");
 			AddFile(_data.Episode205, "tv");
 			AddFile(_data.Movie, "movies");
 			var episode = new XG.Model.Domain.File(_data.Episode205.Name, 2000);
@@ -532,7 +532,7 @@ namespace XG.Test.Plugin.Webserver.Compat
 		{
 			// the download folder XG's install folder, and a client's category "ui"
 			_readyPath = AppDomain.CurrentDomain.BaseDirectory;
-			_tracker.ConfigureCategoryFolders("all");
+			_tracker.Folders = CategoryFolders.FromVariable("all");
 			AddFile(_data.Episode205, "ui");
 			var episode = new XG.Model.Domain.File(_data.Episode205.Name, 2000);
 			_tracker.FileFinishing(episode, new[] { _data.Episode205 });
@@ -562,6 +562,33 @@ namespace XG.Test.Plugin.Webserver.Compat
 			AddFile(_data.Episode205, "anime");
 			var names = Call("mode", "get_config")["config"]["categories"].Select(c => (string)c["name"]).ToList();
 			CollectionAssert.Contains(names, "anime");
+		}
+
+		[Test]
+		public void ConfiguredCategoriesBeforeAnyJobTest()
+		{
+			// Settings › Downloads: an *Arr can pick the category before it sent a job with it
+			_tracker.Folders = new CategoryFolders(false, new[] { new CategoryFolder { Category = "anime", Folder = "Anime/Series" } });
+			var config = Call("mode", "get_config")["config"]["categories"].ToDictionary(c => (string)c["name"]);
+			Assert.AreEqual("Anime/Series", (string)config["anime"]["dir"]);
+			Assert.AreEqual("", (string)config["tv"]["dir"]);
+			CollectionAssert.Contains(Call("mode", "get_cats")["categories"].Select(c => (string)c).ToList(), "anime");
+		}
+
+		[Test]
+		public void CategoryFolderMappedRoutingTest()
+		{
+			_tracker.Folders = new CategoryFolders(false, new[] { new CategoryFolder { Category = "tv", Folder = "Series/TV" } });
+			AddFile(_data.Episode205, "TV");
+			var episode = new XG.Model.Domain.File(_data.Episode205.Name, 2000);
+			_tracker.FileFinishing(episode, new[] { _data.Episode205 });
+			Assert.AreEqual(Path.Combine(_readyPath, "Series/TV"), _tracker.ReadyFolder(episode, new[] { _data.Episode205 }));
+
+			// a link made below the Download Folder since, to elsewhere: the download folder itself
+			string outside = Path.Combine(_dir, "outside");
+			Directory.CreateDirectory(outside);
+			Directory.CreateSymbolicLink(Path.Combine(_readyPath, "Series"), outside);
+			Assert.IsNull(_tracker.ReadyFolder(episode, new[] { _data.Episode205 }));
 		}
 	}
 }

@@ -74,56 +74,23 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 		readonly Dictionary<Guid, DateTime> _botBusy = new Dictionary<Guid, DateTime>();
 
 		/// <summary>
-		/// Put the downloads of every category into a subfolder of the download folder named like the category.
+		/// Where the downloads of each category go (Settings › Downloads), replaced as a whole when it changes.
 		/// </summary>
-		public bool AllCategoryFolders { get; set; }
-
-		/// <summary>
-		/// Put the downloads of these categories into subfolders, the others stay in the download folder.
-		/// </summary>
-		public ICollection<string> CategoryFolders { get; set; }
-
-		/// <summary>
-		/// Reads XG_CATEGORY_FOLDERS: empty, "0" or "false" for none, "1", "true" or "all" for all categories,
-		/// or a comma separated list of categories.
-		/// </summary>
-		public void ConfigureCategoryFolders(string aSetting)
+		public CategoryFolders Folders
 		{
-			AllCategoryFolders = false;
-			CategoryFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-			string setting = (aSetting ?? "").Trim();
-			if (setting == "" || setting == "0" || setting.Equals("false", StringComparison.OrdinalIgnoreCase))
-			{
-				return;
-			}
-			if (setting == "1" || setting.Equals("true", StringComparison.OrdinalIgnoreCase) || setting.Equals("all", StringComparison.OrdinalIgnoreCase))
-			{
-				AllCategoryFolders = true;
-				Log.Info("ConfigureCategoryFolders() downloads go into a folder per category");
-				return;
-			}
-			foreach (string category in setting.Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries))
-			{
-				CategoryFolders.Add(category.Trim());
-			}
-			Log.Info("ConfigureCategoryFolders() downloads of " + string.Join(", ", CategoryFolders) + " go into a folder per category");
+			get { return _folders; }
+			set { _folders = value ?? CategoryFolders.None; }
 		}
+		volatile CategoryFolders _folders = CategoryFolders.None;
 
 		static readonly System.Text.RegularExpressions.Regex SafeFolder = new System.Text.RegularExpressions.Regex("^[A-Za-z0-9 _.-]+$");
 
 		/// <summary>
-		/// The folder name of a category, null if its downloads stay in the download folder.
-		/// Categories come from the clients, so only plain names become folders.
+		/// The folder of a category below the download folder, null if its downloads stay in the download folder.
 		/// </summary>
 		public string CategoryFolderName(string aCategory)
 		{
-			string category = (aCategory ?? "").Trim();
-			if (category == "" || category == "*" || category.StartsWith(".", StringComparison.Ordinal) || !SafeFolder.IsMatch(category))
-			{
-				return null;
-			}
-			var folders = CategoryFolders;
-			return AllCategoryFolders || (folders != null && folders.Contains(category)) ? category : null;
+			return Folders.FolderOf(aCategory);
 		}
 
 		/// <summary>
@@ -147,10 +114,17 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			{
 				return null;
 			}
-			string full = Path.Combine(_readyPath(), folder);
-			// a category named ui below a download folder that is XG's install folder: never where the
-			// UI's files are served without the login (a page or a script of XG's own address)
-			return V1.ConfigUpdate.InsideTheUi(full, Environment.CurrentDirectory) ? null : full;
+			// checked again here: the Download Folder or a link below it may have changed since. Never
+			// outside the Download Folder, nor where the UI's files are served without the login (a
+			// category named ui below a download folder that is XG's install folder: a page or a script
+			// of XG's own address)
+			string error = CategoryFolders.PlaceError(folder, _readyPath());
+			if (error != null)
+			{
+				Log.Warn("ReadyFolder(" + aFile + ") into the download folder: " + error);
+				return null;
+			}
+			return Path.Combine(_readyPath(), folder);
 		}
 
 		readonly object _lock = new object();
@@ -229,12 +203,17 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 				}
 			}
 
-			// the category folder, even if category folders were switched off since
+			// the category's folder, and the one named after it even if category folders were switched off since
 			var folders = new List<string> { _readyPath() };
 			string category = (aJob.Category ?? "").Trim();
 			if (category != "" && category != "*" && !category.StartsWith(".", StringComparison.Ordinal) && SafeFolder.IsMatch(category))
 			{
 				folders.Insert(0, Path.Combine(_readyPath(), category));
+			}
+			string mapped = CategoryFolderName(category);
+			if (mapped != null && CategoryFolders.PlaceError(mapped, _readyPath()) == null)
+			{
+				folders.Insert(0, Path.Combine(_readyPath(), mapped));
 			}
 
 			foreach (string folder in folders)
@@ -722,15 +701,15 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			{
 				if (!PassiveDcc.Enabled)
 				{
-					return "The bot only offers passive DCC transfers, which need XG_PASSIVE_DCC_PORTS forwarded to XG";
+					return "The bot only offers passive DCC transfers, which need ports forwarded to XG (Settings › Downloads › Passive DCC, or XG_PASSIVE_DCC_PORTS)";
 				}
 				if (aBot.HasNetworkProblems)
 				{
-					return "The bot did not connect to XG's passive DCC port (check that the XG_PASSIVE_DCC_PORTS are forwarded to XG)";
+					return "The bot did not connect to XG's passive DCC port (check that the passive DCC ports are forwarded to XG)";
 				}
 				if (!PassiveDcc.HasPublicAddress)
 				{
-					return "XG could not answer the bot's passive DCC offer, its public address is unknown (set XG_PASSIVE_DCC_IP)";
+					return "XG could not answer the bot's passive DCC offer, its public address is unknown (set the Public Address in Settings › Downloads, or XG_PASSIVE_DCC_IP)";
 				}
 			}
 			return aBot != null && aBot.HasNetworkProblems

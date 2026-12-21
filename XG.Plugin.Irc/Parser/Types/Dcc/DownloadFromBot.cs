@@ -142,7 +142,7 @@ namespace XG.Plugin.Irc.Parser.Types.Dcc
 				// we cant connect to port <= 0
 				if (tPort < 0 || tPort > 65535 || (tPort == 0 && !passive))
 				{
-					Log.Error("Parse() " + tBot + " submitted wrong port: " + tPort + (tPort == 0 ? " (passive DCC is not configured, see XG_PASSIVE_DCC_PORTS)" : "") + ", disabling packet");
+					Log.Error("Parse() " + tBot + " submitted wrong port: " + tPort + (tPort == 0 ? " (passive DCC is not configured, see Settings › Downloads)" : "") + ", disabling packet");
 					tPacket.Enabled = false;
 					tPacket.Commit();
 
@@ -265,7 +265,7 @@ namespace XG.Plugin.Irc.Parser.Types.Dcc
 			var address = PassiveDcc.PublicAddress;
 			if (address == null)
 			{
-				Log.Error("Parse() can not answer the passive offer of " + aBot + ", the public address is unknown (set XG_PASSIVE_DCC_IP)");
+				Log.Error("Parse() can not answer the passive offer of " + aBot + ", the public address is unknown (set the Public Address in Settings › Downloads)");
 				aPacket.Enabled = false;
 				aPacket.Commit();
 				FireNotificationAdded(Notification.Types.BotSubmittedWrongData, aPacket);

@@ -24,9 +24,13 @@ using XG.Plugin.Irc.Parser;
 
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using log4net.Appender;
+using log4net.Core;
+using log4net.Repository.Hierarchy;
 using NUnit.Framework;
 using XG.Business.Helper;
 
@@ -38,7 +42,34 @@ namespace XG.Test.Business.Helper
 		[TearDown]
 		public void TearDown()
 		{
-			PassiveDcc.Configure(null, null, null, null);
+			// nothing from the environment either
+			PassiveDcc.Load(new PassiveDcc.Options(), aName => null);
+		}
+
+		static Func<string, string> Variables(params string[] aPairs)
+		{
+			var variables = new Dictionary<string, string>();
+			for (int i = 0; i + 1 < aPairs.Length; i += 2)
+			{
+				variables[aPairs[i]] = aPairs[i + 1];
+			}
+			return aName => variables.TryGetValue(aName, out string value) ? value : null;
+		}
+
+		static MemoryAppender Capture()
+		{
+			var log = new MemoryAppender { Threshold = Level.Info };
+			log.ActivateOptions();
+			var hierarchy = (Hierarchy)log4net.LogManager.GetRepository();
+			hierarchy.Root.AddAppender(log);
+			hierarchy.Root.Level = Level.Info;
+			hierarchy.Configured = true;
+			return log;
+		}
+
+		static void Release(MemoryAppender aLog)
+		{
+			((Hierarchy)log4net.LogManager.GetRepository()).Root.RemoveAppender(aLog);
 		}
 
 		public static int FreePort()
@@ -126,6 +157,93 @@ namespace XG.Test.Business.Helper
 			}
 			finally
 			{
+				System.IO.File.Delete(file);
+			}
+		}
+
+		[Test]
+		public void EachVariableWinsOverXgConfig()
+		{
+			var saved = new PassiveDcc.Options { Ports = "50000", Address = "198.51.100.1", AddressUrl = "https://ip.example.org" };
+			PassiveDcc.Load(saved, Variables(PassiveDcc.PortsVariable, "51000-51001", PassiveDcc.AddressVariable, " ", PassiveDcc.AddressUrlVariable, ""));
+			Assert.AreEqual("51000-51001", PassiveDcc.Environment.Ports);
+			// an empty variable is not set
+			Assert.IsNull(PassiveDcc.Environment.Address);
+			Assert.IsNull(PassiveDcc.Environment.AddressUrl);
+			Assert.AreEqual(IPAddress.Parse("198.51.100.1"), PassiveDcc.PublicAddress);
+
+			// xg.config changes in effect at once, under the variable
+			PassiveDcc.Apply(new PassiveDcc.Options { Ports = "50000", Address = "198.51.100.2" });
+			Assert.AreEqual(IPAddress.Parse("198.51.100.2"), PassiveDcc.PublicAddress);
+			PassiveDcc.Apply(new PassiveDcc.Options());
+			Assert.IsTrue(PassiveDcc.Enabled, "the ports of the variable stay");
+		}
+
+		[Test]
+		public void AWrongValueIsIgnoredAndLoggedNotASwitchOff()
+		{
+			var log = Capture();
+			try
+			{
+				PassiveDcc.Load(new PassiveDcc.Options { Ports = "50000", Address = "203.0.113.7" },
+					Variables(PassiveDcc.PortsVariable, "abc", PassiveDcc.AddressVariable, "2001:db8::1", PassiveDcc.AddressUrlVariable, "ftp://ip.example.org"));
+				// before, one wrong variable turned passive DCC off
+				Assert.IsTrue(PassiveDcc.Enabled);
+				Assert.AreEqual(IPAddress.Parse("203.0.113.7"), PassiveDcc.PublicAddress);
+				Assert.IsNull(PassiveDcc.Environment.Ports);
+				var errors = log.GetEvents().Where(e => e.Level == Level.Error).Select(e => e.RenderedMessage).ToList();
+				Assert.IsTrue(errors.Any(e => e.Contains(PassiveDcc.PortsVariable) && e.Contains("ignored")), string.Join("\n", errors));
+				Assert.IsTrue(errors.Any(e => e.Contains(PassiveDcc.AddressVariable)));
+				Assert.IsTrue(errors.Any(e => e.Contains(PassiveDcc.AddressUrlVariable)));
+
+				// a wrong value of xg.config (written by hand) the same
+				PassiveDcc.Load(new PassiveDcc.Options { Ports = "50000", Address = "nonsense" }, Variables());
+				Assert.IsTrue(PassiveDcc.Enabled);
+				Assert.IsFalse(PassiveDcc.HasPublicAddress);
+			}
+			finally
+			{
+				Release(log);
+			}
+		}
+
+		[Test]
+		public void TheAddressServiceIsHttpOrHttpsOnly()
+		{
+			Assert.IsNull(PassiveDcc.AddressUrlError("https://ip.example.org/plain"));
+			Assert.IsNull(PassiveDcc.AddressUrlError("http://10.0.0.1:8080"));
+			foreach (string url in new[] { "ftp://ip.example.org", "file:///etc/passwd", "ip.example.org", "https://user:secret@ip.example.org", "javascript:alert(1)" })
+			{
+				Assert.IsNotNull(PassiveDcc.AddressUrlError(url), url);
+			}
+			Assert.Throws<FormatException>(() => PassiveDcc.Configure("50000", null, null, "file:///etc/passwd"));
+		}
+
+		[Test]
+		public void APortsFileIsNeverEchoed()
+		{
+			string file = System.IO.Path.GetTempFileName();
+			var log = Capture();
+			try
+			{
+				System.IO.File.WriteAllText(file, "root:secret-hash:19000:0:99999:7:::\n");
+				PassiveDcc.Configure(null, file, "127.0.0.1", null);
+				Assert.IsNull(PassiveDcc.Reserve(Guid.NewGuid()));
+				var logged = string.Join("\n", log.GetEvents().Select(e => e.RenderedMessage + " " + e.GetExceptionString()));
+				StringAssert.Contains(file, logged);
+				StringAssert.DoesNotContain("secret-hash", logged);
+				StringAssert.DoesNotContain("root:", logged);
+
+				// a file without an end is read for its first bytes only
+				if (System.IO.File.Exists("/dev/zero"))
+				{
+					PassiveDcc.Configure(null, "/dev/zero", "127.0.0.1", null);
+					Assert.IsNull(PassiveDcc.Reserve(Guid.NewGuid()));
+				}
+			}
+			finally
+			{
+				Release(log);
 				System.IO.File.Delete(file);
 			}
 		}

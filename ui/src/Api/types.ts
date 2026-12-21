@@ -15,6 +15,17 @@ export interface SystemStatus {
   runtime?: string;
   // XG's folder: xg.config, the store, logs/
   appData?: string;
+  isNetCore: boolean;
+  runtimeVersion: string;
+  runtimeName: string;
+  isDocker: boolean;
+  isContainerized: boolean;
+  // 'sqLite', as Sonarr writes it
+  databaseType: string;
+  databaseVersion: string;
+  // the store's schema version
+  migrationVersion: number;
+  startupPath: string;
 }
 
 // A file of System → Log Files, newest first

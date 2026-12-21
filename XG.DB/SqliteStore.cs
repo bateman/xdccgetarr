@@ -46,6 +46,19 @@ namespace XG.DB
 
 		public const int SchemaVersion = 1;
 
+		/// <summary>The version of the native SQLite, like "3.54.0"</summary>
+		public static string SqliteVersion { get { return sqliteVersion.Value; } }
+
+		static readonly Lazy<string> sqliteVersion = new Lazy<string>(() =>
+		{
+			using (var connection = new SqliteConnection("Data Source=:memory:"))
+			{
+				connection.Open();
+				// what comes before a space, as Sonarr's DatabaseVersionParser
+				return connection.ServerVersion.Split(' ')[0];
+			}
+		});
+
 		public static readonly TimeSpan DefaultBatchDelay = TimeSpan.FromSeconds(2);
 
 		#region SCHEMA

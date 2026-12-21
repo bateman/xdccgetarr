@@ -58,6 +58,7 @@ namespace XG.Plugin.Webserver.V1
 		public AuthenticationMethod AuthenticationMethod { get; set; }
 		public AuthenticationRequired AuthenticationRequired { get; set; }
 		public IEnumerable<string> TrustedNetworks { get; set; }
+		public IEnumerable<string> TrustedHostNames { get; set; }
 		/// <summary>empty: every network</summary>
 		public IEnumerable<string> AllowedNetworks { get; set; }
 
@@ -81,6 +82,7 @@ namespace XG.Plugin.Webserver.V1
 			resource.AuthenticationRequired = aPolicy.Required;
 			resource.TrustedNetworks = aPolicy.TrustedNetworks.Select(n => n.ToString()).ToList();
 			resource.AllowedNetworks = aPolicy.AllowedNetworks.Select(n => n.ToString()).ToList();
+			resource.TrustedHostNames = aPolicy.TrustedHostNames.ToList();
 			if (aCaller != null)
 			{
 				resource.ClientAddress = aCaller.Client != null ? aCaller.Client.ToString() : (aCaller.Peer != null ? aCaller.ClientText : null);
@@ -146,13 +148,14 @@ namespace XG.Plugin.Webserver.V1
 		public AuthenticationRequired? AuthenticationRequired { get; private set; }
 		public List<IpNetwork> TrustedNetworks { get; private set; }
 		public List<IpNetwork> AllowedNetworks { get; private set; }
+		public List<string> TrustedHostNames { get; private set; }
 
 		/// <summary>a change of the security settings that needs a confirmation (SecurityChange) is saved with it only</summary>
 		public bool Confirm { get; private set; }
 
 		public bool ChangesSecurity
 		{
-			get { return AuthenticationMethod.HasValue || AuthenticationRequired.HasValue || TrustedNetworks != null || AllowedNetworks != null; }
+			get { return AuthenticationMethod.HasValue || AuthenticationRequired.HasValue || TrustedNetworks != null || AllowedNetworks != null || TrustedHostNames != null; }
 		}
 
 		ConfigUpdate() {}
@@ -228,6 +231,7 @@ namespace XG.Plugin.Webserver.V1
 			}
 			update.TrustedNetworks = Networks(reader, "trustedNetworks", aErrors);
 			update.AllowedNetworks = Networks(reader, "allowedNetworks", aErrors);
+			update.TrustedHostNames = HostNames(reader, "trustedHostNames", aErrors);
 			update.Confirm = reader.Bool("confirm") ?? false;
 			return update;
 		}
@@ -258,6 +262,22 @@ namespace XG.Plugin.Webserver.V1
 			return networks;
 		}
 
+		static List<string> HostNames(BodyReader aReader, string aName, List<string> aErrors)
+		{
+			var entries = aReader.Strings(aName, HostName.MaxNames, HostName.MaxLength + 1);
+			if (entries == null)
+			{
+				return null;
+			}
+			var invalid = new List<string>();
+			var names = HostName.ParseList(entries, invalid);
+			foreach (string entry in invalid)
+			{
+				aErrors.Add(aName + ": " + entry);
+			}
+			return names;
+		}
+
 		/// <summary>
 		/// The security settings with this update; null when it changes none of them.
 		/// </summary>
@@ -271,7 +291,8 @@ namespace XG.Plugin.Webserver.V1
 				AuthenticationMethod ?? aCurrent.Method,
 				AuthenticationRequired ?? aCurrent.Required,
 				TrustedNetworks ?? aCurrent.TrustedNetworks,
-				AllowedNetworks ?? aCurrent.AllowedNetworks);
+				AllowedNetworks ?? aCurrent.AllowedNetworks,
+				TrustedHostNames ?? aCurrent.TrustedHostNames);
 		}
 
 		/// <summary>

@@ -97,10 +97,11 @@ namespace XG.Plugin.Webserver.Security
 		public IPAddress Peer { get; private set; }
 
 		/// <summary>
-		/// Whether the request named XG by an address, localhost or a name without dots (its Host
-		/// header). A page of any site can have its own name point at XG (DNS rebinding): it is then
-		/// of the same origin as itself, sends X-Requested-With and passes the hub's origin check, so
-		/// only the login stops it. The trusted networks skip the login for such names only.
+		/// Whether the request named XG by an address, localhost, a name without dots or one of the
+		/// Trusted Host Names (its Host header). A page of any site can have its own name point at XG
+		/// (DNS rebinding): it is then of the same origin as itself, sends X-Requested-With and passes
+		/// the hub's origin check, so only the login stops it. The trusted networks skip the login for
+		/// such names only.
 		/// </summary>
 		public bool LocalHostName { get; set; } = true;
 
@@ -176,12 +177,15 @@ namespace XG.Plugin.Webserver.Security
 		public static readonly NetworkPolicy Default = new NetworkPolicy(AuthenticationMethod.Forms, AuthenticationRequired.Enabled,
 			DefaultTrustedNetworks.Select(IpNetwork.Parse), new IpNetwork[0]);
 
-		public NetworkPolicy(AuthenticationMethod aMethod, AuthenticationRequired aRequired, IEnumerable<IpNetwork> aTrusted, IEnumerable<IpNetwork> aAllowed)
+		/// <param name="aTrustedHostNames">names as HostName.Normalize makes them</param>
+		public NetworkPolicy(AuthenticationMethod aMethod, AuthenticationRequired aRequired, IEnumerable<IpNetwork> aTrusted, IEnumerable<IpNetwork> aAllowed,
+			IEnumerable<string> aTrustedHostNames = null)
 		{
 			Method = aMethod;
 			Required = aRequired;
 			TrustedNetworks = (aTrusted ?? new IpNetwork[0]).ToList().AsReadOnly();
 			AllowedNetworks = (aAllowed ?? new IpNetwork[0]).ToList().AsReadOnly();
+			TrustedHostNames = (aTrustedHostNames ?? new string[0]).ToList().AsReadOnly();
 		}
 
 		public AuthenticationMethod Method { get; private set; }
@@ -190,6 +194,27 @@ namespace XG.Plugin.Webserver.Security
 
 		/// <summary>empty: every network</summary>
 		public IList<IpNetwork> AllowedNetworks { get; private set; }
+
+		/// <summary>the names besides addresses, localhost and names without dots that the trusted networks skip the login for</summary>
+		public IList<string> TrustedHostNames { get; private set; }
+
+		/// <summary>
+		/// Whether aHost (a Host header, with or without a port) is one of the Trusted Host Names:
+		/// the same name in any case, with or without a trailing dot.
+		/// </summary>
+		public bool IsTrustedHostName(string aHost)
+		{
+			string name = HostName.OfHost(aHost);
+			return name != null && TrustedHostNames.Any(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+		}
+
+		/// <summary>
+		/// Whether the trusted networks may skip the login under aHost: Caller.LocalHostName.
+		/// </summary>
+		public bool IsLocalHostName(string aHost)
+		{
+			return Caller.IsLocalHostName(aHost) || IsTrustedHostName(aHost);
+		}
 
 		public bool IsTrusted(IPAddress aAddress)
 		{

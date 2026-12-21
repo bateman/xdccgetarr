@@ -34,13 +34,15 @@ namespace XG.Test.Plugin.Webserver.Security
 	{
 		static readonly NetworkPolicy Current = NetworkPolicy.Default;
 
-		static NetworkPolicy With(AuthenticationMethod? aMethod = null, AuthenticationRequired? aRequired = null, string aTrusted = null, string aAllowed = null, NetworkPolicy aFrom = null)
+		static NetworkPolicy With(AuthenticationMethod? aMethod = null, AuthenticationRequired? aRequired = null, string aTrusted = null, string aAllowed = null, NetworkPolicy aFrom = null,
+			string aHostNames = null)
 		{
 			var from = aFrom ?? Current;
 			var invalid = new System.Collections.Generic.List<string>();
 			return new NetworkPolicy(aMethod ?? from.Method, aRequired ?? from.Required,
 				aTrusted != null ? IpNetwork.ParseList(aTrusted, invalid) : from.TrustedNetworks,
-				aAllowed != null ? IpNetwork.ParseList(aAllowed, invalid) : from.AllowedNetworks);
+				aAllowed != null ? IpNetwork.ParseList(aAllowed, invalid) : from.AllowedNetworks,
+				aHostNames != null ? HostName.ParseList(IpNetwork.Split(aHostNames), invalid) : from.TrustedHostNames);
 		}
 
 		static string[] Warnings(NetworkPolicy aNext, string aPeer = "192.168.1.5", string aForwardedFor = null, NetworkPolicy aCurrent = null)
@@ -89,6 +91,29 @@ namespace XG.Test.Plugin.Webserver.Security
 			StringAssert.Contains("203.0.113.0/24", Warnings(With(aTrusted: "192.168.0.0/16,203.0.113.0/24", aFrom: next), aCurrent: next).Single());
 			// fewer: nothing to confirm
 			CollectionAssert.IsEmpty(Warnings(With(aTrusted: "192.168.0.0/16", aFrom: next), aCurrent: next));
+		}
+
+		[Test]
+		public void TrustedHostNamesWithoutTheLoginAreConfirmed()
+		{
+			// while the trusted networks need the login, the names change nothing
+			CollectionAssert.IsEmpty(Warnings(With(aHostNames: "xg.home.lan")));
+			var bypass = With(aRequired: AuthenticationRequired.DisabledForTrustedNetworks);
+			// names added once the login is off
+			var warning = Warnings(With(aHostNames: "xg.home.lan,nas.local", aFrom: bypass), aCurrent: bypass).Single();
+			StringAssert.Contains("no longer asked from the Trusted Networks under xg.home.lan, nas.local", warning);
+			// only the new ones
+			var named = With(aHostNames: "xg.home.lan", aFrom: bypass);
+			StringAssert.Contains("under nas.local either", Warnings(With(aHostNames: "xg.home.lan,nas.local", aFrom: bypass), aCurrent: named).Single());
+			// fewer: nothing to confirm
+			CollectionAssert.IsEmpty(Warnings(With(aHostNames: "", aFrom: bypass), aCurrent: named));
+			// the login turned off with names already listed: both are said
+			var warnings = Warnings(named, aCurrent: With(aHostNames: "xg.home.lan"));
+			Assert.AreEqual(2, warnings.Length);
+			StringAssert.Contains("no longer required from the Trusted Networks", warnings[0]);
+			StringAssert.Contains("under xg.home.lan either", warnings[1]);
+			// External asks nobody anyway
+			StringAssert.Contains("becomes External", Warnings(With(AuthenticationMethod.External, aFrom: named), aCurrent: bypass).Single());
 		}
 
 		[Test]

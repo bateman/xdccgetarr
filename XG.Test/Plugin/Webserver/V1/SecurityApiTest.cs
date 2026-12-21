@@ -40,7 +40,7 @@ namespace XG.Test.Plugin.Webserver.V1
 		public void ResetSettings()
 		{
 			var settings = new XG.Config.Properties.Settings();
-			foreach (string name in new[] { "BindAddress", "UrlBase", "InstanceName", "AuthenticationMethod", "AuthenticationRequired", "TrustedNetworks", "AllowedNetworks", "MaxDownloads", "WebserverPort" })
+			foreach (string name in new[] { "BindAddress", "UrlBase", "InstanceName", "AuthenticationMethod", "AuthenticationRequired", "TrustedNetworks", "TrustedHostNames", "AllowedNetworks", "MaxDownloads", "WebserverPort" })
 			{
 				var property = settings.Properties[name];
 				settings[name] = System.ComponentModel.TypeDescriptor.GetConverter(property.PropertyType).ConvertFromInvariantString((string)property.DefaultValue);
@@ -71,6 +71,7 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.AreEqual("enabled", (string)config["authenticationRequired"]);
 			CollectionAssert.AreEqual(NetworkPolicy.DefaultTrustedNetworks, config["trustedNetworks"].Select(t => (string)t));
 			CollectionAssert.IsEmpty(config["allowedNetworks"]);
+			CollectionAssert.IsEmpty(config["trustedHostNames"]);
 			// behind the proxy on the host: the client it names
 			Assert.AreEqual("203.0.113.5", (string)config["clientAddress"]);
 			Assert.AreEqual("127.0.0.1", (string)config["proxyAddress"]);
@@ -147,6 +148,53 @@ namespace XG.Test.Plugin.Webserver.V1
 			response = Send(From("PUT", "/api/v1/config", aBody.TrimEnd('}') + ",\"confirm\":true}", "192.168.1.5"));
 			Assert.AreEqual(HttpStatus.OK, response.StatusCode, response.BodyText());
 			Assert.AreNotSame(NetworkPolicy.Default, State.Security);
+		}
+
+		[Test]
+		public void AWrongHostNameIsNamed()
+		{
+			AssertError(Send(From("PUT", "/api/v1/config", "{\"trustedHostNames\":[\"xg.home.lan\",\"*.home.lan\"]}", "10.0.0.1")),
+				HttpStatus.BadRequest, "trustedHostNames: '*.home.lan' is not a host name like xg.home.lan (letters, digits, hyphens and dots, without a port or a scheme, at most 253 characters)");
+			AssertError(Send(From("PUT", "/api/v1/config", "{\"trustedHostNames\":[\"192.168.1.10\"]}", "10.0.0.1")),
+				HttpStatus.BadRequest, "trustedHostNames: '192.168.1.10' is an address, which skips the login already");
+			AssertError(Send(From("PUT", "/api/v1/config", "{\"trustedHostNames\":[\"xg.home.lan:8080\"]}", "10.0.0.1")),
+				HttpStatus.BadRequest, "trustedHostNames: 'xg.home.lan:8080' is not a host name like xg.home.lan (letters, digits, hyphens and dots, without a port or a scheme, at most 253 characters)");
+			AssertError(Send(From("PUT", "/api/v1/config", "{\"trustedHostNames\":[\"nas\"]}", "10.0.0.1")),
+				HttpStatus.BadRequest, "trustedHostNames: 'nas' has no dot or is localhost, which skips the login already");
+			string many = string.Join(",", Enumerable.Range(1, 21).Select(i => "\"h" + i + ".lan\""));
+			AssertError(Send(From("PUT", "/api/v1/config", "{\"trustedHostNames\":[" + many + "]}", "10.0.0.1")),
+				HttpStatus.BadRequest, "trustedHostNames must be a list of at most 20 strings");
+			Assert.AreEqual("", State.Settings.TrustedHostNames);
+			Assert.AreSame(NetworkPolicy.Default, State.Security);
+		}
+
+		[Test]
+		public void TrustedHostNamesAreSavedAndConfirmedWithoutTheLogin()
+		{
+			// while the trusted networks need the login: nothing to confirm
+			var response = Send(From("PUT", "/api/v1/config", "{\"trustedHostNames\":[\"XG.Home.Lan.\",\"nas.local\"]}", "192.168.1.5"));
+			Assert.AreEqual(HttpStatus.OK, response.StatusCode, response.BodyText());
+			CollectionAssert.AreEqual(new[] { "xg.home.lan", "nas.local" }, Body(response)["trustedHostNames"].Select(t => (string)t));
+			Assert.AreEqual("xg.home.lan,nas.local", State.Settings.TrustedHostNames);
+			CollectionAssert.AreEqual(new[] { "xg.home.lan", "nas.local" }, State.Security.TrustedHostNames);
+
+			response = Send(From("PUT", "/api/v1/config", "{\"authenticationRequired\":\"disabledForTrustedNetworks\",\"confirm\":true}", "192.168.1.5"));
+			Assert.AreEqual(HttpStatus.OK, response.StatusCode, response.BodyText());
+
+			// one more name once the login is off
+			response = Send(From("PUT", "/api/v1/config", "{\"trustedHostNames\":[\"xg.home.lan\",\"nas.local\",\"media.home.lan\"]}", "192.168.1.5"));
+			Assert.AreEqual(HttpStatus.BadRequest, response.StatusCode);
+			StringAssert.Contains("no longer asked from the Trusted Networks under media.home.lan", (string)Body(response)["changes"].Single());
+			Assert.AreEqual("xg.home.lan,nas.local", State.Settings.TrustedHostNames);
+			response = Send(From("PUT", "/api/v1/config", "{\"trustedHostNames\":[\"xg.home.lan\",\"nas.local\",\"media.home.lan\"],\"confirm\":true}", "192.168.1.5"));
+			Assert.AreEqual(HttpStatus.OK, response.StatusCode, response.BodyText());
+			Assert.AreEqual("xg.home.lan,nas.local,media.home.lan", State.Settings.TrustedHostNames);
+
+			// none again
+			response = Send(From("PUT", "/api/v1/config", "{\"trustedHostNames\":[]}", "192.168.1.5"));
+			Assert.AreEqual(HttpStatus.OK, response.StatusCode, response.BodyText());
+			Assert.AreEqual("", State.Settings.TrustedHostNames);
+			Assert.AreEqual(0, State.Security.TrustedHostNames.Count);
 		}
 
 		[Test]

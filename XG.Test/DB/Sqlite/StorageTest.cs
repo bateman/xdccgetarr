@@ -38,7 +38,7 @@ namespace XG.Test.DB.Sqlite
 	/// 3.4 imports. One XG per data folder.
 	/// </summary>
 	[TestFixture]
-	[Timeout(300000)]
+	[HangTimeout(300000)]
 	public class StorageTest
 	{
 		string _dir;

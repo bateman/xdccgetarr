@@ -181,6 +181,12 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
   await shot('settings-security-confirm');
   await page.click('[role=dialog] >> text=Cancel');
   await page.waitForSelector('[role=dialog]', { state: 'detached' });
+  // the Trusted Host Names, shown once the trusted networks skip the login
+  await page.goto(base + '/settings/general');
+  await page.selectOption('#authenticationRequired', 'disabledForTrustedNetworks');
+  await page.fill('#trustedHostNames', 'xg.home.lan, nas.local');
+  await page.locator('h2', { hasText: 'Security' }).evaluate((heading) => heading.scrollIntoView({ block: 'start' }));
+  await shot('settings-security-hostnames');
 
   // a key in its modal, as Sonarr's connections
   await page.goto(base + '/settings/apikeys');

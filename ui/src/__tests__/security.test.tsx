@@ -4,7 +4,7 @@ import React from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient, ROUTES } from 'App/App';
-import { isNetwork, networksError, parseNetworks } from 'Settings/networks';
+import { hostNameError, hostNamesError, isNetwork, networksError, parseNetworks } from 'Settings/networks';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -20,6 +20,23 @@ describe('networks', () => {
     }
     expect(networksError(['10.0.0.0/8', 'nope'])).toBe('Not a network like 192.168.0.0/16 or fd00::/8: nope');
     expect(networksError(['10.0.0.0/8'])).toBeUndefined();
+  });
+});
+
+describe('trusted host names', () => {
+  it('are exact names with a dot, no address, port or wildcard', () => {
+    for (const good of ['xg.home.lan', 'NAS.local', 'xg.home.lan.', 'a-1.b2.example', `${'a'.repeat(63)}.lan`]) {
+      expect(hostNameError(good)).toBeUndefined();
+    }
+    for (const bad of ['*.home.lan', '*', 'xg.home.lan:8080', 'http://xg.home.lan', 'xg..lan', '-xg.lan', 'xg-.lan', 'xg_1.lan', `${'a'.repeat(64)}.lan`, '::1']) {
+      expect(hostNameError(bad)).toBe(`Not a host name like xg.home.lan: ${bad}`);
+    }
+    expect(hostNameError('192.168.1.10')).toBe('An address skips the login already: 192.168.1.10');
+    expect(hostNameError('nas')).toBe('A name without dots or localhost skips the login already: nas');
+    expect(hostNameError('xg.localhost')).toBe('A name without dots or localhost skips the login already: xg.localhost');
+    expect(hostNamesError(['xg.home.lan', 'nas.local'])).toBeUndefined();
+    expect(hostNamesError(['xg.home.lan', 'x:1'])).toBe('Not a host name like xg.home.lan: x:1');
+    expect(hostNamesError(Array.from({ length: 21 }, (_, i) => `h${i}.lan`))).toBe('At most 20 names');
   });
 });
 

@@ -90,10 +90,11 @@ namespace XG.Test.Plugin.Webserver
 			};
 		}
 
-		static NetworkPolicy Policy(AuthenticationMethod aMethod, AuthenticationRequired aRequired, string aTrusted, string aAllowed = "")
+		static NetworkPolicy Policy(AuthenticationMethod aMethod, AuthenticationRequired aRequired, string aTrusted, string aAllowed = "", string aHostNames = "")
 		{
 			var invalid = new List<string>();
-			return new NetworkPolicy(aMethod, aRequired, IpNetwork.ParseList(aTrusted, invalid), IpNetwork.ParseList(aAllowed, invalid));
+			return new NetworkPolicy(aMethod, aRequired, IpNetwork.ParseList(aTrusted, invalid), IpNetwork.ParseList(aAllowed, invalid),
+				HostName.ParseList(IpNetwork.Split(aHostNames), invalid));
 		}
 
 		string Start(WebState aState, string aUrlBase = "")
@@ -222,6 +223,47 @@ namespace XG.Test.Plugin.Webserver
 				request.Headers.TryAddWithoutValidation("X-Requested-With", "test");
 				Assert.AreEqual(HttpStatusCode.OK, _client.SendAsync(request).GetAwaiter().GetResult().StatusCode, host);
 			}
+		}
+
+		[Test]
+		public void ATrustedHostNameSkipsTheLoginAsALocalName()
+		{
+			string url = Start(State(Policy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForTrustedNetworks, "127.0.0.0/8", "", "xg.home.lan")));
+			string port = new Uri(url).Port.ToString();
+			Func<string, string, HttpStatusCode> get = (aHost, aPath) =>
+			{
+				var request = new HttpRequestMessage(HttpMethod.Get, url + aPath);
+				request.Headers.Host = aHost;
+				request.Headers.TryAddWithoutValidation("X-Requested-With", "test");
+				return _client.SendAsync(request).GetAwaiter().GetResult().StatusCode;
+			};
+			Func<string, HttpStatusCode> negotiate = aHost =>
+			{
+				var request = new HttpRequestMessage(HttpMethod.Post, url + "/signalr/messages/negotiate?negotiateVersion=1") { Content = new StringContent("") };
+				request.Headers.Host = aHost;
+				request.Headers.TryAddWithoutValidation("Origin", "http://" + aHost);
+				return _client.SendAsync(request).GetAwaiter().GetResult().StatusCode;
+			};
+			foreach (string host in new[] { "xg.home.lan:" + port, "XG.Home.Lan.:" + port })
+			{
+				Assert.AreEqual(HttpStatusCode.OK, get(host, "/api/v1/system/status"), host);
+				Assert.AreEqual(HttpStatusCode.OK, negotiate(host), host);
+			}
+			// a name that is not listed, a subdomain of one included
+			foreach (string host in new[] { "nas.home.lan:" + port, "a.xg.home.lan:" + port, "evil.example:" + port })
+			{
+				Assert.AreEqual(HttpStatusCode.Unauthorized, get(host, "/api/v1/system/status"), host);
+				Assert.AreEqual(HttpStatusCode.Unauthorized, negotiate(host), host);
+			}
+			// still the header against cross-site requests
+			var bare = new HttpRequestMessage(HttpMethod.Get, url + "/api/v1/system/status");
+			bare.Headers.Host = "xg.home.lan:" + port;
+			Assert.AreNotEqual(HttpStatusCode.OK, _client.SendAsync(bare).GetAwaiter().GetResult().StatusCode);
+			// and a client that is not trusted needs the login under the name too
+			string other = Start(State(Policy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForTrustedNetworks, "10.0.0.0/8", "", "xg.home.lan")));
+			url = other;
+			port = new Uri(url).Port.ToString();
+			Assert.AreEqual(HttpStatusCode.Unauthorized, get("xg.home.lan:" + port, "/api/v1/system/status"));
 		}
 
 		[Test]

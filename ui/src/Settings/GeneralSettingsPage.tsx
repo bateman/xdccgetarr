@@ -21,7 +21,7 @@ import translate from 'Utilities/String/translate';
 import { useShowAdvancedSettings } from './advancedSettingsStore';
 import ChangePasswordModal from './ChangePasswordModal';
 import FileHandlers from './FileHandlers';
-import { networksError, parseNetworks } from './networks';
+import { hostNamesError, networksError, parseNetworks } from './networks';
 import SettingsPage from './SettingsPage';
 import styles from './Settings.module.css';
 
@@ -37,6 +37,8 @@ const CHECK_FIELDS = ['autoRegisterNickserv'] as const;
 const SELECT_FIELDS = ['authenticationMethod', 'authenticationRequired'] as const;
 // a list of networks, typed as one line
 const LIST_FIELDS = ['trustedNetworks', 'allowedNetworks'] as const;
+// names XG is opened under, typed as one line too
+const HOST_NAMES_FIELD = 'trustedHostNames';
 
 type TextField = (typeof TEXT_FIELDS)[number];
 type NumberField = keyof typeof NUMBER_FIELDS;
@@ -44,7 +46,7 @@ type CheckField = (typeof CHECK_FIELDS)[number];
 type SelectField = (typeof SELECT_FIELDS)[number];
 type ListField = (typeof LIST_FIELDS)[number];
 
-type Draft = Record<TextField | NumberField | SelectField | ListField, string> &
+type Draft = Record<TextField | NumberField | SelectField | ListField | typeof HOST_NAMES_FIELD, string> &
   Record<CheckField, boolean> & { ircPassword: string };
 
 // Sonarr's options, External shown too: XG has no config.xml to set it in
@@ -67,8 +69,15 @@ function draftOf(config: XgConfig): Draft {
   CHECK_FIELDS.forEach((name) => (draft[name] = config[name]));
   SELECT_FIELDS.forEach((name) => (draft[name] = config[name] ?? ''));
   LIST_FIELDS.forEach((name) => (draft[name] = (config[name] ?? []).join(', ')));
+  draft[HOST_NAMES_FIELD] = (config[HOST_NAMES_FIELD] ?? []).join(', ');
 
   return draft;
+}
+
+// Trusted Host Names matter only where the trusted networks skip the login: shown then only,
+// as Sonarr shows a field that depends on another
+function hasTrustedHostNames(draft: Draft) {
+  return draft.authenticationMethod !== 'external' && draft.authenticationRequired === 'disabledForTrustedNetworks';
 }
 
 // What changed, as PUT /config takes it, and what is wrong with the draft
@@ -127,6 +136,21 @@ function changesOf(config: XgConfig, draft: Draft) {
       update[name] = networks;
     }
   });
+
+  // only while it is shown: a hidden field must not keep Save disabled
+  if (hasTrustedHostNames(draft)) {
+    const names = parseNetworks(draft[HOST_NAMES_FIELD]).map((name) => name.toLowerCase().replace(/\.$/, ''));
+
+    if (names.join(',') !== (config[HOST_NAMES_FIELD] ?? []).join(',')) {
+      const error = hostNamesError(names);
+
+      if (error) {
+        errors[HOST_NAMES_FIELD] = error;
+      } else {
+        update[HOST_NAMES_FIELD] = names;
+      }
+    }
+  }
 
   // the nick goes into IRC commands, as XG checks it too
   if (update.ircNick !== undefined && (!draft.ircNick.trim() || /\s/.test(draft.ircNick))) {
@@ -241,7 +265,7 @@ function GeneralSettingsPage() {
 
   const isConfirmError = save.error instanceof ApiError && !!save.error.body?.confirmationRequired;
 
-  const text = (name: TextField | NumberField | ListField, type: 'text' | 'number' = 'text') => (
+  const text = (name: TextField | NumberField | ListField | typeof HOST_NAMES_FIELD, type: 'text' | 'number' = 'text') => (
     <TextInput
       id={name}
       name={name}
@@ -456,6 +480,16 @@ function GeneralSettingsPage() {
                 >
                   {text('trustedNetworks')}
                 </Setting>
+                {hasTrustedHostNames(draft) ? (
+                  <Setting
+                    name="trustedHostNames"
+                    label="Trusted Host Names"
+                    help="The Trusted Networks skip the password when XG is opened by an IP address, localhost or a name without dots, and under these names; separated by commas. List only names whose DNS you control (your LAN's): a page under such a name gets in without a password from a trusted network"
+                    error={errors.trustedHostNames}
+                  >
+                    {text('trustedHostNames')}
+                  </Setting>
+                ) : null}
                 <Setting
                   name="allowedNetworks"
                   label="Allowed Networks"

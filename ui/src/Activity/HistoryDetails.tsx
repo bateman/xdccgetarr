@@ -3,6 +3,7 @@ import React from 'react';
 import { HistoryItem } from 'Api/types';
 import DescriptionList from 'Components/DescriptionList/DescriptionList';
 import DescriptionListItem from 'Components/DescriptionList/DescriptionListItem';
+import { useUiSettings } from 'Settings/UI/uiSettings';
 import formatDateTime from 'Utilities/Date/formatDateTime';
 import formatBytes from 'Utilities/Number/formatBytes';
 import styles from './HistoryDetails.module.css';
@@ -13,6 +14,7 @@ interface HistoryDetailsProps {
 
 function HistoryDetails({ item }: HistoryDetailsProps) {
   const { status, name, nzoId, failMessage, category, client, size, added, storage } = item;
+  const { shortDateFormat, timeFormat } = useUiSettings();
 
   if (status === 'failed') {
     return (
@@ -54,7 +56,7 @@ function HistoryDetails({ item }: HistoryDetailsProps) {
         {added ? (
           <DescriptionListItem
             title="Added"
-            data={formatDateTime(added, { includeSeconds: true })}
+            data={formatDateTime(added, shortDateFormat, timeFormat, { includeSeconds: true })}
           />
         ) : null}
 

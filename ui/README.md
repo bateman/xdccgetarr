@@ -36,7 +36,9 @@ the Activity files named as Sonarr's (`RemoveQueueItemModal`,
 `HistoryEventTypeCell`, `HistoryDetails`, `HistoryDetailsModal`), the
 Settings files named as Sonarr's (`Settings`, `SettingsPage`,
 `SettingsSaveItems`, `useSettingsSave`, `AdvancedSettingsButton`,
-`advancedSettingsStore`, `Settings.module.css`), `src/Search/ReleaseActions`,
+`advancedSettingsStore`, `Settings.module.css`), `src/Settings/UI` (Sonarr's
+`Settings/UI/UISettings.tsx` and `useUiSettings.ts`, with its `App/ApplyTheme.tsx` and
+`Helpers/Hooks/useTheme.ts` in `UiSettingsProvider`), `src/Search/ReleaseActions`,
 `src/Search/SearchFilterModal` and `src/Search/SavedSearchModalContent` (Sonarr's
 `FilterModal` and `FilterBuilderModalContent`, a saved search for its custom filter),
 `src/Settings/EditFileHandlerModal.module.css` (the rows of Sonarr's filter builder) and

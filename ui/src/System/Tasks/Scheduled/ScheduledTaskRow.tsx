@@ -1,10 +1,9 @@
 // Based on Sonarr's System/Tasks/Scheduled/ScheduledTaskRow.tsx (GPL-3.0-or-later),
-// modified for XDCCGetarr on 2026-12-21: Date instead of moment (relative dates on,
-// as Sonarr's default), XG's API hooks, the duration in seconds; a task that has not
-// run since XG started shows "-"; no run button for a task XG does not run on demand
-// (the stats sample, the IRC queues); an interval under a minute in seconds; XG's
-// phone cards (data-cell, data-label); spinning while the task runs, also for a run
-// the queue does not hold.
+// modified for XDCCGetarr on 2026-12-21: Date instead of moment, XG's API hooks, the
+// duration in seconds; a task that has not run since XG started shows "-"; no run
+// button for a task XG does not run on demand (the stats sample, the IRC queues); an
+// interval under a minute in seconds; XG's phone cards (data-cell, data-label);
+// spinning while the task runs, also for a run the queue does not hold.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { isCommandExecuting, useCommand, useExecuteCommand } from 'Api/hooks';
 import { Task } from 'Api/types';
@@ -12,9 +11,10 @@ import SpinnerIconButton from 'Components/Link/SpinnerIconButton';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import TableRow from 'Components/Table/TableRow';
 import { icons } from 'Helpers/Props';
+import { useUiSettings } from 'Settings/UI/uiSettings';
 import formatDateTime from 'Utilities/Date/formatDateTime';
 import formatTimeSpan from 'Utilities/Date/formatTimeSpan';
-import { fromNow, humanizeDuration } from 'Utilities/Date/relativeTime';
+import { formatTaskDate, humanizeDuration } from 'Utilities/Date/relativeTime';
 import translate from 'Utilities/String/translate';
 import styles from './ScheduledTaskRow.module.css';
 
@@ -31,6 +31,7 @@ function ScheduledTaskRow({
 }: Task) {
   const executeCommand = useExecuteCommand();
   const command = useCommand(taskName);
+  const { showRelativeDates, longDateFormat, shortDateFormat, timeFormat } = useUiSettings();
   const [time, setTime] = useState(Date.now());
 
   const runLabel = translate('RunTaskWithName', { name });
@@ -45,11 +46,13 @@ function ScheduledTaskRow({
   const duration = useMemo(() => humanizeDuration(interval), [interval]);
 
   const { lastExecutionTime, nextExecutionTime } = useMemo(() => {
+    const format = (date: string | null) => formatTaskDate(date, showRelativeDates, shortDateFormat, time);
+
     return {
-      lastExecutionTime: lastExecution ? fromNow(lastExecution, time) : '-',
-      nextExecutionTime: isDisabled || !nextExecution ? '-' : fromNow(nextExecution, time),
+      lastExecutionTime: format(lastExecution),
+      nextExecutionTime: isDisabled ? '-' : format(nextExecution),
     };
-  }, [time, isDisabled, lastExecution, nextExecution]);
+  }, [time, isDisabled, lastExecution, nextExecution, showRelativeDates, shortDateFormat]);
 
   const handleExecutePress = useCallback(() => {
     executeCommand.mutate(taskName);
@@ -73,7 +76,7 @@ function ScheduledTaskRow({
       <TableRowCell
         className={styles.lastExecution}
         data-label={translate('LastExecution')}
-        title={formatDateTime(lastExecution)}
+        title={formatDateTime(lastExecution, longDateFormat, timeFormat)}
       >
         {lastExecutionTime}
       </TableRowCell>
@@ -102,7 +105,7 @@ function ScheduledTaskRow({
         <TableRowCell
           className={styles.nextExecution}
           data-label={translate('NextExecution')}
-          title={formatDateTime(nextExecution, { includeSeconds: true })}
+          title={formatDateTime(nextExecution, longDateFormat, timeFormat, { includeSeconds: true })}
         >
           {nextExecutionTime}
         </TableRowCell>

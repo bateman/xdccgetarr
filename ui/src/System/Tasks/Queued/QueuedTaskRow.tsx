@@ -1,18 +1,18 @@
 // Based on Sonarr's System/Tasks/Queued/QueuedTaskRow.tsx and QueuedTaskRowNameCell.tsx
-// (GPL-3.0-or-later), modified for XDCCGetarr on 2026-12-21: Date instead of moment
-// (relative dates on, as Sonarr's default), the duration in seconds; no Cancel: XG
-// starts a queued run at once, so there is nothing to cancel; a name without series or
-// the calling app's User-Agent, which XG's runs do not have; XG's phone cards
-// (data-cell, data-label).
+// (GPL-3.0-or-later), modified for XDCCGetarr on 2026-12-21: Date instead of moment,
+// the duration in seconds; no Cancel: XG starts a queued run at once, so there is
+// nothing to cancel; a name without series or the calling app's User-Agent, which XG's
+// runs do not have; XG's phone cards (data-cell, data-label).
 import React, { useEffect, useState } from 'react';
 import { Command } from 'Api/types';
 import Icon, { IconProps } from 'Components/Icon';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import TableRow from 'Components/Table/TableRow';
 import { icons, kinds } from 'Helpers/Props';
+import { useUiSettings } from 'Settings/UI/uiSettings';
 import formatDateTime from 'Utilities/Date/formatDateTime';
 import formatTimeSpan from 'Utilities/Date/formatTimeSpan';
-import { fromNow } from 'Utilities/Date/relativeTime';
+import { formatTaskDate } from 'Utilities/Date/relativeTime';
 import translate from 'Utilities/String/translate';
 import styles from './QueuedTaskRow.module.css';
 
@@ -57,30 +57,42 @@ function getStatusIconProps(status: string, message: string | null): IconProps {
   }
 }
 
-function getFormattedDates(queued: string, started: string | null, ended: string | null) {
+function getFormattedDates(
+  queued: string,
+  started: string | null,
+  ended: string | null,
+  showRelativeDates: boolean,
+  shortDateFormat: string
+) {
+  const format = (date: string | null) => formatTaskDate(date, showRelativeDates, shortDateFormat);
+
   return {
-    queuedAt: fromNow(queued),
-    startedAt: started ? fromNow(started) : '-',
-    endedAt: ended ? fromNow(ended) : '-',
+    queuedAt: format(queued),
+    startedAt: format(started),
+    endedAt: format(ended),
   };
 }
 
 export default function QueuedTaskRow(props: Command) {
   const { trigger, commandName, queued, started, ended, status, duration, message } = props;
 
-  const [times, setTimes] = useState(getFormattedDates(queued, started, ended));
+  const { longDateFormat, shortDateFormat, showRelativeDates, timeFormat } = useUiSettings();
+
+  const [times, setTimes] = useState(
+    getFormattedDates(queued, started, ended, showRelativeDates, shortDateFormat)
+  );
 
   useEffect(() => {
-    setTimes(getFormattedDates(queued, started, ended));
+    setTimes(getFormattedDates(queued, started, ended, showRelativeDates, shortDateFormat));
 
     const timeout = setTimeout(() => {
-      setTimes(getFormattedDates(queued, started, ended));
+      setTimes(getFormattedDates(queued, started, ended, showRelativeDates, shortDateFormat));
     }, 30000);
 
     return () => {
       clearTimeout(timeout);
     };
-  }, [queued, started, ended, setTimes]);
+  }, [queued, started, ended, showRelativeDates, shortDateFormat, setTimes]);
 
   const { queuedAt, startedAt, endedAt } = times;
 
@@ -106,15 +118,15 @@ export default function QueuedTaskRow(props: Command) {
         <span className={styles.commandName}>{commandName}</span>
       </TableRowCell>
 
-      <TableRowCell className={styles.queued} data-label={translate('Queued')} title={formatDateTime(queued)}>
+      <TableRowCell className={styles.queued} data-label={translate('Queued')} title={formatDateTime(queued, longDateFormat, timeFormat)}>
         {queuedAt}
       </TableRowCell>
 
-      <TableRowCell className={styles.started} data-label={translate('Started')} title={formatDateTime(started)}>
+      <TableRowCell className={styles.started} data-label={translate('Started')} title={formatDateTime(started, longDateFormat, timeFormat)}>
         {startedAt}
       </TableRowCell>
 
-      <TableRowCell className={styles.ended} data-label={translate('Ended')} title={formatDateTime(ended)}>
+      <TableRowCell className={styles.ended} data-label={translate('Ended')} title={formatDateTime(ended, longDateFormat, timeFormat)}>
         {endedAt}
       </TableRowCell>
 

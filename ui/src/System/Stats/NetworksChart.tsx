@@ -3,6 +3,7 @@
 import { ChartData, ChartOptions, Scale, TooltipItem } from 'chart.js';
 import React from 'react';
 import { Bar } from 'react-chartjs-2';
+import { useUiSettings } from 'Settings/UI/uiSettings';
 import './chartSetup';
 import ChartContainer from './ChartContainer';
 import { baseOptions, timeScale, useGapsPlugin } from './chartOptions';
@@ -22,7 +23,8 @@ type Span = { x: [number, number]; y: string };
 const MAX_LABEL = 16;
 
 function NetworksChart({ bounds, rows, segments, gaps, colors }: NetworksChartProps) {
-  const plugins = useGapsPlugin(gaps, colors.off, bounds);
+  const formats = useUiSettings();
+  const plugins = useGapsPlugin(gaps, colors.off, bounds, formats);
   const of = (connected: boolean) =>
     segments.filter((s) => s.connected === connected).map((s): Span => ({ x: [s.start, s.end], y: s.label }));
   const dataset = { grouped: false, barPercentage: 0.7, categoryPercentage: 1, borderSkipped: false };
@@ -39,7 +41,7 @@ function NetworksChart({ bounds, rows, segments, gaps, colors }: NetworksChartPr
     ...baseOptions,
     indexAxis: 'y',
     scales: {
-      x: timeScale(bounds, colors),
+      x: timeScale(bounds, colors, formats),
       y: {
         type: 'category',
         grid: { display: false },
@@ -62,7 +64,7 @@ function NetworksChart({ bounds, rows, segments, gaps, colors }: NetworksChartPr
           label: (item: TooltipItem<'bar'>) => {
             const [start, end] = (item.raw as Span).x;
 
-            return `${item.dataset.label}: ${formatMoment(bounds, start)} – ${formatMoment(bounds, end)}`;
+            return `${item.dataset.label}: ${formatMoment(bounds, start, formats)} – ${formatMoment(bounds, end, formats)}`;
           },
         },
       },

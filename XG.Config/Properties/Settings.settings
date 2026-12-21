@@ -130,6 +130,28 @@
     </Setting>
     <Setting Name="BackupRetention" Provider="XgSettingsProvider" Type="System.Int32" Scope="User">
       <Value Profile="(Default)">28</Value>
+    </Setting>
+    <Setting Name="ShortDateFormat" Provider="XgSettingsProvider" Type="System.String" Scope="User">
+      <Value Profile="(Default)">MMM D YYYY</Value>
+    </Setting>
+    <Setting Name="LongDateFormat" Provider="XgSettingsProvider" Type="System.String" Scope="User">
+      <Value Profile="(Default)">dddd, MMMM D YYYY</Value>
+    </Setting>
+    <Setting Name="TimeFormat" Provider="XgSettingsProvider" Type="System.String" Scope="User">
+      <Value Profile="(Default)">HH:mm</Value>
+    </Setting>
+    <Setting Name="ShowRelativeDates" Provider="XgSettingsProvider" Type="System.Boolean" Scope="User">
+      <Value Profile="(Default)">True</Value>
+    </Setting>
+    <Setting Name="Theme" Provider="XgSettingsProvider" Type="System.String" Scope="User">
+      <Value Profile="(Default)">auto</Value>
+    </Setting>
+    <Setting Name="HeaderColor" Provider="XgSettingsProvider" Type="System.String" Scope="User">
+      <Value Profile="(Default)">fullColor</Value>
+    </Setting>
+    <Setting Name="EnableColorImpairedMode" Provider="XgSettingsProvider" Type="System.Boolean" Scope="User">
+      <Value Profile="(Default)">False</Value>
+    </Setting>
     <Setting Name="LogLevel" Provider="XgSettingsProvider" Type="System.String" Scope="User">
       <Value Profile="(Default)" />
     </Setting>

@@ -771,7 +771,7 @@ describe('HistoryPage', () => {
     expect(value('Category')).toBe('sonarr');
     expect(value('Client')).toBe('Sonarr');
     expect(value('Size')).toBe('1 GiB');
-    expect(value('Added')).toMatch(/December 19 2026 \d\d:\d\d:\d\d$/);
+    expect(value('Added')).toMatch(/^Dec 19 2026 \d\d:\d\d:\d\d$/);
     expect(value('Source')).toBe('/downloads/sonarr/Example.Show.1x01.mkv');
     expect(within(dialog).queryByText('Grab ID')).toBeNull();
   });

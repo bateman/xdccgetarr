@@ -28,7 +28,7 @@ import styles from './Settings.module.css';
 
 // The fields of the form. Left out on purpose: useWebserver (off, XG would start without
 // this interface and without the API of Prowlarr, Sonarr and Radarr).
-const TEXT_FIELDS = ['tempPath', 'readyPath', 'ircNick', 'ircRegisterEmail', 'bindAddress', 'urlBase', 'instanceName', 'backupFolder'] as const;
+const TEXT_FIELDS = ['tempPath', 'readyPath', 'ircNick', 'ircRegisterEmail', 'bindAddress', 'urlBase', 'instanceName', 'applicationUrl', 'backupFolder'] as const;
 const NUMBER_FIELDS = {
   maxDownloadSpeedInKB: [0, 2147483647],
   maxDownloads: [0, 2147483647],
@@ -418,7 +418,7 @@ function GeneralSettingsPage() {
 
               <FieldSet
                 legend={translate('Host')}
-                caption="Where XG listens and what it calls itself; saved now, used after a restart, but for Allowed Hosts"
+                caption="Where XG listens and what it calls itself; saved now, used after a restart, but for Application URL and Allowed Hosts"
               >
                 <Setting
                   name="bindAddress"
@@ -455,6 +455,14 @@ function GeneralSettingsPage() {
                   isAdvanced={true}
                 >
                   {text('instanceName')}
+                </Setting>
+                <Setting
+                  name="applicationUrl"
+                  label={translate('ApplicationURL')}
+                  help={translate('ApplicationUrlHelpText')}
+                  isAdvanced={true}
+                >
+                  {text('applicationUrl')}
                 </Setting>
                 <Setting
                   name="allowedHosts"

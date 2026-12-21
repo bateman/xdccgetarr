@@ -8,6 +8,8 @@ const strings: Record<string, string> = {
   "AllowedHostsHelpText": "Comma separated list of hostnames and IP addresses that {appName} should be accessible as, including system's hostname or docker container name. Leave empty to allow all hosts. For example: xg, xg.example.com, 192.168.0.100",
   "ApiKey": "API Key",
   "AppDataDirectory": "AppData Directory",
+  "ApplicationURL": "Application URL",
+  "ApplicationUrlHelpText": "This application's external URL including http(s)://, port and URL base",
   "AuthBasic": "Basic (Browser Popup)",
   "AuthForm": "Forms (Login Page)",
   "Authentication": "Authentication",

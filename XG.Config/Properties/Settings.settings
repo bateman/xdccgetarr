@@ -92,6 +92,9 @@
     <Setting Name="InstanceName" Provider="XgSettingsProvider" Type="System.String" Scope="User">
       <Value Profile="(Default)">XDCCGetarr</Value>
     </Setting>
+    <Setting Name="ApplicationUrl" Provider="XgSettingsProvider" Type="System.String" Scope="User">
+      <Value Profile="(Default)" />
+    </Setting>
     <Setting Name="AuthenticationMethod" Provider="XgSettingsProvider" Type="System.String" Scope="User">
       <Value Profile="(Default)">Forms</Value>
     </Setting>

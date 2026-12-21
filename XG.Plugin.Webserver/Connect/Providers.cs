@@ -48,6 +48,48 @@ namespace XG.Plugin.Webserver.Connect
 		public List<string> SelectOptions { get; set; }
 	}
 
+	/// <summary>
+	/// What XG says about itself in a message: Sonarr's instance name and Application URL, read from
+	/// xg.config for each message. Unlike Sonarr, no Custom Script gets the Application URL (XG has none).
+	/// </summary>
+	public class ConnectContext
+	{
+		public string InstanceName { get; set; }
+
+		/// <summary>empty, or where XG is reached from outside, as Settings › General › Host has it</summary>
+		public string ApplicationUrl { get; set; }
+
+		public ConnectContext()
+		{
+			InstanceName = "";
+			ApplicationUrl = "";
+		}
+
+		/// <summary>the settings as they are now; an Application URL edited into xg.config that is none counts as empty</summary>
+		public static ConnectContext From(XG.Config.Properties.Settings aSettings)
+		{
+			string error;
+			return new ConnectContext
+			{
+				InstanceName = aSettings.InstanceName,
+				ApplicationUrl = HostOptions.NormalizeApplicationUrl(aSettings.ApplicationUrl, out error) ?? ""
+			};
+		}
+
+		/// <summary>a page of XG under the Application URL (path, port and URL base kept), null without one</summary>
+		public string Link(string aPage)
+		{
+			Uri uri;
+			if (string.IsNullOrEmpty(ApplicationUrl) || !Uri.TryCreate(ApplicationUrl, UriKind.Absolute, out uri))
+			{
+				return null;
+			}
+			// the host as Discord takes it: punycode for a name that is not ASCII
+			var link = new UriBuilder(uri) { Host = uri.IdnHost, Query = "", Fragment = "" };
+			return link.Uri.GetLeftPart(UriPartial.Path).TrimEnd('/') + aPage;
+		}
+	}
+
 	public abstract class ConnectProvider
 	{
 		public const string Mask = "********";
@@ -64,7 +106,7 @@ namespace XG.Plugin.Webserver.Connect
 		public abstract IList<ConnectField> Fields { get; }
 
 		/// <summary>the request for an event; the service sends it</summary>
-		public abstract HttpRequestMessage Build(Connection aConnection, ConnectEvent aEvent, string aInstanceName);
+		public abstract HttpRequestMessage Build(Connection aConnection, ConnectEvent aEvent, ConnectContext aContext);
 
 		/// <summary>what is wrong with the fields of a connection</summary>
 		public virtual void Validate(Connection aConnection, List<string> aErrors)
@@ -179,7 +221,9 @@ namespace XG.Plugin.Webserver.Connect
 	}
 
 	/// <summary>
-	/// Sonarr's Discord: an embed per event, posted to the channel's webhook URL.
+	/// Sonarr's Discord: an embed per event, posted to the channel's webhook URL. XG's own: with an
+	/// Application URL the embed's title links to the page of XG the event is about (Sonarr's
+	/// Discord does not use the Application URL).
 	/// </summary>
 	public class DiscordProvider : ConnectProvider
 	{
@@ -202,12 +246,12 @@ namespace XG.Plugin.Webserver.Connect
 
 		public override IList<ConnectField> Fields { get { return TheFields; } }
 
-		public override HttpRequestMessage Build(Connection aConnection, ConnectEvent aEvent, string aInstanceName)
+		public override HttpRequestMessage Build(Connection aConnection, ConnectEvent aEvent, ConnectContext aContext)
 		{
 			string author = aConnection.Field("author");
 			var embed = new JObject
 			{
-				{ "author", new JObject { { "name", author.Length > 0 ? author : aInstanceName } } },
+				{ "author", new JObject { { "name", author.Length > 0 ? author : aContext.InstanceName } } },
 				{ "timestamp", aEvent.Time.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture) }
 			};
 			var fields = new JArray();
@@ -215,7 +259,7 @@ namespace XG.Plugin.Webserver.Connect
 			{
 				case ConnectEventType.Test:
 					embed["title"] = "Test message";
-					embed["description"] = "This is a test message from " + aInstanceName;
+					embed["description"] = "This is a test message from " + aContext.InstanceName;
 					embed["color"] = Standard;
 					break;
 				case ConnectEventType.Grab:
@@ -257,6 +301,11 @@ namespace XG.Plugin.Webserver.Connect
 			{
 				embed["fields"] = fields;
 			}
+			string link = aContext.Link(PageOf(aEvent.Type));
+			if (link != null)
+			{
+				embed["url"] = link;
+			}
 
 			// a file or health name never pings anyone: no mentions at all
 			var body = new JObject { { "embeds", new JArray(embed) }, { "allowed_mentions", new JObject { { "parse", new JArray() } } } };
@@ -269,6 +318,24 @@ namespace XG.Plugin.Webserver.Connect
 				body["avatar_url"] = aConnection.Field("avatar");
 			}
 			return new HttpRequestMessage(HttpMethod.Post, aConnection.Field("webHookUrl")) { Content = Json(body) };
+		}
+
+		/// <summary>the page of XG an event is about</summary>
+		public static string PageOf(ConnectEventType aType)
+		{
+			switch (aType)
+			{
+				case ConnectEventType.Grab:
+					return "/activity/queue";
+				case ConnectEventType.Download:
+				case ConnectEventType.Failure:
+					return "/activity/history";
+				case ConnectEventType.Health:
+				case ConnectEventType.HealthRestored:
+					return "/system/status";
+				default:
+					return "/";
+			}
 		}
 
 		static void AddField(JArray aFields, string aName, string aValue, bool aInline)
@@ -296,7 +363,9 @@ namespace XG.Plugin.Webserver.Connect
 	}
 
 	/// <summary>
-	/// Sonarr's Webhook: a JSON body with eventType and instanceName, POST or PUT, optional Basic.
+	/// Sonarr's Webhook: a JSON body with eventType, instanceName and, but on Health and
+	/// HealthRestored, applicationUrl ("" without one); POST or PUT, optional Basic. XG's Failure
+	/// event carries applicationUrl as Grab and Download do.
 	/// </summary>
 	public class WebhookProvider : ConnectProvider
 	{
@@ -314,18 +383,22 @@ namespace XG.Plugin.Webserver.Connect
 
 		public override IList<ConnectField> Fields { get { return TheFields; } }
 
-		public static JObject Payload(ConnectEvent aEvent, string aInstanceName)
+		public static JObject Payload(ConnectEvent aEvent, ConnectContext aContext)
 		{
 			var body = new JObject
 			{
 				// Sonarr's WebhookEventType names
 				{ "eventType", aEvent.Type.ToString() },
-				{ "instanceName", aInstanceName }
+				{ "instanceName", aContext.InstanceName }
 			};
+			if (aEvent.Type != ConnectEventType.Health && aEvent.Type != ConnectEventType.HealthRestored)
+			{
+				body["applicationUrl"] = aContext.ApplicationUrl ?? "";
+			}
 			switch (aEvent.Type)
 			{
 				case ConnectEventType.Test:
-					body["message"] = "This is a test message from " + aInstanceName;
+					body["message"] = "This is a test message from " + aContext.InstanceName;
 					break;
 				case ConnectEventType.Grab:
 				case ConnectEventType.Download:
@@ -351,10 +424,10 @@ namespace XG.Plugin.Webserver.Connect
 			return body;
 		}
 
-		public override HttpRequestMessage Build(Connection aConnection, ConnectEvent aEvent, string aInstanceName)
+		public override HttpRequestMessage Build(Connection aConnection, ConnectEvent aEvent, ConnectContext aContext)
 		{
 			var method = aConnection.Field("method") == "PUT" ? HttpMethod.Put : HttpMethod.Post;
-			var request = new HttpRequestMessage(method, aConnection.Field("url")) { Content = Json(Payload(aEvent, aInstanceName)) };
+			var request = new HttpRequestMessage(method, aConnection.Field("url")) { Content = Json(Payload(aEvent, aContext)) };
 			string user = aConnection.Field("username");
 			string password = aConnection.Field("password");
 			if (user.Length > 0 || password.Length > 0)

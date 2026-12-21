@@ -115,8 +115,8 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.IsFalse(next.VerifyPasswordAsync("xgisgreat").Result);
 			// a ticket of the new password; one of the old one logs in no more
 			var now = DateTime.UtcNow;
-			Assert.IsTrue(Auth.IsLoggedIn(next.IssueTicket(now, true), next, now));
-			Assert.IsFalse(Auth.IsLoggedIn(credentials.IssueTicket(now, true), next, now));
+			Assert.IsTrue(next.LogsIn(next.IssueTicket(now, true), now));
+			Assert.IsFalse(next.LogsIn(credentials.IssueTicket(now, true), now));
 		}
 
 		[Test]
@@ -135,7 +135,7 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.IsTrue(next.VerifyAsync("someone", "an own one").Result);
 			Assert.IsFalse(next.VerifyAsync("xdccgetarr", "an own one").Result);
 			var at = DateTime.UtcNow;
-			Assert.IsFalse(Auth.IsLoggedIn(credentials.IssueTicket(at, true), next, at));
+			Assert.IsFalse(next.LogsIn(credentials.IssueTicket(at, true), at));
 		}
 
 		[Test]

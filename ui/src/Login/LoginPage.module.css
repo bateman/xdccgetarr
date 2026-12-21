@@ -161,6 +161,11 @@
   }
 }
 
+/* a longer text than Sonarr's buttons: on a 320px screen it wraps instead of being cut */
+.buttonWrap {
+  white-space: normal;
+}
+
 .buttonDefault {
   border-color: var(--defaultBorderColor);
   background-color: var(--defaultBackgroundColor);

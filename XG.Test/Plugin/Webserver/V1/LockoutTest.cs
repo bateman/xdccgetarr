@@ -48,7 +48,7 @@ namespace XG.Test.Plugin.Webserver.V1
 
 		HttpResponseData Login(string aPassword, string aAddress = "192.0.2.1")
 		{
-			var request = Request("POST", "/api/v1/login", "{\"username\":\"xdccgetarr\",\"password\":\"" + aPassword + "\"}", false, false);
+			var request = Request("POST", "/api/v1/login", "{\"username\":\"xdccgetarr\",\"password\":\"" + aPassword + "\"}", false);
 			request.RemoteAddress = aAddress;
 			return Send(request);
 		}
@@ -191,11 +191,57 @@ namespace XG.Test.Plugin.Webserver.V1
 		}
 
 		[Test]
+		public void ALoginWithoutTheRequestedWithHeaderIsRefusedAndNotCounted()
+		{
+			// a form of another site posts to the login: refused before any check, and no failure,
+			// so it can not lock the address of the browser out
+			for (int i = 0; i < 6; i++)
+			{
+				var request = Request("POST", "/api/v1/login", "{\"username\":\"xdccgetarr\",\"password\":\"wrong\"}", false, false);
+				Assert.AreEqual(HttpStatus.Forbidden, Send(request).StatusCode);
+			}
+			Assert.IsNull(State.Lockout.LockedUntil("192.0.2.1"));
+			Assert.AreEqual(HttpStatus.NoContent, Login("xgisgreat").StatusCode);
+		}
+
+		[Test]
+		public void ACheckWhileOneOfTheAddressRunsIsNoFailure()
+		{
+			var gate = HashGate.Default;
+			var release = new ManualResetEventSlim();
+			var held = new ManualResetEventSlim();
+			// a check of the address hashing
+			var first = Task.Run(() => gate.Run("192.0.2.1", () =>
+			{
+				held.Set();
+				return release.Wait(TimeSpan.FromSeconds(10));
+			}));
+			Assert.IsTrue(held.Wait(TimeSpan.FromSeconds(10)));
+			try
+			{
+				// a double submit fails at once, answered as a busy one, and counts for nothing
+				for (int i = 0; i < 6; i++)
+				{
+					var repeated = Login("wrong");
+					AssertError(repeated, HttpStatus.Unauthorized, "Incorrect Username or Password");
+					Assert.IsNull(LockoutUntil(repeated));
+				}
+				Assert.IsNull(State.Lockout.LockedUntil("192.0.2.1"));
+			}
+			finally
+			{
+				release.Set();
+				first.Wait(TimeSpan.FromSeconds(10));
+			}
+			Assert.AreEqual(HttpStatus.NoContent, Login("xgisgreat").StatusCode);
+		}
+
+		[Test]
 		public void AMissingFieldIsNoFailure()
 		{
 			for (int i = 0; i < 6; i++)
 			{
-				AssertError(Send(Request("POST", "/api/v1/login", "{\"password\":\"wrong\"}", false, false)), HttpStatus.BadRequest, "username and password are required");
+				AssertError(Send(Request("POST", "/api/v1/login", "{\"password\":\"wrong\"}", false)), HttpStatus.BadRequest, "username and password are required");
 			}
 			Assert.AreEqual(HttpStatus.NoContent, Login("xgisgreat").StatusCode);
 		}

@@ -36,6 +36,8 @@ function SignInPanel({ isPasswordReset }: { isPasswordReset: boolean }) {
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
   const [remaining, setRemaining] = useState<string | null>(null);
+  // a lockout already over by the browser's clock when it came: Sonarr's fixed text, Login enabled
+  const [isPastLockout, setIsPastLockout] = useState(false);
   const login = useLogin();
   const { reset } = login;
 
@@ -44,8 +46,17 @@ function SignInPanel({ isPasswordReset }: { isPasswordReset: boolean }) {
 
   // updated every second; at 0 the message goes and Login works again, as Sonarr's
   useEffect(() => {
+    setIsPastLockout(false);
+
     if (lockoutUntil === null) {
       setRemaining(null);
+
+      return undefined;
+    }
+
+    if (lockoutRemaining(lockoutUntil, Date.now()) === null) {
+      setRemaining(null);
+      setIsPastLockout(true);
 
       return undefined;
     }
@@ -135,7 +146,7 @@ function SignInPanel({ isPasswordReset }: { isPasswordReset: boolean }) {
           Login
         </button>
 
-        {error && (lockoutUntil === null || isLockedOut) ? (
+        {error && (lockoutUntil === null || isLockedOut || isPastLockout) ? (
           <div className={styles.loginFailed} role="alert">
             {isLockedOut
               ? `Too many failed sign in attempts. Please try again in ${remaining}.`
@@ -182,7 +193,7 @@ function ResetRequestPanel() {
           <code>Auth-ResetRequested</code> line in the latest log.
         </div>
 
-        <button type="submit" className={styles.button} disabled={request.isPending}>
+        <button type="submit" className={`${styles.button} ${styles.buttonWrap}`} disabled={request.isPending}>
           Write a reset token to the log
         </button>
 

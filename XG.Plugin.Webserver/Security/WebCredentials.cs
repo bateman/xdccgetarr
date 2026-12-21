@@ -71,12 +71,6 @@ namespace XG.Plugin.Webserver.Security
 		/// <summary>how long a login cookie lasts, as Sonarr's: renewed once half of it has passed</summary>
 		public static readonly TimeSpan TicketLifetime = TimeSpan.FromDays(7);
 
-		/// <summary>whether anybody can log in: false for a broken hash of xg.config</summary>
-		public bool CanLogIn
-		{
-			get { return _hash != null; }
-		}
-
 		byte[] _hash;
 		byte[] _salt;
 		byte[] _sessionKey;
@@ -93,11 +87,6 @@ namespace XG.Plugin.Webserver.Security
 		/// New credentials, with a new salt.
 		/// </summary>
 		/// <param name="aSessionKey">the key the login cookies are signed with (SessionKeyFile)</param>
-		public static WebCredentials Create(string aUsername, string aPassword, string aSessionKey)
-		{
-			return Create(aUsername, aPassword, Encoding.UTF8.GetBytes(aSessionKey ?? ""));
-		}
-
 		public static WebCredentials Create(string aUsername, string aPassword, byte[] aSessionKey)
 		{
 			if (string.IsNullOrEmpty(aPassword))
@@ -114,11 +103,6 @@ namespace XG.Plugin.Webserver.Security
 		/// The credentials of a hash already made; null when salt or hash are no base64, the hash is no
 		/// 32 bytes or the iterations are outside MinIterations to MaxIterations.
 		/// </summary>
-		public static WebCredentials FromStored(string aUsername, string aHash, string aSalt, int aIterations, string aSessionKey)
-		{
-			return FromStored(aUsername, aHash, aSalt, aIterations, Encoding.UTF8.GetBytes(aSessionKey ?? ""));
-		}
-
 		public static WebCredentials FromStored(string aUsername, string aHash, string aSalt, int aIterations, byte[] aSessionKey)
 		{
 			byte[] hash, salt;
@@ -139,11 +123,6 @@ namespace XG.Plugin.Webserver.Security
 		/// </summary>
 		/// <param name="aEnvironmentUsername">XG__AUTH__USERNAME, null when it is not set</param>
 		/// <param name="aProblem">what is wrong with xg.config, to be logged; null when nothing is</param>
-		public static WebCredentials FromSettings(Settings aSettings, string aEnvironmentUsername, string aSessionKey, out string aProblem)
-		{
-			return FromSettings(aSettings, aEnvironmentUsername, Encoding.UTF8.GetBytes(aSessionKey ?? ""), out aProblem);
-		}
-
 		public static WebCredentials FromSettings(Settings aSettings, string aEnvironmentUsername, byte[] aSessionKey, out string aProblem)
 		{
 			aProblem = null;
@@ -176,7 +155,7 @@ namespace XG.Plugin.Webserver.Security
 			{
 				return false;
 			}
-			Create(DefaultUsername, empty ? DefaultPassword : aSettings.Password, "").WriteTo(aSettings, false);
+			Create(DefaultUsername, empty ? DefaultPassword : aSettings.Password, Array.Empty<byte>()).WriteTo(aSettings, false);
 			return true;
 		}
 
@@ -337,7 +316,7 @@ namespace XG.Plugin.Webserver.Security
 			{
 				return null;
 			}
-			return new Ticket(issued, expires, parts[3] == "1");
+			return new Ticket(issued, expires, parts[3] == "1", parts[4]);
 		}
 
 		string Mac(long aIssued, long aExpires, string aPersistent)
@@ -389,17 +368,6 @@ namespace XG.Plugin.Webserver.Security
 			return password == PasswordCheck.Right && !usernameRight ? PasswordCheck.Wrong : password;
 		}
 
-		/// <summary>CheckPasswordAsync, for no address in particular: true when Right</summary>
-		public async Task<bool> VerifyPasswordAsync(string aPassword)
-		{
-			return await CheckPasswordAsync(aPassword, null).ConfigureAwait(false) == PasswordCheck.Right;
-		}
-
-		/// <summary>CheckAsync, for no address in particular: true when Right</summary>
-		public async Task<bool> VerifyAsync(string aUsername, string aPassword)
-		{
-			return await CheckAsync(aUsername, aPassword, null).ConfigureAwait(false) == PasswordCheck.Right;
-		}
 
 		// the hash compared, outside the gate: for the default at load time only
 		bool Matches(string aPassword)
@@ -424,7 +392,7 @@ namespace XG.Plugin.Webserver.Security
 			string key = Convert.ToHexString(HMACSHA256.HashData(_cacheKey, Encoding.UTF8.GetBytes(aAuthorization)));
 			if (_basic.ContainsKey(key))
 			{
-				return PasswordCheck.Right;
+				return PasswordCheck.Remembered;
 			}
 			// the same header from the same address at once is one check, which they share
 			string checking = key + " " + aClient;
@@ -447,18 +415,6 @@ namespace XG.Plugin.Webserver.Security
 				_basic[key] = true;
 			}
 			return result;
-		}
-
-		/// <summary>CheckBasicAsync for no address in particular: true when Right, null without a Basic header</summary>
-		public async Task<bool?> VerifyBasicAsync(string aAuthorization)
-		{
-			var check = await CheckBasicAsync(aAuthorization, null).ConfigureAwait(false);
-			return check.HasValue ? check.Value == PasswordCheck.Right : (bool?)null;
-		}
-
-		static WebCredentials Of(string aUsername, byte[] aHash, byte[] aSalt, int aIterations, string aSessionKey)
-		{
-			return Of(aUsername, aHash, aSalt, aIterations, Encoding.UTF8.GetBytes(aSessionKey ?? ""));
 		}
 
 		static WebCredentials Of(string aUsername, byte[] aHash, byte[] aSalt, int aIterations, byte[] aSessionKey)
@@ -506,16 +462,19 @@ namespace XG.Plugin.Webserver.Security
 	/// <summary>A valid login cookie: when it was issued and expires, in Unix seconds, and whether the browser keeps it.</summary>
 	public sealed class Ticket
 	{
-		public Ticket(long aIssued, long aExpires, bool aPersistent)
+		public Ticket(long aIssued, long aExpires, bool aPersistent, string aMac)
 		{
 			Issued = aIssued;
 			Expires = aExpires;
 			Persistent = aPersistent;
+			Mac = aMac;
 		}
 
 		public long Issued { get; private set; }
 		public long Expires { get; private set; }
 		public bool Persistent { get; private set; }
+		/// <summary>the mac of the cookie: what a logout remembers (LoggedOutTickets)</summary>
+		public string Mac { get; private set; }
 
 		/// <summary>whether more than half of its time has passed: a new one is issued then, as Sonarr's sliding expiration</summary>
 		public bool NeedsRenewal(DateTime aNow)

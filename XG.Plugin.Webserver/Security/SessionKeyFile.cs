@@ -38,7 +38,8 @@ namespace XG.Plugin.Webserver.Security
 		/// this start only when it can not be written (everybody logs in again after a restart then).
 		/// </summary>
 		/// <param name="aProblem">what went wrong, to be logged; null when nothing did</param>
-		public static byte[] Load(string aFolder, out string aProblem)
+		/// <param name="aSetMode">File.SetUnixFileMode; tests make it fail</param>
+		public static byte[] Load(string aFolder, out string aProblem, Action<string, UnixFileMode> aSetMode = null)
 		{
 			aProblem = null;
 			string path = Path.Combine(aFolder, FileName);
@@ -49,10 +50,18 @@ namespace XG.Plugin.Webserver.Security
 					byte[] key = File.ReadAllBytes(path);
 					if (key.Length == Size)
 					{
-						// copied in by hand with other rights: the key is XG's user's alone
+						// copied in by hand with other rights: the key is XG's user's alone. One that can not
+						// be narrowed is used all the same, with a warning: a new one would log everybody out
 						if (!OperatingSystem.IsWindows() && (File.GetUnixFileMode(path) & ~(UnixFileMode.UserRead | UnixFileMode.UserWrite)) != 0)
 						{
-							File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+							try
+							{
+								(aSetMode ?? File.SetUnixFileMode)(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+							}
+							catch (Exception ex)
+							{
+								aProblem = "can not make " + path + " readable by XG's user only (" + ex.Message + "): others on the host may read the key of the logins";
+							}
 						}
 						return key;
 					}

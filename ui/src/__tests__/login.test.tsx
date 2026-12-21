@@ -51,6 +51,21 @@ afterEach(() => {
 });
 
 describe('Login', () => {
+  it('shows the fixed text of a lockout already over by the browser clock', async () => {
+    // the server's clock ahead of the browser's: the lockout it sends ended a second ago here
+    const lockoutUntil = Date.now() - 1000;
+    mockApi(false, (call) =>
+      call.path === '/login' ? json(401, { message: 'Too many failed sign in attempts. Please try again in 0:01.', lockoutUntil }) : undefined
+    );
+    renderAt('/');
+    fireEvent.change(await screen.findByLabelText('Username'), { target: { value: 'xdccgetarr' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong' } });
+    fireEvent.click(screen.getByText('Login'));
+
+    expect((await screen.findByRole('alert')).textContent).toBe('Incorrect Username or Password');
+    expect((screen.getByText('Login').closest('button') as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('counts a lockout down every second, then lets Login be pressed again', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
     vi.setSystemTime(new Date('2026-12-01T12:00:00Z'));

@@ -32,7 +32,7 @@ namespace XG.Test.Plugin.Webserver.V1
 		[Test]
 		public void LoginAndAuthNeedNoCookie()
 		{
-			Assert.AreEqual(Access.Allowed, Auth.Decide("POST", "/login", Out, null));
+			Assert.AreEqual(Access.Allowed, Auth.Decide("POST", "/login", Out, "XMLHttpRequest"));
 			Assert.AreEqual(Access.Allowed, Auth.Decide("GET", "/auth", Out, null));
 			Assert.AreEqual(Access.Allowed, Auth.Decide("get", "/auth/", Out, null));
 		}
@@ -54,7 +54,7 @@ namespace XG.Test.Plugin.Webserver.V1
 		}
 
 		[Test]
-		public void EveryRouteButLoginNeedsTheRequestedWithHeader()
+		public void EveryRouteButAuthNeedsTheRequestedWithHeader()
 		{
 			// reads too: the release search starts IRC and xdcc.eu traffic, and the old web
 			// interface's cookie has no SameSite, so an <img> on another site may carry it
@@ -76,11 +76,12 @@ namespace XG.Test.Plugin.Webserver.V1
 				Assert.AreEqual(Access.NoCsrfHeader, Auth.Decide("GET", path, In, null), path);
 				Assert.AreEqual(Access.Allowed, Auth.Decide("GET", path, In, "XMLHttpRequest"), path);
 			}
-			// the login and /auth are the only routes without it
-			Assert.AreEqual(Access.Allowed, Auth.Decide("POST", "/login", Out, null));
+			// /auth is the only route without it
 			Assert.AreEqual(Access.Allowed, Auth.Decide("GET", "/auth", In, null));
-			// the logout and the reset need no valid cookie, but the header
-			foreach (string path in new[] { "/logout", "/reset-password", "/reset-password/request" })
+			Assert.AreEqual(Access.Allowed, Auth.Decide("GET", "/auth", Out, null));
+			// the login, the logout and the reset need no valid cookie, but the header: another
+			// site's form could otherwise post wrong passwords and lock the browser's address out
+			foreach (string path in new[] { "/login", "/logout", "/reset-password", "/reset-password/request" })
 			{
 				Assert.AreEqual(Access.NoCsrfHeader, Auth.Decide("POST", path, Out, null), path);
 				Assert.AreEqual(Access.Allowed, Auth.Decide("POST", path, Out, "1"), path);

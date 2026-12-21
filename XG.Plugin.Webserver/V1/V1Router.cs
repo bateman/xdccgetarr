@@ -312,8 +312,8 @@ namespace XG.Plugin.Webserver.V1
 			}
 			var credentials = _state.Credentials;
 			var now = _state.Clock();
-			var ticket = credentials != null ? credentials.ReadTicket(aRequest.Cookie(Auth.CookieName), now) : null;
-			if (ticket != null && ticket.NeedsRenewal(now))
+			var ticket = _state.ReadTicket(aRequest.Cookie(Auth.CookieName));
+			if (credentials != null && ticket != null && ticket.NeedsRenewal(now))
 			{
 				aResponse.SetCookies.Add(Auth.LoginCookie(credentials.IssueTicket(now, ticket.Persistent), ticket.Persistent, aRequest.Header("X-Forwarded-Proto")));
 			}

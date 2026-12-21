@@ -27,18 +27,33 @@ namespace XG.Plugin.Webserver.Security
 	/// <summary>What a check of the web password found.</summary>
 	public enum PasswordCheck
 	{
+		/// <summary>right, as the hash says: clears the address's failures</summary>
 		Right,
-		/// <summary>wrong, or a second check of an address while its first one is still going: counted</summary>
+		/// <summary>right, as a Basic header verified before: neither hashed nor clearing the failures</summary>
+		Remembered,
+		/// <summary>wrong: counted against the address</summary>
 		Wrong,
-		/// <summary>no slot in time, because of the others' checks: failed, but not counted against the address</summary>
-		Busy
+		/// <summary>no slot in time, because of the others' checks: failed, but not counted</summary>
+		Busy,
+		/// <summary>a second check of an address while its first one is still going (a double submit): failed, not counted</summary>
+		Repeated
+	}
+
+	public static class PasswordChecks
+	{
+		/// <summary>whether the password may be taken: Right or Remembered</summary>
+		public static bool IsRight(this PasswordCheck aCheck)
+		{
+			return aCheck == PasswordCheck.Right || aCheck == PasswordCheck.Remembered;
+		}
 	}
 
 	/// <summary>
 	/// How many password hashes run at once. Anyone who reaches the login or Basic can make XG hash
 	/// (220,000 iterations each): without a limit a flood of guesses takes every core. A check waits
 	/// for a slot without holding a thread, and one that gets none in time fails. One address has one
-	/// check at a time: a second one fails at once, so one address can not fill the gate.
+	/// check at a time: a second one fails at once (not as a wrong password), so one address can not
+	/// fill the gate.
 	/// </summary>
 	public sealed class HashGate
 	{
@@ -58,8 +73,8 @@ namespace XG.Plugin.Webserver.Security
 		public TimeSpan Timeout { get; set; }
 
 		/// <summary>
-		/// aHash in a slot, on the caller's thread once it has one: Right or Wrong as it answers; Wrong at
-		/// once while aClient has a check going; Busy without a slot in time.
+		/// aHash in a slot, on the caller's thread once it has one: Right or Wrong as it answers; Repeated
+		/// at once while aClient has a check going; Busy without a slot in time.
 		/// </summary>
 		/// <param name="aClient">the address the check is for (LoginLockout.ClientOf); null for none</param>
 		public async Task<PasswordCheck> Run(string aClient, Func<bool> aHash)
@@ -70,7 +85,7 @@ namespace XG.Plugin.Webserver.Security
 				{
 					if (!_checking.Add(aClient))
 					{
-						return PasswordCheck.Wrong;
+						return PasswordCheck.Repeated;
 					}
 				}
 			}

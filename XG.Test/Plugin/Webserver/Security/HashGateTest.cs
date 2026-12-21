@@ -85,10 +85,12 @@ namespace XG.Test.Plugin.Webserver.Security
 			}));
 			Assert.IsTrue(held.Wait(TimeSpan.FromSeconds(10)));
 			bool ran = false;
-			// the second of the same address fails at once, as a wrong one, and is never hashed
+			// the second of the same address fails at once, is never hashed, and is no wrong
+			// password: a double submit counts for no failure of the lockout
 			var second = gate.Run("192.0.2.1", () => ran = true);
 			Assert.IsTrue(second.IsCompleted);
-			Assert.AreEqual(PasswordCheck.Wrong, second.Result);
+			Assert.AreEqual(PasswordCheck.Repeated, second.Result);
+			Assert.IsFalse(second.Result.IsRight());
 			Assert.IsFalse(ran);
 			// another address takes the other slot
 			Assert.AreEqual(PasswordCheck.Right, gate.Run("192.0.2.2", () => true).Result);

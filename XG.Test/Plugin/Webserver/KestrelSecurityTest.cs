@@ -494,6 +494,23 @@ namespace XG.Test.Plugin.Webserver
 		}
 
 		[Test]
+		public void ARememberedBasicHeaderClearsNoFailures()
+		{
+			var state = State(Policy(AuthenticationMethod.Basic, AuthenticationRequired.Enabled));
+			string url = Start(state);
+			// a browser of the address logged in before: its header is remembered
+			Assert.AreEqual(HttpStatusCode.OK, Get(url + "/", "Authorization", Basic("xdccgetarr", "xgisgreat")).StatusCode);
+			// another client of it guesses, while the browser goes on with its header
+			for (int i = 0; i < 4; i++)
+			{
+				Assert.AreEqual(HttpStatusCode.Unauthorized, Get(url + "/", "Authorization", Basic("xdccgetarr", "wrong " + i)).StatusCode);
+				Assert.AreEqual(HttpStatusCode.OK, Get(url + "/", "Authorization", Basic("xdccgetarr", "xgisgreat")).StatusCode);
+			}
+			Assert.AreEqual(HttpStatusCode.Unauthorized, Get(url + "/", "Authorization", Basic("xdccgetarr", "wrong 4")).StatusCode);
+			Assert.IsNotNull(state.Lockout.LockedUntil("127.0.0.1"), "the guesses add up: the remembered header cleared none of them");
+		}
+
+		[Test]
 		public void OnlyBasicSendsWwwAuthenticate()
 		{
 			string url = Start(State(Policy(AuthenticationMethod.Forms, AuthenticationRequired.Enabled)));

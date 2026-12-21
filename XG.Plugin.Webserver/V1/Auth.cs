@@ -57,7 +57,7 @@ namespace XG.Plugin.Webserver.V1
 		/// </summary>
 		/// <param name="aMethod">the HTTP method</param>
 		/// <param name="aPath">the path below /api/v1, like /servers</param>
-		/// <param name="aLoggedIn">whether the xg.password cookie is a valid ticket (IsLoggedIn)</param>
+		/// <param name="aLoggedIn">whether the xg.password cookie is a valid ticket (WebState.IsLoggedIn)</param>
 		/// <param name="aRequestedWith">the X-Requested-With header, null without one</param>
 		public static Access Decide(string aMethod, string aPath, bool aLoggedIn, string aRequestedWith)
 		{
@@ -70,14 +70,13 @@ namespace XG.Plugin.Webserver.V1
 		{
 			string method = (aMethod ?? "").ToUpperInvariant();
 			string path = (aPath ?? "").TrimEnd('/').ToLowerInvariant();
-			// the login is the only write a page of another site may cause: it can only log in with the right password
-			if ((method == "POST" && path == "/login") || (method == "GET" && path == "/auth"))
+			if (method == "GET" && path == "/auth")
 			{
 				return Access.Allowed;
 			}
-			// the logout only clears the cookie, also an outdated one; a reset is for who can not log in
-			bool open = (method == "POST" && path == "/logout") ||
-				(method == "POST" && (path == "/reset-password" || path == "/reset-password/request"));
+			// the login, the logout (also of an outdated cookie) and the reset are for who is not logged in;
+			// the header still: a page of another site could otherwise lock this browser's address out
+			bool open = method == "POST" && (path == "/login" || path == "/logout" || path == "/reset-password" || path == "/reset-password/request");
 			if (!open && !aAuthenticated && !aLoggedIn)
 			{
 				return Access.NotLoggedIn;
@@ -93,11 +92,6 @@ namespace XG.Plugin.Webserver.V1
 			return Access.Allowed;
 		}
 
-		/// <summary>whether the cookie is a ticket of the credentials that has not expired</summary>
-		public static bool IsLoggedIn(string aCookie, WebCredentials aCredentials, DateTime aNow)
-		{
-			return aCredentials != null && aCredentials.ReadTicket(aCookie, aNow) != null;
-		}
 
 		/// <summary>
 		/// Compares in a time that does not depend on where the strings differ.

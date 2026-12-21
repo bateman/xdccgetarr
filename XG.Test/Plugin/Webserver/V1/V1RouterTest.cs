@@ -211,7 +211,7 @@ namespace XG.Test.Plugin.Webserver.V1
 		[Test]
 		public void LoginSetsTheCookie()
 		{
-			var response = Send(Request("POST", "/api/v1/login", "{\"username\":\"xdccgetarr\",\"password\":\"xgisgreat\"}", false, false));
+			var response = Send(Request("POST", "/api/v1/login", "{\"username\":\"xdccgetarr\",\"password\":\"xgisgreat\"}", false));
 			Assert.AreEqual(HttpStatus.NoContent, response.StatusCode);
 			Assert.IsNull(response.Body);
 			Assert.AreEqual(1, response.SetCookies.Count);
@@ -220,15 +220,15 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.IsTrue(State.IsLoggedIn(TicketOf(response)));
 			CollectionAssert.IsEmpty(Delays);
 			// with it, one of 7 days
-			var remembered = Send(Request("POST", "/api/v1/login", "{\"username\":\"xdccgetarr\",\"password\":\"xgisgreat\",\"rememberMe\":true}", false, false));
+			var remembered = Send(Request("POST", "/api/v1/login", "{\"username\":\"xdccgetarr\",\"password\":\"xgisgreat\",\"rememberMe\":true}", false));
 			StringAssert.EndsWith("; Max-Age=604800", remembered.SetCookies.Single());
 			StringAssert.Contains(".1.", TicketOf(remembered));
 
 			// the username in any case, as Sonarr's
-			Assert.AreEqual(HttpStatus.NoContent, Send(Request("POST", "/api/v1/login", "{\"username\":\"XdccGetarr\",\"password\":\"xgisgreat\"}", false, false)).StatusCode);
+			Assert.AreEqual(HttpStatus.NoContent, Send(Request("POST", "/api/v1/login", "{\"username\":\"XdccGetarr\",\"password\":\"xgisgreat\"}", false)).StatusCode);
 
 			// behind a TLS proxy the cookie is Secure
-			var proxied = Request("POST", "/api/v1/login", "{\"username\":\"xdccgetarr\",\"password\":\"xgisgreat\"}", false, false);
+			var proxied = Request("POST", "/api/v1/login", "{\"username\":\"xdccgetarr\",\"password\":\"xgisgreat\"}", false);
 			proxied.Headers["X-Forwarded-Proto"] = "https";
 			StringAssert.EndsWith("; Secure", Send(proxied).SetCookies[0]);
 		}
@@ -249,7 +249,7 @@ namespace XG.Test.Plugin.Webserver.V1
 				Delays.Clear();
 				// the lockout is LockoutTest's
 				State.Lockout.RecordSuccess("192.0.2.1");
-				var response = Send(Request("POST", "/api/v1/login", body, false, false));
+				var response = Send(Request("POST", "/api/v1/login", body, false));
 				// Sonarr's words: neither is named
 				AssertError(response, HttpStatus.Unauthorized, "Incorrect Username or Password");
 				CollectionAssert.IsEmpty(response.SetCookies, body);
@@ -259,7 +259,7 @@ namespace XG.Test.Plugin.Webserver.V1
 			Delays.Clear();
 			foreach (string body in new[] { "{}", "{\"password\":", "{\"password\":\"xgisgreat\"}", "{\"username\":\"xdccgetarr\"}" })
 			{
-				AssertError(Send(Request("POST", "/api/v1/login", body, false, false)), HttpStatus.BadRequest, "username and password are required");
+				AssertError(Send(Request("POST", "/api/v1/login", body, false)), HttpStatus.BadRequest, "username and password are required");
 			}
 			CollectionAssert.IsEmpty(Delays);
 		}

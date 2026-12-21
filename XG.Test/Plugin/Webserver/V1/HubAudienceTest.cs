@@ -37,7 +37,19 @@ namespace XG.Test.Plugin.Webserver.V1
 		class Recorder : MessageForwarder
 		{
 			public readonly List<string> Sent = new List<string>();
+			public readonly List<string> Closed = new List<string>();
 			public string Hash;
+
+			public List<string> Check()
+			{
+				return Audience();
+			}
+
+			protected override void Close(IList<string> aConnectionIds)
+			{
+				Closed.AddRange(aConnectionIds);
+				base.Close(aConnectionIds);
+			}
 
 			protected override bool IsLoggedIn(string aCookie)
 			{
@@ -77,6 +89,33 @@ namespace XG.Test.Plugin.Webserver.V1
 			{
 				HubLogin login;
 				foreach (string id in new[] { "before", "none", "after" })
+				{
+					MessagesHub.Logins.TryRemove(id, out login);
+				}
+			}
+		}
+
+		[Test]
+		public void AConnectionWhoseTicketEndedIsClosed()
+		{
+			// a ticket expired, logged out or of an old password: the connection is closed, and the
+			// client connects again, with the cookie it has now
+			var forwarder = new Recorder { Hash = "ticket" };
+			MessagesHub.Logins["going-on"] = new HubLogin("ticket", null);
+			MessagesHub.Logins["ended"] = new HubLogin("expired", null);
+			try
+			{
+				CollectionAssert.AreEqual(new[] { "going-on" }, forwarder.Check());
+				CollectionAssert.AreEqual(new[] { "ended" }, forwarder.Closed);
+				Assert.IsFalse(MessagesHub.Logins.ContainsKey("ended"), "closed once");
+				Assert.IsTrue(MessagesHub.Logins.ContainsKey("going-on"));
+				forwarder.Check();
+				CollectionAssert.AreEqual(new[] { "ended" }, forwarder.Closed);
+			}
+			finally
+			{
+				HubLogin login;
+				foreach (string id in new[] { "going-on", "ended" })
 				{
 					MessagesHub.Logins.TryRemove(id, out login);
 				}

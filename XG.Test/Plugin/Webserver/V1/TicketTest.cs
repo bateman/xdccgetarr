@@ -45,7 +45,7 @@ namespace XG.Test.Plugin.Webserver.V1
 
 		string LoginTicket(bool aRememberMe, out string aCookie)
 		{
-			var login = Send(Request("POST", "/api/v1/login", "{\"username\":\"xdccgetarr\",\"password\":\"xgisgreat\",\"rememberMe\":" + (aRememberMe ? "true" : "false") + "}", false, false));
+			var login = Send(Request("POST", "/api/v1/login", "{\"username\":\"xdccgetarr\",\"password\":\"xgisgreat\",\"rememberMe\":" + (aRememberMe ? "true" : "false") + "}", false));
 			Assert.AreEqual(HttpStatus.NoContent, login.StatusCode);
 			aCookie = login.SetCookies.Single();
 			return TicketOf(login);
@@ -102,6 +102,57 @@ namespace XG.Test.Plugin.Webserver.V1
 		}
 
 		[Test]
+		public void ACopyOfTheCookieLogsInNoMoreAfterTheLogout()
+		{
+			string cookie;
+			string ticket = LoginTicket(true, out cookie);
+			// another browser, a second later (a ticket is of its second)
+			_now = _now.AddSeconds(1);
+			string other = LoginTicket(true, out cookie);
+			Assert.AreEqual(HttpStatus.OK, With(ticket).StatusCode);
+			var request = Request("POST", "/api/v1/logout", null, false);
+			request.Cookies[Auth.CookieName] = ticket;
+			Assert.AreEqual(HttpStatus.NoContent, Send(request).StatusCode);
+			// a copy kept elsewhere: no more, also after its renewal time
+			Assert.AreEqual(HttpStatus.Unauthorized, With(ticket).StatusCode);
+			_now = _now.AddDays(4);
+			Assert.AreEqual(HttpStatus.Unauthorized, With(ticket).StatusCode);
+			CollectionAssert.IsEmpty(With(ticket).SetCookies, "no renewal of it");
+			// the other logins go on
+			Assert.AreEqual(HttpStatus.OK, With(other).StatusCode);
+		}
+
+		[Test]
+		public void TheLoggedOutTicketsAreBounded()
+		{
+			var logouts = new LoggedOutTickets();
+			var credentials = TestCredentials.Of();
+			Func<DateTime, Ticket> issued = aAt => credentials.ReadTicket(credentials.IssueTicket(aAt, false), aAt);
+			// one a second: each expires a second after the one before
+			var tickets = Enumerable.Range(0, LoggedOutTickets.MaxEntries).Select(i => issued(_now.AddSeconds(i))).ToList();
+			foreach (var ticket in tickets)
+			{
+				logouts.Add(ticket, _now);
+			}
+			Assert.AreEqual(LoggedOutTickets.MaxEntries, logouts.Count);
+
+			// full, none expired: the soonest to expire goes
+			logouts.Add(issued(_now.AddSeconds(LoggedOutTickets.MaxEntries)), _now);
+			Assert.AreEqual(LoggedOutTickets.MaxEntries, logouts.Count);
+			Assert.IsFalse(logouts.Contains(tickets[0]));
+			Assert.IsTrue(logouts.Contains(tickets[1]));
+
+			// full, some expired: they all go first
+			var later = _now.AddDays(7).AddSeconds(10);
+			var last = issued(later);
+			logouts.Add(last, later);
+			Assert.AreEqual(LoggedOutTickets.MaxEntries - 9, logouts.Count);
+			Assert.IsFalse(logouts.Contains(tickets[10]));
+			Assert.IsTrue(logouts.Contains(tickets[11]));
+			Assert.IsTrue(logouts.Contains(last));
+		}
+
+		[Test]
 		public void ATicketOfOldCredentialsIsNone()
 		{
 			string cookie;
@@ -132,7 +183,7 @@ namespace XG.Test.Plugin.Webserver.V1
 				Assert.AreEqual(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(file));
 
 				var settings = new XG.Config.Properties.Settings();
-				WebCredentials.Create("xdccgetarr", "an own one", "").WriteTo(settings, true);
+				WebCredentials.Create("xdccgetarr", "an own one", TestCredentials.Key("")).WriteTo(settings, true);
 				string ticket = WebCredentials.FromSettings(settings, null, key, out problem).IssueTicket(_now, true);
 
 				// the next start reads the same key: the ticket still logs in
@@ -153,6 +204,46 @@ namespace XG.Test.Plugin.Webserver.V1
 				File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
 				CollectionAssert.AreEqual(renewed, SessionKeyFile.Load(folder, out problem));
 				Assert.AreEqual(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(file));
+			}
+			finally
+			{
+				Directory.Delete(folder, true);
+			}
+		}
+
+		[Test]
+		public void AKeyThatCanNotBeWrittenLastsUntilXgStops()
+		{
+			string folder = Path.Combine(Path.GetTempPath(), "xg-sessionkey-missing-" + Guid.NewGuid().ToString("N"));
+			string problem;
+			byte[] key = SessionKeyFile.Load(folder, out problem);
+			Assert.AreEqual(32, key.Length);
+			StringAssert.StartsWith("can not write " + Path.Combine(folder, "xg.sessionkey"), problem);
+			StringAssert.EndsWith("the logins last until XG stops", problem);
+			Assert.IsFalse(Directory.Exists(folder));
+		}
+
+		[Test]
+		public void AKeyWhoseRightsCanNotBeNarrowedIsUsedWithAWarning()
+		{
+			if (OperatingSystem.IsWindows())
+			{
+				Assert.Ignore("Unix file modes only");
+				return;
+			}
+			string folder = Path.Combine(Path.GetTempPath(), "xg-sessionkey-" + Guid.NewGuid().ToString("N"));
+			Directory.CreateDirectory(folder);
+			try
+			{
+				string problem;
+				byte[] key = SessionKeyFile.Load(folder, out problem);
+				string file = Path.Combine(folder, "xg.sessionkey");
+				File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.OtherRead);
+				// the key read, not a new one: that would log everybody out
+				byte[] again = SessionKeyFile.Load(folder, out problem, (aPath, aMode) => throw new UnauthorizedAccessException("not the owner"));
+				CollectionAssert.AreEqual(key, again);
+				Assert.AreEqual("can not make " + file + " readable by XG's user only (not the owner): others on the host may read the key of the logins", problem);
+				CollectionAssert.AreEqual(key, File.ReadAllBytes(file));
 			}
 			finally
 			{

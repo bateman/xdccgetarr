@@ -207,6 +207,24 @@ namespace XG.Plugin.Webserver.V1
 		}
 
 		/// <summary>
+		/// The answer of a failed check of the web password, after the delay of a wrong login: aMessage,
+		/// or Sonarr's text of a lockout and lockoutUntil (Unix ms) while the address is locked out,
+		/// with the fields of aAnswer. The time left is the one when the answer is made, before the delay.
+		/// </summary>
+		protected async Task<HttpResponseData> Refused(Func<TimeSpan, Task> aDelay, int aStatus, string aMessage, DateTime? aLockedUntil, JObject aAnswer = null)
+		{
+			var answer = aAnswer ?? new JObject();
+			answer["message"] = aLockedUntil != null ? LoginLockout.LockoutMessage(aLockedUntil.Value, State.Clock()) : aMessage;
+			if (aLockedUntil != null)
+			{
+				answer["lockoutUntil"] = LoginLockout.UnixMilliseconds(aLockedUntil.Value);
+			}
+			// slow, as a wrong login
+			await aDelay(Auth.FailedLoginDelay);
+			return Ok(answer, aStatus);
+		}
+
+		/// <summary>
 		/// What changes the commands XG runs (the file handlers, a restore, which replaces them) asks
 		/// the web password again, also of a logged in browser and of a client the login is skipped
 		/// for, the password alone, checked against its hash: null when aPassword is it; else, after the delay of a wrong login, a 401 with
@@ -218,40 +236,39 @@ namespace XG.Plugin.Webserver.V1
 			string aWhat, string aNeeded, string aUnchanged)
 		{
 			string client = ClientOf(aRequest);
-			DateTime? locked = State.Lockout.IsLockedOut(client) ? State.Lockout.LockedUntil(client) : null;
-			var check = PasswordCheck.Wrong;
-			if (locked == null)
+			DateTime? locked = State.Lockout.IsLockedOut(client);
+			string why;
+			if (locked != null)
+			{
+				why = "a password during a lockout";
+			}
+			else if (string.IsNullOrEmpty(aPassword))
+			{
+				// a question for it, not a guess: neither hashed nor counted
+				why = "no password";
+			}
+			else
 			{
 				var credentials = State.Credentials;
-				// no password is a question for it, not a guess: neither hashed nor counted
-				if (credentials != null && !string.IsNullOrEmpty(aPassword))
-				{
-					check = await credentials.CheckPasswordAsync(aPassword, client);
-				}
+				var check = credentials != null ? await credentials.CheckPasswordAsync(aPassword, client) : PasswordCheck.Wrong;
 				if (check == PasswordCheck.Right)
 				{
 					State.Lockout.RecordSuccess(client);
 					return null;
 				}
-				if (check == PasswordCheck.Wrong && !string.IsNullOrEmpty(aPassword))
+				if (check == PasswordCheck.Wrong)
 				{
 					locked = State.Lockout.RecordFailure(client);
+					why = "a wrong password";
+				}
+				else
+				{
+					why = "no time to check the password";
 				}
 			}
-			Log.Warn(aWhat + "() " + (check == PasswordCheck.Busy ? "no time to check the" : string.IsNullOrEmpty(aPassword) ? "no" : "a wrong") +
-				" password from " + aRequest.RemoteAddress + ": " + aUnchanged);
-			var answer = new JObject
-			{
-				{ "message", locked != null ? LoginLockout.LockoutMessage(locked.Value, State.Clock()) : string.IsNullOrEmpty(aPassword) ? aNeeded : PasswordWrong },
-				{ "passwordRequired", true }
-			};
-			if (locked != null)
-			{
-				answer["lockoutUntil"] = LoginLockout.UnixMilliseconds(locked.Value);
-			}
-			// slow, as a wrong login
-			await aDelay(Auth.FailedLoginDelay);
-			return Ok(answer, HttpStatus.Unauthorized);
+			Log.Warn(aWhat + "() " + why + " from " + aRequest.RemoteAddress + ": " + aUnchanged);
+			return await Refused(aDelay, HttpStatus.Unauthorized, string.IsNullOrEmpty(aPassword) ? aNeeded : PasswordWrong, locked,
+				new JObject { { "passwordRequired", true } });
 		}
 
 		public static HttpResponseData Invalid(List<string> aErrors)

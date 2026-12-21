@@ -108,10 +108,6 @@ namespace XG.Plugin.Webserver.V1
 			return aCredentials != null ? aCredentials.CheckPasswordAsync(Current, aClient) : Task.FromResult(PasswordCheck.Wrong);
 		}
 
-		public async Task<bool> IsCurrentAsync(WebCredentials aCredentials)
-		{
-			return await CheckCurrentAsync(aCredentials, null) == PasswordCheck.Right;
-		}
 
 		/// <summary>whether the username changes: not when it is the one XG has, in any case</summary>
 		public bool ChangesUsername(WebCredentials aCredentials)

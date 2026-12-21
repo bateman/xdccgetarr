@@ -148,14 +148,15 @@ namespace XG.Plugin.Webserver.Kestrel
 			if (verdict == Verdict.Challenge && credentials != null && BasicCredentials.TryParse(authorization, out _, out _))
 			{
 				// counted as a wrong login, and refused without a check while the address is locked out
-				if (_state.Lockout.IsLockedOut(client))
+				if (_state.Lockout.IsLockedOut(client) != null)
 				{
 					verdict = Verdict.WrongPassword;
 				}
 				else
 				{
 					var check = await credentials.CheckBasicAsync(authorization, client);
-					verdict = policy.Decide(kind, caller, check == PasswordCheck.Right);
+					verdict = policy.Decide(kind, caller, check.Value.IsRight());
+					// a header remembered from before clears nothing: another client of the address may be guessing
 					if (check == PasswordCheck.Right)
 					{
 						_state.Lockout.RecordSuccess(client);

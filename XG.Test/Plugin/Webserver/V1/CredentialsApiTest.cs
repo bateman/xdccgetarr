@@ -40,7 +40,7 @@ namespace XG.Test.Plugin.Webserver.V1
 
 		HttpResponseData LoginAs(string aUsername, string aPassword)
 		{
-			return Send(Request("POST", "/api/v1/login", Login(aUsername, aPassword), false, false));
+			return Send(Request("POST", "/api/v1/login", Login(aUsername, aPassword), false));
 		}
 
 
@@ -122,12 +122,12 @@ namespace XG.Test.Plugin.Webserver.V1
 		{
 			// lost: Password emptied in xg.config, XG restarted
 			var settings = State.Settings;
-			WebCredentials.Create("someone", "forgotten", "salt").WriteTo(settings, true);
+			WebCredentials.Create("someone", "forgotten", TestCredentials.Key("salt")).WriteTo(settings, true);
 			settings.Password = "";
 			// as XG's start
 			Assert.IsTrue(WebCredentials.MigratePlainText(settings));
 			string problem;
-			State.Credentials = WebCredentials.FromSettings(settings, null, "salt", out problem);
+			State.Credentials = WebCredentials.FromSettings(settings, null, TestCredentials.Key("salt"), out problem);
 			Assert.IsNull(problem);
 
 			var login = LoginAs("someone", "xgisgreat");

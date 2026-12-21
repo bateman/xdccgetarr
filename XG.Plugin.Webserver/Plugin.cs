@@ -331,11 +331,7 @@ namespace XG.Plugin.Webserver
 					new KeyValuePair<string, string>("Temporary Folder", Settings.Default.TempPath),
 					new KeyValuePair<string, string>("Download Folder", Settings.Default.ReadyPath)
 				};
-				// a notice is no issue to tell a connection of, as in Sonarr
-				var problems = V1.Health.Check(Servers.All, ApiKeys.All, folders, WebState.Current.Security, WebState.Current.Reset.ConfiguredToken).Where(p => p.Type != V1.Health.Notice);
-				// one per check, as Sonarr's: its type and message
-				connect.Health(problems.GroupBy(p => p.Source).Select(g => new KeyValuePair<string, Tuple<string, string>>(g.Key,
-					Tuple.Create(g.Any(p => p.Type == V1.Health.Error) ? Connect.HealthLevels.Error : Connect.HealthLevels.Warning, string.Join(" ", g.Select(p => p.Message))))));
+				connect.Health(V1.Health.ForConnect(V1.Health.Check(Servers.All, ApiKeys.All, folders, WebState.Current.Security, WebState.Current.Reset.ConfiguredToken)));
 			}
 			catch (Exception ex)
 			{

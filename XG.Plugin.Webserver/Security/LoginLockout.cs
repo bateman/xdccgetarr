@@ -95,17 +95,18 @@ namespace XG.Plugin.Webserver.Security
 		}
 
 		/// <summary>
-		/// Whether the address is locked out; logs Auth-Lockout when it is. The lockout is not extended.
+		/// When the lockout of the address ends, logged as Auth-Lockout; null when it is not locked out.
+		/// The lockout is not extended.
 		/// </summary>
-		public bool IsLockedOut(string aClient)
+		public DateTime? IsLockedOut(string aClient)
 		{
-			if (LockedUntil(aClient) == null)
+			var locked = LockedUntil(aClient);
+			if (locked != null)
 			{
-				return false;
+				// as Sonarr's, without the username: the one of a failed login is often a password
+				Log.Warn("Auth-Lockout ip " + aClient);
 			}
-			// as Sonarr's, without the username: the one of a failed login is often a password
-			Log.Warn("Auth-Lockout ip " + aClient);
-			return true;
+			return locked;
 		}
 
 		/// <summary>
@@ -159,7 +160,7 @@ namespace XG.Plugin.Webserver.Security
 			}
 			if (_attempts.Count >= MaxEntries)
 			{
-				_attempts.Remove(_attempts.OrderBy(a => a.Value.Expires).First().Key);
+				_attempts.Remove(_attempts.MinBy(a => a.Value.Expires).Key);
 			}
 		}
 

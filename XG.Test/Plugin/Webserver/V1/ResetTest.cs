@@ -41,6 +41,7 @@ namespace XG.Test.Plugin.Webserver.V1
 	{
 		DateTime _now;
 		MemoryAppender _log;
+		Level _rootLevel;
 
 		[SetUp]
 		public void SetUp()
@@ -52,6 +53,7 @@ namespace XG.Test.Plugin.Webserver.V1
 			_log.ActivateOptions();
 			var hierarchy = (Hierarchy)log4net.LogManager.GetRepository(typeof(LoginLockout).Assembly);
 			hierarchy.Root.AddAppender(_log);
+			_rootLevel = hierarchy.Root.Level;
 			hierarchy.Root.Level = Level.Debug;
 			hierarchy.Configured = true;
 		}
@@ -59,7 +61,9 @@ namespace XG.Test.Plugin.Webserver.V1
 		[TearDown]
 		public void TearDown()
 		{
-			((Hierarchy)log4net.LogManager.GetRepository(typeof(LoginLockout).Assembly)).Root.RemoveAppender(_log);
+			var hierarchy = (Hierarchy)log4net.LogManager.GetRepository(typeof(LoginLockout).Assembly);
+			hierarchy.Root.RemoveAppender(_log);
+			hierarchy.Root.Level = _rootLevel;
 		}
 
 		string[] Logged(string aStart)
@@ -229,6 +233,30 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.AreEqual(HttpStatus.NoContent, Reset(token, "Admin").StatusCode);
 			Assert.IsTrue(State.Credentials.VerifyAsync("admin", "an own one").Result);
 			Assert.AreEqual("xdccgetarr", State.Settings.Username, "xg.config's stays");
+		}
+
+		[Test]
+		public void AWrongTokenTellsNothingOfTheEnvironmentsUsername()
+		{
+			var variables = new Dictionary<string, string> { { SecurityEnvironment.UsernameVariable, "admin" } };
+			State.SecurityEnvironment = SecurityEnvironment.Read(aName => variables.TryGetValue(aName, out string value) ? value : null);
+			State.Credentials = State.Credentials.WithUsername("admin");
+			RequestToken();
+			string token = TokenOfTheLog();
+
+			// a wrong token with a wrong username is a wrong token: a 401, counted, without the variable
+			for (int i = 1; i < 5; i++)
+			{
+				var wrong = Reset("not the token", "someone");
+				Assert.AreEqual(HttpStatus.Unauthorized, wrong.StatusCode);
+				Assert.AreEqual(AuthHandler.ResetFailed, (string)Body(wrong)["message"]);
+				StringAssert.DoesNotContain("XG__AUTH__USERNAME", wrong.BodyText());
+			}
+			Assert.IsNotNull(Body(Reset("not the token", "someone"))["lockoutUntil"], "the 5th locks the address out");
+			// locked: the right token is refused too, and tells nothing either
+			var locked = Reset(token, "someone");
+			Assert.AreEqual(HttpStatus.Unauthorized, locked.StatusCode);
+			StringAssert.DoesNotContain("XG__AUTH__USERNAME", locked.BodyText());
 		}
 
 		[Test]

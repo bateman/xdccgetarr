@@ -45,6 +45,7 @@ namespace XG.Plugin.Webserver
 			Clock = () => DateTime.UtcNow;
 			Lockout = new LoginLockout(() => Clock());
 			Reset = new PasswordReset(null, () => Clock());
+			LoggedOut = new LoggedOutTickets();
 			Host = new HostOptions();
 		}
 
@@ -78,10 +79,21 @@ namespace XG.Plugin.Webserver
 		/// <summary>the token of a password reset; the plugin replaces it with the one of XG__AUTH__RESETTOKEN</summary>
 		public PasswordReset Reset { get; set; }
 
-		/// <summary>whether the cookie is a ticket of the credentials XG has now that has not expired</summary>
+		/// <summary>the tickets of a logout, until they would have expired</summary>
+		public LoggedOutTickets LoggedOut { get; private set; }
+
+		/// <summary>the ticket of the cookie: of the credentials XG has now, not expired, not logged out; null else</summary>
+		public Ticket ReadTicket(string aCookie)
+		{
+			var credentials = _credentials;
+			var ticket = credentials != null ? credentials.ReadTicket(aCookie, Clock()) : null;
+			return ticket != null && !LoggedOut.Contains(ticket) ? ticket : null;
+		}
+
+		/// <summary>whether the cookie is a valid ticket (ReadTicket)</summary>
 		public bool IsLoggedIn(string aCookie)
 		{
-			return Auth.IsLoggedIn(aCookie, _credentials, Clock());
+			return ReadTicket(aCookie) != null;
 		}
 
 		/// <summary>null until the compat APIs started and after they stopped</summary>

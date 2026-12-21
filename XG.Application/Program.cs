@@ -146,7 +146,6 @@ namespace XG.Application
 
 			// every TLS connection checks its certificate as this says, with or without the web server
 			CertificateValidation.Load(Settings.Default.CertificateValidation);
-			PassiveDcc.Load(PassiveDcc.SavedIn(Settings.Default));
 
 			// Don't allow running as root on Linux or Mac
 			if ((OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()) && geteuid() == 0)

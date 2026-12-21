@@ -557,20 +557,37 @@ export function fixtures(method, route, body) {
   // Settings › Connect: a Discord connection; the token never answered whole, as XG
   if (method === 'GET' && path === '/notification/schema') return connectSchema;
   if (method === 'GET' && path === '/notification') return connections;
+  // the web password for every change and for the Test of a saved one, as the file handlers (mock: 'test')
+  const connectDenied = () =>
+    body?.password !== 'test'
+      ? { status: 401, body: { message: body?.password ? 'The password is wrong' : 'The web password is needed to change the connections', passwordRequired: true } }
+      : null;
   if (method === 'POST' && path === '/notification/test') {
+    if (body?.id) {
+      const denied = connectDenied();
+      if (denied) return denied;
+    }
     return body?.fields?.some((f) => f.value?.includes('fail')) ? { status: 400, message: 'The server answered 404 Not Found' } : {};
   }
   if (method === 'POST' && path === '/notification') {
+    const denied = connectDenied();
+    if (denied) return denied;
     const added = { ...body, id: Math.max(0, ...connections.map((c) => c.id)) + 1 };
-    connections.push(added);
-    return added;
+    const { password: _p, ...kept } = added;
+    connections.push(kept);
+    return kept;
   }
   const connection = path.match(/^\/notification\/(\d+)$/);
   if (connection) {
     const index = connections.findIndex((c) => c.id === Number(connection[1]));
     if (index < 0) return { status: 404, message: 'Unknown connection' };
+    if (method === 'PUT' || method === 'DELETE') {
+      const denied = connectDenied();
+      if (denied) return denied;
+    }
     if (method === 'PUT') {
-      connections[index] = { ...body, id: connections[index].id };
+      const { password: _p, ...kept } = body;
+      connections[index] = { ...kept, id: connections[index].id };
       return connections[index];
     }
     if (method === 'DELETE') {

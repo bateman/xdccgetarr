@@ -35,7 +35,16 @@ describe('Settings › Connect', () => {
       if (path === '/health') return json([]);
       if (path === '/notification/schema') return json(schema);
       if (path === '/notification' && method === 'GET') return json(connections);
+      // the web password, as XG: every change and the Test of a saved one
+      const denied = () =>
+        body?.password === 'web'
+          ? null
+          : json({ message: body?.password ? 'The password is wrong' : 'The web password is needed to change the connections', passwordRequired: true }, 401);
+      if (path === '/notification/test' && body?.id && denied()) return denied() as Response;
       if (path === '/notification/test') return testFails ? json({ message: 'The server answered 404 Not Found' }, 400) : json({});
+      if ((path === '/notification' && method === 'POST') || /^\/notification\/\d+$/.test(path)) {
+        if (denied()) return denied() as Response;
+      }
       if (path === '/notification' && method === 'POST') {
         const added = { ...body, id: connections.length + 1 };
         connections.push(added);
@@ -86,11 +95,16 @@ describe('Settings › Connect', () => {
     fireEvent.click(within(dialog).getByLabelText('On Download'));
     fireEvent.click(within(dialog).getByLabelText('On Failure'));
     fireEvent.change(within(dialog).getByLabelText('Webhook URL'), { target: { value: 'https://discord.example/api/webhooks/1/t' } });
+    // no Save without the web password
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(calls(fetchMock, 'POST', '/notification')).toHaveLength(0);
+    fireEvent.change(within(dialog).getByLabelText('Password'), { target: { value: 'web' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(calls(fetchMock, 'POST', '/notification')).toHaveLength(1));
     const sent = calls(fetchMock, 'POST', '/notification')[0];
     expect(sent.name).toBe('Alerts');
+    expect(sent.password).toBe('web');
     expect(sent.implementation).toBe('Discord');
     expect([sent.onGrab, sent.onDownload, sent.onFailure]).toEqual([false, true, true]);
     expect(sent.fields.find((f: { name: string }) => f.name === 'webHookUrl').value).toBe('https://discord.example/api/webhooks/1/t');
@@ -110,6 +124,8 @@ describe('Settings › Connect', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Test' }));
 
     expect(await within(dialog).findByText(/Test failed: The server answered 404/)).toBeTruthy();
+    // a new one is tested with no password
+    expect(calls(fetchMock, 'POST', '/notification/test')[0].password).toBeUndefined();
     expect(calls(fetchMock, 'POST', '/notification/test')[0].fields.find((f: { name: string }) => f.name === 'url').value).toBe('http://hook.example/in');
     expect(calls(fetchMock, 'POST', '/notification')).toHaveLength(0);
   });
@@ -128,6 +144,7 @@ describe('Settings › Connect', () => {
     fireEvent.click(await screen.findByLabelText('Edit Connection, Alerts'));
     let dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByLabelText('On Grab'));
+    fireEvent.change(within(dialog).getByLabelText('Password'), { target: { value: 'web' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(calls(fetchMock, 'PUT', '/notification/1')).toHaveLength(1));
     const put = calls(fetchMock, 'PUT', '/notification/1')[0];
@@ -139,9 +156,52 @@ describe('Settings › Connect', () => {
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
     dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Delete Connection')).toBeTruthy();
+
+    // a wrong password: the confirmation stays, the reason in it, and the login too
+    fireEvent.change(within(dialog).getByLabelText('Password'), { target: { value: 'nope' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
-    await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => String(url).endsWith('/notification/1') && init?.method === 'DELETE')).toBe(true));
+    expect(await within(dialog).findByText(/The password is wrong/)).toBeTruthy();
+    expect(screen.getByLabelText('Edit Connection, Alerts')).toBeTruthy();
+
+    fireEvent.change(within(dialog).getByLabelText('Password'), { target: { value: 'web' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(calls(fetchMock, 'DELETE', '/notification/1')).toEqual([{ password: 'nope' }, { password: 'web' }]));
     await waitFor(() => expect(screen.queryByLabelText('Edit Connection, Alerts')).toBeNull());
+  });
+
+  it('a saved one asks the web password to save or test, the refusal in the modal and the login kept', async () => {
+    const saved = { ...schema[1], id: 1, name: 'Hook', onGrab: true, fields: webhookFields.map((f) => (f.name === 'url' ? { ...f, value: 'http://hook.example/in' } : f)) } as Connection;
+    const fetchMock = mockApi([saved]);
+    renderAt('/settings/connect');
+
+    fireEvent.click(await screen.findByLabelText('Edit Connection, Hook'));
+    const dialog = await screen.findByRole('dialog');
+    const password = within(dialog).getByLabelText('Password', { selector: '#connectionPassword' }) as HTMLInputElement;
+    expect(password.type).toBe('password');
+    expect(password.autocomplete).toBe('current-password');
+
+    // a saved one: no Test and no Save without it
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Test' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(calls(fetchMock, 'POST', '/notification/test')).toHaveLength(0);
+    expect(calls(fetchMock, 'PUT', '/notification/1')).toHaveLength(0);
+
+    // a wrong one: the 401 is shown in the modal, not a logout
+    fireEvent.change(password, { target: { value: 'nope' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByText('The password is wrong')).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    // still on Connect, not the login
+    expect(screen.getByLabelText('Edit Connection, Hook')).toBeTruthy();
+
+    fireEvent.change(password, { target: { value: 'web' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Test' }));
+    expect(await within(dialog).findByText('Test message sent')).toBeTruthy();
+    expect(calls(fetchMock, 'POST', '/notification/test')[0]).toMatchObject({ id: 1, password: 'web' });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(calls(fetchMock, 'PUT', '/notification/1').map((b) => b.password)).toEqual(['nope', 'web']);
   });
 
   it('is in the Settings menu, before General as in Sonarr', async () => {

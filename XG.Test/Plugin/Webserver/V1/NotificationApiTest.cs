@@ -25,6 +25,7 @@ using NUnit.Framework;
 using XG.Business.Helper;
 using XG.Plugin.Webserver.Connect;
 using XG.Plugin.Webserver.Http;
+using XG.Plugin.Webserver.V1;
 using XG.Test.Plugin.Webserver.Connect;
 
 namespace XG.Test.Plugin.Webserver.V1
@@ -48,7 +49,9 @@ namespace XG.Test.Plugin.Webserver.V1
 			LogSecrets.Reset();
 		}
 
-		const string Discord = "{\"name\":\"Discord\",\"implementation\":\"Discord\",\"onGrab\":true,\"onDownload\":true,\"onFailure\":true," +
+		// the web password of V1RouterFixture
+		const string Pw = "\"password\":\"xgisgreat\",";
+		const string Discord = "{" + Pw + "\"name\":\"Discord\",\"implementation\":\"Discord\",\"onGrab\":true,\"onDownload\":true,\"onFailure\":true," +
 			"\"fields\":[{\"name\":\"webHookUrl\",\"value\":\"https://discord.example/api/webhooks/1/tok\"},{\"name\":\"username\",\"value\":\"XG\"}]}";
 
 		static string Field(JToken aResource, string aName)
@@ -71,6 +74,7 @@ namespace XG.Test.Plugin.Webserver.V1
 
 			// sent back masked: the token stays
 			var changed = resource.DeepClone();
+			changed["password"] = "xgisgreat";
 			changed["name"] = "Team";
 			changed["onGrab"] = false;
 			Assert.AreEqual(HttpStatus.OK, Send(Request("PUT", "/api/v1/notification/1", changed.ToString())).StatusCode);
@@ -84,9 +88,9 @@ namespace XG.Test.Plugin.Webserver.V1
 			Send(Request("PUT", "/api/v1/notification/1", changed.ToString()));
 			Assert.AreEqual("https://discord.example/api/webhooks/2/new", State.Connect.Connections.Single().Field("webHookUrl"));
 
-			Assert.AreEqual(HttpStatus.NoContent, Send(Request("DELETE", "/api/v1/notification/1")).StatusCode);
+			Assert.AreEqual(HttpStatus.NoContent, Send(Request("DELETE", "/api/v1/notification/1", "{\"password\":\"xgisgreat\"}")).StatusCode);
 			Assert.AreEqual(0, State.Connect.Connections.Count);
-			Assert.AreEqual(HttpStatus.NotFound, Send(Request("DELETE", "/api/v1/notification/1")).StatusCode);
+			Assert.AreEqual(HttpStatus.NotFound, Send(Request("DELETE", "/api/v1/notification/1", "{\"password\":\"xgisgreat\"}")).StatusCode);
 		}
 
 		[Test]
@@ -131,11 +135,12 @@ namespace XG.Test.Plugin.Webserver.V1
 			// a saved one, tested with its masked token: the real one is used
 			_handler.Status = HttpStatusCode.NoContent;
 			var resource = JObject.Parse(Send(Request("POST", "/api/v1/notification", Discord)).BodyText());
+			resource["password"] = "xgisgreat";
 			Assert.AreEqual(HttpStatus.OK, Send(Request("POST", "/api/v1/notification/test", resource.ToString())).StatusCode);
 			Assert.AreEqual("https://discord.example/api/webhooks/1/tok", _handler.Sent.Last().Item2);
 		}
 	
-		const string Hook = "{\"name\":\"Hook\",\"implementation\":\"Webhook\",\"onGrab\":true," +
+		const string Hook = "{" + Pw + "\"name\":\"Hook\",\"implementation\":\"Webhook\",\"onGrab\":true," +
 			"\"fields\":[{\"name\":\"url\",\"value\":\"https://hook.example/in\"},{\"name\":\"method\",\"value\":\"POST\"}," +
 			"{\"name\":\"username\",\"value\":\"u\"},{\"name\":\"password\",\"value\":\"s3cret\"}]}";
 
@@ -146,6 +151,7 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.AreEqual(ConnectProvider.Mask, Field(resource, "password"));
 
 			// the same server: the masked password keeps the saved one
+			resource["password"] = "xgisgreat";
 			var same = resource.DeepClone();
 			same["fields"].First(f => (string) f["name"] == "url")["value"] = "https://hook.example/other-path";
 			Assert.AreEqual(HttpStatus.OK, Send(Request("PUT", "/api/v1/notification/1", same.ToString())).StatusCode);
@@ -165,6 +171,46 @@ namespace XG.Test.Plugin.Webserver.V1
 			evil["fields"].First(f => (string) f["name"] == "password")["value"] = "new-one";
 			Assert.AreEqual(HttpStatus.OK, Send(Request("PUT", "/api/v1/notification/1", evil.ToString())).StatusCode);
 			Assert.AreEqual("new-one", State.Connect.Connections.Single().Field("password"));
+		}
+	
+		[Test]
+		public void ChangingAConnectionAsksTheWebPasswordEveryTime()
+		{
+			string noPassword = Discord.Replace(Pw, "");
+			// the cookie alone is not enough
+			var refused = Send(Request("POST", "/api/v1/notification", noPassword));
+			Assert.AreEqual(HttpStatus.Unauthorized, refused.StatusCode);
+			StringAssert.Contains("\"passwordRequired\":true", refused.BodyText());
+			StringAssert.Contains("The web password is needed to change the connections", refused.BodyText());
+			CollectionAssert.AreEqual(new[] { Auth.FailedLoginDelay }, Delays, "slow, as a wrong login");
+			var wrong = Send(Request("POST", "/api/v1/notification", Discord.Replace("xgisgreat", "guess")));
+			Assert.AreEqual(HttpStatus.Unauthorized, wrong.StatusCode);
+			StringAssert.Contains("The password is wrong", wrong.BodyText());
+			Assert.AreEqual(0, State.Connect.Connections.Count, "nothing added");
+
+			var resource = JObject.Parse(Send(Request("POST", "/api/v1/notification", Discord)).BodyText());
+			resource["name"] = "Changed";
+			Assert.AreEqual(HttpStatus.Unauthorized, Send(Request("PUT", "/api/v1/notification/1", resource.ToString())).StatusCode);
+			resource["password"] = "guess";
+			Assert.AreEqual(HttpStatus.Unauthorized, Send(Request("PUT", "/api/v1/notification/1", resource.ToString())).StatusCode);
+			Assert.AreEqual("Discord", State.Connect.Connections.Single().Name, "nothing changed");
+
+			// a test of the saved one uses its token: the password too
+			resource.Remove("password");
+			Assert.AreEqual(HttpStatus.Unauthorized, Send(Request("POST", "/api/v1/notification/test", resource.ToString())).StatusCode);
+			resource["password"] = "guess";
+			Assert.AreEqual(HttpStatus.Unauthorized, Send(Request("POST", "/api/v1/notification/test", resource.ToString())).StatusCode);
+			Assert.AreEqual(0, _handler.Sent.Count, "nothing sent");
+			resource["password"] = "xgisgreat";
+			Assert.AreEqual(HttpStatus.OK, Send(Request("POST", "/api/v1/notification/test", resource.ToString())).StatusCode);
+			Assert.AreEqual(1, _handler.Sent.Count, "sent with the saved token");
+			// a test of a new one, everything in it typed: none
+			Assert.AreEqual(HttpStatus.OK, Send(Request("POST", "/api/v1/notification/test", noPassword)).StatusCode);
+
+			Assert.AreEqual(HttpStatus.Unauthorized, Send(Request("DELETE", "/api/v1/notification/1")).StatusCode);
+			Assert.AreEqual(HttpStatus.Unauthorized, Send(Request("DELETE", "/api/v1/notification/1", "{\"password\":\"guess\"}")).StatusCode);
+			Assert.AreEqual(1, State.Connect.Connections.Count, "nothing deleted");
+			Assert.AreEqual(HttpStatus.NoContent, Send(Request("DELETE", "/api/v1/notification/1", "{\"password\":\"xgisgreat\"}")).StatusCode);
 		}
 	}
 }

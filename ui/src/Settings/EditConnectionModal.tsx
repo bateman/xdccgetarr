@@ -71,6 +71,8 @@ function EditConnectionModalContent({ connection, onModalClose, onDeletePress }:
   const test = useTestConnection();
   const [draft, setDraft] = useState<Connection>(connection);
   const [showErrors, setShowErrors] = useState(false);
+  // XG's web password: saving a connection asks for it every time, also where the login is skipped
+  const [password, setPassword] = useState('');
   const isNew = !connection.id;
   const missing = !draft.name.trim() || draft.fields.some((f) => f.required && !f.value.trim());
 
@@ -84,23 +86,24 @@ function EditConnectionModalContent({ connection, onModalClose, onDeletePress }:
     change({ fields: draft.fields.map((f) => (f.name === name ? { ...f, value } : f)) });
 
   const handleSavePress = () => {
-    if (missing) {
+    if (missing || !password) {
       setShowErrors(true);
 
       return;
     }
 
-    save.mutate(draft, { onSuccess: onModalClose });
+    save.mutate({ connection: draft, password }, { onSuccess: onModalClose });
   };
 
+  // a saved one is tested with its saved secrets: that needs the password too
   const handleTestPress = () => {
-    if (missing) {
+    if (missing || (!isNew && !password)) {
       setShowErrors(true);
 
       return;
     }
 
-    test.mutate(draft);
+    test.mutate({ connection: draft, password: isNew ? undefined : password });
   };
 
   return (
@@ -167,6 +170,26 @@ function EditConnectionModalContent({ connection, onModalClose, onDeletePress }:
             <FieldInput field={field} onChange={(value) => changeField(field.name, value)} />
           </FormRow>
         ))}
+
+        <FormRow>
+          <FormLabel name="connectionPassword" hasError={showErrors && !password}>
+            Password
+          </FormLabel>
+          <FormInputHelpText text="XG's web password: saving a connection asks for it every time, also where the login is skipped" />
+          <TextInput
+            id="connectionPassword"
+            name="connectionPassword"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            hasError={showErrors && !password}
+            onChange={({ value }: { value: string }) => {
+              save.reset();
+              test.reset();
+              setPassword(value);
+            }}
+          />
+        </FormRow>
       </ModalBody>
 
       <ModalFooter>

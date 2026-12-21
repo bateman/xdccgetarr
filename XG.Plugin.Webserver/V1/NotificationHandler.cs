@@ -21,6 +21,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using XG.Config.Properties;
 using XG.Plugin.Webserver.Connect;
@@ -40,16 +41,14 @@ namespace XG.Plugin.Webserver.V1
 		// one change at a time: two at once could take the same id or lose one of them
 		static readonly object SaveLock = new object();
 
-		/// <summary>
-		/// Whether this request may change the connections beyond the login: null today. Should the
-		/// owner want the web password asked as for the file handlers (#58), the check goes here.
-		/// </summary>
-		HttpResponseData Denied(HttpRequestData aRequest)
-		{
-			return null;
-		}
+		public const string PasswordNeeded = "The web password is needed to change the connections";
 
-		public NotificationHandler(WebState aState) : base(aState) {}
+		readonly Func<TimeSpan, Task> _delay;
+
+		public NotificationHandler(WebState aState, Func<TimeSpan, Task> aDelay = null) : base(aState)
+		{
+			_delay = aDelay ?? (d => Task.CompletedTask);
+		}
 
 		ConnectService Service
 		{
@@ -71,18 +70,35 @@ namespace XG.Plugin.Webserver.V1
 			})).ToList());
 		}
 
-		public HttpResponseData AddNotification(HttpRequestData aRequest)
+		/// <summary>
+		/// A connection sends what XG does, and a saved one its tokens, wherever its URL points:
+		/// adding, changing, deleting one (and testing a saved one) asks the web password again, also
+		/// of a logged in browser and of a client the login is skipped for, as the file handlers do.
+		/// The second place XG asks more than Sonarr.
+		/// </summary>
+		Task<HttpResponseData> Denied(HttpRequestData aRequest, JObject aBody, List<string> aErrors, string aWhat)
 		{
-			var denied = Denied(aRequest);
-			if (denied != null)
-			{
-				return denied;
-			}
-			List<string> errors;
-			var connection = Parse(aRequest, null, out errors);
+			string password = aBody != null ? new BodyReader(aBody, aErrors).String("password", PasswordChange.MaxLength) : null;
+			return PasswordDenied(aRequest, password, _delay, aWhat, PasswordNeeded, "the connections stay");
+		}
+
+		public async Task<HttpResponseData> AddNotification(HttpRequestData aRequest)
+		{
+			var errors = new List<string>();
+			var body = ReadBody(aRequest, errors);
+			var connection = errors.Count == 0 ? Parse(body, null, errors) : null;
 			if (connection == null)
 			{
 				return Invalid(errors);
+			}
+			var denied = await Denied(aRequest, body, errors, "AddNotification");
+			if (errors.Count > 0)
+			{
+				return Invalid(errors);
+			}
+			if (denied != null)
+			{
+				return denied;
 			}
 			lock (SaveLock)
 			{
@@ -104,32 +120,46 @@ namespace XG.Plugin.Webserver.V1
 			connection.Id = all.Count == 0 ? 1 : all.Max(c => c.Id) + 1;
 			all.Add(connection);
 			Save(all);
-			Log.Info("AddNotification() " + aRequest.RemoteAddress + " added the " + connection.Implementation + " connection '" + connection.Name + "'");
+			Log.Warn("AddNotification() " + aRequest.RemoteAddress + " added the " + connection.Implementation + " connection '" + connection.Name + "'");
 			return Ok(Resource(connection), HttpStatus.Created);
 		}
 
-		public HttpResponseData UpdateNotification(HttpRequestData aRequest)
+		public async Task<HttpResponseData> UpdateNotification(HttpRequestData aRequest)
 		{
-			var denied = Denied(aRequest);
+			var errors = new List<string>();
+			var body = ReadBody(aRequest, errors);
+			if (errors.Count > 0)
+			{
+				return Invalid(errors);
+			}
+			if (Find(aRequest.RouteValue("id")) == null)
+			{
+				return Error(HttpStatus.NotFound, "Unknown connection");
+			}
+			var denied = await Denied(aRequest, body, errors, "UpdateNotification");
+			if (errors.Count > 0)
+			{
+				return Invalid(errors);
+			}
 			if (denied != null)
 			{
 				return denied;
 			}
 			lock (SaveLock)
 			{
-				return Update(aRequest);
+				return Update(aRequest, body);
 			}
 		}
 
-		HttpResponseData Update(HttpRequestData aRequest)
+		HttpResponseData Update(HttpRequestData aRequest, JObject aBody)
 		{
 			var stored = Find(aRequest.RouteValue("id"));
 			if (stored == null)
 			{
 				return Error(HttpStatus.NotFound, "Unknown connection");
 			}
-			List<string> errors;
-			var connection = Parse(aRequest, stored, out errors);
+			var errors = new List<string>();
+			var connection = Parse(aBody, stored, errors);
 			if (connection == null)
 			{
 				return Invalid(errors);
@@ -142,13 +172,28 @@ namespace XG.Plugin.Webserver.V1
 			connection.Id = stored.Id;
 			all[all.FindIndex(c => c.Id == stored.Id)] = connection;
 			Save(all);
-			Log.Info("UpdateNotification() " + aRequest.RemoteAddress + " changed the connection '" + connection.Name + "'");
+			Log.Warn("UpdateNotification() " + aRequest.RemoteAddress + " changed the connection '" + connection.Name + "'");
 			return Ok(Resource(connection));
 		}
 
-		public HttpResponseData DeleteNotification(HttpRequestData aRequest)
+		/// <summary>{password} in the body, as the file handlers' delete</summary>
+		public async Task<HttpResponseData> DeleteNotification(HttpRequestData aRequest)
 		{
-			var denied = Denied(aRequest);
+			var errors = new List<string>();
+			var body = aRequest.Body != null && aRequest.Body.Length > 0 ? ReadBody(aRequest, errors) : null;
+			if (errors.Count > 0)
+			{
+				return Invalid(errors);
+			}
+			if (Find(aRequest.RouteValue("id")) == null)
+			{
+				return Error(HttpStatus.NotFound, "Unknown connection");
+			}
+			var denied = await Denied(aRequest, body, errors, "DeleteNotification");
+			if (errors.Count > 0)
+			{
+				return Invalid(errors);
+			}
 			if (denied != null)
 			{
 				return denied;
@@ -163,25 +208,23 @@ namespace XG.Plugin.Webserver.V1
 				}
 				Save(Service.Connections.Where(c => c.Id != stored.Id).ToList());
 			}
-			Log.Info("DeleteNotification() " + aRequest.RemoteAddress + " deleted the connection '" + stored.Name + "'");
+			Log.Warn("DeleteNotification() " + aRequest.RemoteAddress + " deleted the connection '" + stored.Name + "'");
 			return NoContent();
 		}
 
-		/// <summary>a test message with the connection as sent, saved or not (Sonarr's test)</summary>
-		public HttpResponseData TestNotification(HttpRequestData aRequest)
+		/// <summary>
+		/// a test message with the connection as sent, saved or not (Sonarr's test). With the id of a
+		/// saved one its masked secrets are used: that asks the web password; a new one needs none.
+		/// </summary>
+		public async Task<HttpResponseData> TestNotification(HttpRequestData aRequest)
 		{
-			var denied = Denied(aRequest);
-			if (denied != null)
-			{
-				return denied;
-			}
 			var errors = new List<string>();
 			var body = ReadBody(aRequest, errors);
 			Connection stored = null;
 			if (errors.Count == 0)
 			{
 				int? id = new BodyReader(body, errors).Int("id", 0, int.MaxValue);
-				stored = id.HasValue ? Service.Connections.FirstOrDefault(c => c.Id == id.Value) : null;
+				stored = id.HasValue && id.Value > 0 ? Service.Connections.FirstOrDefault(c => c.Id == id.Value) : null;
 			}
 			if (errors.Count > 0)
 			{
@@ -191,6 +234,18 @@ namespace XG.Plugin.Webserver.V1
 			if (connection == null)
 			{
 				return Invalid(errors);
+			}
+			if (stored != null)
+			{
+				var denied = await Denied(aRequest, body, errors, "TestNotification");
+				if (errors.Count > 0)
+				{
+					return Invalid(errors);
+				}
+				if (denied != null)
+				{
+					return denied;
+				}
 			}
 			string error = Service.Test(connection);
 			if (error != null)
@@ -213,13 +268,6 @@ namespace XG.Plugin.Webserver.V1
 			settings.Connections = Connection.Serialize(aConnections);
 			settings.SaveOrUndo();
 			Service.SetConnections(aConnections);
-		}
-
-		Connection Parse(HttpRequestData aRequest, Connection aStored, out List<string> aErrors)
-		{
-			aErrors = new List<string>();
-			var body = ReadBody(aRequest, aErrors);
-			return aErrors.Count > 0 ? null : Parse(body, aStored, aErrors);
 		}
 
 		/// <param name="aStored">the saved connection whose values a masked field keeps; null for a new one</param>

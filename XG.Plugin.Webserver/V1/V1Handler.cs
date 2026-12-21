@@ -21,6 +21,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using log4net;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -194,6 +195,32 @@ namespace XG.Plugin.Webserver.V1
 		public static HttpResponseData Error(int aStatus, string aMessage)
 		{
 			return Ok(new JObject { { "message", aMessage } }, aStatus);
+		}
+
+		public const string PasswordWrong = "The password is wrong";
+
+		/// <summary>
+		/// What changes the commands XG runs (the file handlers, a restore, which replaces them) asks
+		/// the web password again, also of a logged in browser and of a client the login is skipped
+		/// for: null when aPassword is it; else, after the delay of a wrong login, a 401 with
+		/// passwordRequired (the browser stays logged in) and one WARN, "aWhat() no or a wrong password
+		/// from ...: aUnchanged", without the password.
+		/// </summary>
+		protected async Task<HttpResponseData> PasswordDenied(HttpRequestData aRequest, string aPassword, Func<TimeSpan, Task> aDelay,
+			string aWhat, string aNeeded, string aUnchanged)
+		{
+			if (!string.IsNullOrEmpty(aPassword) && Auth.FixedTimeEquals(Auth.HashPassword(State.Salt, aPassword), State.PasswortHash))
+			{
+				return null;
+			}
+			Log.Warn(aWhat + "() " + (string.IsNullOrEmpty(aPassword) ? "no" : "a wrong") + " password from " + aRequest.RemoteAddress + ": " + aUnchanged);
+			// slow, as a wrong login
+			await aDelay(Auth.FailedLoginDelay);
+			return Ok(new JObject
+			{
+				{ "message", string.IsNullOrEmpty(aPassword) ? aNeeded : PasswordWrong },
+				{ "passwordRequired", true }
+			}, HttpStatus.Unauthorized);
 		}
 
 		public static HttpResponseData Invalid(List<string> aErrors)

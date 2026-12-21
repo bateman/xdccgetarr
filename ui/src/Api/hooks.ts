@@ -530,15 +530,15 @@ export function useConnectionSchema() {
   });
 }
 
-// without an id a new one
+// without an id a new one; the web password every time, as for the file handlers
 export function useSaveConnection() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (connection: Connection) =>
+    mutationFn: ({ connection, password }: { connection: Connection; password: string }) =>
       connection.id
-        ? api<Connection>('PUT', `/notification/${connection.id}`, connection)
-        : api<Connection>('POST', '/notification', connection),
+        ? api<Connection>('PUT', `/notification/${connection.id}`, { ...connection, password })
+        : api<Connection>('POST', '/notification', { ...connection, password }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['connections'] }),
   });
 }
@@ -547,13 +547,15 @@ export function useDeleteConnection() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (id: number) => api<void>('DELETE', `/notification/${id}`),
+    mutationFn: ({ id, password }: { id: number; password: string }) => api<void>('DELETE', `/notification/${id}`, { password }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['connections'] }),
   });
 }
 
 export function useTestConnection() {
   return useMutation({
-    mutationFn: (connection: Connection) => api<Record<string, never>>('POST', '/notification/test', connection),
+    // a saved one (an id) uses its saved secrets: the web password too
+    mutationFn: ({ connection, password }: { connection: Connection; password?: string }) =>
+      api<Record<string, never>>('POST', '/notification/test', password ? { ...connection, password } : connection),
   });
 }

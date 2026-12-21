@@ -169,13 +169,14 @@ namespace XG.Plugin.Webserver.V1
 			Add("GET", "/notifications", system.ListNotifications);
 			Add("DELETE", "/notifications", system.ClearNotifications);
 
-			var notifications = new NotificationHandler(aState);
+			// what XG sends out on events: changed with the web password, as the file handlers
+			var notifications = new NotificationHandler(aState, aDelay => Delay(aDelay));
 			Add("GET", "/notification", notifications.ListNotifications);
 			Add("GET", "/notification/schema", notifications.GetSchema);
-			Add("POST", "/notification", notifications.AddNotification);
-			Add("POST", "/notification/test", notifications.TestNotification);
-			Add("PUT", "/notification/{id}", notifications.UpdateNotification);
-			Add("DELETE", "/notification/{id}", notifications.DeleteNotification);
+			AddAsync("POST", "/notification", notifications.AddNotification);
+			AddAsync("POST", "/notification/test", notifications.TestNotification);
+			AddAsync("PUT", "/notification/{id}", notifications.UpdateNotification);
+			AddAsync("DELETE", "/notification/{id}", notifications.DeleteNotification);
 
 			Add("GET", "/config", config.GetConfig);
 			Add("PUT", "/config", config.UpdateConfig);

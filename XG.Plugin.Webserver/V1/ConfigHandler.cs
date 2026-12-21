@@ -42,7 +42,7 @@ namespace XG.Plugin.Webserver.V1
 		}
 
 		public const string FileHandlerPasswordNeeded = "The web password is needed to change the file handlers";
-		public const string FileHandlerPasswordWrong = "The password is wrong";
+		public const string FileHandlerPasswordWrong = PasswordWrong;
 
 		ConfigResource Resource(HttpRequestData aRequest)
 		{
@@ -134,16 +134,10 @@ namespace XG.Plugin.Webserver.V1
 			{
 				return Invalid(errors);
 			}
-			if (string.IsNullOrEmpty(password) || !Auth.FixedTimeEquals(Auth.HashPassword(State.Salt, password), State.PasswortHash))
+			var denied = await PasswordDenied(aRequest, password, _delay, "UpdateFileHandlers", FileHandlerPasswordNeeded, "the file handlers stay");
+			if (denied != null)
 			{
-				Log.Warn("UpdateFileHandlers() " + (string.IsNullOrEmpty(password) ? "no" : "a wrong") + " password from " + aRequest.RemoteAddress + ": the file handlers stay");
-				// slow, as a wrong login; passwordRequired: the browser stays logged in
-				await _delay(Auth.FailedLoginDelay);
-				return Ok(new JObject
-				{
-					{ "message", string.IsNullOrEmpty(password) ? FileHandlerPasswordNeeded : FileHandlerPasswordWrong },
-					{ "passwordRequired", true }
-				}, HttpStatus.Unauthorized);
+				return denied;
 			}
 			var settings = State.Settings;
 			settings.SetFileHandlers(handlers);

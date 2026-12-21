@@ -11,6 +11,8 @@ import ModalContent from 'Components/Modal/ModalContent';
 import ModalFooter from 'Components/Modal/ModalFooter';
 import ModalHeader from 'Components/Modal/ModalHeader';
 import ConfirmModal from 'Components/Modal/ConfirmModal';
+import FormLabel from 'Components/Form/FormLabel';
+import TextInput from 'Components/Form/TextInput';
 import PageContentBody from 'Components/Page/PageContentBody';
 import PageHeading from 'Components/Page/PageHeading';
 import PageSectionContent from 'Components/Page/PageSectionContent';
@@ -33,6 +35,7 @@ function ConnectionCard({ connection }: { connection: Connection }) {
   const remove = useDeleteConnection();
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [password, setPassword] = useState('');
   const triggers = triggersOf(connection);
 
   return (
@@ -45,8 +48,6 @@ function ConnectionCard({ connection }: { connection: Connection }) {
         dot={triggers.length > 0 ? 'active' : 'muted'}
         segments={[connection.implementationName, ...(triggers.length > 0 ? triggers : [translate('Disabled')])]}
       />
-
-      {remove.error ? <Alert kind={kinds.DANGER}>Unable to delete the connection: {remove.error.message}</Alert> : null}
 
       <EditConnectionModal
         isOpen={isEditModalOpen}
@@ -62,13 +63,33 @@ function ConnectionCard({ connection }: { connection: Connection }) {
         isOpen={isDeleteModalOpen}
         kind={kinds.DANGER}
         title="Delete Connection"
-        message={`Are you sure you want to delete the connection '${connection.name}'?`}
+        message={
+          <>
+            {remove.error ? <Alert kind={kinds.DANGER}>Unable to delete the connection: {remove.error.message}</Alert> : null}
+            <p>Are you sure you want to delete the connection &apos;{connection.name}&apos;?</p>
+            <FormLabel name="deleteConnectionPassword">Password</FormLabel>
+            <TextInput
+              id="deleteConnectionPassword"
+              name="deleteConnectionPassword"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={({ value }: { value: string }) => {
+                remove.reset();
+                setPassword(value);
+              }}
+            />
+          </>
+        }
         confirmLabel={translate('Delete')}
-        onConfirm={() => {
+        isSpinning={remove.isPending}
+        // a wrong password keeps it open, the reason in it
+        onConfirm={() => remove.mutate({ id: connection.id, password }, { onSuccess: () => setIsDeleteModalOpen(false) })}
+        onCancel={() => {
+          remove.reset();
           setIsDeleteModalOpen(false);
-          remove.mutate(connection.id);
+          setPassword('');
         }}
-        onCancel={() => setIsDeleteModalOpen(false)}
       />
     </SettingsCard>
   );

@@ -13,6 +13,15 @@ export interface SystemStatus {
   startTime: string;
   uptimeSeconds: number;
   runtime?: string;
+  // XG's folder: xg.config, the store, logs/
+  appData?: string;
+}
+
+// A file of System → Log Files, newest first
+export interface LogFile {
+  filename: string;
+  lastWriteTime: string;
+  size: number;
 }
 
 // A problem of GET /health, as Sonarr's health checks

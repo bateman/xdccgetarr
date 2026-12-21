@@ -19,6 +19,7 @@ It reports itself as **XG 4.0.0.0**.
 - **3.5.0.0** no longer has db4o: it starts on `xgobjects.sqlite` only. 3.3's `xgobjects.db4o` is imported by 3.4.0.0, the bridge release: a data folder with only `xgobjects.db4o` stops XG with a FATAL that says to start 3.4 first ([Upgrading from 3.3](#upgrading-from-33-db4o)). The `XG_DB_IMPORT` variable is gone with the import
 - **3.4.0.0** keeps its objects (servers, channels, bots, packets, files, saved searches, API keys) in **SQLite**, `xgobjects.sqlite`, instead of db4o. Its first start imports `xgobjects.db4o` once and never writes it again, so the previous image still starts on it
 - **Security and Host settings** as in Sonarr (Settings › General, [Security settings](#security-settings)): the login as a page (Forms), the browser's password prompt (Basic) or none behind a proxy that logs in (External); no login from trusted networks if wanted; allowed networks, outside which XG answers nothing (403); the bind address, a URL base for a reverse proxy at a path, and an instance name. The defaults change nothing
+- **Log files** as in Sonarr (System › Log Files, [Log files](#log-files)): `logs/xg.txt` beside `xg.config`, rolling at 1 MB, to open, download or clear in the interface; the NickServ password and the API keys never reach them
 - A second XG on the same data folder stops at start, before it writes anything there (`xg.config` included), instead of writing over the first one's changes
 - A statistics sample every 5 minutes, for the coming Stats page: bytes received, bots online, packets known, and whether each enabled network is connected
 - A **new web interface** at `/`, built on Sonarr's components and styles (React, Vite; source and its notice in [ui/](ui/README.md)). It replaces the old Angular interface; `/v2`, where it was first served next to the old one, redirects to the same page at `/`. Today: login, Search (known packets, or asking the networks as a Prowlarr search does), Queue, History, Networks and their channels, Settings (general, API keys), System status (health, disk space), events and stats (downloads, networks and catalogue over a day, week or month)
@@ -436,7 +437,7 @@ Packets you start yourself in the XG web interface have no category and stay in 
 | Job stays *queued* for a long time | The bot answered with a queue position. XG waits as long as the bot keeps it queued; the XG web interface shows the bot's last message. |
 | A downloaded file ends in `_(1)` | A file with that name already existed in the target folder. XG never overwrites finished files. |
 
-The XG log (`docker logs xdccgetarr`) shows what happened to each grab: the request to the bot, its offer, and why a transfer failed.
+The XG log (`docker logs xdccgetarr`, or System › Log Files) shows what happened to each grab: the request to the bot, its offer, and why a transfer failed.
 
 ### Known limitations
 
@@ -458,7 +459,7 @@ A JSON API below `/api/v1` for the web interface, next to the Newznab and SABnzb
 
 | Route | Answer |
 | --- | --- |
-| `GET /system/status` | `{version, startTime, uptimeSeconds, runtime}` |
+| `GET /system/status` | `{version, startTime, uptimeSeconds, runtime, appData}`; `appData` is the folder of `xg.config` |
 | `GET /health` | the problems XG knows of, as Sonarr's health checks: `[{source, type, message}]`, `type` `warning` or `error`, `source` the check: `ServerCheck` (no server enabled, an enabled server not connected; an error when none is), `ChannelCheck` (an enabled channel that refused the join, with the reason), `ApiKeyCheck` (no API key enabled), `FolderCheck` (the temporary or download folder missing, or not answering within 2 seconds). `[]` when all is well |
 | `GET /diskspace` | `[{path, label, freeSpace, totalSpace, error}]` for the temporary and the download folder of the settings: `label` `Temporary Folder` or `Download Folder`, sizes in bytes of the file system the folder is on (`freeSpace` what XG may still write); `error` says why they are `null` (the folder does not exist, does not answer within 2 seconds, not set, or the system did not tell), `null` otherwise |
 | `GET /servers`, `POST /servers` `{name, port?}`, `PUT /servers/{guid}` `{enabled}`, `DELETE /servers/{guid}` | `{guid, name, port, enabled, connected, errorCode, channelCount}`; the port defaults to 6667, 6697 for `ircs://`; `errorCode` is the socket error of the last connection (`connectionRefused`), `null` while there is none |
@@ -472,6 +473,9 @@ A JSON API below `/api/v1` for the web interface, next to the Newznab and SABnzb
 | `GET /apikeys`, `POST /apikeys` `{name}`, `PUT /apikeys/{id}` `{enabled}`, `DELETE /apikeys/{id}` | `{id, name, key, enabled, successCount, errorCount}`; `key` is what Prowlarr, Sonarr and Radarr need; `id` names it in URLs without giving it away (a URL ends up in the access log of a proxy), and the hub announces a deleted key by `id`. A new key starts disabled |
 | `GET /networks` | the loaded [network definitions](#network-definitions-and-search): `{id, file, name, host, port, tls, channels, xdccEu, search, hasNickServPassword}`; `hasNickServPassword` says whether the settings have one, the same for every network |
 | `GET /notifications?page=&pageSize=&sortDirection=descending&level=all`, `DELETE /notifications` | a page, by time (newest first by default), of `{guid, type, level, time, objectName1, parentName1, objectName2, parentName2}`, from the newest 1,000 events XG keeps; `level` is `info`, `warning`, `error` or `debug` (a channel parted, listed only with `level=all`), and the `level` parameter `all`, `info`, `warning` or `error`. `DELETE` removes every event (204) |
+| `GET /log/file` | the log files, newest first: `[{filename, lastWriteTime, size}]` ([Log files](#log-files)) |
+| `GET /log/file/{filename}` | a log file as `text/plain`; 404 for a name that is not one of them |
+| `DELETE /log/file` | deletes every log file; the open ones start again empty |
 | `GET /stats?from=&to=` | the samples of the Stats page, taken every 5 minutes while XG runs: `{from, to, intervalSeconds, samples: [{time, bytesReceived, botsOnline, packets, networks: [{guid, name, connected}]}]}`, oldest first; `bytesReceived` is what came in since the sample before, `networks` the networks enabled at the time (a disabled one is missing). A gap longer than `intervalSeconds` is time XG was off. `from` and `to` are unix seconds or ISO 8601 (UTC unless it says otherwise); `to` defaults to now, `from` to a day before `to`; a range longer than 35 days, or `from` after `to`, answers 400 |
 | `GET /config`, `PUT /config` | the settings without secrets: `{autoRegisterNickserv, fileHandlers, ircNick, ircPasswordSet, ircRegisterEmail, maxDownloadSpeedInKB, readyPath, tempPath, useWebserver, webserverPort, maxDownloads, bindAddress, urlBase, instanceName, authenticationMethod, authenticationRequired, trustedNetworks, trustedHostNames, allowedNetworks, clientAddress, proxyAddress}`. A `PUT` takes the same object: a field left out keeps its value, `ircPassword` sets the IRC password and keeps it when empty. `fileHandlers` is ignored in a `PUT /config`, and the web password is no field of it: each has its own route below |
 | … Host: `bindAddress`, `webserverPort`, `urlBase`, `instanceName` | saved at once, used from the next start. `bindAddress` is `*` (every interface), `localhost` or an IP address (XG listens on 127.0.0.1 only, with an error in the log, if this host does not have it); `urlBase` is empty or a path like `/xg` (letters, digits, `- . _ ~`; a slash is added in front and dropped at the end); `instanceName` 1 to 64 characters, the title of the interface |
@@ -486,6 +490,22 @@ A page is `{page, pageSize, sortKey, sortDirection, totalRecords, records}`, `pa
 `GET /release` is the Prowlarr search: it asks the bots of the networks with a live search, or xdcc.eu, with all their limits and caches, and waits up to a minute for them. Each search with a new title costs the same messages to the bots and requests to xdcc.eu as one from Prowlarr.
 
 **Real time.** The ASP.NET Core SignalR hub at `/signalr/messages` (every request below `/signalr` needs the cookie, or no login by the security settings, else 401: negotiate, the WebSocket, every poll; a connection gets nothing once the security settings no longer let it in) calls `receiveMessage(message)` on every client, with `message = {name, body: {action, resource}}`: `name` is `server`, `channel`, `bot`, `file`, `search`, `apikey`, `notification` or `packet`, `action` `added`, `updated` or `deleted`, `resource` the object as the routes above answer it (only `{guid}` when deleted). An object is updated at most once a second, the last state always comes. Packets are only sent while they are downloaded, or when their download is asked for or cancelled; a new or removed packet updates its bot's `packetCount`.
+
+## Log files
+
+As in Sonarr, XG writes its log to files in `logs/` beside `xg.config` (`/config/.config/XG/logs/` in the image), besides the console or whatever a `log4net.xml` in the config folder sets up:
+
+| File | Written |
+|---|---|
+| `xg.txt` | always, from Info on |
+| `xg.debug.txt` | at the log level Debug or Trace |
+| `xg.trace.txt` | at the log level Trace |
+
+Each rolls at 1 MB (`LogSizeLimit` in `xg.config`, 1 to 10) into at most 50 numbered archives (`LogRotate`): `xg.1.txt` is the newest. System › Log Files lists them, newest first; a name opens the file in a new tab, Download saves it, Clear deletes them all. Only files named like `xg.txt` in that folder are served, and only after the login.
+
+The log level is `LogLevel` in `xg.config` (`info`, `debug` or `trace`), or the environment variable `XG__LOG__LEVEL`, which takes precedence; a wrong value of it is logged as an ERROR and the setting stays. Without either, the level of `log4net.xml` (or XG's own) stays. Debug and Trace never take the console below Info, as in Sonarr. XG has no Trace messages of its own yet: Trace writes what Debug does.
+
+The log files never hold the NickServ password or an API key: they are replaced by `[redacted]` wherever they appear, as are the values of `apikey=`, `password=` and `token=` parameters. The console gets the same IRC lines with the credentials left out.
 
 ## Security settings
 

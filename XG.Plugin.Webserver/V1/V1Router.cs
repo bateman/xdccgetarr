@@ -129,6 +129,11 @@ namespace XG.Plugin.Webserver.V1
 			Add("GET", "/diskspace", system.GetDiskSpace);
 			Add("GET", "/stats", system.GetStats);
 
+			var logs = new LogFileHandler(aState);
+			Add("GET", "/log/file", logs.ListLogFiles);
+			Add("GET", "/log/file/{filename}", logs.GetLogFile);
+			Add("DELETE", "/log/file", logs.ClearLogFiles);
+
 			Add("GET", "/servers", servers.ListServers);
 			Add("POST", "/servers", servers.AddServer);
 			Add("PUT", "/servers/{guid}", servers.UpdateServer);

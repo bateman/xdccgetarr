@@ -1,0 +1,193 @@
+//
+//  LogFilesTest.cs
+//  This file is part of XG - XDCC Grabscher
+//  http://www.larsformella.de/lang/en/portfolio/programme-software/xg
+//
+//  This program is free software; you can redistribute it and/or modify
+//  it under the terms of the GNU General Public License as published by
+//  the Free Software Foundation; either version 2 of the License, or
+//  (at your option) any later version.
+//
+//  This program is distributed in the hope that it will be useful,
+//  but WITHOUT ANY WARRANTY; without even the implied warranty of
+//  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+//  GNU General Public License for more details.
+//
+//  You should have received a copy of the GNU General Public License
+//  along with this program; if not, write to the Free Software
+//  Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
+//
+
+using System;
+using System.IO;
+using System.Linq;
+using log4net;
+using NUnit.Framework;
+using XG.Business.Helper;
+
+namespace XG.Test.Business.Helper
+{
+	[TestFixture]
+	public class LogSecretsTest
+	{
+		[TearDown]
+		public void Reset()
+		{
+			LogSecrets.Reset();
+		}
+
+		[Test]
+		public void RedactsTheSecretsAndTheParameters()
+		{
+			string password = "hunter22";
+			LogSecrets.Add(() => new[] { password, "abc", null });
+			LogSecrets.Add(() => throw new InvalidOperationException("closed"));
+
+			Assert.AreEqual("WriteLine(PRIVMSG Services :IDENTIFY [redacted])", LogSecrets.Redact("WriteLine(PRIVMSG Services :IDENTIFY hunter22)"));
+			// a secret of fewer than 4 characters would hide ordinary words
+			Assert.AreEqual("abc", LogSecrets.Redact("abc"));
+			Assert.AreEqual("GET /api?t=search&apikey=[redacted]&q=x", LogSecrets.Redact("GET /api?t=search&apikey=0123-4567&q=x"));
+			Assert.AreEqual("password=[redacted] Pass=[redacted]", LogSecrets.Redact("password=s3cret Pass=other"));
+
+			// read at every message: a new password is redacted at once
+			password = "newpass1";
+			Assert.AreEqual("[redacted] hunter22", LogSecrets.Redact("newpass1 hunter22"));
+		}
+	}
+
+	[TestFixture]
+	public class FileLoggingTest
+	{
+		static readonly ILog Log = LogManager.GetLogger(typeof(FileLoggingTest));
+		string _folder;
+
+		[SetUp]
+		public void Start()
+		{
+			_folder = Path.Combine(Path.GetTempPath(), "xg-logs-" + Guid.NewGuid().ToString("N"));
+		}
+
+		[TearDown]
+		public void Stop()
+		{
+			FileLogging.Stop();
+			LogSecrets.Reset();
+			if (Directory.Exists(_folder))
+			{
+				Directory.Delete(_folder, true);
+			}
+		}
+
+		string Read(string aName)
+		{
+			string path = Path.Combine(_folder, aName);
+			using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+			using (var reader = new StreamReader(stream))
+			{
+				return reader.ReadToEnd();
+			}
+		}
+
+		string[] Names()
+		{
+			return FileLogging.List().Select(f => f.Name).OrderBy(n => n).ToArray();
+		}
+
+		[Test]
+		public void TheFilesFollowTheLevel()
+		{
+			FileLogging.Start(_folder, "info", 1, 50);
+			Log.Info("an info line");
+			Log.Debug("a debug line");
+			CollectionAssert.AreEqual(new[] { "xg.txt" }, Names());
+			StringAssert.Contains("|INFO|XG.Test.Business.Helper.FileLoggingTest|an info line", Read("xg.txt"));
+			StringAssert.DoesNotContain("a debug line", Read("xg.txt"));
+			Assert.AreEqual("info", FileLogging.CurrentLevel);
+
+			// at once, as the settings page saves it
+			FileLogging.Apply("debug", 1, 50);
+			Log.Debug("another debug line");
+			CollectionAssert.AreEqual(new[] { "xg.debug.txt", "xg.txt" }, Names());
+			StringAssert.Contains("another debug line", Read("xg.debug.txt"));
+			StringAssert.DoesNotContain("another debug line", Read("xg.txt"));
+
+			FileLogging.Apply("trace", 1, 50);
+			Log.Info("at trace");
+			CollectionAssert.AreEqual(new[] { "xg.debug.txt", "xg.trace.txt", "xg.txt" }, Names());
+
+			// back to Info: no more debug lines; the files written stay until Clear
+			FileLogging.Apply("info", 1, 50);
+			Log.Debug("a hidden debug line");
+			StringAssert.DoesNotContain("a hidden debug line", Read("xg.debug.txt"));
+		}
+
+		[Test]
+		public void WithoutALevelLog4NetsOwnStays()
+		{
+			var root = ((log4net.Repository.Hierarchy.Hierarchy) LogManager.GetRepository()).Root;
+			var before = root.Level;
+			FileLogging.Start(_folder, null, 1, 50);
+			Assert.AreEqual(before, root.Level);
+			FileLogging.Apply("trace", 1, 50);
+			Assert.AreEqual(log4net.Core.Level.Trace, root.Level);
+			FileLogging.Apply(null, 1, 50);
+			Assert.AreEqual(before, root.Level);
+		}
+
+		[Test]
+		public void TheFilesHoldNoSecrets()
+		{
+			LogSecrets.Add(() => new[] { "nickserv-pass" });
+			FileLogging.Start(_folder, "info", 1, 50);
+			Log.Info("WriteLine(PRIVMSG Services :IDENTIFY nickserv-pass)");
+			Log.Error("failed", new InvalidOperationException("apikey=0123456789"));
+			string text = Read("xg.txt");
+			StringAssert.DoesNotContain("nickserv-pass", text);
+			StringAssert.DoesNotContain("0123456789", text);
+			StringAssert.Contains("IDENTIFY [redacted]", text);
+			StringAssert.Contains("InvalidOperationException", text);
+		}
+
+		[Test]
+		public void ClearDeletesTheFilesAndStartsAgain()
+		{
+			FileLogging.Start(_folder, "debug", 1, 50);
+			Log.Debug("before");
+			File.WriteAllText(Path.Combine(_folder, "xg.1.txt"), "an archive");
+			Assert.AreEqual(3, FileLogging.Clear());
+			Log.Info("after");
+			CollectionAssert.AreEqual(new[] { "xg.debug.txt", "xg.txt" }, Names());
+			StringAssert.DoesNotContain("before", Read("xg.debug.txt"));
+			StringAssert.Contains("after", Read("xg.txt"));
+		}
+
+		[Test]
+		public void OnlyTheFilesOfTheFolder()
+		{
+			FileLogging.Start(_folder, "info", 1, 50);
+			Log.Info("x");
+			File.WriteAllText(Path.Combine(_folder, "notes.md"), "not a log");
+			Assert.IsNotNull(FileLogging.PathOf("xg.txt"));
+			Assert.IsNull(FileLogging.PathOf("notes.md"));
+			Assert.IsNull(FileLogging.PathOf("../xg.config"));
+			Assert.IsNull(FileLogging.PathOf("..%2Fxg.txt"));
+			Assert.IsNull(FileLogging.PathOf("sub/xg.txt"));
+			Assert.IsNull(FileLogging.PathOf("missing.txt"));
+			Assert.IsNull(FileLogging.PathOf(null));
+			CollectionAssert.AreEqual(new[] { "xg.txt" }, Names());
+		}
+
+		[Test]
+		public void TheEnvironmentTakesPrecedence()
+		{
+			string error;
+			Assert.AreEqual("trace", FileLogging.LevelFrom(" Trace ", "info", out error));
+			Assert.IsNull(error);
+			Assert.AreEqual("debug", FileLogging.LevelFrom(null, "debug", out error));
+			Assert.IsNull(FileLogging.LevelFrom(null, "", out error), "not saved: log4net's own");
+			// a typo keeps the setting and says so
+			Assert.AreEqual("info", FileLogging.LevelFrom("verbose", "info", out error));
+			StringAssert.Contains("XG__LOG__LEVEL 'verbose'", error);
+		}
+	}
+}

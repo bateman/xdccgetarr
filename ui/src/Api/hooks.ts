@@ -375,10 +375,13 @@ export function useClearNotifications() {
   });
 }
 
-export function useConfig() {
+// options: Settings › UI on every page reads it once (staleTime Infinity), kept current by
+// the saves and the settings pages, and not before the login (enabled)
+export function useConfig(options: { staleTime?: number; enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ['config'],
     queryFn: () => api<XgConfig>('GET', '/config'),
+    ...options,
   });
 }
 

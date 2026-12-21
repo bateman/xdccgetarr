@@ -21,6 +21,8 @@ import ApiKeysPage from 'Settings/ApiKeysPage';
 import Settings from 'Settings/Settings';
 import ConnectSettingsPage from 'Settings/ConnectSettingsPage';
 import GeneralSettingsPage from 'Settings/GeneralSettingsPage';
+import UISettingsPage from 'Settings/UI/UISettingsPage';
+import UiSettingsProvider from 'Settings/UI/UiSettingsProvider';
 import AuthenticationRequiredModal from 'FirstRun/AuthenticationRequiredModal';
 import BackupsPage from 'System/Backup/BackupsPage';
 import EventsPage from 'System/EventsPage';
@@ -62,7 +64,7 @@ export function createQueryClient() {
   return queryClient;
 }
 
-export function AppRoutes() {
+function LoggedInRoutes() {
   const { data, isLoading } = useAuth();
 
   if (isLoading) {
@@ -84,6 +86,7 @@ export function AppRoutes() {
         <Route path="/settings" element={<Settings />} />
         <Route path="/settings/connect" element={<ConnectSettingsPage />} />
         <Route path="/settings/general" element={<GeneralSettingsPage />} />
+        <Route path="/settings/ui" element={<UISettingsPage />} />
         <Route path="/settings/apikeys" element={<ApiKeysPage />} />
         <Route path="/system/status" element={<StatusPage />} />
         <Route path="/system/tasks" element={<TasksPage />} />
@@ -95,6 +98,17 @@ export function AppRoutes() {
       </Routes>
       <AuthenticationRequiredModal isOpen={!!data.passwordIsDefault} />
     </Page>
+  );
+}
+
+// The theme and the date formats of Settings › UI around every page, the login page too
+export function AppRoutes() {
+  const { data } = useAuth();
+
+  return (
+    <UiSettingsProvider enabled={!!data?.loggedIn}>
+      <LoggedInRoutes />
+    </UiSettingsProvider>
   );
 }
 

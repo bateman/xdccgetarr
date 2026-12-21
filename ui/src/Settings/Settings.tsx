@@ -1,4 +1,4 @@
-/* modified for XDCCGetarr on 2026-12-20: XG's two settings pages, General and API Keys, with summaries of what they hold. */
+/* modified for XDCCGetarr on 2026-12-20: XG's settings pages, with summaries of what they hold. */
 import React from 'react';
 import Icon, { IconName } from 'Components/Icon';
 import Link from 'Components/Link/Link';
@@ -29,6 +29,12 @@ function buildSections(): SectionEntry[] {
       iconName: icons.ADVANCED_SETTINGS,
       title: translate('General'),
       summary: 'Download folders, speed limit, IRC nick and NickServ, port',
+    },
+    {
+      to: '/settings/ui',
+      iconName: icons.VIEW,
+      title: translate('Ui'),
+      summary: 'Date and color impaired options',
     },
     {
       to: '/settings/apikeys',

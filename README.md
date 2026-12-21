@@ -22,9 +22,10 @@ It reports itself as **XG 4.0.0.0**.
 - **Settings › Connect** as in Sonarr ([Connect](#connect)): Discord and webhooks, On Grab, On Download, On Failure, On Health Issue and On Health Restored
 - **Log files** as in Sonarr (System › Log Files, [Log files](#log-files)): `logs/xg.txt` beside `xg.config`, rolling at the Log Size Limit (1 MB), the level in Settings › General › Logging, to open, download or clear in the interface; the NickServ password and the API keys never reach them
 - **Backups** as in Sonarr (System › Backup, [Backups](#backups)): a zip of the store, the settings and the SABnzbd jobs, now or every 7 days, kept 28 days; restored from the list or an upload after a check, at the next start
+- **Tasks** as in Sonarr (System › Tasks, [Tasks](#tasks)): XG's recurring jobs with their interval, last and next execution, run now from the page, and the queue of their runs
 - A second XG on the same data folder stops at start, before it writes anything there (`xg.config` included), instead of writing over the first one's changes
 - A statistics sample every 5 minutes, for the Stats page (System › Stats, the time XG was off as hatched bands): bytes received, bots online, packets known, and whether each enabled network is connected
-- A **new web interface** at `/`, built on Sonarr's components and styles (React, Vite; source and its notice in [ui/](ui/README.md)). It replaces the old Angular interface; `/v2`, where it was first served next to the old one, redirects to the same page at `/`. Today: login, Search (known packets, or asking the networks as a Prowlarr search does), Queue, History, Networks and their channels, Settings (general, API keys), System status (health, disk space), events and stats (downloads, networks and catalogue over a day, week or month)
+- A **new web interface** at `/`, built on Sonarr's components and styles (React, Vite; source and its notice in [ui/](ui/README.md)). It replaces the old Angular interface; `/v2`, where it was first served next to the old one, redirects to the same page at `/`. Today: login, Search (known packets, or asking the networks as a Prowlarr search does), Queue, History, Networks and their channels, Settings (general, API keys), System status (health, disk space), tasks, events and stats (downloads, networks and catalogue over a day, week or month)
 - A JSON API under `/api/v1`, with a SignalR hub `messages`, for the new interface ([Web API v1](#web-api-v1-for-the-new-ui)). SABnzbd jobs now remember which application added them (its User-Agent name)
 - Removed the old web interface with its twelve SignalR hubs (all of `/signalr` but the hub `messages`), its `POST /login` and `POST /shutdown`, the REST API `/api/1.0` and the RRD statistics (`xgsnapshots.db`, written with SharpRobin for the old interface's graphs). The web API v1 and the statistics samples in `xgobjects.sqlite` replace them; an `xgsnapshots.db` left in the data folder can be deleted. The API keys stay for Newznab and SABnzbd
 - A file handler runs its next command only when the one before exited with code 0. It went on after a command that failed without writing to its error output (so a failed extract could be followed by deleting the archive), and stopped after one that worked but printed warnings there
@@ -504,6 +505,10 @@ A JSON API below `/api/v1` for the web interface, next to the Newznab and SABnzb
 | `GET /log/file` | the log files, newest first: `[{filename, lastWriteTime, size}]` ([Log files](#log-files)) |
 | `GET /log/file/{filename}` | a log file as `text/plain`; 404 for a name that is not one of them |
 | `DELETE /log/file` | deletes every log file; the open ones start again empty |
+| `GET /system/task` | the scheduled tasks of System › Tasks ([Tasks](#tasks)), by name, as Sonarr's: `[{id, name, taskName, interval, lastExecution, lastStartTime, lastDuration, nextExecution, canRunNow, isRunning}]`; `interval` in minutes (`0.0833` for 5 seconds), `lastDuration` in seconds, `lastExecution` (its end), `lastStartTime` and `lastDuration` `null` before the first run since XG started; `canRunNow` false for a task that does not run on demand |
+| `GET /system/task/{id}` | one of them; 404 for an unknown id |
+| `GET /command` | the queue: the runs of the tasks, the latest 50, those going first, then newest first, as Sonarr's commands: `[{id, name, commandName, message, body, status, trigger, queued, started, ended, duration}]`; `name` the task's `taskName`, `commandName` its name, `status` `queued`, `started`, `completed` or `failed` (`message` `Completed` or the error), `trigger` `manual` or `scheduled`, `duration` in seconds. `GET /command/{id}` one of them |
+| `POST /command` `{name}` | runs the task whose `taskName` is `name` now, in the background: answers its run at once (201). While the task runs it is not started again: the answer is the run going (200). 400 for a task that does not run on demand, 404 for an unknown one, 503 before its scheduler started |
 | `GET /system/backup` | the backups, newest first: `[{id, name, path, type, size, time}]`; `type` `manual` or `scheduled`, `path` the zip below `/api/v1` ([Backups](#backups)) |
 | `POST /system/backup` | Backup Now: answers the new backup when its zip is written (201) |
 | `GET /system/backup/{id}/file` | the zip of a backup (`application/zip`) |
@@ -568,6 +573,21 @@ Each rolls at the Log Size Limit, 1 MB unless changed (1 to 10) into at most 50 
 The log level is Settings › General › Logging › Log Level (Info, Debug or Trace; `LogLevel` in `xg.config`), in effect at once, as is Log Size Limit (advanced). The environment variable `XG__LOG__LEVEL` takes precedence: the field is read-only then, and a wrong value of it is logged as an ERROR and the setting stays. Without either, the level of `log4net.xml` stays, or Info without one. Debug and Trace never make the console or the other appenders of `log4net.xml` show more than before, and never below Info, as in Sonarr. XG has no Trace messages of its own yet: Trace writes what Debug does.
 
 The log files never hold the NickServ password or an API key: they are replaced by `[redacted]` wherever they appear, as are the values of `apikey=`, `password=` and `token=` parameters. The console gets the same IRC lines with the credentials left out.
+
+## Tasks
+
+As in Sonarr, System › Tasks lists XG's recurring jobs with their interval, last execution, last duration and next execution, and a button that runs one now; the Queue below it lists the runs, the latest 50, newest first (those going first), with how each started (by hand or on schedule), its status and its times. The times are those of this run of XG: a task that has not run since XG started shows `-`.
+
+| Task | Interval | Run now |
+|---|---|---|
+| Backup | the Backup Interval (7 days); XG checks every hour whether the next scheduled backup is due, and only a check that makes one counts as a run | yes: a manual backup, as Sonarr's (the scheduled ones stay on their schedule) |
+| Check Silent Bots | a quarter of the silent-bot timeout of the SABnzbd API, between 5 seconds and a minute (a minute by default) | yes |
+| Process IRC Queues | 5 seconds: the joins, bot requests, XDCC lists and searches waiting to be sent | no: it keeps to its own timers |
+| Remove Offline Bots | 20 minutes: the bots offline longer than allowed, and the packets a bot offers in several channels | yes |
+| Stats Sample | 5 minutes: a sample of the Stats page | no: each sample stands for 5 minutes |
+| Update Search Index | a minute: the search index written, and the result counts of the saved searches | yes |
+
+A run now answers at once and runs in the background; the button spins until it ends, and its next execution is an interval later. A task never runs twice at once: run again while it runs, it is not started a second time, and a scheduled run that comes while it runs is skipped. The scheduled runs of a task that runs more often than every 5 minutes are not in the Queue, which would otherwise hold little else (its runs now always are; a scheduled run going when one is asked for is shown there from then on); a scheduled backup check that finds nothing due is no run and takes no place in it. The connection watchdogs of each IRC connection and the reconnects after a disconnect are no tasks.
 
 ## Security settings
 

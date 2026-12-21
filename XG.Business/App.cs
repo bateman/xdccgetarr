@@ -152,14 +152,22 @@ namespace XG.Business
 		{
 			AddRepeatingJob(typeof(Job.BotWatchdog), "BotWatchdog", "Core", Settings.Default.BotOfflineCheckTime,
 				new JobItem("Servers", Servers));
+			Scheduler.ListAsTask("BotWatchdog", "Core", "RemoveOfflineBots", "Remove Offline Bots", true);
 
-			// the Stats page's samples, kept in the store
+			// the Stats page's samples, kept in the store; not on demand: a sample stands for an Interval
 			AddRepeatingJob(typeof(Job.StatsSampler), "StatsSampler", "Core", Job.StatsSampler.Interval, Job.StatsSampler.Interval,
 				new JobItem("Store", _storage.Store), new JobItem("Servers", Servers));
+			Scheduler.ListAsTask("StatsSampler", "Core", "StatsSample", "Stats Sample", false);
 
 			// System → Backup: the scheduled backups
 			AddRepeatingJob(typeof(Job.BackupJob), "Backup", "Core", Job.BackupJob.CheckInterval, Job.BackupJob.CheckInterval,
 				new JobItem("Backups", Backups));
+			var backups = Backups;
+			Scheduler.ListAsTask("Backup", "Core", "Backup", "Backup", true, new TaskSchedule
+			{
+				Interval = () => Job.BackupJob.Interval(Settings.Default.BackupInterval),
+				DueUtc = () => Job.BackupJob.DueUtc(backups, Settings.Default.BackupInterval)
+			});
 		}
 
 		void ClearOldDownloads()

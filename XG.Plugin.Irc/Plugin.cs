@@ -138,6 +138,8 @@ namespace XG.Plugin.Irc
 
 			AddRepeatingJob(typeof(Job.TimerTrigger), "Trigger", "IrcPlugin", Settings.Default.RunLoopTime,
 				new JobItem("Plugin", this));
+			// not on demand: it runs every few seconds, and what it sends keeps to its timers
+			Scheduler.ListAsTask("Trigger", "IrcPlugin", "ProcessIrcQueues", "Process IRC Queues", false);
 		}
 
 		protected override void StopRun()

@@ -1,13 +1,10 @@
-import React, { ReactNode, useCallback, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { ApiError } from 'Api/client';
 import { useConfig, useSaveConfig } from 'Api/hooks';
 import { ConfigUpdate, XgConfig } from 'Api/types';
 import Alert from 'Components/Alert';
 import FieldSet from 'Components/FieldSet';
 import CheckInput from 'Components/Form/CheckInput';
-import FormInputHelpText from 'Components/Form/FormInputHelpText';
-import FormLabel from 'Components/Form/FormLabel';
-import FormRow from 'Components/Form/FormRow';
 import PasswordInput from 'Components/Form/PasswordInput';
 import SelectInput, { SelectInputOption } from 'Components/Form/SelectInput';
 import TextInput from 'Components/Form/TextInput';
@@ -19,16 +16,16 @@ import PageHeading from 'Components/Page/PageHeading';
 import { kinds } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
 import { AUTHENTICATION_REQUIRED, CERTIFICATE_VALIDATION, authenticationMethods } from './securityOptions';
-import { useShowAdvancedSettings } from './advancedSettingsStore';
 import ChangePasswordModal from './ChangePasswordModal';
 import FileHandlers from './FileHandlers';
 import { allowedHostsError, networksError, normalizeAllowedHost, parseNetworks } from './networks';
+import Setting, { environmentOf } from './Setting';
 import SettingsPage from './SettingsPage';
 import styles from './Settings.module.css';
 
 // The fields of the form. Left out on purpose: useWebserver (off, XG would start without
-// this interface and without the API of Prowlarr, Sonarr and Radarr).
-const TEXT_FIELDS = ['tempPath', 'readyPath', 'ircNick', 'ircRegisterEmail', 'bindAddress', 'urlBase', 'instanceName', 'applicationUrl', 'backupFolder'] as const;
+// this interface and without the API of Prowlarr, Sonarr and Radarr). The folders are on Settings › Downloads.
+const TEXT_FIELDS = ['ircNick', 'ircRegisterEmail', 'bindAddress', 'urlBase', 'instanceName', 'applicationUrl', 'backupFolder'] as const;
 const NUMBER_FIELDS = {
   maxDownloadSpeedInKB: [0, 2147483647],
   maxDownloads: [0, 2147483647],
@@ -44,20 +41,6 @@ const SELECT_FIELDS = ['authenticationMethod', 'authenticationRequired', 'certif
 const LIST_FIELDS = ['trustedNetworks'] as const;
 // names XG is opened under, typed as one line too
 const ALLOWED_HOSTS_FIELD = 'allowedHosts';
-
-// the variables that set a field instead of xg.config: the field is read-only here then, as in Sonarr
-const ENVIRONMENT_VARIABLES: Record<string, string> = {
-  authenticationMethod: 'XG__AUTH__METHOD',
-  authenticationRequired: 'XG__AUTH__REQUIRED',
-  trustedNetworks: 'XG__SERVER__TRUSTEDNETWORKS',
-  allowedHosts: 'XG__SERVER__ALLOWEDHOSTS',
-  logLevel: 'XG__LOG__LEVEL',
-};
-
-// the variable that sets a field, undefined when xg.config does
-function environmentOf(config: XgConfig, name: string) {
-  return config.fromEnvironment?.includes(name) ? ENVIRONMENT_VARIABLES[name] ?? name : undefined;
-}
 
 type TextField = (typeof TEXT_FIELDS)[number];
 type NumberField = keyof typeof NUMBER_FIELDS;
@@ -178,44 +161,6 @@ function changesOf(config: XgConfig, draft: Draft) {
   }
 
   return { update, errors };
-}
-
-interface SettingProps {
-  // the name of its input, for the label
-  name: string;
-  label: string;
-  help?: string;
-  requiresRestart?: boolean;
-  isAdvanced?: boolean;
-  warning?: string;
-  error?: string;
-  // the variable that sets it instead of xg.config
-  environment?: string;
-  children: ReactNode;
-}
-
-// A row as Sonarr's: label, help and warning on the left; the input, and its error under it, on the right.
-// An advanced row with an error stays: the error keeps Save disabled.
-function Setting({ name, label, help, requiresRestart, isAdvanced, warning, error, environment, children }: SettingProps) {
-  const showAdvancedSettings = useShowAdvancedSettings();
-
-  return (
-    <FormRow advancedSettings={showAdvancedSettings || !!error} isAdvanced={isAdvanced}>
-      <FormLabel name={name} hasError={!!error}>
-        {label}
-      </FormLabel>
-      <FormInputHelpText text={help} />
-      {environment ? <FormInputHelpText text={`Set by ${environment} in the environment`} /> : null}
-      {requiresRestart ? (
-        <FormInputHelpText text={translate('RestartRequiredHelpTextWarning')} isWarning={true} />
-      ) : null}
-      <FormInputHelpText text={warning} isWarning={true} />
-      <div>
-        {children}
-        <FormInputHelpText text={error} isError={true} />
-      </div>
-    </FormRow>
-  );
 }
 
 function GeneralSettingsPage() {
@@ -340,24 +285,7 @@ function GeneralSettingsPage() {
 
           {config && draft && !error ? (
             <div id="generalSettings">
-              <FieldSet legend="Downloads" caption="Where XG keeps the downloads, and how many it fetches at once">
-                <Setting
-                  name="readyPath"
-                  label="Download Folder"
-                  help="Where finished files go, for Sonarr and Radarr to import"
-                  requiresRestart={true}
-                >
-                  {text('readyPath')}
-                </Setting>
-                <Setting
-                  name="tempPath"
-                  label="Temporary Folder"
-                  help="Where the parts of the downloads are until they are complete"
-                  requiresRestart={true}
-                  isAdvanced={true}
-                >
-                  {text('tempPath')}
-                </Setting>
+              <FieldSet legend="Downloads" caption="How fast XG downloads, and how many at once; the folders are in Settings › Downloads">
                 <Setting
                   name="maxDownloadSpeedInKB"
                   label="Speed Limit"

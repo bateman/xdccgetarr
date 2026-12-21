@@ -331,8 +331,9 @@ namespace XG.Plugin.Webserver
 				_compatJobTracker.SilentBotTimeout = TimeSpan.FromSeconds(seconds);
 			}
 
-			// XG_CATEGORY_FOLDERS: "all" or a list of categories whose downloads get their own folder
-			_compatJobTracker.ConfigureCategoryFolders(Environment.GetEnvironmentVariable("XG_CATEGORY_FOLDERS"));
+			// Settings › Downloads, under XG_CATEGORY_FOLDERS ("all" or a list of categories), read once
+			CategoryFolders.Environment = CategoryFolders.FromVariable(Environment.GetEnvironmentVariable(CategoryFolders.Variable));
+			_compatJobTracker.Folders = CategoryFolders.Effective(Settings.Default);
 			FileActions.ReadyFolderResolver = _compatJobTracker.ReadyFolder;
 			WebState.Current.CompatJobTracker = _compatJobTracker;
 

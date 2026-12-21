@@ -143,7 +143,7 @@ namespace XG.Test.Plugin.Irc.Parser.Types.Dcc
 			// the message template names the packet and its bot
 			Assert.AreSame(Packet, notification.Object1);
 			// and the details of the event the reason, as logged
-			Assert.AreEqual("submitted wrong port: 0 (passive DCC is not configured, see XG_PASSIVE_DCC_PORTS)", notification.Reason);
+			Assert.AreEqual("submitted wrong port: 0 (passive DCC is not configured, see Settings › Downloads)", notification.Reason);
 		}
 
 		[Test]

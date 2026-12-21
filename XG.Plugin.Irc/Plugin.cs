@@ -100,7 +100,9 @@ namespace XG.Plugin.Irc
 			_parser.OnRemoveDownload += (aSender, aEventArgs) => BotDisconnect(aEventArgs.Value1);
 			_parser.FindSearch = FindSearch;
 			_parser.Initialize();
-			// know the public address before the first passive offer arrives
+			// Settings › Downloads under XG_PASSIVE_DCC_*, read once; then the public address,
+			// known before the first passive offer arrives
+			PassiveDcc.Load(PassiveDcc.SavedIn(Settings.Default));
 			PassiveDcc.Prepare();
 
 			var definitions = Networks.NetworkDefinitions.Load(Settings.Default.GetAppDataPath() + "networks");

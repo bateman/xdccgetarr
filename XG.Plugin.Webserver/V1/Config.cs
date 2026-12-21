@@ -26,6 +26,7 @@ using System.Reflection;
 using log4net;
 using Newtonsoft.Json.Linq;
 using XG.Config.Properties;
+using XG.Plugin.Webserver.Compat.Sabnzbd;
 using XG.Plugin.Webserver.Security;
 using XG.Business.Helper;
 
@@ -93,7 +94,19 @@ namespace XG.Plugin.Webserver.V1
 		public string HeaderColor { get; set; }
 		public bool EnableColorImpairedMode { get; set; }
 
-		/// <summary>the fields the environment sets (XG__AUTH__*, XG__SERVER__*, XG__LOG__LEVEL), as authenticationRequired: PUT keeps them</summary>
+		// Downloads (Settings › Downloads), in effect at once: what XG_CATEGORY_FOLDERS and XG_PASSIVE_DCC_* set, else xg.config's
+		/// <summary>the folder of a category, relative to readyPath</summary>
+		public IEnumerable<CategoryFolder> CategoryFolders { get; set; }
+		/// <summary>Folder for Every Category: one named after a category without a row</summary>
+		public bool AllCategoryFolders { get; set; }
+		public string PassiveDccPorts { get; set; }
+		public string PassiveDccPortsFile { get; set; }
+		public string PassiveDccAddress { get; set; }
+		public string PassiveDccAddressUrl { get; set; }
+		/// <summary>read only: the public address the last lookup found, null before one did</summary>
+		public string PassiveDccDetectedAddress { get; set; }
+
+		/// <summary>the fields the environment sets (XG__AUTH__*, XG__SERVER__*, XG__LOG__LEVEL, XG_CATEGORY_FOLDERS, XG_PASSIVE_DCC_*), as authenticationRequired: PUT keeps them</summary>
 		public IEnumerable<string> FromEnvironment { get; set; }
 
 		/// <summary>the client the request is decided for, as XG sees it; null when the host does not know it</summary>
@@ -122,6 +135,12 @@ namespace XG.Plugin.Webserver.V1
 			{
 				fields.Add("logLevel");
 			}
+			if (Compat.Sabnzbd.CategoryFolders.Environment != null)
+			{
+				fields.Add("categoryFolders");
+				fields.Add("allCategoryFolders");
+			}
+			fields.AddRange(PassiveDccFields.Where(f => f.Of(PassiveDcc.Environment) != null).Select(f => f.Name));
 			resource.FromEnvironment = fields;
 			if (aCaller != null)
 			{
@@ -142,6 +161,9 @@ namespace XG.Plugin.Webserver.V1
 			{
 				fileHandlers = null;
 			}
+			var folders = Compat.Sabnzbd.CategoryFolders.Effective(aSettings);
+			var passive = PassiveDcc.Environment;
+			var saved = PassiveDcc.SavedIn(aSettings);
 			return new ConfigResource
 			{
 				AutoRegisterNickserv = aSettings.AutoRegisterNickserv,
@@ -171,9 +193,33 @@ namespace XG.Plugin.Webserver.V1
 				ShowRelativeDates = aSettings.ShowRelativeDates,
 				Theme = UiOptions.Themes.Valid(aSettings.Theme),
 				HeaderColor = UiOptions.HeaderColors.Valid(aSettings.HeaderColor),
-				EnableColorImpairedMode = aSettings.EnableColorImpairedMode
+				EnableColorImpairedMode = aSettings.EnableColorImpairedMode,
+				CategoryFolders = folders.Folders.Select(f => new CategoryFolder { Category = f.Category, Folder = f.Folder ?? f.Category }).ToList(),
+				AllCategoryFolders = folders.All,
+				PassiveDccPorts = passive.Ports ?? saved.Ports ?? "",
+				PassiveDccPortsFile = passive.PortsFile ?? saved.PortsFile ?? "",
+				PassiveDccAddress = passive.Address ?? saved.Address ?? "",
+				PassiveDccAddressUrl = passive.AddressUrl ?? saved.AddressUrl ?? "",
+				PassiveDccDetectedAddress = PassiveDcc.DetectedAddress
 			};
 		}
+
+		/// <summary>a passive DCC field of the web API: its variable, its value of PassiveDcc.Options, its check</summary>
+		public class PassiveDccField
+		{
+			public string Name { get; set; }
+			public string Variable { get; set; }
+			public Func<PassiveDcc.Options, string> Of { get; set; }
+			public Func<string, string> Error { get; set; }
+		}
+
+		public static readonly PassiveDccField[] PassiveDccFields =
+		{
+			new PassiveDccField { Name = "passiveDccPorts", Variable = PassiveDcc.PortsVariable, Of = o => o.Ports, Error = PassiveDcc.PortsError },
+			new PassiveDccField { Name = "passiveDccPortsFile", Variable = PassiveDcc.PortsFileVariable, Of = o => o.PortsFile, Error = PassiveDcc.PortsFileError },
+			new PassiveDccField { Name = "passiveDccAddress", Variable = PassiveDcc.AddressVariable, Of = o => o.Address, Error = PassiveDcc.AddressError },
+			new PassiveDccField { Name = "passiveDccAddressUrl", Variable = PassiveDcc.AddressUrlVariable, Of = o => o.AddressUrl, Error = PassiveDcc.AddressUrlError }
+		};
 
 		/// <summary>the Log Level of xg.config, null when it has none (log4net's own level stays)</summary>
 		public static string SavedLogLevel(Settings aSettings)
@@ -220,6 +266,21 @@ namespace XG.Plugin.Webserver.V1
 		public string Theme { get; private set; }
 		public string HeaderColor { get; private set; }
 		public bool? EnableColorImpairedMode { get; private set; }
+
+		public List<CategoryFolder> CategoryFolders { get; private set; }
+		public bool? AllCategoryFolders { get; private set; }
+		/// <summary>passiveDccPorts and the others, by their name of ConfigResource.PassiveDccFields; trimmed</summary>
+		public Dictionary<string, string> PassiveDccValues { get; private set; }
+
+		public bool ChangesCategoryFolders
+		{
+			get { return CategoryFolders != null || AllCategoryFolders.HasValue; }
+		}
+
+		public bool ChangesPassiveDcc
+		{
+			get { return PassiveDccValues.Count > 0; }
+		}
 
 		public bool ChangesLogging
 		{
@@ -461,8 +522,89 @@ namespace XG.Plugin.Webserver.V1
 			update.Theme = UiOptions.Themes.Read(reader, aErrors);
 			update.HeaderColor = UiOptions.HeaderColors.Read(reader, aErrors);
 			update.EnableColorImpairedMode = reader.Bool("enableColorImpairedMode");
+
+			if (reader.Has("categoryFolders"))
+			{
+				update.CategoryFolders = Compat.Sabnzbd.CategoryFolders.Parse(aBody["categoryFolders"], aErrors);
+			}
+			update.AllCategoryFolders = reader.Bool("allCategoryFolders");
+			// none needs the password: XG only listens and asks, and the ports file is never shown
+			update.PassiveDccValues = new Dictionary<string, string>();
+			foreach (var field in ConfigResource.PassiveDccFields)
+			{
+				text = reader.String(field.Name, 1024);
+				if (text == null)
+				{
+					continue;
+				}
+				// empty: not set
+				string value = text.Trim();
+				string wrong = value != "" ? field.Error(value) : null;
+				if (wrong != null)
+				{
+					aErrors.Add(field.Name + ": " + wrong);
+				}
+				else
+				{
+					update.PassiveDccValues[field.Name] = value;
+				}
+			}
+
 			update.Confirm = reader.Bool("confirm") ?? false;
 			return update;
+		}
+
+		/// <summary>
+		/// The checks of Settings › Downloads that need the settings: what the environment sets is
+		/// refused when it changes (and not saved when it is sent back the same), and a category folder
+		/// must stay below the Download Folder, the one of this update when it has one.
+		/// </summary>
+		public void CheckDownloads(Settings aSettings, List<string> aErrors)
+		{
+			var environment = Compat.Sabnzbd.CategoryFolders.Environment;
+			if (environment != null && ChangesCategoryFolders)
+			{
+				bool changed = (AllCategoryFolders.HasValue && AllCategoryFolders.Value != environment.All) ||
+					(CategoryFolders != null && !SameFolders(CategoryFolders, environment.Folders));
+				if (changed)
+				{
+					aErrors.Add("categoryFolders is set from the environment (" + Compat.Sabnzbd.CategoryFolders.Variable + "): change it there");
+				}
+				CategoryFolders = null;
+				AllCategoryFolders = null;
+			}
+			var passive = PassiveDcc.Environment;
+			foreach (var field in ConfigResource.PassiveDccFields)
+			{
+				string value;
+				string set = field.Of(passive);
+				if (set != null && PassiveDccValues.TryGetValue(field.Name, out value))
+				{
+					if (value != set)
+					{
+						aErrors.Add(field.Name + " is set from the environment (" + field.Variable + "): change it there");
+					}
+					PassiveDccValues.Remove(field.Name);
+				}
+			}
+			if (CategoryFolders != null)
+			{
+				string ready = !string.IsNullOrWhiteSpace(ReadyPath) ? ReadyPath.Trim() : aSettings.ReadyPath;
+				foreach (var row in CategoryFolders)
+				{
+					string error = Compat.Sabnzbd.CategoryFolders.PlaceError(row.Folder, ready);
+					if (error != null)
+					{
+						aErrors.Add("categoryFolders: " + error);
+					}
+				}
+			}
+		}
+
+		static bool SameFolders(IList<CategoryFolder> aOne, IList<CategoryFolder> aOther)
+		{
+			return aOne.Count == aOther.Count && aOne.All(f => aOther.Any(o =>
+				string.Equals(o.Category, f.Category, StringComparison.OrdinalIgnoreCase) && (o.Folder ?? o.Category) == f.Folder));
 		}
 
 		static void AddError(List<string> aErrors, string aName, string aError)
@@ -563,6 +705,13 @@ namespace XG.Plugin.Webserver.V1
 			if (HeaderColor != null) aSettings.HeaderColor = HeaderColor;
 			if (EnableColorImpairedMode.HasValue) aSettings.EnableColorImpairedMode = EnableColorImpairedMode.Value;
 			if (CertificateValidation.HasValue) aSettings.CertificateValidation = CertificateValidation.Value.ToString();
+			if (CategoryFolders != null) aSettings.CategoryFolders = Compat.Sabnzbd.CategoryFolders.Serialize(CategoryFolders);
+			if (AllCategoryFolders.HasValue) aSettings.AllCategoryFolders = AllCategoryFolders.Value;
+			string passive;
+			if (PassiveDccValues.TryGetValue("passiveDccPorts", out passive)) aSettings.PassiveDccPorts = passive;
+			if (PassiveDccValues.TryGetValue("passiveDccPortsFile", out passive)) aSettings.PassiveDccPortsFile = passive;
+			if (PassiveDccValues.TryGetValue("passiveDccAddress", out passive)) aSettings.PassiveDccAddress = passive;
+			if (PassiveDccValues.TryGetValue("passiveDccAddressUrl", out passive)) aSettings.PassiveDccAddressUrl = passive;
 		}
 
 		static readonly ILog Log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);

@@ -1,5 +1,9 @@
-/* modified for XDCCGetarr on 2026-12-20: no column reordering (no @dnd-kit), only page size and visible columns (the columns help text in en.ts drops "and which order they appear in"); NumberInput instead of FormInput (its id links the label), no Form around them (no validation messages to show). */
-import React, { useCallback, useEffect, useState } from 'react';
+// Based on Sonarr's Components/Table/TableOptions/TableOptionsModal.tsx (GPL-3.0-or-later),
+// modified for XDCCGetarr on 2026-12-20: NumberInput instead of FormInput (its id links the label), no Form around them (no validation messages to show).
+// modified for XDCCGetarr on 2026-12-21: the columns reordered by drag again, with @dnd-kit as in Sonarr (and the columns help text in en.ts with "and which order they appear in").
+import { arrayMove, move } from '@dnd-kit/helpers';
+import { DragDropProvider, DragEndEvent, DragOverEvent } from '@dnd-kit/react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import FormInputHelpText from 'Components/Form/FormInputHelpText';
 import FormLabel from 'Components/Form/FormLabel';
 import FormRow from 'Components/Form/FormRow';
@@ -40,8 +44,18 @@ function TableOptionsModal({
 }: TableOptionsModalProps) {
   const [pageSize, setPageSize] = useState(propsPageSize);
   const [pageSizeError, setPageSizeError] = useState<string | null>(null);
+  const [localColumnNames, setLocalColumnNames] = useState<string[] | null>(
+    null
+  );
 
   const hasPageSize = !!propsPageSize;
+  const columnsByName = useMemo(
+    () => new Map(columns.map((column) => [column.name, column])),
+    [columns]
+  );
+  const displayedColumns = localColumnNames
+    ? localColumnNames.map((name) => columnsByName.get(name)!)
+    : columns;
 
   const handlePageSizeChange = useCallback(
     ({ value }: InputChanged<number | null>) => {
@@ -81,6 +95,55 @@ function TableOptionsModal({
       onTableOptionChange({ columns: newColumns });
     },
     [columns, onTableOptionChange]
+  );
+
+  const handleDragStart = useCallback(() => {
+    setLocalColumnNames(columns.map((column) => column.name));
+  }, [columns]);
+
+  const handleDragOver = useCallback((event: DragOverEvent) => {
+    setLocalColumnNames((current) =>
+      current ? move(current, event) : current
+    );
+  }, []);
+
+  const handleDragEnd = useCallback(
+    (event: DragEndEvent) => {
+      setLocalColumnNames((current) => {
+        if (current && !event.canceled) {
+          const newColumnNames = move(current, event);
+
+          onTableOptionChange({
+            columns: newColumnNames.map((name) => columnsByName.get(name)!),
+          });
+        }
+
+        return null;
+      });
+    },
+    [columnsByName, onTableOptionChange]
+  );
+
+  const handleMoveColumn = useCallback(
+    (name: string, offset: number) => {
+      const index = displayedColumns.findIndex(
+        (column) => column.name === name
+      );
+      const nextIndex = index + offset;
+
+      if (
+        index === -1 ||
+        nextIndex < 0 ||
+        nextIndex >= displayedColumns.length
+      ) {
+        return;
+      }
+
+      onTableOptionChange({
+        columns: arrayMove(displayedColumns, index, nextIndex),
+      });
+    },
+    [displayedColumns, onTableOptionChange]
   );
 
   useEffect(() => {
@@ -124,28 +187,38 @@ function TableOptionsModal({
                   <FormLabel>{translate('TableColumns')}</FormLabel>
                   <FormInputHelpText text={translate('TableColumnsHelpText')} />
 
-                  <div className={styles.columns}>
-                    {columns.map((column) => {
-                      const {
-                        name,
-                        label,
-                        columnLabel,
-                        isVisible,
-                        isModifiable = 'enabled',
-                      } = column;
+                  <DragDropProvider
+                    onDragStart={handleDragStart}
+                    onDragOver={handleDragOver}
+                    onDragEnd={handleDragEnd}
+                  >
+                    <div className={styles.columns}>
+                      {displayedColumns.map((column, index) => {
+                        const {
+                          name,
+                          label,
+                          columnLabel,
+                          isVisible,
+                          isModifiable = 'enabled',
+                        } = column;
 
-                      return (
-                        <TableOptionsColumn
-                          key={name}
-                          name={name}
-                          label={columnLabel ?? label}
-                          isVisible={isVisible}
-                          isModifiable={isModifiable}
-                          onVisibleChange={handleVisibleChange}
-                        />
-                      );
-                    })}
-                  </div>
+                        return (
+                          <TableOptionsColumn
+                            key={name}
+                            name={name}
+                            label={columnLabel ?? label}
+                            isVisible={isVisible}
+                            isModifiable={isModifiable}
+                            index={index}
+                            isFirst={index === 0}
+                            isLast={index === displayedColumns.length - 1}
+                            onVisibleChange={handleVisibleChange}
+                            onMove={handleMoveColumn}
+                          />
+                        );
+                      })}
+                    </div>
+                  </DragDropProvider>
                 </div>
               ) : null}
             </div>

@@ -651,6 +651,25 @@ describe('QueuePage', () => {
     expect(window.localStorage.getItem('xdccgetarr_queue_options')).toContain('"name":"botName","isVisible":false');
   });
 
+  it('moves a column from the table options, in the header and the rows, kept for the next visit', async () => {
+    mockApi((method, path) => (method === 'GET' && path === '/files' ? files : undefined));
+    renderAt('/activity/queue');
+    expect(await screen.findByText('EX|Film|01')).toBeTruthy();
+
+    fireEvent.click(screen.getByTitle('Options'));
+    const dialog = await screen.findByRole('dialog');
+    // the move menu of the handle, as Sonarr's: a drag from the keyboard too
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Move Bot' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Move Bot up' }));
+
+    const headers = [...document.querySelectorAll('thead th')].map((th) => th.textContent);
+    expect(headers.slice(2, 5)).toEqual(['Name', 'Bot', 'For']);
+    const cells = [...document.querySelectorAll('tbody tr:first-child td[data-label]')].map((td) => td.getAttribute('data-label'));
+    expect(cells.slice(0, 2)).toEqual(['Bot', 'For']);
+    const saved = JSON.parse(window.localStorage.getItem('xdccgetarr_queue_options')!);
+    expect(saved.columns.map((column: { name: string }) => column.name).slice(0, 4)).toEqual(['status', 'name', 'botName', 'category']);
+  });
+
   it('sorts the files and pages them', async () => {
     const many = Array.from({ length: 25 }, (_, i) => ({
       guid: `g${i}`, name: `File.${String(i).padStart(2, '0')}.mkv`, size: 1000 + i, currentSize: 0, speed: 0, timeMissing: 0, botName: 'EX|Film|01', state: 'incomplete',

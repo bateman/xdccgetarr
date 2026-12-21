@@ -140,7 +140,7 @@ namespace XG.Plugin.Webserver.V1
 					{ "body", new JObject { { "action", aMessage.Action }, { "resource", resource } } }
 				};
 				// the connections of the password XG has now, none of an old one, and none the security settings no longer let in
-				var connections = HubAudience.Current(MessagesHub.Logins, SessionToken, Policy);
+				var connections = HubAudience.Current(MessagesHub.Logins, IsLoggedIn, Policy);
 				if (connections.Count > 0)
 				{
 					Deliver(connections, aMessage.Name, message);
@@ -152,10 +152,10 @@ namespace XG.Plugin.Webserver.V1
 			}
 		}
 
-		/// <summary>the login cookie of the username and password XG has now (WebState.SessionToken)</summary>
-		protected virtual string SessionToken
+		/// <summary>whether a cookie is a valid ticket of the username and password XG has now</summary>
+		protected virtual bool IsLoggedIn(string aCookie)
 		{
-			get { return WebState.Current.SessionToken; }
+			return WebState.Current.IsLoggedIn(aCookie);
 		}
 
 		/// <summary>the security settings XG has now</summary>

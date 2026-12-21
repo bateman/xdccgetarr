@@ -47,7 +47,7 @@ namespace XG.Plugin.Webserver.V1
 		// let in by SecurityGate (a trusted network, External, the Basic password), or the login cookie
 		bool LoggedIn(HttpContext aContext)
 		{
-			return Kestrel.SecurityGate.IsAuthenticated(aContext) || Auth.IsLoggedIn(HubAudience.CookieOf(aContext), _state.SessionToken);
+			return Kestrel.SecurityGate.IsAuthenticated(aContext) || _state.IsLoggedIn(HubAudience.CookieOf(aContext));
 		}
 
 		/// <summary>
@@ -115,7 +115,7 @@ namespace XG.Plugin.Webserver.V1
 	}
 
 	/// <summary>
-	/// How a connection of the hub logged in: the cookie it connected with (for Basic, the session token of
+	/// How a connection of the hub logged in: the cookie it connected with (for Basic, a ticket of
 	/// the username and password it was let in with), and the peer and X-Forwarded-For it came with, which the
 	/// security settings XG has at each message decide about: a proxy taken out of the Trusted
 	/// Networks no longer vouches for the client of an open connection.
@@ -161,7 +161,8 @@ namespace XG.Plugin.Webserver.V1
 		/// The ids of the connections the policy XG has now lets in: with the cookie of the password
 		/// XG has now, or without the need for one.
 		/// </summary>
-		public static List<string> Current(IEnumerable<KeyValuePair<string, HubLogin>> aLoginsById, string aSessionToken, NetworkPolicy aPolicy)
+		/// <param name="aIsLoggedIn">whether a cookie is a valid ticket of the credentials XG has now (WebState.IsLoggedIn)</param>
+		public static List<string> Current(IEnumerable<KeyValuePair<string, HubLogin>> aLoginsById, Func<string, bool> aIsLoggedIn, NetworkPolicy aPolicy)
 		{
 			var policy = aPolicy ?? NetworkPolicy.Default;
 			return aLoginsById.Where(connection =>
@@ -169,7 +170,7 @@ namespace XG.Plugin.Webserver.V1
 				var login = connection.Value;
 				// decided again with the settings of now, not those of the connect
 				var caller = login != null ? policy.Resolve(login.Peer, login.ForwardedFor) : Caller.Direct(null);
-				return (policy.LoginBypassed(caller) || (login != null && Auth.IsLoggedIn(login.Cookie, aSessionToken)));
+				return (policy.LoginBypassed(caller) || (login != null && aIsLoggedIn(login.Cookie)));
 			}).Select(connection => connection.Key).ToList();
 		}
 	}

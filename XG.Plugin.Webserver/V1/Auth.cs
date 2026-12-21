@@ -19,8 +19,8 @@
 //
 
 using System;
-using System.Security.Cryptography;
 using System.Text;
+using XG.Plugin.Webserver.Security;
 
 namespace XG.Plugin.Webserver.V1
 {
@@ -34,8 +34,8 @@ namespace XG.Plugin.Webserver.V1
 	}
 
 	/// <summary>
-	/// The login of the web API v1: the cookie xg.password with the session token of the username and
-	/// the password (WebCredentials.SessionToken), which the messages hub accepts too. Without the web
+	/// The login of the web API v1: the cookie xg.password with a signed ticket of the username and
+	/// the password (WebCredentials.IssueTicket), which the messages hub accepts too. Without the web
 	/// server, to be testable.
 	/// </summary>
 	public static class Auth
@@ -43,9 +43,9 @@ namespace XG.Plugin.Webserver.V1
 		public const string CookieName = "xg.password";
 
 		/// <summary>
-		/// 21 days.
+		/// 7 days, as the ticket: with Remember Me; without it the browser keeps it until it closes.
 		/// </summary>
-		public const int CookieMaxAgeSeconds = 1814400;
+		public const int CookieMaxAgeSeconds = 604800;
 
 		/// <summary>
 		/// How long a wrong username or password waits for its answer, at the login and at a change of them: guessing gets slow.
@@ -57,17 +57,16 @@ namespace XG.Plugin.Webserver.V1
 		/// </summary>
 		/// <param name="aMethod">the HTTP method</param>
 		/// <param name="aPath">the path below /api/v1, like /servers</param>
-		/// <param name="aCookie">the value of the xg.password cookie, null without one</param>
-		/// <param name="aSessionToken">the session token of the credentials (WebCredentials.SessionToken)</param>
+		/// <param name="aLoggedIn">whether the xg.password cookie is a valid ticket (IsLoggedIn)</param>
 		/// <param name="aRequestedWith">the X-Requested-With header, null without one</param>
-		public static Access Decide(string aMethod, string aPath, string aCookie, string aSessionToken, string aRequestedWith)
+		public static Access Decide(string aMethod, string aPath, bool aLoggedIn, string aRequestedWith)
 		{
-			return Decide(aMethod, aPath, aCookie, aSessionToken, aRequestedWith, false);
+			return Decide(aMethod, aPath, aLoggedIn, aRequestedWith, false);
 		}
 
 		/// <param name="aAuthenticated">whether the security settings let the request in without the login
 		/// (a trusted network, External, the Basic password): no cookie needed, the header still is</param>
-		public static Access Decide(string aMethod, string aPath, string aCookie, string aSessionToken, string aRequestedWith, bool aAuthenticated)
+		public static Access Decide(string aMethod, string aPath, bool aLoggedIn, string aRequestedWith, bool aAuthenticated)
 		{
 			string method = (aMethod ?? "").ToUpperInvariant();
 			string path = (aPath ?? "").TrimEnd('/').ToLowerInvariant();
@@ -76,9 +75,10 @@ namespace XG.Plugin.Webserver.V1
 			{
 				return Access.Allowed;
 			}
-			// the logout only clears the cookie, also an outdated one, e.g. after XG restarted with a new salt
-			bool logout = method == "POST" && path == "/logout";
-			if (!logout && !aAuthenticated && !IsLoggedIn(aCookie, aSessionToken))
+			// the logout only clears the cookie, also an outdated one; a reset is for who can not log in
+			bool open = (method == "POST" && path == "/logout") ||
+				(method == "POST" && (path == "/reset-password" || path == "/reset-password/request"));
+			if (!open && !aAuthenticated && !aLoggedIn)
 			{
 				return Access.NotLoggedIn;
 			}
@@ -93,18 +93,10 @@ namespace XG.Plugin.Webserver.V1
 			return Access.Allowed;
 		}
 
-		public static bool IsLoggedIn(string aCookie, string aSessionToken)
+		/// <summary>whether the cookie is a ticket of the credentials that has not expired</summary>
+		public static bool IsLoggedIn(string aCookie, WebCredentials aCredentials, DateTime aNow)
 		{
-			return !string.IsNullOrEmpty(aCookie) && !string.IsNullOrEmpty(aSessionToken) && FixedTimeEquals(aCookie, aSessionToken);
-		}
-
-		/// <summary>
-		/// The key of the session tokens of one start of XG: 32 random bytes, lower case hex. A new one
-		/// at every start logs everybody out, as before.
-		/// </summary>
-		public static string NewSalt()
-		{
-			return Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+			return aCredentials != null && aCredentials.ReadTicket(aCookie, aNow) != null;
 		}
 
 		/// <summary>
@@ -134,9 +126,10 @@ namespace XG.Plugin.Webserver.V1
 		/// <summary>
 		/// The Set-Cookie header of a login; Secure only behind a TLS proxy, plain HTTP would drop the cookie.
 		/// </summary>
-		public static string LoginCookie(string aSessionToken, string aForwardedProto)
+		/// <param name="aPersistent">Remember Me: kept 7 days; else a cookie of the browser's session, without Max-Age or Expires</param>
+		public static string LoginCookie(string aTicket, bool aPersistent, string aForwardedProto)
 		{
-			return CookieName + "=" + aSessionToken + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=" + CookieMaxAgeSeconds + Secure(aForwardedProto);
+			return CookieName + "=" + aTicket + "; Path=/; HttpOnly; SameSite=Strict" + (aPersistent ? "; Max-Age=" + CookieMaxAgeSeconds : "") + Secure(aForwardedProto);
 		}
 
 		public static string LogoutCookie(string aForwardedProto)

@@ -23,6 +23,7 @@ using XG.Config.Properties;
 using XG.Model.Domain;
 using XG.Plugin.Webserver.Compat.Sabnzbd;
 using XG.Plugin.Webserver.Security;
+using XG.Plugin.Webserver.V1;
 
 namespace XG.Plugin.Webserver
 {
@@ -41,6 +42,9 @@ namespace XG.Plugin.Webserver
 		{
 			Settings = Settings.Default;
 			Security = NetworkPolicy.Default;
+			Clock = () => DateTime.UtcNow;
+			Lockout = new LoginLockout(() => Clock());
+			Reset = new PasswordReset(null, () => Clock());
 			Host = new HostOptions();
 		}
 
@@ -65,10 +69,19 @@ namespace XG.Plugin.Webserver
 		/// <summary>held while the credentials are saved and replaced: a change and a re-hash of the login never cross</summary>
 		public readonly object CredentialsLock = new object();
 
-		/// <summary>the value of the login cookie, null when nobody can log in</summary>
-		public string SessionToken
+		/// <summary>UTC now, for the tickets, the lockout and the reset token; tests set the time</summary>
+		public Func<DateTime> Clock { get; set; }
+
+		/// <summary>the failed checks of the web password by address</summary>
+		public LoginLockout Lockout { get; private set; }
+
+		/// <summary>the token of a password reset; the plugin replaces it with the one of XG__AUTH__RESETTOKEN</summary>
+		public PasswordReset Reset { get; set; }
+
+		/// <summary>whether the cookie is a ticket of the credentials XG has now that has not expired</summary>
+		public bool IsLoggedIn(string aCookie)
 		{
-			get { var credentials = _credentials; return credentials != null ? credentials.SessionToken : null; }
+			return Auth.IsLoggedIn(aCookie, _credentials, Clock());
 		}
 
 		/// <summary>null until the compat APIs started and after they stopped</summary>

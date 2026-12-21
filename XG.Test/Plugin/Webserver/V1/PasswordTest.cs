@@ -113,10 +113,10 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.AreEqual(WebCredentials.DefaultUsername, settings.Username);
 			Assert.IsTrue(next.VerifyAsync("xdccgetarr", "a new one").Result);
 			Assert.IsFalse(next.VerifyPasswordAsync("xgisgreat").Result);
-			// the cookie of the new password; the old one logs in no more
-			string hash = next.SessionToken;
-			Assert.AreEqual(Access.Allowed, Auth.Decide("GET", "/servers", hash, hash, "XMLHttpRequest"));
-			Assert.AreEqual(Access.NotLoggedIn, Auth.Decide("GET", "/servers", credentials.SessionToken, hash, "XMLHttpRequest"));
+			// a ticket of the new password; one of the old one logs in no more
+			var now = DateTime.UtcNow;
+			Assert.IsTrue(Auth.IsLoggedIn(next.IssueTicket(now, true), next, now));
+			Assert.IsFalse(Auth.IsLoggedIn(credentials.IssueTicket(now, true), next, now));
 		}
 
 		[Test]
@@ -134,7 +134,8 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.AreEqual(credentials.PasswordHash, settings.Password);
 			Assert.IsTrue(next.VerifyAsync("someone", "an own one").Result);
 			Assert.IsFalse(next.VerifyAsync("xdccgetarr", "an own one").Result);
-			Assert.AreNotEqual(credentials.SessionToken, next.SessionToken);
+			var at = DateTime.UtcNow;
+			Assert.IsFalse(Auth.IsLoggedIn(credentials.IssueTicket(at, true), next, at));
 		}
 
 		[Test]
@@ -156,13 +157,11 @@ namespace XG.Test.Plugin.Webserver.V1
 		[Test]
 		public void PasswordAndFileHandlersNeedTheLoginAndTheHeader()
 		{
-			string hash = TestCredentials.Cookie;
 			foreach (string path in new[] { "/password", "/config/filehandlers" })
 			{
-				Assert.AreEqual(Access.NotLoggedIn, Auth.Decide("PUT", path, null, hash, "XMLHttpRequest"), path);
-				Assert.AreEqual(Access.NotLoggedIn, Auth.Decide("PUT", path, hash.Substring(1), hash, "XMLHttpRequest"), path);
-				Assert.AreEqual(Access.NoCsrfHeader, Auth.Decide("PUT", path, hash, hash, null), path);
-				Assert.AreEqual(Access.Allowed, Auth.Decide("PUT", path, hash, hash, "XMLHttpRequest"), path);
+				Assert.AreEqual(Access.NotLoggedIn, Auth.Decide("PUT", path, false, "XMLHttpRequest"), path);
+				Assert.AreEqual(Access.NoCsrfHeader, Auth.Decide("PUT", path, true, null), path);
+				Assert.AreEqual(Access.Allowed, Auth.Decide("PUT", path, true, "XMLHttpRequest"), path);
 			}
 		}
 	}

@@ -32,6 +32,8 @@ namespace XG.Plugin.Webserver.V1
 	/// </summary>
 	public static class Health
 	{
+		/// <summary>Sonarr's levels: a notice says something worth knowing, and no connection is told of it</summary>
+		public const string Notice = "notice";
 		public const string Warning = "warning";
 		public const string Error = "error";
 
@@ -40,13 +42,15 @@ namespace XG.Plugin.Webserver.V1
 		public const string ApiKeyCheck = "ApiKeyCheck";
 		public const string FolderCheck = "FolderCheck";
 		public const string AllowedHostsCheck = "AllowedHostsCheck";
+		public const string PasswordResetTokenCheck = "PasswordResetTokenCheck";
 
 		/// <param name="aServers">the servers, with their channels</param>
 		/// <param name="aApiKeys">the API keys</param>
 		/// <param name="aFolders">the folders XG writes to, by their name (Temporary Folder) and path</param>
 		/// <param name="aSecurity">the security settings in effect, null not to check them</param>
+		/// <param name="aResetToken">what XG__AUTH__RESETTOKEN was at the start</param>
 		public static List<HealthResource> Check(IEnumerable<Server> aServers, IEnumerable<ApiKey> aApiKeys, IEnumerable<KeyValuePair<string, string>> aFolders,
-			Security.NetworkPolicy aSecurity = null)
+			Security.NetworkPolicy aSecurity = null, Security.PasswordReset.Configured aResetToken = Security.PasswordReset.Configured.None)
 		{
 			var problems = new List<HealthResource>();
 			var servers = aServers.ToList();
@@ -86,6 +90,18 @@ namespace XG.Plugin.Webserver.V1
 			{
 				problems.Add(Problem(AllowedHostsCheck, Warning, "Allowed Hosts is not configured, XG will accept requests for any hostname or IP address. " +
 					"Set Allowed Hosts in General settings to restrict which hostnames can be used to reach XG."));
+			}
+
+			// Sonarr's PasswordResetTokenCheck
+			if (aResetToken == Security.PasswordReset.Configured.TooShort)
+			{
+				problems.Add(Problem(PasswordResetTokenCheck, Warning, "The configured password reset token is shorter than " +
+					Security.PasswordReset.MinimumConfiguredTokenLength + " characters and is being ignored"));
+			}
+			else if (aResetToken == Security.PasswordReset.Configured.Set)
+			{
+				problems.Add(Problem(PasswordResetTokenCheck, Notice, "A password reset token is configured. Remove the " +
+					Security.PasswordReset.TokenVariable + " environment variable once you no longer need it"));
 			}
 
 			foreach (var folder in aFolders)

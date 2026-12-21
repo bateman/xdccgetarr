@@ -97,17 +97,60 @@ namespace XG.Test.Plugin.Webserver.Security
 		}
 
 		[Test]
-		public void TheCookieChangesWithTheUsernameThePasswordAndTheStart()
+		public void ATicketEndsWithTheUsernameThePasswordAndTheKey()
 		{
+			var now = new DateTime(2026, 12, 1, 12, 0, 0, DateTimeKind.Utc);
 			var credentials = TestCredentials.Of();
-			StringAssert.IsMatch("^[0-9a-f]{64}$", credentials.SessionToken);
-			Assert.AreEqual(credentials.SessionToken, TestCredentials.Of().SessionToken);
-			Assert.AreNotEqual(credentials.SessionToken, credentials.WithUsername("someone").SessionToken);
-			Assert.AreNotEqual(credentials.SessionToken, TestCredentials.Of("xdccgetarr", "another").SessionToken);
-			var otherStart = WebCredentials.FromStored(credentials.Username, credentials.PasswordHash, credentials.Salt, credentials.HashIterations, "another key");
-			Assert.AreNotEqual(credentials.SessionToken, otherStart.SessionToken);
+			string ticket = credentials.IssueTicket(now, true);
+			StringAssert.IsMatch("^1\\.1796126400\\.1796731200\\.1\\.[0-9a-f]{64}$", ticket);
+			// the same credentials, loaded again at a restart with the same key
+			Assert.IsNotNull(TestCredentials.Of().ReadTicket(ticket, now));
+			Assert.IsNull(credentials.WithUsername("someone").ReadTicket(ticket, now));
+			Assert.IsNull(TestCredentials.Of("xdccgetarr", "another").ReadTicket(ticket, now));
+			Assert.IsNull(credentials.Rehashed("xgisgreat").ReadTicket(ticket, now));
+			var otherKey = WebCredentials.FromStored(credentials.Username, credentials.PasswordHash, credentials.Salt, credentials.HashIterations, "another key");
+			Assert.IsNull(otherKey.ReadTicket(ticket, now));
 			// xg.config does not give it
-			StringAssert.DoesNotContain(credentials.PasswordHash, credentials.SessionToken);
+			StringAssert.DoesNotContain(credentials.PasswordHash, ticket);
+		}
+
+		[Test]
+		public void ATicketLastsSevenDaysAndIsRenewedPastHalf()
+		{
+			var issued = new DateTime(2026, 12, 1, 12, 0, 0, DateTimeKind.Utc);
+			var credentials = TestCredentials.Of();
+			string ticket = credentials.IssueTicket(issued, false);
+			var read = credentials.ReadTicket(ticket, issued);
+			Assert.IsFalse(read.Persistent);
+			Assert.AreEqual(7 * 86400, read.Expires - read.Issued);
+			Assert.IsFalse(read.NeedsRenewal(issued.AddDays(3.5)));
+			Assert.IsTrue(read.NeedsRenewal(issued.AddDays(3.5).AddSeconds(1)));
+			Assert.IsNotNull(credentials.ReadTicket(ticket, issued.AddDays(7).AddSeconds(-1)));
+			Assert.IsNull(credentials.ReadTicket(ticket, issued.AddDays(7)), "expired");
+			Assert.IsTrue(credentials.ReadTicket(credentials.IssueTicket(issued, true), issued).Persistent);
+		}
+
+		[TestCase("")]
+		[TestCase("1.1796126400.1796731200.1")]
+		[TestCase("2.1796126400.1796731200.1.00")]
+		[TestCase("1.1796126400.1796731200.2.00")]
+		[TestCase("1.-1.1796731200.1.00")]
+		public void ABrokenTicketIsNone(string aTicket)
+		{
+			var now = new DateTime(2026, 12, 1, 12, 0, 0, DateTimeKind.Utc);
+			Assert.IsNull(TestCredentials.Of().ReadTicket(aTicket, now));
+		}
+
+		[Test]
+		public void AForgedTicketIsNone()
+		{
+			var now = new DateTime(2026, 12, 1, 12, 0, 0, DateTimeKind.Utc);
+			var credentials = TestCredentials.Of();
+			string[] parts = credentials.IssueTicket(now, false).Split('.');
+			// later, or kept by the browser: the mac signs both
+			Assert.IsNull(credentials.ReadTicket(string.Join(".", parts[0], parts[1], (long.Parse(parts[2]) + 86400).ToString(), parts[3], parts[4]), now));
+			Assert.IsNull(credentials.ReadTicket(string.Join(".", parts[0], parts[1], parts[2], "1", parts[4]), now));
+			Assert.IsNull(credentials.ReadTicket(string.Join(".", parts[0], parts[1], parts[2], parts[3], parts[4].ToUpperInvariant()), now));
 		}
 
 		[TestCase("", "AAECAwQFBgcICQoLDA0ODw==", 220000)]
@@ -129,7 +172,8 @@ namespace XG.Test.Plugin.Webserver.Security
 			StringAssert.Contains("is broken: nobody can log in. Empty Password and restart XG for the default password xgisgreat", problem);
 			Assert.IsFalse(credentials.VerifyAsync("xdccgetarr", "xgisgreat").Result);
 			Assert.IsFalse(credentials.IsDefaultPassword);
-			Assert.IsNull(credentials.SessionToken, "no cookie logs in");
+			Assert.IsFalse(credentials.CanLogIn);
+			Assert.IsNull(credentials.IssueTicket(DateTime.UtcNow, true), "no cookie logs in");
 		}
 
 		[Test]
@@ -177,7 +221,7 @@ namespace XG.Test.Plugin.Webserver.Security
 
 			// what is not migrated is no hash, and lets nobody in
 			string problem;
-			Assert.IsNull(FromSettings(Stored("my old one"), null, out problem).SessionToken);
+			Assert.IsFalse(FromSettings(Stored("my old one"), null, out problem).CanLogIn);
 			Assert.IsNotNull(problem);
 		}
 
@@ -194,8 +238,6 @@ namespace XG.Test.Plugin.Webserver.Security
 			Assert.IsFalse(rehashed.NeedsRehash);
 			Assert.AreNotEqual(stored.Salt, rehashed.Salt);
 			Assert.IsTrue(rehashed.VerifyAsync("xdccgetarr", "an own one").Result);
-			// nobody is logged out: neither the username nor the password changed
-			Assert.AreEqual(stored.SessionToken, rehashed.SessionToken);
 			Assert.IsFalse(WebCredentials.Create("xdccgetarr", "x", "key").NeedsRehash);
 		}
 

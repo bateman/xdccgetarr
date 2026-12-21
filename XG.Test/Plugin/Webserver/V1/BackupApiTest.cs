@@ -21,6 +21,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -92,6 +93,19 @@ namespace XG.Test.Plugin.Webserver.V1
 		const string Password = "xgisgreat";
 
 		[Test]
+		public void TheSessionKeyIsInNoBackup()
+		{
+			File.WriteAllBytes(_dir + XG.Plugin.Webserver.Security.SessionKeyFile.FileName, new byte[32]);
+			var created = JObject.Parse(Send(Request("POST", "/api/v1/system/backup")).BodyText());
+			string zip = Path.Combine(_dir, "Backups", "manual", (string) created["name"]);
+			using (var archive = System.IO.Compression.ZipFile.OpenRead(zip))
+			{
+				CollectionAssert.Contains(archive.Entries.Select(e => e.FullName).ToList(), "xg.config");
+				CollectionAssert.DoesNotContain(archive.Entries.Select(e => e.FullName).ToList(), "xg.sessionkey");
+			}
+		}
+
+		[Test]
 		public void EveryRouteThatAsksThePasswordChecksItsHash()
 		{
 			// as XG starts on an xg.config that had it in plain text: Sonarr's hash, 220,000 iterations
@@ -153,13 +167,6 @@ namespace XG.Test.Plugin.Webserver.V1
 			}
 		}
 
-		// a request with the cookie of the credentials XG has now
-		HttpRequestData Current(string aMethod, string aPath, string aBody = null)
-		{
-			var request = Request(aMethod, aPath, aBody);
-			request.Cookies[Auth.CookieName] = State.SessionToken;
-			return request;
-		}
 
 		static HttpRequestData Download(int? aId, string aPassword, string aQuery = "", bool aLoggedIn = true)
 		{
@@ -201,6 +208,8 @@ namespace XG.Test.Plugin.Webserver.V1
 				AssertNothingServed(Send(request), "The password is wrong");
 			}
 			Assert.AreEqual(8, Delays.Count, "each refusal waits as a wrong login");
+			// four wrong ones so far; the lockout is LockoutTest's
+			State.Lockout.RecordSuccess("192.0.2.1");
 			// nor does the password say whether a backup is there
 			AssertNothingServed(Send(Download(null, "wrong")), "The password is wrong");
 

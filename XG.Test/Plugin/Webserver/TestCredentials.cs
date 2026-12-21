@@ -39,7 +39,7 @@ namespace XG.Test.Plugin.Webserver
 			return WebCredentials.FromStored(aUsername, Convert.ToBase64String(hash), Convert.ToBase64String(salt), WebCredentials.MinIterations, SessionKey);
 		}
 
-		/// <summary>the login cookie of the default username and password</summary>
-		public static readonly string Cookie = Of().SessionToken;
+		/// <summary>a login cookie of the default username and password, valid 7 days from the start of the tests</summary>
+		public static readonly string Cookie = Of().IssueTicket(DateTime.UtcNow, true);
 	}
 }

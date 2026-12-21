@@ -18,15 +18,27 @@
 //
 
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace XG.Plugin.Webserver.Security
 {
+	/// <summary>What a check of the web password found.</summary>
+	public enum PasswordCheck
+	{
+		Right,
+		/// <summary>wrong, or a second check of an address while its first one is still going: counted</summary>
+		Wrong,
+		/// <summary>no slot in time, because of the others' checks: failed, but not counted against the address</summary>
+		Busy
+	}
+
 	/// <summary>
 	/// How many password hashes run at once. Anyone who reaches the login or Basic can make XG hash
 	/// (220,000 iterations each): without a limit a flood of guesses takes every core. A check waits
-	/// for a slot without holding a thread, and one that gets none in time fails as a wrong password.
+	/// for a slot without holding a thread, and one that gets none in time fails. One address has one
+	/// check at a time: a second one fails at once, so one address can not fill the gate.
 	/// </summary>
 	public sealed class HashGate
 	{
@@ -34,6 +46,7 @@ namespace XG.Plugin.Webserver.Security
 		public static readonly HashGate Default = new HashGate(2, TimeSpan.FromSeconds(5));
 
 		readonly SemaphoreSlim _slots;
+		readonly HashSet<string> _checking = new HashSet<string>();
 
 		public HashGate(int aSlots, TimeSpan aTimeout)
 		{
@@ -45,21 +58,46 @@ namespace XG.Plugin.Webserver.Security
 		public TimeSpan Timeout { get; set; }
 
 		/// <summary>
-		/// aHash in a slot, on the caller's thread once it has one; false without a slot in time.
+		/// aHash in a slot, on the caller's thread once it has one: Right or Wrong as it answers; Wrong at
+		/// once while aClient has a check going; Busy without a slot in time.
 		/// </summary>
-		public async Task<bool> Run(Func<bool> aHash)
+		/// <param name="aClient">the address the check is for (LoginLockout.ClientOf); null for none</param>
+		public async Task<PasswordCheck> Run(string aClient, Func<bool> aHash)
 		{
-			if (!await _slots.WaitAsync(Timeout).ConfigureAwait(false))
+			if (aClient != null)
 			{
-				return false;
+				lock (_checking)
+				{
+					if (!_checking.Add(aClient))
+					{
+						return PasswordCheck.Wrong;
+					}
+				}
 			}
 			try
 			{
-				return aHash();
+				if (!await _slots.WaitAsync(Timeout).ConfigureAwait(false))
+				{
+					return PasswordCheck.Busy;
+				}
+				try
+				{
+					return aHash() ? PasswordCheck.Right : PasswordCheck.Wrong;
+				}
+				finally
+				{
+					_slots.Release();
+				}
 			}
 			finally
 			{
-				_slots.Release();
+				if (aClient != null)
+				{
+					lock (_checking)
+					{
+						_checking.Remove(aClient);
+					}
+				}
 			}
 		}
 	}

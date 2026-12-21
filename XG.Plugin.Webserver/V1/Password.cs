@@ -84,9 +84,33 @@ namespace XG.Plugin.Webserver.V1
 			return change;
 		}
 
-		public Task<bool> IsCurrentAsync(WebCredentials aCredentials)
+		/// <summary>
+		/// The change of a password reset (POST /reset-password): no current password, the new one and
+		/// the username, or none when the environment sets it. Null with what is wrong in aErrors.
+		/// </summary>
+		public static PasswordChange ForReset(string aUsername, string aPassword, List<string> aErrors)
 		{
-			return aCredentials != null ? aCredentials.VerifyPasswordAsync(Current) : Task.FromResult(false);
+			if (aPassword == WebCredentials.DefaultPassword)
+			{
+				aErrors.Add("password must not be XG's default password");
+			}
+			string error = aUsername != null ? WebCredentials.UsernameError(aUsername) : null;
+			if (error != null)
+			{
+				aErrors.Add(error);
+			}
+			return aErrors.Count > 0 ? null : new PasswordChange { New = aPassword, Username = aUsername };
+		}
+
+		/// <param name="aClient">the address the check is for (LoginLockout.ClientOf)</param>
+		public Task<PasswordCheck> CheckCurrentAsync(WebCredentials aCredentials, string aClient)
+		{
+			return aCredentials != null ? aCredentials.CheckPasswordAsync(Current, aClient) : Task.FromResult(PasswordCheck.Wrong);
+		}
+
+		public async Task<bool> IsCurrentAsync(WebCredentials aCredentials)
+		{
+			return await CheckCurrentAsync(aCredentials, null) == PasswordCheck.Right;
 		}
 
 		/// <summary>whether the username changes: not when it is the one XG has, in any case</summary>
@@ -98,7 +122,7 @@ namespace XG.Plugin.Webserver.V1
 		/// <summary>
 		/// Puts the new credentials in the settings and saves them; when the save fails the settings keep the old ones.
 		/// </summary>
-		/// <returns>the new credentials, whose session token is the cookie that logs in from now on</returns>
+		/// <returns>the new credentials, whose tickets log in from now on</returns>
 		public WebCredentials ApplyTo(Settings aSettings, WebCredentials aCredentials, Action aSave)
 		{
 			bool username = ChangesUsername(aCredentials);

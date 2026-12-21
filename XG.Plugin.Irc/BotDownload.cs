@@ -132,7 +132,7 @@ namespace XG.Plugin.Irc
 					_tcpClient.ReceiveTimeout = Settings.Default.DownloadTimeoutTime * 1000;
 					_log.Info("StartRun() connected");
 
-					using (Stream stream = new ThrottledStream(_tcpClient.GetStream(), Settings.Default.MaxDownloadSpeedInKB * 1000))
+					using (Stream stream = new ThrottledStream(_tcpClient.GetStream(), ThrottledStream.BytesPerSecond(Settings.Default.MaxDownloadSpeedInKB)))
 					{
 						InitializeWriting();
 

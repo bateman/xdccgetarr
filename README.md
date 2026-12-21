@@ -24,6 +24,7 @@ It reports itself as **XG 4.0.0.0**.
 - A **new web interface** at `/`, built on Sonarr's components and styles (React, Vite; source and its notice in [ui/](ui/README.md)). It replaces the old Angular interface; `/v2`, where it was first served next to the old one, redirects to the same page at `/`. Today: login, Search (known packets, or asking the networks as a Prowlarr search does), Queue, History, Networks and their channels, Settings (general, API keys), System status (health, disk space), events and stats (downloads, networks and catalogue over a day, week or month)
 - A JSON API under `/api/v1`, with a SignalR hub `messages`, for the new interface ([Web API v1](#web-api-v1-for-the-new-ui)). SABnzbd jobs now remember which application added them (its User-Agent name)
 - Removed the old web interface with its twelve SignalR hubs (all of `/signalr` but the hub `messages`), its `POST /login` and `POST /shutdown`, the REST API `/api/1.0` and the RRD statistics (`xgsnapshots.db`, written with SharpRobin for the old interface's graphs). The web API v1 and the statistics samples in `xgobjects.sqlite` replace them; an `xgsnapshots.db` left in the data folder can be deleted. The API keys stay for Newznab and SABnzbd
+- A file handler runs its next command only when the one before exited with code 0. It went on after a command that failed without writing to its error output (so a failed extract could be followed by deleting the archive), and stopped after one that worked but printed warnings there
 - Packets sorted by name are sorted by the whole name: the old interface sorted them by one of the words in it
 - Newtonsoft.Json 13 and log4net 3 (were 6 and 2): both had known vulnerabilities. A `log4net.xml` in the config folder works as before
 - Built with the dotnet SDK (SDK-style projects, NuGet PackageReference); since 4.0 for .NET 10, before for .NET Framework 4.8, run by Mono 6.12
@@ -470,12 +471,12 @@ A JSON API below `/api/v1` for the web interface, next to the Newznab and SABnzb
 | `GET /searches`, `POST /searches` `{name, size?}`, `PUT /searches/{guid}` `{name?, size?}`, `DELETE /searches/{guid}` | the saved searches: `{guid, name, size}`, `name` the term (trimmed, at most 255 characters, no control characters), `size` the bytes a packet must be larger than (0 for any); a `POST` of a search that exists answers it with 200 instead of 201, a `PUT` into another search with the same term and size is a 400 |
 | `GET /apikeys`, `POST /apikeys` `{name}`, `PUT /apikeys/{id}` `{enabled}`, `DELETE /apikeys/{id}` | `{id, name, key, enabled, successCount, errorCount}`; `key` is what Prowlarr, Sonarr and Radarr need; `id` names it in URLs without giving it away (a URL ends up in the access log of a proxy), and the hub announces a deleted key by `id`. A new key starts disabled |
 | `GET /networks` | the loaded [network definitions](#network-definitions-and-search): `{id, file, name, host, port, tls, channels, xdccEu, search, hasNickServPassword}`; `hasNickServPassword` says whether the settings have one, the same for every network |
-| `GET /notifications?page=&pageSize=&sortDirection=descending&level=all`, `DELETE /notifications` | a page, by time (newest first by default), of `{guid, type, level, time, objectName1, parentName1, objectName2, parentName2}`; `level` is `info`, `warning`, `error` or `debug` (a channel parted, listed only with `level=all`), and the `level` parameter `all`, `info`, `warning` or `error`. `DELETE` removes every event (204) |
+| `GET /notifications?page=&pageSize=&sortDirection=descending&level=all`, `DELETE /notifications` | a page, by time (newest first by default), of `{guid, type, level, time, objectName1, parentName1, objectName2, parentName2}`, from the newest 1,000 events XG keeps; `level` is `info`, `warning`, `error` or `debug` (a channel parted, listed only with `level=all`), and the `level` parameter `all`, `info`, `warning` or `error`. `DELETE` removes every event (204) |
 | `GET /stats?from=&to=` | the samples of the Stats page, taken every 5 minutes while XG runs: `{from, to, intervalSeconds, samples: [{time, bytesReceived, botsOnline, packets, networks: [{guid, name, connected}]}]}`, oldest first; `bytesReceived` is what came in since the sample before, `networks` the networks enabled at the time (a disabled one is missing). A gap longer than `intervalSeconds` is time XG was off. `from` and `to` are unix seconds or ISO 8601 (UTC unless it says otherwise); `to` defaults to now, `from` to a day before `to`; a range longer than 35 days, or `from` after `to`, answers 400 |
 | `GET /config`, `PUT /config` | the settings without secrets: `{autoRegisterNickserv, fileHandlers, ircNick, ircPasswordSet, ircRegisterEmail, maxDownloadSpeedInKB, readyPath, tempPath, useWebserver, webserverPort, maxDownloads, bindAddress, urlBase, instanceName, authenticationMethod, authenticationRequired, trustedNetworks, trustedHostNames, allowedNetworks, clientAddress, proxyAddress}`. A `PUT` takes the same object: a field left out keeps its value, `ircPassword` sets the IRC password and keeps it when empty. `fileHandlers` is ignored in a `PUT /config`, and the web password is no field of it: each has its own route below |
 | … Host: `bindAddress`, `webserverPort`, `urlBase`, `instanceName` | saved at once, used from the next start. `bindAddress` is `*` (every interface), `localhost` or an IP address (XG listens on 127.0.0.1 only, with an error in the log, if this host does not have it); `urlBase` is empty or a path like `/xg` (letters, digits, `- . _ ~`; a slash is added in front and dropped at the end); `instanceName` 1 to 64 characters, the title of the interface |
 | … Security: `authenticationMethod`, `authenticationRequired`, `trustedNetworks`, `trustedHostNames`, `allowedNetworks`, `confirm` | in effect from the next request ([Security settings](#security-settings)). `authenticationMethod` `forms`, `basic` or `external`; `authenticationRequired` `enabled` or `disabledForTrustedNetworks`; the networks are lists of CIDR networks or addresses (`["192.168.0.0/16", "fd00::/8", "10.1.2.3"]`), saved with the host bits cleared; `trustedHostNames` a list of at most 20 host names (`["xg.home.lan"]`), saved in lower case without a trailing dot, none an address, a port, a wildcard or a name without dots; a wrong entry is a 400 that names it. A change that would refuse the caller (its address not in the new `allowedNetworks`), switches to Basic or External, stops requiring the login for trusted networks (or trusts more networks or host names while it is off) or makes the caller need a password it did not need is a 400 `{message, confirmationRequired: true, changes: [...]}` that saves nothing, until it is sent again with `"confirm": true`. Logged, with the address it came from. `clientAddress` (read only) is the caller as XG decides for it, `proxyAddress` the trusted proxy that named it in `X-Forwarded-For`, `null` without one |
-| `PUT /config/filehandlers` `{fileHandlers}` | replaces every file handler, answers the settings as `GET /config`. A handler is `{regex, process}`, `process` `{command, arguments, next}` with the next command in `next` (`null` after the last), as `GET /config` sends them: on every finished file whose full path matches `regex` (case-insensitive, at most 2 seconds per match) XG runs `command` with `arguments`, where `%PATH%` is the file's full path, `%FOLDER%` its folder, `%FILE%` its name, `%FILENAME%` the name without extension and `%EXTENSION%` the extension, then the next command if this one wrote nothing to its error output. XG splits the arguments at spaces and quotes: put each placeholder in double quotes, as in `x "%PATH%" "%FOLDER%/"` (a folder you chose may have spaces). Each handler needs a regex that compiles and at least one command, each command a `command` and `arguments`; at most 50 handlers of 20 commands, no control characters. The command runs as XG's user without a shell, and the file name comes from the bot: never hand `%FILE%` to `sh -c`. Logged, with the address it came from |
+| `PUT /config/filehandlers` `{fileHandlers}` | replaces every file handler, answers the settings as `GET /config`. A handler is `{regex, process}`, `process` `{command, arguments, next}` with the next command in `next` (`null` after the last), as `GET /config` sends them: on every finished file whose full path matches `regex` (case-insensitive, at most 2 seconds per match) XG runs `command` with `arguments`, where `%PATH%` is the file's full path, `%FOLDER%` its folder, `%FILE%` its name, `%FILENAME%` the name without extension and `%EXTENSION%` the extension, then the next command if this one exited with code 0 (its error output is only logged). XG splits the arguments at spaces and quotes: put each placeholder in double quotes, as in `x "%PATH%" "%FOLDER%/"` (a folder you chose may have spaces). Each handler needs a regex that compiles and at least one command, each command a `command` and `arguments`; at most 50 handlers of 20 commands, no control characters. The command runs as XG's user without a shell, and the file name comes from the bot: never hand `%FILE%` to `sh -c`. Logged, with the address it came from |
 | `PUT /password` `{currentPassword, newPassword}` | changes the web password at once and answers 204 with the cookie of the new one, so this browser stays logged in; every other browser has to log in again. A `/signalr/messages` connection opened before the change, this browser's included, gets no more messages until it reconnects. A wrong `currentPassword` is a 400 after a second (not a 401: the browser is still logged in), and is logged; `newPassword` must not be empty |
 | `GET /release?term=&season=&ep=` | `[{guid, title, size, botName, channelName, serverName, packetId, age}]`, `age` in seconds, `null` if XG does not know |
 | `POST /release` `{guid}` | downloads the packet, like `PUT /packets/{guid}` `{"enabled": true}` |
@@ -543,54 +544,11 @@ Application version:
 
 Image tags are `<version>-<commit>`, for example `4.0.0.0-45e1fe3`; `latest` follows `mono-2026`. The last upstream release, `v3.3.3.2-mono2026`, is where this fork started.
 
-## Original project
+## File handlers
 
-Everything below this point is the original XG project documentation. Its pictures show the old web interface, which XDCCGetarr replaced; its parts about the statistics graphs and `/api/1.0`, which went with it, are left out (see [What's changed](#whats-changed)).
+XG can run commands on every finished file (Settings › General › File Handlers). A handler has a regex, matched against the file's full path (ignoring case), and a chain of commands, each with its arguments. The next command runs only if the one before exited with code 0; what a command writes to its error output is logged, but does not stop the chain. So a handler that extracts an archive and then deletes it never deletes an archive it could not extract.
 
----
-
-[![XG](http://xg.bitpir.at/images/xg_bw.png?v=3)](http://www.larsformella.de/lang/en/portfolio/programme-software/xg)
-
-XG, called __X__dcc __G__rabscher, is a XDCC download manager. Grabscher is the german word for grabber :-)
-
-
-# What makes it special?
-XG is just a command line app which connects to one or multiple IRC networks and handles the whole network communication. The IRC servers, channels, bots and packets are presented within a nice and stylish web frontend. There you can search and download packets.
-
-You can run XG on every machine that runs .NET 10 (Linux, Windows, macOS; the image is for amd64 and arm64) - even root servers without x(org), or an old weak pc running linux without a monitor - and control your downloads with your browser from everywhere. You don't have to keep a big PC running, but just a small download box which handles all the IRC stuff.
-
-
-# How do i use it?
-Run the program and point your browser to __127.0.0.1:5556__. The default password is __xgisgreat__. If you already added some servers and channels, it will take some time untill the Webfrontend is up and running. This is due to the build in SQLite database which is not really performant and takes some time to load the saved objects.
-
-![Password Dialog](http://xg.bitpir.at/images/help/login.png?v=3)
-
-## At first: change the settings
-You can do this directly in the web frontend. Just click on the __Config__ link in the options menu.
-
-![Options](http://xg.bitpir.at/images/help/options.png?v=3)
-
-This is a small explanation to help you set the correct options. If you don't want to use a special feature, just disable it.
-
-![Settings part 1](http://xg.bitpir.at/images/help/settings_1.png?v=3)
-
-The web server password is filled with __xgisgreat__ and the port ist __5556__. The IRC passport and email can be left blank and are just needed if you want use nickserv.
-
-![Settings part 2](http://xg.bitpir.at/images/help/settings_2.png?v=3)
-
-### Filehandlers
-If a packet is downloaded you can run several commands. If the regex of a file handler matches the file's full path (ignoring case), the process is started. A process is defined by a command, arguments and the next process. The next process can be left empty and only is called if the current one is successfully executed.
-
-![Settings part 3](http://xg.bitpir.at/images/help/settings_3.png?v=3)
-
-The following handler matches all rar / zip archives. It will create a separate folder, extract the archive into it and removes the archive. Every process is executed only, if the previous one was successfully. Because of this, the handler won't delete the archive if he could not extract it.
-
-![Settings part 4](http://xg.bitpir.at/images/help/settings_4.png?v=3)
-
-You can add as many file handlers as you want. They are also stored in the settings file.
-
-#### Arguments
-You can use different placeholders in your arguments:
+The arguments can use these placeholders:
 
 * __%PATH%__ = full path of the file, like __/the/full/path/to/file_complete.rar__
 * __%FOLDER%__ = full path of the folder of the file, like __/the/full/path/to__
@@ -598,53 +556,7 @@ You can use different placeholders in your arguments:
 * __%FILENAME%__ = just the file name, like __file_complete__
 * __%EXTENSION%__ = just the file extension, like __rar__
 
-XG splits the arguments at spaces and quotes, so put each placeholder in double quotes, like __x "%PATH%" "%FOLDER%/"__: a folder you chose may have spaces.
-
-### Change settings manually
-If you want to change the settings manually, you have to change the file named __xg.config__ located in your user folder:
-
-* Windows 7: C:\Users\Username\AppData\Roaming\XG
-* Linux: /home/Username/.config/XG
-* Mac: /Users/Username/.config/XG
-
-## Add servers and channels
-Now you have to add IRC networks and channels. The bots and packets are generated and updated automatically. If you don't know which server and channels to add, try the integrated [xg.bitpir.at](http://xg.bitpir.at) search or add a XDCC link.
-
-Normally the bots will announce their pakets directly in the channel. If they are silent, you can check the option __Check user versions__ and XG will ask the voiced users about their version. If XG detects an iroffer he will try to send __xdcc list__ commands to get packet lists. __\_DO NOT\___ check the option unless you know, that the bots in this channel wont announce their packets. Otherwhise you mostly will be banned!
-
-![Server / Channel Dialog](http://xg.bitpir.at/images/help/servers.png?v=3)
-
-## Search
-You can search for packets by entering a custom search term and just hit enter. If your want to save your search, just click on the thumb button. Deleting a search works the same. The search items are working with the internal and external search and are also saved into the database. If you want to exclude words from your search you can use "-". To search for packages and exclude TS releases you could use **Spiderman -TS**. The size of packets can be controlled by the size box. Only packets which are bigger than the given value are displayed. If you don't want to use this feature, leave this field blank or zero.
-
-![Search](http://xg.bitpir.at/images/help/search.png?v=3)
-
-XG supportes wildcard searches to be able to search for tv shows. If you search for **under the dome s02e\*\*** you will get results for all season 2 episodes from 01 to 99. Even multiple wildcards are supported: **under the dome s\*\*e\*\*** will return results for all season from 01 to 10 and  episodes from 01 to 30. Because multiple wildcard searches are expensive, the results are limited to 10 seasons and 30 episodes.
-
-The results are displayed in a table and the packets can be grouped by their bot or wildcard search. The grouping can be disabled, but you will lose some important informations. If you click on a packet icon, XG will try to download it and keeps you up to date with updated packet informations. The packet icon will match the file ending, so there are different versions.
-
-![Packet Icons](http://xg.bitpir.at/images/help/search_results_bot.png?v=3)
-
-![Packet Icons](http://xg.bitpir.at/images/help/search_results_wildcard.png?v=3)
-
-## Notifications
-If something happens inside XG you will get a notification. This can also be shown via your browser if you allow it.
-
-![Notification Icon](http://xg.bitpir.at/images/help/notification.png?v=3)
-
-## XDCC Links
-You can add XDCC links in the following dialog. A XDCC link must have the following structure:
-
-> xdcc:// __server__ / __server-name__ / __channel__ / __bot__ / __packet-id__ / __file-name__ /
-
-The server, channel and bot is automatically added. If the server is connected and the channel joined, the packet will be requested.
-
-![XDCC Links](http://xg.bitpir.at/images/help/xdcc-links.png?v=3)
-
-The server and channel are not deleted after the packet is complete, so if you don't need them anymore, you have to delete them yourself.
-
-## Shutdown XG gracefully
-If you want to shutdown XG, just ctrl+c the process or close the command window.
+XG splits the arguments at spaces and quotes, so put each placeholder in double quotes, like __x "%PATH%" "%FOLDER%/"__: a folder you chose may have spaces. The handlers are stored in `xg.config`.
 
 # Upgrading XG
 If you are upgrading from version 2 to 3, you should finish your downloads and write down your servers and channels, because XG 3 is not able to load the data generated by previous versions.

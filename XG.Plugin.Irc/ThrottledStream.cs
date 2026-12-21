@@ -37,11 +37,12 @@ namespace XG.Plugin.Irc
 		long _byteCount;
 		long _start;
 
-		protected long CurrentMilliseconds
+		protected virtual long CurrentMilliseconds
 		{
 			get
 			{
-				return Environment.TickCount;
+				// 64 bits: TickCount wraps after 24.9 days of uptime
+				return Environment.TickCount64;
 			}
 		}
 
@@ -134,6 +135,14 @@ namespace XG.Plugin.Irc
 
 		#endregion
 
+		/// <summary>
+		/// The limit for a setting in KB a second, 0 for none. As a long: an int overflows from 2,147,484 KB.
+		/// </summary>
+		public static long BytesPerSecond(int aKilobytesPerSecond)
+		{
+			return aKilobytesPerSecond * 1000L;
+		}
+
 		#region Stream Methods
 
 		public override void Flush()
@@ -143,9 +152,10 @@ namespace XG.Plugin.Irc
 
 		public override int Read(byte[] buffer, int offset, int count)
 		{
-			Throttle(count);
-
-			return _baseStream.Read(buffer, offset, count);
+			// a read may return less than asked for: count what arrived
+			int read = _baseStream.Read(buffer, offset, count);
+			Throttle(read);
+			return read;
 		}
 
 		public override long Seek(long offset, SeekOrigin origin)
@@ -200,7 +210,7 @@ namespace XG.Plugin.Irc
 					{
 						try
 						{
-							Thread.Sleep(toSleep);
+							Sleep(toSleep);
 						}
 						catch (ThreadAbortException) {}
 						finally
@@ -210,6 +220,11 @@ namespace XG.Plugin.Irc
 					}
 				}
 			}
+		}
+
+		protected virtual void Sleep(int aMilliseconds)
+		{
+			Thread.Sleep(aMilliseconds);
 		}
 
 		protected void Reset()

@@ -98,6 +98,15 @@ namespace XG.Plugin.Webserver.V1
 		}
 
 		/// <summary>
+		/// The salt of one start of XG: 32 random bytes, lower case hex. A new one at every start
+		/// logs everybody out, as before.
+		/// </summary>
+		public static string NewSalt()
+		{
+			return Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+		}
+
+		/// <summary>
 		/// The hash of the login cookie: SHA-256 of salt + password + salt, lower case hex.
 		/// </summary>
 		public static string HashPassword(string aSalt, string aPassword)

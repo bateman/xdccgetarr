@@ -1,5 +1,5 @@
+/* modified for XDCCGetarr on 2026-12-20: a small throttle of its own (Utilities/throttle) instead of lodash's. */
 import classNames from 'classnames';
-import { throttle } from 'lodash';
 import React, {
   ComponentProps,
   ForwardedRef,
@@ -10,6 +10,7 @@ import React, {
   useRef,
 } from 'react';
 import { ScrollDirection } from 'Helpers/Props/scrollDirections';
+import throttle from 'Utilities/throttle';
 import styles from './Scroller.module.css';
 
 export interface OnScroll {

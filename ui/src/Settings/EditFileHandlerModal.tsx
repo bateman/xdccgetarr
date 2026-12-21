@@ -191,7 +191,7 @@ function EditFileHandlerModalContent({ handlers, index, onModalClose, onDeletePr
           }
           isError={true}
         />
-        <FormInputHelpText text={'One after the other, the next one only when the one before wrote nothing to its error output. In the arguments %PATH% is the file\'s full path, %FOLDER% its folder, %FILE% its name, %FILENAME% the name without extension, %EXTENSION% the extension. Put each in double quotes: XG splits the arguments at spaces, and a folder may have them.'} />
+        <FormInputHelpText text={'One after the other, the next one only when the one before exited with code 0. In the arguments %PATH% is the file\'s full path, %FOLDER% its folder, %FILE% its name, %FILENAME% the name without extension, %EXTENSION% the extension. Put each in double quotes: XG splits the arguments at spaces, and a folder may have them.'} />
         <FormInputHelpText
           text="XG runs the command as its own user, without a shell. The file name comes from the bot: never hand it to a shell (sh -c)."
           isWarning={true}

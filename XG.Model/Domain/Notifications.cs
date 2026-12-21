@@ -35,9 +35,26 @@ namespace XG.Model.Domain
 			get { return base.Children.Cast<Notification>(); }
 		}
 
+		/// <summary>
+		/// The events kept: each holds its packet or bot, and with it the bot's packets, in memory.
+		/// </summary>
+		public const int Max = 1000;
+
+		/// <summary>
+		/// Adds an event and removes the oldest ones beyond <see cref="Max"/>.
+		/// </summary>
 		public bool Add(Notification aObject)
 		{
-			return base.Add(aObject);
+			bool result = base.Add(aObject);
+			while (ChildCount > Max)
+			{
+				// children are kept in the order they were added
+				if (!base.Remove(FindChild(child => true)))
+				{
+					break;
+				}
+			}
+			return result;
 		}
 
 		public bool Remove(Notification aObject)

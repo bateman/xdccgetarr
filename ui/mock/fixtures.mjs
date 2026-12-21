@@ -272,8 +272,8 @@ function channelMessage(body) {
 const STATS_INTERVAL = 300;
 // System → Backup: a scheduled and a manual backup; a restore answers, the mock does not restart
 const backups = [
-  { id: 1834729115, name: 'xg_backup_v4.0.0.0_2026.12.21_07.25.30.zip', type: 'scheduled', size: 1_482_311, time: '2026-12-21T06:25:30Z' },
-  { id: 772041893, name: 'xg_backup_v4.0.0.0_2026.12.14_07.25.12.zip', type: 'manual', size: 1_401_977, time: '2026-12-14T06:25:12Z' },
+  { id: 1834729115, name: 'xg_2026.12.21_0725.zip', type: 'scheduled', size: 1_482_311, time: '2026-12-21T06:25:30Z' },
+  { id: 772041893, name: 'xg_2026.12.14_0725.zip', type: 'manual', size: 1_401_977, time: '2026-12-14T06:25:12Z' },
 ].map((b) => ({ ...b, path: `/system/backup/${b.id}/file` }));
 
 // System → Tasks: XG's recurring jobs with their default intervals, times relative to now;
@@ -626,8 +626,11 @@ export function fixtures(method, route, body) {
   }
   if (method === 'POST' && path === '/system/backup') {
     const now = new Date();
-    const stamp = now.toISOString().slice(0, 19).replace('T', '_').replaceAll('-', '.').replaceAll(':', '.');
-    const backup = { id: now.getTime() % 2_000_000_000, name: `xg_backup_v4.0.0.0_${stamp}.zip`, type: 'manual', size: 1_490_000, time: now.toISOString() };
+    const stem = `xg_${now.toISOString().slice(0, 16).replace('T', '_').replaceAll('-', '.').replace(':', '')}`;
+    // as XG: a second one in the same minute gets _(1), _(2), …
+    let name = `${stem}.zip`;
+    for (let n = 1; backups.some((b) => b.type === 'manual' && b.name === name); n++) name = `${stem}_(${n}).zip`;
+    const backup = { id: now.getTime() % 2_000_000_000, name, type: 'manual', size: 1_490_000, time: now.toISOString() };
     backup.path = `/system/backup/${backup.id}/file`;
     backups.unshift(backup);
     return backup;

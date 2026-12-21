@@ -523,7 +523,7 @@ namespace XG.Test.Plugin.Webserver
 			// store, nothing whose name or folder starts with a dot, nothing but web files
 			Directory.CreateDirectory(Path.Combine(_folder, "manual"));
 			Directory.CreateDirectory(Path.Combine(_folder, ".hidden"));
-			foreach (string file in new[] { "manual/xg_backup_v4.0.0.0_2026.12.21_12.00.00.zip", ".xg.sqlite", "xg.sqlite", "xg.config", ".hidden/app.js", "assets/.app.js", "notes.txt" })
+			foreach (string file in new[] { "manual/xg_2026.12.21_1200.zip", "manual/xg_backup_v4.0.0.0_2026.12.21_12.00.00.zip", ".xg.sqlite", "xg.sqlite", "xg.config", ".hidden/app.js", "assets/.app.js", "notes.txt" })
 			{
 				System.IO.File.WriteAllText(Path.Combine(_folder, file), "secrets");
 				Assert.AreEqual(HttpStatusCode.NotFound, Get(url + "/" + file).StatusCode, file);

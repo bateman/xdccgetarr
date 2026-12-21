@@ -39,11 +39,14 @@ namespace XG.Plugin.Webserver.V1
 		public const string ChannelCheck = "ChannelCheck";
 		public const string ApiKeyCheck = "ApiKeyCheck";
 		public const string FolderCheck = "FolderCheck";
+		public const string AllowedHostsCheck = "AllowedHostsCheck";
 
 		/// <param name="aServers">the servers, with their channels</param>
 		/// <param name="aApiKeys">the API keys</param>
 		/// <param name="aFolders">the folders XG writes to, by their name (Temporary Folder) and path</param>
-		public static List<HealthResource> Check(IEnumerable<Server> aServers, IEnumerable<ApiKey> aApiKeys, IEnumerable<KeyValuePair<string, string>> aFolders)
+		/// <param name="aSecurity">the security settings in effect, null not to check them</param>
+		public static List<HealthResource> Check(IEnumerable<Server> aServers, IEnumerable<ApiKey> aApiKeys, IEnumerable<KeyValuePair<string, string>> aFolders,
+			Security.NetworkPolicy aSecurity = null)
 		{
 			var problems = new List<HealthResource>();
 			var servers = aServers.ToList();
@@ -76,6 +79,13 @@ namespace XG.Plugin.Webserver.V1
 			if (!aApiKeys.Any(k => k.Enabled))
 			{
 				problems.Add(Problem(ApiKeyCheck, Warning, "No API key is enabled: Prowlarr, Sonarr and Radarr cannot log in"));
+			}
+
+			// Sonarr's AllowedHostsCheck: any host, and some requests skip the login
+			if (aSecurity != null && aSecurity.Required != Security.AuthenticationRequired.Enabled && Security.AllowedHosts.AllowsAny(aSecurity.AllowedHosts))
+			{
+				problems.Add(Problem(AllowedHostsCheck, Warning, "Allowed Hosts is not configured, XG will accept requests for any hostname or IP address. " +
+					"Set Allowed Hosts in General settings to restrict which hostnames can be used to reach XG."));
 			}
 
 			foreach (var folder in aFolders)

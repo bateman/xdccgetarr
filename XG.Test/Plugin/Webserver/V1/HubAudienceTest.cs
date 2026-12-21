@@ -83,9 +83,20 @@ namespace XG.Test.Plugin.Webserver.V1
 			}
 		}
 
-		static KeyValuePair<string, HubLogin> Connection(string aId, string aCookie, string aPeer)
+		static KeyValuePair<string, HubLogin> Connection(string aId, string aCookie, string aPeer, string aForwardedFor = null)
 		{
-			return new KeyValuePair<string, HubLogin>(aId, new HubLogin(aCookie, Caller.Direct(IPAddress.Parse(aPeer))));
+			return new KeyValuePair<string, HubLogin>(aId, new HubLogin(aCookie, IPAddress.Parse(aPeer), aForwardedFor));
+		}
+
+		[Test]
+		public void AProxyTakenOutOfTheTrustedNetworksNoLongerVouchesForAnOpenConnection()
+		{
+			// connected through the proxy while it was trusted, without a cookie
+			var connections = new[] { Connection("proxied", null, "172.18.0.2", "192.168.1.9") };
+			var trusted = new NetworkPolicy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForLocalAddresses, new[] { IpNetwork.Parse("172.18.0.0/16") });
+			CollectionAssert.AreEqual(new[] { "proxied" }, HubAudience.Current(connections, "hash", trusted));
+			var untrusted = new NetworkPolicy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForLocalAddresses, null);
+			CollectionAssert.IsEmpty(HubAudience.Current(connections, "hash", untrusted));
 		}
 
 		[Test]
@@ -98,21 +109,15 @@ namespace XG.Test.Plugin.Webserver.V1
 				Connection("remote-cookie", "hash", "203.0.113.5"),
 				Connection("remote-none", null, "203.0.113.6")
 			};
-			var trusted = new[] { IpNetwork.Parse("192.168.0.0/16") };
-
-			var required = new NetworkPolicy(AuthenticationMethod.Forms, AuthenticationRequired.Enabled, trusted, null);
+			var required = new NetworkPolicy(AuthenticationMethod.Forms, AuthenticationRequired.Enabled, null);
 			CollectionAssert.AreEqual(new[] { "lan-cookie", "remote-cookie" }, HubAudience.Current(connections, "hash", required));
 
-			// no login from the trusted networks: their connections without a cookie too
-			var bypass = new NetworkPolicy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForTrustedNetworks, trusted, null);
+			// no login from local addresses: their connections without a cookie too
+			var bypass = new NetworkPolicy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForLocalAddresses, null);
 			CollectionAssert.AreEqual(new[] { "lan-cookie", "lan-bypass", "remote-cookie" }, HubAudience.Current(connections, "hash", bypass));
 
-			// the allowed networks changed: who is outside gets nothing, with the cookie or not
-			var allowed = new NetworkPolicy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForTrustedNetworks, trusted, trusted);
-			CollectionAssert.AreEqual(new[] { "lan-cookie", "lan-bypass" }, HubAudience.Current(connections, "hash", allowed));
-
 			// External: everyone allowed
-			var external = new NetworkPolicy(AuthenticationMethod.External, AuthenticationRequired.Enabled, trusted, null);
+			var external = new NetworkPolicy(AuthenticationMethod.External, AuthenticationRequired.Enabled, null);
 			Assert.AreEqual(4, HubAudience.Current(connections, "other", external).Count);
 		}
 	}

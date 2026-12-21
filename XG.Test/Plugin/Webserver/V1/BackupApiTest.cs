@@ -122,7 +122,14 @@ namespace XG.Test.Plugin.Webserver.V1
 			// a password in the query is not read
 			AssertNothingServed(Send(Download(id, null, "?password=" + Password)), "The web password is needed to download a backup");
 			AssertNothingServed(Send(Download(id, null, "?X-XG-Password=" + Password)), "The web password is needed to download a backup");
-			Assert.AreEqual(5, Delays.Count, "each refusal waits as a wrong login");
+			// a malformed percent-encoding is a wrong password, not an error
+			foreach (string malformed in new[] { "%zz", "%C3", "%" })
+			{
+				var request = Download(id, null);
+				request.Headers["X-XG-Password"] = malformed;
+				AssertNothingServed(Send(request), "The password is wrong");
+			}
+			Assert.AreEqual(8, Delays.Count, "each refusal waits as a wrong login");
 			// nor does the password say whether a backup is there
 			AssertNothingServed(Send(Download(null, "wrong")), "The password is wrong");
 
@@ -232,6 +239,14 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.AreEqual(HttpStatus.BadRequest, Send(Request("PUT", "/api/v1/config", "{\"backupInterval\":8}")).StatusCode);
 			Assert.AreEqual(HttpStatus.BadRequest, Send(Request("PUT", "/api/v1/config", "{\"backupRetention\":0}")).StatusCode);
 			Assert.AreEqual(HttpStatus.BadRequest, Send(Request("PUT", "/api/v1/config", "{\"backupFolder\":\" \"}")).StatusCode);
+			// never where the UI's files are served without the login
+			foreach (string folder in new[] { "ui", "ui/manual" })
+			{
+				string full = new JValue(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, folder)).ToString(Newtonsoft.Json.Formatting.None);
+				var refused = Send(Request("PUT", "/api/v1/config", "{\"backupFolder\":" + full + "}"));
+				Assert.AreEqual(HttpStatus.BadRequest, refused.StatusCode, folder);
+				StringAssert.Contains("inside XG's ui folder", refused.BodyText());
+			}
 
 			var saved = Send(Request("PUT", "/api/v1/config", "{\"backupFolder\":\" /backups \",\"backupInterval\":1,\"backupRetention\":90}"));
 			Assert.AreEqual(HttpStatus.OK, saved.StatusCode, saved.BodyText());

@@ -230,6 +230,25 @@ namespace XG.Plugin.Webserver.V1
 		ConfigUpdate() {}
 
 		/// <param name="aErrors">gets what is wrong; nothing may be applied then</param>
+		/// <summary>whether a backup folder, relative to the data folder as Backups takes it, is the
+		/// ui folder or below it</summary>
+		static bool InsideTheUi(string aFolder)
+		{
+			try
+			{
+				string folder = Path.GetFullPath(Path.IsPathRooted(aFolder) ? aFolder : Path.Combine(Settings.Default.GetAppDataPath(), aFolder));
+				string ui = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Ui.UiHandler.Folder));
+				folder = folder.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+				ui = ui.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+				return folder.StartsWith(ui, StringComparison.Ordinal);
+			}
+			catch (Exception)
+			{
+				// a path that is no path at all is refused as such where it is used
+				return false;
+			}
+		}
+
 		public static ConfigUpdate Parse(JObject aBody, List<string> aErrors)
 		{
 			var reader = new BodyReader(aBody, aErrors);
@@ -281,6 +300,11 @@ namespace XG.Plugin.Webserver.V1
 				if (text.Trim().Length == 0 || text.Any(char.IsControl))
 				{
 					aErrors.Add("backupFolder must not be empty or hold control characters");
+				}
+				else if (InsideTheUi(text.Trim()))
+				{
+					// the UI's files are served without the login: a backup there would be too
+					aErrors.Add("backupFolder must not be inside XG's ui folder, whose files are served to anyone");
 				}
 				else
 				{

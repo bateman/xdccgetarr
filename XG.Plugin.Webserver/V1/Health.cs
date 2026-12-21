@@ -43,6 +43,7 @@ namespace XG.Plugin.Webserver.V1
 		public const string FolderCheck = "FolderCheck";
 		public const string AllowedHostsCheck = "AllowedHostsCheck";
 		public const string PasswordResetTokenCheck = "PasswordResetTokenCheck";
+		public const string FreeSpaceCheck = "FreeSpaceCheck";
 
 		/// <param name="aServers">the servers, with their channels</param>
 		/// <param name="aApiKeys">the API keys</param>
@@ -118,6 +119,14 @@ namespace XG.Plugin.Webserver.V1
 				{
 					problems.Add(Problem(FolderCheck, Error, "The " + name + " " + path + " does not exist"));
 				}
+			}
+
+			// Minimum Free Space, as the last check found it: the message stays the same while paused,
+			// so Connect tells it once
+			string paused = XG.Business.Helper.FreeSpace.PausedMessage;
+			if (paused != null)
+			{
+				problems.Add(Problem(FreeSpaceCheck, Warning, paused));
 			}
 
 			return problems;

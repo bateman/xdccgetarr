@@ -64,6 +64,10 @@ const EVENT_TEXT: Record<NotificationType, string> = {
   botConnected: 'Packet is downloading',
   botConnectFailed: 'Packet could not be downloaded',
   botSubmittedWrongData: 'Bot sent wrong data',
+  // Minimum Free Space, no old header
+  downloadsPaused: 'Downloads paused',
+  downloadsResumed: 'Downloads resumed',
+  packetTooBig: 'Packet does not fit on the disk',
 };
 
 // Sonarr's LogsTableRow.tsx: info, warn, error and debug

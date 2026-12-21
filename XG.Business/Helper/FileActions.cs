@@ -236,6 +236,65 @@ namespace XG.Business.Helper
 			return shrunk.Length > 2 ? shrunk.Substring(0, shrunk.Length - 2) : "";
 		}
 
+		// finished files whose Download Folder lacks space (Minimum Free Space), with their packets,
+		// which are disabled already: they stay in the Temporary Folder until it has. Without packets
+		// (null) one found complete at the start, not finished yet (FinishFileLater)
+		static readonly Dictionary<XG.Model.Domain.File, Packet[]> WaitingMoves = new Dictionary<XG.Model.Domain.File, Packet[]>();
+
+		/// <summary>
+		/// Moves the finished files that waited for space, those that fit now (Job.FreeSpaceCheck).
+		/// </summary>
+		public static void RetryWaitingMoves()
+		{
+			// a copy to another disk can take longer than the 5 seconds between two checks
+			if (Interlocked.Exchange(ref _retrying, 1) == 1)
+			{
+				return;
+			}
+			try
+			{
+				XG.Model.Domain.File[] waiting;
+				lock (WaitingMoves)
+				{
+					waiting = WaitingMoves.Keys.ToArray();
+				}
+				foreach (var file in waiting)
+				{
+					FinishFile(file);
+				}
+			}
+			finally
+			{
+				Interlocked.Exchange(ref _retrying, 0);
+			}
+		}
+
+		static int _retrying;
+
+		/// <summary>
+		/// Finishes a complete file at the next check (Job.FreeSpaceCheck), not now: at the start the
+		/// SABnzbd API, which names the category folders (ReadyFolderResolver), is not running yet.
+		/// </summary>
+		public static void FinishFileLater(XG.Model.Domain.File aFile)
+		{
+			lock (WaitingMoves)
+			{
+				if (!WaitingMoves.ContainsKey(aFile))
+				{
+					WaitingMoves[aFile] = null;
+				}
+			}
+		}
+
+		/// <summary>the size of the finished files waiting for space in the Download Folder</summary>
+		public static long WaitingMoveBytes()
+		{
+			lock (WaitingMoves)
+			{
+				return WaitingMoves.Keys.Sum(f => Math.Max(0, f.Size));
+			}
+		}
+
 		public static void FinishFile(XG.Model.Domain.File aFile)
 		{
 			lock (aFile)
@@ -245,22 +304,79 @@ namespace XG.Business.Helper
 					return;
 				}
 
-				#region DISABLE ALL MATCHING PACKETS
-
-				// the same file: the same shrunk name and the same size, as the temporary file is named
-				List<Packet> matchedPackets = (from server in Servers.All from channel in server.Channels from bot in channel.Bots from packet in bot.Packets where packet.Enabled && IsFile(packet, aFile) select packet).ToList();
-				FireFileFinishing(aFile, matchedPackets.ToArray());
-				foreach (Packet tPack in matchedPackets)
+				// moved already, or removed with its part (also while it waited for space)
+				if (Files == null || !Files.All.Contains(aFile))
 				{
-					Log.Info("FinishFile(" + aFile + ") disabling " + tPack + " from " + tPack.Parent);
-					tPack.Enabled = false;
-					tPack.Commit();
+					Packet[] packets;
+					bool waited;
+					lock (WaitingMoves)
+					{
+						waited = WaitingMoves.TryGetValue(aFile, out packets);
+						WaitingMoves.Remove(aFile);
+					}
+					if (waited)
+					{
+						// its SABnzbd job would be Moving forever
+						Log.Warn("FinishFile(" + aFile + ") was removed while it waited for space in the Download Folder");
+						FireFileFinished(aFile, packets ?? new Packet[0], "", false);
+					}
+					return;
 				}
 
-				#endregion
+				Packet[] waitingPackets;
+				bool retry;
+				lock (WaitingMoves)
+				{
+					retry = WaitingMoves.TryGetValue(aFile, out waitingPackets) && waitingPackets != null;
+				}
+
+				List<Packet> matchedPackets;
+				if (retry)
+				{
+					matchedPackets = waitingPackets.ToList();
+				}
+				else
+				{
+					#region DISABLE ALL MATCHING PACKETS
+
+					// the same file: the same shrunk name and the same size, as the temporary file is named
+					matchedPackets = (from server in Servers.All from channel in server.Channels from bot in channel.Bots from packet in bot.Packets where packet.Enabled && IsFile(packet, aFile) select packet).ToList();
+					FireFileFinishing(aFile, matchedPackets.ToArray());
+					foreach (Packet tPack in matchedPackets)
+					{
+						Log.Info("FinishFile(" + aFile + ") disabling " + tPack + " from " + tPack.Parent);
+						tPack.Enabled = false;
+						tPack.Commit();
+					}
+
+					#endregion
+				}
 
 				string tmpPath = Settings.Default.TempPath + aFile.TmpName;
 				string readyFolder = ReadyFolder(aFile, matchedPackets.ToArray());
+
+				// Minimum Free Space: a move to another disk copies, so it waits instead of failing
+				string noSpace = FreeSpace.MoveDoesNotFit(readyFolder, aFile.Size);
+				if (noSpace != null)
+				{
+					lock (WaitingMoves)
+					{
+						WaitingMoves[aFile] = matchedPackets.ToArray();
+					}
+					if (!retry)
+					{
+						Log.Warn("FinishFile(" + aFile + ") waits for space: " + noSpace + "; the file stays in the Temporary Folder until there is");
+					}
+					return;
+				}
+				if (retry)
+				{
+					lock (WaitingMoves)
+					{
+						WaitingMoves.Remove(aFile);
+					}
+					Log.Info("FinishFile(" + aFile + ") there is space in " + readyFolder + " now, moving the file");
+				}
 				// cleaned again: a file stored before names were cleaned of command line syntax keeps its name
 				string name = XG.Model.Domain.Helper.RemoveBadCharsFromFileName(aFile.Name);
 				string readyPath = FileSystem.FreeFileName(readyFolder + name);

@@ -105,6 +105,8 @@ const strings: Record<string, string> = {
   "LastExecution": "Last Execution",
   "LongDateFormat": "Long Date Format",
   "Message": "Message",
+  "MinimumFreeSpace": "Minimum Free Space",
+  "MinimumFreeSpaceHelpText": "Prevent import if it would leave less than this amount of disk space available",
   "More": "More",
   "MoveItem": "Move {item}",
   "MoveItemDown": "Move {item} down",

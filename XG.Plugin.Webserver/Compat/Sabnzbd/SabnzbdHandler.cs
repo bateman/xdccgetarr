@@ -26,6 +26,7 @@ using System.Reflection;
 using log4net;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using XG.Business.Helper;
 
 namespace XG.Plugin.Webserver.Compat.Sabnzbd
 {
@@ -294,12 +295,14 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			}
 
 			Int64 speed = items.Sum(i => i.Speed);
+			// Minimum Free Space: SABnzbd's own pause, which Sonarr reads as every item paused
+			bool paused = FreeSpace.Paused;
 			return Serialize(new JObject
 			{
 				{ "queue", new JObject
 					{
-						{ "status", items.Any(i => i.Status == "Downloading") ? "Downloading" : "Idle" },
-						{ "paused", false },
+						{ "status", paused ? "Paused" : items.Any(i => i.Status == "Downloading") ? "Downloading" : "Idle" },
+						{ "paused", paused },
 						{ "kbpersec", (speed / 1024.0).ToString("0.00", CultureInfo.InvariantCulture) },
 						{ "noofslots", slots.Count },
 						{ "noofslots_total", items.Count },

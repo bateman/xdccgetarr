@@ -95,11 +95,13 @@ namespace XG.Plugin.Webserver.V1
 				case Notification.Types.ServerConnected:
 				case Notification.Types.ChannelJoined:
 				case Notification.Types.BotConnected:
+				case Notification.Types.DownloadsResumed:
 					return Info;
 
 				case Notification.Types.PacketIncomplete:
 				case Notification.Types.PacketNameDifferent:
 				case Notification.Types.PacketRemoved:
+				case Notification.Types.DownloadsPaused:
 					return Warning;
 
 				case Notification.Types.PacketBroken:
@@ -111,6 +113,7 @@ namespace XG.Plugin.Webserver.V1
 				case Notification.Types.ChannelKicked:
 				case Notification.Types.BotConnectFailed:
 				case Notification.Types.BotSubmittedWrongData:
+				case Notification.Types.PacketTooBig:
 					return Error;
 
 				default:

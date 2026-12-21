@@ -328,6 +328,23 @@ namespace XG.Test.Plugin.Webserver.Connect
 		}
 	
 		[Test]
+		public void AnOfferBiggerThanTheDiskIsAFailureSentOnce()
+		{
+			_service.SetConnections(new[] { Discord() });
+			var packet = new XG.Model.Domain.Packet { Name = "Huge.Show.S01E01.mkv", Size = 3145728, Id = 1 };
+			var failure = XG.Plugin.Webserver.Plugin.FailureOf(new XG.Model.Domain.Notification(XG.Model.Domain.Notification.Types.PacketTooBig, packet, null, "the file needs 50000 MB"));
+			Assert.AreEqual(ConnectEventType.Failure, failure.Type);
+			Assert.AreEqual("The file does not fit on XG's disk", failure.Message);
+			Assert.AreEqual(packet.Guid, failure.PacketGuid);
+			Assert.IsNull(XG.Plugin.Webserver.Plugin.FailureOf(new XG.Model.Domain.Notification(XG.Model.Domain.Notification.Types.DownloadsPaused, null, null, "x")));
+			// a packet asked for by hand notifies; one of a SABnzbd job too, whose failure is the same
+			_service.Publish(failure);
+			_service.Publish(new ConnectEvent { Type = ConnectEventType.Failure, Title = "Huge.Show.S01E01.mkv", PacketGuid = packet.Guid, Message = "The file does not fit on XG's disk: the file needs 50000 MB" });
+			Assert.IsTrue(_service.WaitIdle(TimeSpan.FromSeconds(10)));
+			Assert.AreEqual(1, _handler.Sent.Count);
+		}
+
+		[Test]
 		public void AFailedMoveOfAJobsFileIsSentOnce()
 		{
 			_service.SetConnections(new[] { Discord() });

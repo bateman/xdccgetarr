@@ -14,6 +14,7 @@ const downloads = {
     { category: 'movies', folder: 'Movies/XDCC' },
   ],
   allCategoryFolders: false,
+  minimumFreeSpace: 100,
   passiveDccPorts: '50000-50004',
   passiveDccPortsFile: '',
   passiveDccAddress: '',
@@ -105,6 +106,30 @@ describe('Settings › Downloads', () => {
     fireEvent.change(input('Address Service'), { target: { value: '' } });
     fireEvent.click(save());
     await vi.waitFor(() => expect(puts(fetchMock)).toEqual([{ passiveDccAddress: '203.0.113.9', allCategoryFolders: true }]));
+  });
+
+  it("has Sonarr's Minimum Free Space in the folders, in MB, at least 100", async () => {
+    const fetchMock = mockApi();
+    renderAt('/settings/downloads');
+
+    const field = (await screen.findByLabelText('Minimum Free Space')) as HTMLInputElement;
+    expect(field.value).toBe('100');
+    expect(field.type).toBe('number');
+    expect(screen.getByText('Prevent import if it would leave less than this amount of disk space available')).toBeTruthy();
+    expect(screen.getByText('MB')).toBeTruthy();
+    // in the Folders section, after the folders
+    const folders = field.closest('section') as HTMLElement;
+    const labels = Array.from(folders.querySelectorAll('label')).map((label) => label.textContent);
+    expect(labels).toContain('Download Folder');
+    expect(labels).not.toContain('Ports');
+    expect(labels.indexOf('Minimum Free Space')).toBeGreaterThan(labels.indexOf('Download Folder'));
+
+    fireEvent.change(field, { target: { value: '99' } });
+    expect(screen.getByText('A whole number from 100 to 2147483647')).toBeTruthy();
+    expect(save().disabled).toBe(true);
+    fireEvent.change(field, { target: { value: '2048' } });
+    fireEvent.click(save());
+    await vi.waitFor(() => expect(puts(fetchMock)).toEqual([{ minimumFreeSpace: 2048 }]));
   });
 
   it('adds, edits and deletes a category folder in its modal, saved at once', async () => {

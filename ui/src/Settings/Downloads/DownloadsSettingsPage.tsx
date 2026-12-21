@@ -1,5 +1,5 @@
 // Settings › Downloads: XG is the download client, so where Sonarr has its Download Clients page,
-// XG has its own downloads: the folders, a folder per category and passive DCC. In xg.config,
+// XG has its own downloads: the folders with Sonarr's Minimum Free Space, a folder per category and passive DCC. In xg.config,
 // saved with PUT /config, in effect at once but for the folders; a field an environment
 // variable sets is read-only, as in Settings › General.
 import React, { useCallback, useState } from 'react';
@@ -8,11 +8,13 @@ import { ConfigUpdate, XgConfig } from 'Api/types';
 import Alert from 'Components/Alert';
 import FieldSet from 'Components/FieldSet';
 import CheckInput from 'Components/Form/CheckInput';
+import formInputStyles from 'Components/Form/FormInput.module.css';
 import TextInput from 'Components/Form/TextInput';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import PageContentBody from 'Components/Page/PageContentBody';
 import PageHeading from 'Components/Page/PageHeading';
 import { kinds } from 'Helpers/Props';
+import translate from 'Utilities/String/translate';
 import Setting, { environmentOf } from '../Setting';
 import SettingsPage from '../SettingsPage';
 import styles from '../Settings.module.css';
@@ -28,10 +30,17 @@ const TEXT_FIELDS = [
 ] as const;
 
 type TextField = (typeof TEXT_FIELDS)[number];
-type Draft = Record<TextField, string> & { allCategoryFolders: boolean };
+// typed as text, sent as a number
+type Draft = Record<TextField | 'minimumFreeSpace', string> & { allCategoryFolders: boolean };
+
+// Sonarr's lowest, in MB
+const MINIMUM_FREE_SPACE = 100;
 
 function draftOf(config: XgConfig): Draft {
-  const draft = { allCategoryFolders: config.allCategoryFolders } as Draft;
+  const draft = {
+    allCategoryFolders: config.allCategoryFolders,
+    minimumFreeSpace: String(config.minimumFreeSpace ?? MINIMUM_FREE_SPACE),
+  } as Draft;
 
   TEXT_FIELDS.forEach((name) => (draft[name] = config[name] ?? ''));
 
@@ -53,7 +62,7 @@ const CHECKS: Partial<Record<TextField, (value: string) => string | undefined>> 
 
 function changesOf(config: XgConfig, draft: Draft) {
   const update: ConfigUpdate = {};
-  const errors: Partial<Record<TextField, string>> = {};
+  const errors: Partial<Record<TextField | 'minimumFreeSpace', string>> = {};
   const fromEnvironment = (name: string) => environmentOf(config, name) !== undefined;
 
   TEXT_FIELDS.forEach((name) => {
@@ -69,6 +78,16 @@ function changesOf(config: XgConfig, draft: Draft) {
       update[name] = draft[name];
     }
   });
+
+  if (draft.minimumFreeSpace !== String(config.minimumFreeSpace ?? MINIMUM_FREE_SPACE)) {
+    const value = Number(draft.minimumFreeSpace);
+
+    if (!/^\d+$/.test(draft.minimumFreeSpace.trim()) || value < MINIMUM_FREE_SPACE || value > 2147483647) {
+      errors.minimumFreeSpace = `A whole number from ${MINIMUM_FREE_SPACE} to 2147483647`;
+    } else if (value !== config.minimumFreeSpace) {
+      update.minimumFreeSpace = value;
+    }
+  }
 
   if (!fromEnvironment('allCategoryFolders') && draft.allCategoryFolders !== config.allCategoryFolders) {
     update.allCategoryFolders = draft.allCategoryFolders;
@@ -161,6 +180,26 @@ function DownloadsSettingsPage() {
                   isAdvanced={true}
                 >
                   {text('tempPath')}
+                </Setting>
+                <Setting
+                  name="minimumFreeSpace"
+                  label={translate('MinimumFreeSpace')}
+                  help={translate('MinimumFreeSpaceHelpText')}
+                  error={errors.minimumFreeSpace}
+                >
+                  {/* as Sonarr's FormInput with its unit */}
+                  <div className={formInputStyles.inputContainer}>
+                    <TextInput
+                      id="minimumFreeSpace"
+                      name="minimumFreeSpace"
+                      type="number"
+                      min={MINIMUM_FREE_SPACE}
+                      value={draft.minimumFreeSpace}
+                      hasError={!!errors.minimumFreeSpace}
+                      onChange={change}
+                    />
+                    <div className={formInputStyles.inputUnitNumber}>MB</div>
+                  </div>
                 </Setting>
               </FieldSet>
 

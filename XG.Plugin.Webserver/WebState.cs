@@ -89,5 +89,8 @@ namespace XG.Plugin.Webserver
 
 		/// <summary>the samples of the Stats page from, to; null without the store</summary>
 		public Func<DateTime, DateTime, IList<global::XG.DB.Snapshot>> StatsSamples { get; set; }
+
+		/// <summary>the time of the oldest sample, null without any; null without the store</summary>
+		public Func<DateTime?> FirstStatsSample { get; set; }
 	}
 }

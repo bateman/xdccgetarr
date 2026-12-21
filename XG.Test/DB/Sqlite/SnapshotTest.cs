@@ -72,6 +72,7 @@ namespace XG.Test.DB.Sqlite
 			using (var store = new SqliteStore(_path, "test", TimeSpan.FromHours(1)))
 			{
 				Assert.AreEqual(0, store.Snapshots(DateTime.MinValue, DateTime.MaxValue).Count);
+				Assert.IsNull(store.FirstSnapshotTime());
 
 				store.AddSnapshot(Sample(start, 100, true, false));
 				store.AddSnapshot(Sample(start.AddMinutes(5), 200, true, true));
@@ -85,6 +86,7 @@ namespace XG.Test.DB.Sqlite
 			using (var store = new SqliteStore(_path, "test", TimeSpan.FromHours(1)))
 			{
 				var all = store.Snapshots(start, start.AddDays(1));
+				Assert.AreEqual(start, store.FirstSnapshotTime());
 				CollectionAssert.AreEqual(new long[] { 100, 200, 300, 400, 500 }, all.Select(s => s.BytesReceived).ToArray());
 				CollectionAssert.AreEqual(new[] { 0, 5, 70, 75, 80 }, all.Select(s => (int) (s.Time - start).TotalMinutes).ToArray());
 				Assert.IsTrue(all.All(s => s.Time.Kind == DateTimeKind.Utc));

@@ -55,6 +55,10 @@ export interface Sample {
   sample: StatsSample;
 }
 
+export function firstSampleOf(stats: Stats): number | null {
+  return stats.firstSample ? Date.parse(stats.firstSample) : null;
+}
+
 export function samplesOf(stats: Stats): Sample[] {
   return stats.samples.map((sample) => ({ time: Date.parse(sample.time), sample }));
 }
@@ -63,14 +67,27 @@ function isGap(from: number, to: number, intervalMs: number) {
   return to - from > GAP_FACTOR * intervalMs;
 }
 
-// The times without samples, as [start, end]: before the first, between two, after the last
-export function findGaps(times: number[], from: number, to: number, intervalMs: number): [number, number][] {
+// The times without samples, as [start, end]: before the first, between two, after the last.
+// Before the first sample ever XG was not off, it was not sampling yet: no gap there.
+export function findGaps(
+  times: number[],
+  from: number,
+  to: number,
+  intervalMs: number,
+  firstSample: number | null
+): [number, number][] {
+  if (firstSample === null || firstSample > to) {
+    return [];
+  }
+
+  const start = Math.max(from, firstSample);
+
   if (times.length === 0) {
-    return [[from, to]];
+    return [[start, to]];
   }
 
   const gaps: [number, number][] = [];
-  let previous = from;
+  let previous = start;
 
   times.forEach((time) => {
     if (isGap(previous, time, intervalMs)) {

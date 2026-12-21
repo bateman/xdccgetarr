@@ -1,9 +1,9 @@
 // Based on Sonarr's System/Tasks/Scheduled/ScheduledTaskRow.tsx (GPL-3.0-or-later),
 // modified for XDCCGetarr on 2026-12-21: Date instead of moment, XG's API hooks, the
-// duration in seconds; a task that has not run since XG started shows "-"; no run button for a task XG does not run on demand
-// (the stats sample, the IRC queues); an interval under a minute in seconds; XG's
-// phone cards (data-cell, data-label); spinning while the task runs, also for a run
-// the queue does not hold.
+// duration in seconds; a task that has not run since XG started shows "-"; no run
+// button for a task XG does not run on demand (the stats sample, the IRC queues); an
+// interval under a minute in seconds; XG's phone cards (data-cell, data-label);
+// spinning while the task runs, also for a run the queue does not hold.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { isCommandExecuting, useCommand, useExecuteCommand } from 'Api/hooks';
 import { Task } from 'Api/types';

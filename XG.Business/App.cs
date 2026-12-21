@@ -52,6 +52,9 @@ namespace XG.Business
 		/// <summary>
 		/// The samples of the Stats page from aFrom to aTo (Job.StatsSampler); none once XG has shut down.
 		/// </summary>
+		/// <summary>System → Backup</summary>
+		public Backups Backups { get; private set; }
+
 		public IList<Snapshot> StatsSamples(DateTime aFrom, DateTime aTo)
 		{
 			var store = _storage.Store;
@@ -91,6 +94,8 @@ namespace XG.Business
 			// throws a StorageException (logged) if XG must stop
 			_storage = Storage.Open(Settings.Default.GetAppDataPath(), Settings.Default.XgVersion, aLock);
 			LoadObjects();
+			Backups = new Backups(Settings.Default.GetAppDataPath(), () => Settings.Default.BackupFolder, Settings.Default.XgVersion,
+				_storage.Store, () => Settings.Default.Save());
 
 			FileActions.OnNotificationAdded += NotificationAdded;
 
@@ -151,6 +156,10 @@ namespace XG.Business
 			// the Stats page's samples, kept in the store
 			AddRepeatingJob(typeof(Job.StatsSampler), "StatsSampler", "Core", Job.StatsSampler.Interval, Job.StatsSampler.Interval,
 				new JobItem("Store", _storage.Store), new JobItem("Servers", Servers));
+
+			// System → Backup: the scheduled backups
+			AddRepeatingJob(typeof(Job.BackupJob), "Backup", "Core", Job.BackupJob.CheckInterval, Job.BackupJob.CheckInterval,
+				new JobItem("Backups", Backups));
 		}
 
 		void ClearOldDownloads()

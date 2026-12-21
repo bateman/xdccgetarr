@@ -61,6 +61,9 @@ namespace XG.Plugin.Webserver.Http
 		/// <summary>the body, at most what the host was asked to read; null without one</summary>
 		public byte[] Body { get; set; }
 
+		/// <summary>a large body the host wrote to this file instead of Body (a backup to restore); null without one</summary>
+		public string UploadPath { get; set; }
+
 		/// <summary>the address of the client, for the log</summary>
 		public string RemoteAddress { get; set; }
 

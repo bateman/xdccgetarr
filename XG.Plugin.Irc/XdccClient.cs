@@ -773,7 +773,7 @@ namespace XG.Plugin.Irc
 				long seconds = (long) (DateTime.UtcNow - started).TotalSeconds;
 				if (seconds >= SlowConnect.TotalSeconds)
 				{
-					_log.Warn("Connect() connected to " + Server + " at " + _client.RemoteEndPoint + " after " + seconds + " s");
+					_log.Info("Connect() connected to " + Server + " at " + _client.RemoteEndPoint + " after " + seconds + " s");
 				}
 
 				// this is blocking, so we have a straight flow

@@ -26,6 +26,7 @@ using System.Net.Http;
 using System.Text;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using XG.Business.Helper;
 using XG.Model.Domain;
 using XG.Plugin.Webserver;
 using XG.Plugin.Webserver.Kestrel;
@@ -160,6 +161,74 @@ namespace XG.Test.Plugin.Webserver
 			"/", "/networks", "/assets/app.js", "/api/v1/auth", "/api/v1/system/status", "/sabnzbd/api?mode=version",
 			"/newznab/api?t=caps", "/signalr/messages/negotiate?negotiateVersion=1", "/api/nonexistent"
 		};
+
+		[Test]
+		public void ARestoreUploadAsksForTheWebPasswordAlsoWhereTheLoginIsSkipped()
+		{
+			string data = Path.Combine(_folder, "data") + Path.DirectorySeparatorChar;
+			Directory.CreateDirectory(data);
+			System.IO.File.WriteAllText(data + Backups.ConfigFile, "<configuration><userSettings><XG.Config.Properties.Settings /></userSettings></configuration>");
+			var restarts = new List<string>();
+			using (var store = new XG.DB.SqliteStore(data + Backups.DatabaseFile, "4.0.0.0", TimeSpan.FromHours(1)))
+			{
+				var state = State(Policy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForLocalAddresses));
+				state.Backups = new Backups(data, () => "Backups", "4.0.0.0", store, () => {});
+				state.Restart = restarts.Add;
+				string url = Start(state);
+				var zip = System.IO.File.ReadAllBytes(state.Backups.Create(BackupType.Manual).Path);
+
+				Func<string, HttpResponseMessage> upload = aPassword =>
+				{
+					var request = new HttpRequestMessage(HttpMethod.Post, url + "/api/v1/system/backup/restore/upload") { Content = new ByteArrayContent(zip) };
+					request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/zip");
+					request.Headers.TryAddWithoutValidation("X-Requested-With", "test");
+					if (aPassword != null)
+					{
+						request.Headers.TryAddWithoutValidation("X-XG-Password", Uri.EscapeDataString(aPassword));
+					}
+					return _client.SendAsync(request).GetAwaiter().GetResult();
+				};
+
+				// no login asked of this address, but the password is
+				var refused = upload(null);
+				Assert.AreEqual(HttpStatusCode.Unauthorized, refused.StatusCode);
+				StringAssert.Contains("\"passwordRequired\":true", Text(refused));
+				Assert.IsEmpty(Directory.GetFiles(data, "*.restore"));
+				Assert.IsEmpty(restarts);
+
+				var restored = upload("xgisgreat");
+				Assert.AreEqual(HttpStatusCode.OK, restored.StatusCode, Text(restored));
+				StringAssert.Contains("\"restartRequired\":true", Text(restored));
+				CollectionAssert.AreEqual(new[] { "the restore of a backup" }, restarts);
+				Assert.IsTrue(System.IO.File.Exists(data + Backups.DatabaseFile + Backups.RestoreSuffix));
+			}
+		}
+
+		[Test]
+		public void ARefusedUploadIsNotRead()
+		{
+			string url = Start(State(Policy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForLocalAddresses)));
+			var port = new Uri(url).Port;
+			foreach (string path in new[] { "/api/v1/system/backup/restore/upload", "/api/v1/system/backup/restore/upload/" })
+			{
+				// a client that waits for 100 Continue before it sends the zip: XG answers before it
+				// reads a byte, so it never asks for the body
+				using (var tcp = new System.Net.Sockets.TcpClient("127.0.0.1", port))
+				using (var stream = tcp.GetStream())
+				{
+					string head = "POST " + path + " HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\nX-Requested-With: test\r\n" +
+						"Content-Type: application/zip\r\nContent-Length: 104857600\r\nExpect: 100-continue\r\n\r\n";
+					var bytes = Encoding.ASCII.GetBytes(head);
+					stream.Write(bytes, 0, bytes.Length);
+					stream.ReadTimeout = 10000;
+					var buffer = new byte[4096];
+					int read = stream.Read(buffer, 0, buffer.Length);
+					string answer = Encoding.ASCII.GetString(buffer, 0, read);
+					StringAssert.StartsWith("HTTP/1.1 401", answer, path);
+					StringAssert.DoesNotContain("100 Continue", answer, path);
+				}
+			}
+		}
 
 		[Test]
 		public void LocalAddressesNeedNoLoginButTheApiKeyAndTheHeaderStay()

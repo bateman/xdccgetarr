@@ -93,6 +93,11 @@ namespace XG.Plugin.Webserver
 		/// <summary>the samples of the Stats page from, to; null without the store</summary>
 		public Func<DateTime, DateTime, IList<global::XG.DB.Snapshot>> StatsSamples { get; set; }
 
+		/// <summary>System → Backup; null without the store</summary>
+		public global::XG.Business.Helper.Backups Backups { get; set; }
+
+		/// <summary>stops XG for the container to start it again; null in the tests</summary>
+		public Action<string> Restart { get; set; }
 		/// <summary>the time of the oldest sample, null without any; null without the store</summary>
 		public Func<DateTime?> FirstStatsSample { get; set; }
 	}

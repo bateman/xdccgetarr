@@ -53,6 +53,11 @@ namespace XG.Plugin.Webserver
 		/// </summary>
 		public Func<DateTime, DateTime, IList<global::XG.DB.Snapshot>> StatsSamples { get; set; }
 
+		/// <summary>System → Backup (App.Backups)</summary>
+		public Backups Backups { get; set; }
+
+		/// <summary>stops XG cleanly with the reason, for the container to start it again (a restore)</summary>
+		public Action<string> Restart { get; set; }
 		/// <summary>
 		/// The time of the oldest sample (App.FirstStatsSample).
 		/// </summary>
@@ -93,6 +98,8 @@ namespace XG.Plugin.Webserver
 			WebState.Current.Notifications = Notifications;
 			WebState.Current.StartTime = DateTime.UtcNow;
 			WebState.Current.StatsSamples = StatsSamples;
+			WebState.Current.Backups = Backups;
+			WebState.Current.Restart = Restart;
 			WebState.Current.FirstStatsSample = FirstStatsSample;
 
 			// XG__AUTH__* and XG__SERVER__* of the environment over xg.config, as Sonarr's SONARR__AUTH__*

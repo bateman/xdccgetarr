@@ -80,13 +80,13 @@ namespace XG.Test.Plugin.Webserver
 		{
 			var context = new DefaultHttpContext();
 			context.Request.Scheme = "http";
-			context.Request.Host = new HostString("xg.home.local:5556");
-			Assert.AreEqual("http://xg.home.local:5556/newznab/api", CompatHttp.ApiUrl(context.Request, CompatHttp.NewznabPath));
+			context.Request.Host = new HostString("xg.example.com:5556");
+			Assert.AreEqual("http://xg.example.com:5556/newznab/api", CompatHttp.ApiUrl(context.Request, CompatHttp.NewznabPath));
 
 			// no default port, no forwarded header
-			context.Request.Host = new HostString("xg.home.local:80");
+			context.Request.Host = new HostString("xg.example.com:80");
 			context.Request.Headers["X-Forwarded-Host"] = "proxy.example";
-			Assert.AreEqual("http://xg.home.local/newznab/api", CompatHttp.ApiUrl(context.Request, CompatHttp.NewznabPath));
+			Assert.AreEqual("http://xg.example.com/newznab/api", CompatHttp.ApiUrl(context.Request, CompatHttp.NewznabPath));
 		}
 	}
 }

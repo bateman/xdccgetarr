@@ -90,11 +90,21 @@ namespace XG.Test.Plugin.Webserver
 			};
 		}
 
-		static NetworkPolicy Policy(AuthenticationMethod aMethod, AuthenticationRequired aRequired, string aTrusted, string aAllowed = "", string aHostNames = "")
+		static NetworkPolicy Policy(AuthenticationMethod aMethod, AuthenticationRequired aRequired, string aTrusted = "", string aHosts = "")
 		{
 			var invalid = new List<string>();
-			return new NetworkPolicy(aMethod, aRequired, IpNetwork.ParseList(aTrusted, invalid), IpNetwork.ParseList(aAllowed, invalid),
-				HostName.ParseList(IpNetwork.Split(aHostNames), invalid));
+			return new NetworkPolicy(aMethod, aRequired, IpNetwork.ParseList(aTrusted, invalid), AllowedHosts.ParseList(IpNetwork.Split(aHosts), invalid));
+		}
+
+		HttpStatusCode Status(string aUrl, string aHost, params string[] aHeaders)
+		{
+			var request = new HttpRequestMessage(HttpMethod.Get, aUrl);
+			request.Headers.Host = aHost;
+			for (int i = 0; i + 1 < aHeaders.Length; i += 2)
+			{
+				request.Headers.TryAddWithoutValidation(aHeaders[i], aHeaders[i + 1]);
+			}
+			return _client.SendAsync(request).GetAwaiter().GetResult().StatusCode;
 		}
 
 		string Start(WebState aState, string aUrlBase = "")
@@ -151,42 +161,21 @@ namespace XG.Test.Plugin.Webserver
 		};
 
 		[Test]
-		public void OutsideTheAllowedNetworksEverythingIs403()
+		public void LocalAddressesNeedNoLoginButTheApiKeyAndTheHeaderStay()
 		{
-			var state = State(Policy(AuthenticationMethod.Forms, AuthenticationRequired.Enabled, "127.0.0.0/8", "10.0.0.0/8"));
-			string url = Start(state);
-			foreach (string path in Everything)
-			{
-				var response = Get(url + path, "Cookie", "xg.password=" + Hash, "X-Requested-With", "test");
-				Assert.AreEqual(HttpStatusCode.Forbidden, response.StatusCode, path);
-				AssertFramed(response, path);
-				StringAssert.Contains("127.0.0.1 is not in the Allowed Networks", Text(response), path);
-			}
-			var post = Send(HttpMethod.Post, url + "/signalr/messages/negotiate?negotiateVersion=1", "", "Cookie", "xg.password=" + Hash);
-			Assert.AreEqual(HttpStatusCode.Forbidden, post.StatusCode);
-			// a header can not name an allowed client: the peer must be allowed too
-			Assert.AreEqual(HttpStatusCode.Forbidden, Get(url + "/", "X-Forwarded-For", "10.0.0.1").StatusCode);
-
-			// in effect at once
-			state.Security = Policy(AuthenticationMethod.Forms, AuthenticationRequired.Enabled, "127.0.0.0/8", "10.0.0.0/8, 127.0.0.1");
-			Assert.AreEqual(HttpStatusCode.OK, Get(url + "/").StatusCode);
-		}
-
-		[Test]
-		public void TrustedNetworksNeedNoLoginButTheApiKeyAndTheHeaderStay()
-		{
-			string url = Start(State(Policy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForTrustedNetworks, "127.0.0.0/8")));
+			string url = Start(State(Policy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForLocalAddresses)));
 			Assert.AreEqual(HttpStatusCode.OK, Get(url + "/api/v1/system/status", "X-Requested-With", "test").StatusCode);
 			Assert.AreEqual(HttpStatusCode.Forbidden, Get(url + "/api/v1/system/status").StatusCode);
 			StringAssert.Contains("\"loginRequired\":false", Text(Get(url + "/api/v1/auth")));
 			// the hub too
 			Assert.AreEqual(HttpStatusCode.OK, Send(HttpMethod.Post, url + "/signalr/messages/negotiate?negotiateVersion=1", "").StatusCode);
-			// the API of Prowlarr, Sonarr and Radarr: its key, trusted or not
+			// the API of Prowlarr, Sonarr and Radarr: its key, local or not
 			StringAssert.Contains("code=\"100\"", Text(Get(url + "/newznab/api?t=search&q=x")));
 
-			// behind the proxy on this host, a client that is not trusted needs the login
+			// behind the proxy on this host (always a known one): the client it names decides
+			Assert.AreEqual(HttpStatusCode.OK, Get(url + "/api/v1/system/status", "X-Requested-With", "test", "X-Forwarded-For", "192.168.1.5").StatusCode);
 			Assert.AreEqual(HttpStatusCode.Unauthorized, Get(url + "/api/v1/system/status", "X-Requested-With", "test", "X-Forwarded-For", "203.0.113.5").StatusCode);
-			// what the client wrote itself does not count
+			// what the client wrote itself, left of what no known proxy vouches for, does not count
 			Assert.AreEqual(HttpStatusCode.Unauthorized, Get(url + "/api/v1/system/status", "X-Requested-With", "test", "X-Forwarded-For", "127.0.0.1, 203.0.113.5").StatusCode);
 			// a second header of the proxy counts too
 			var request = new HttpRequestMessage(HttpMethod.Get, url + "/api/v1/system/status");
@@ -196,89 +185,114 @@ namespace XG.Test.Plugin.Webserver
 		}
 
 		[Test]
-		public void ANameThatIsNotLocalStillNeedsTheLogin()
+		public void DisabledForLocalhostIsTheHostItselfOnly()
 		{
-			// DNS rebinding: a page of evil.example points its own name at XG, so it is of the same
-			// origin as itself, sends X-Requested-With and passes the hub's origin check
-			string url = Start(State(Policy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForTrustedNetworks, "127.0.0.0/8")));
-			string port = new Uri(url).Port.ToString();
-			foreach (string host in new[] { "evil.example:" + port, "xg.home.lan:" + port })
-			{
-				var request = new HttpRequestMessage(HttpMethod.Get, url + "/api/v1/config");
-				request.Headers.Host = host;
-				request.Headers.TryAddWithoutValidation("Origin", "http://" + host);
-				request.Headers.TryAddWithoutValidation("X-Requested-With", "test");
-				Assert.AreEqual(HttpStatusCode.Unauthorized, _client.SendAsync(request).GetAwaiter().GetResult().StatusCode, host);
-
-				var negotiate = new HttpRequestMessage(HttpMethod.Post, url + "/signalr/messages/negotiate?negotiateVersion=1") { Content = new StringContent("") };
-				negotiate.Headers.Host = host;
-				negotiate.Headers.TryAddWithoutValidation("Origin", "http://" + host);
-				Assert.AreEqual(HttpStatusCode.Unauthorized, _client.SendAsync(negotiate).GetAwaiter().GetResult().StatusCode, host);
-			}
-			// an address, localhost or a name without dots still skips it
-			foreach (string host in new[] { "127.0.0.1:" + port, "localhost:" + port, "nas:" + port, "[::1]:" + port })
-			{
-				var request = new HttpRequestMessage(HttpMethod.Get, url + "/api/v1/system/status");
-				request.Headers.Host = host;
-				request.Headers.TryAddWithoutValidation("X-Requested-With", "test");
-				Assert.AreEqual(HttpStatusCode.OK, _client.SendAsync(request).GetAwaiter().GetResult().StatusCode, host);
-			}
+			string url = Start(State(Policy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForLocalhost)));
+			Assert.AreEqual(HttpStatusCode.OK, Get(url + "/api/v1/system/status", "X-Requested-With", "test").StatusCode);
+			Assert.AreEqual(HttpStatusCode.Unauthorized, Get(url + "/api/v1/system/status", "X-Requested-With", "test", "X-Forwarded-For", "192.168.1.5").StatusCode);
 		}
 
 		[Test]
-		public void ATrustedHostNameSkipsTheLoginAsALocalName()
+		public void WithoutAllowedHostsAnyNameOfALocalAddressSkipsTheLogin()
 		{
-			string url = Start(State(Policy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForTrustedNetworks, "127.0.0.0/8", "", "xg.home.lan")));
+			// as in Sonarr: DNS rebinding (a page of evil.example pointing its own name at XG) is
+			// stopped by the Allowed Hosts only, which its health check asks for
+			string url = Start(State(Policy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForLocalAddresses)));
 			string port = new Uri(url).Port.ToString();
-			Func<string, string, HttpStatusCode> get = (aHost, aPath) =>
+			Assert.AreEqual(HttpStatusCode.OK, Status(url + "/api/v1/system/status", "evil.example:" + port, "X-Requested-With", "test"));
+			StringAssert.Contains("Allowed Hosts is not configured", Text(Get(url + "/api/v1/health", "X-Requested-With", "test")));
+
+			url = Start(State(Policy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForLocalAddresses, "", "xg,localhost,127.0.0.1")));
+			port = new Uri(url).Port.ToString();
+			Assert.AreEqual(HttpStatusCode.BadRequest, Status(url + "/api/v1/system/status", "evil.example:" + port, "X-Requested-With", "test"));
+			Assert.AreEqual(HttpStatusCode.OK, Status(url + "/api/v1/system/status", "xg:" + port, "X-Requested-With", "test"));
+			StringAssert.DoesNotContain("Allowed Hosts is not configured", Text(Get(url + "/api/v1/health", "X-Requested-With", "test")));
+		}
+
+		[Test]
+		public void TheEnvironmentLetsLocalAddressesIn()
+		{
+			var variables = new Dictionary<string, string> { { "XG__AUTH__REQUIRED", "DisabledForLocalAddresses" } };
+			var env = SecurityEnvironment.Read(aName => variables.TryGetValue(aName, out string value) ? value : null);
+			var state = State(NetworkPolicy.Default);
+			state.SecurityEnvironment = env;
+			// xg.config as it comes: login required everywhere
+			state.Security = SecuritySettings.PolicyFrom(state.Settings, env);
+			string url = Start(state);
+			Assert.AreEqual(HttpStatusCode.OK, Get(url + "/api/v1/system/status", "X-Requested-With", "test").StatusCode);
+			Assert.AreEqual(HttpStatusCode.Unauthorized, Get(url + "/api/v1/system/status", "X-Requested-With", "test", "X-Forwarded-For", "203.0.113.5").StatusCode);
+			Assert.AreEqual("Enabled", state.Settings.AuthenticationRequired);
+		}
+
+		[Test]
+		public void AHostThatIsNotAllowedGets400Everywhere()
+		{
+			var policy = new NetworkPolicy(AuthenticationMethod.External, AuthenticationRequired.Enabled, null, new[] { "xg", "localhost", "127.0.0.1", "*.example.org" });
+			string url = Start(State(policy));
+			string port = new Uri(url).Port.ToString();
+			Func<string, string, HttpResponseMessage> get = (aHost, aPath) =>
 			{
 				var request = new HttpRequestMessage(HttpMethod.Get, url + aPath);
 				request.Headers.Host = aHost;
 				request.Headers.TryAddWithoutValidation("X-Requested-With", "test");
-				return _client.SendAsync(request).GetAwaiter().GetResult().StatusCode;
+				return _client.SendAsync(request).GetAwaiter().GetResult();
 			};
-			Func<string, HttpStatusCode> negotiate = aHost =>
+			foreach (string path in Everything)
 			{
-				var request = new HttpRequestMessage(HttpMethod.Post, url + "/signalr/messages/negotiate?negotiateVersion=1") { Content = new StringContent("") };
-				request.Headers.Host = aHost;
-				request.Headers.TryAddWithoutValidation("Origin", "http://" + aHost);
-				return _client.SendAsync(request).GetAwaiter().GetResult().StatusCode;
-			};
-			foreach (string host in new[] { "xg.home.lan:" + port, "XG.Home.Lan.:" + port })
-			{
-				Assert.AreEqual(HttpStatusCode.OK, get(host, "/api/v1/system/status"), host);
-				Assert.AreEqual(HttpStatusCode.OK, negotiate(host), host);
+				foreach (string host in new[] { "evil.example:" + port, "example.org:" + port })
+				{
+					var response = get(host, path);
+					Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode, host + path);
+					AssertFramed(response, path);
+					StringAssert.Contains("not in the Allowed Hosts", Text(response), path);
+				}
+				Assert.AreNotEqual(HttpStatusCode.BadRequest, get("XG.:" + port, path).StatusCode, path);
+				Assert.AreNotEqual(HttpStatusCode.BadRequest, get("xg.example.org:" + port, path).StatusCode, path);
 			}
-			// a name that is not listed, a subdomain of one included
-			foreach (string host in new[] { "nas.home.lan:" + port, "a.xg.home.lan:" + port, "evil.example:" + port })
-			{
-				Assert.AreEqual(HttpStatusCode.Unauthorized, get(host, "/api/v1/system/status"), host);
-				Assert.AreEqual(HttpStatusCode.Unauthorized, negotiate(host), host);
-			}
-			// still the header against cross-site requests
-			var bare = new HttpRequestMessage(HttpMethod.Get, url + "/api/v1/system/status");
-			bare.Headers.Host = "xg.home.lan:" + port;
-			Assert.AreNotEqual(HttpStatusCode.OK, _client.SendAsync(bare).GetAwaiter().GetResult().StatusCode);
-			// and a client that is not trusted needs the login under the name too
-			string other = Start(State(Policy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForTrustedNetworks, "10.0.0.0/8", "", "xg.home.lan")));
-			url = other;
-			port = new Uri(url).Port.ToString();
-			Assert.AreEqual(HttpStatusCode.Unauthorized, get("xg.home.lan:" + port, "/api/v1/system/status"));
+			Assert.AreEqual(HttpStatusCode.OK, get("localhost:" + port, "/api/v1/system/status").StatusCode);
+			Assert.AreEqual(HttpStatusCode.OK, get("127.0.0.1:" + port, "/api/v1/system/status").StatusCode);
+			Assert.AreEqual(HttpStatusCode.OK, Get(url + "/api/v1/system/status", "X-Requested-With", "test").StatusCode);
 		}
 
 		[Test]
-		public void XForwardedForOfAPeerThatIsNotTrustedIsIgnored()
+		public void TheAllowedHostsAreInEffectAtOnceAndEmptyIsAnyHost()
 		{
-			// 127.0.0.1 is not trusted here: it can not name a trusted client
-			string url = Start(State(Policy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForTrustedNetworks, "10.0.0.0/8")));
-			Assert.AreEqual(HttpStatusCode.Unauthorized, Get(url + "/api/v1/system/status", "X-Requested-With", "test", "X-Forwarded-For", "10.0.0.1").StatusCode);
-			StringAssert.Contains("\"clientAddress\":\"127.0.0.1\"", Text(Get(url + "/api/v1/config", "X-Requested-With", "test", "Cookie", "xg.password=" + Hash, "X-Forwarded-For", "10.0.0.1")));
+			var state = State(new NetworkPolicy(AuthenticationMethod.External, AuthenticationRequired.Enabled, null, new[] { "xg" }));
+			string url = Start(state);
+			Assert.AreEqual(HttpStatusCode.BadRequest, Get(url + "/api/v1/system/status", "X-Requested-With", "test").StatusCode);
+			state.Security = new NetworkPolicy(AuthenticationMethod.External, AuthenticationRequired.Enabled, null);
+			Assert.AreEqual(HttpStatusCode.OK, Status(url + "/api/v1/system/status", "anything.example", "X-Requested-With", "test"));
+		}
+
+		[Test]
+		public void TheEnvironmentSetsTheAllowedHosts()
+		{
+			var variables = new Dictionary<string, string> { { "XG__SERVER__ALLOWEDHOSTS", "xg,xg.example.com,localhost" } };
+			var env = SecurityEnvironment.Read(aName => variables.TryGetValue(aName, out string value) ? value : null);
+			var state = State(NetworkPolicy.Default);
+			state.Settings.AllowedHosts = "";
+			state.SecurityEnvironment = env;
+			state.Security = SecuritySettings.PolicyFrom(state.Settings, env);
+			string url = Start(state);
+			// 127.0.0.1 is not listed
+			Assert.AreEqual(HttpStatusCode.BadRequest, Get(url + "/api/v1/system/status", "X-Requested-With", "test").StatusCode);
+			// past the host, at the login
+			Assert.AreEqual(HttpStatusCode.Unauthorized, Status(url + "/api/v1/system/status", "xg.example.com:" + new Uri(url).Port, "X-Requested-With", "test"));
+		}
+
+		[Test]
+		public void TheConfigShowsTheClientAProxyNames()
+		{
+			string url = Start(State(Policy(AuthenticationMethod.Forms, AuthenticationRequired.Enabled)));
+			string config = Text(Get(url + "/api/v1/config", "X-Requested-With", "test", "Cookie", "xg.password=" + Hash, "X-Forwarded-For", "10.0.0.1"));
+			StringAssert.Contains("\"clientAddress\":\"10.0.0.1\"", config);
+			StringAssert.Contains("\"proxyAddress\":\"127.0.0.1\"", config);
 		}
 
 		[Test]
 		public void BasicAsksForThePasswordEverywhereButTheCompatApis()
 		{
-			string url = Start(State(Policy(AuthenticationMethod.Basic, AuthenticationRequired.Enabled, "127.0.0.0/8")));
+			string url = Start(State(Policy(AuthenticationMethod.Basic, AuthenticationRequired.Enabled)));
 			foreach (string path in new[] { "/", "/networks", "/assets/app.js", "/api/v1/auth", "/api/v1/system/status", "/signalr/messages/negotiate?negotiateVersion=1" })
 			{
 				var response = Get(url + path);
@@ -309,7 +323,7 @@ namespace XG.Test.Plugin.Webserver
 		[Test]
 		public void OnlyBasicSendsWwwAuthenticate()
 		{
-			string url = Start(State(Policy(AuthenticationMethod.Forms, AuthenticationRequired.Enabled, "127.0.0.0/8")));
+			string url = Start(State(Policy(AuthenticationMethod.Forms, AuthenticationRequired.Enabled)));
 			var response = Get(url + "/api/v1/system/status", "X-Requested-With", "test");
 			Assert.AreEqual(HttpStatusCode.Unauthorized, response.StatusCode);
 			Assert.IsFalse(response.Headers.WwwAuthenticate.Any());
@@ -322,7 +336,7 @@ namespace XG.Test.Plugin.Webserver
 		[Test]
 		public void ExternalAsksForNoLoginButTheHeaderAndTheApiKeyStay()
 		{
-			string url = Start(State(Policy(AuthenticationMethod.External, AuthenticationRequired.Enabled, "")));
+			string url = Start(State(Policy(AuthenticationMethod.External, AuthenticationRequired.Enabled)));
 			Assert.AreEqual(HttpStatusCode.OK, Get(url + "/api/v1/system/status", "X-Requested-With", "test").StatusCode);
 			Assert.AreEqual(HttpStatusCode.Forbidden, Get(url + "/api/v1/system/status").StatusCode);
 			StringAssert.Contains("code=\"100\"", Text(Get(url + "/newznab/api?t=search&q=x")));

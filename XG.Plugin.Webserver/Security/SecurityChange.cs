@@ -36,15 +36,18 @@ namespace XG.Plugin.Webserver.Security
 		/// </summary>
 		/// <param name="aPeer">the TCP peer of the request that makes the change</param>
 		/// <param name="aForwardedFor">its X-Forwarded-For, null without one</param>
-		public static List<string> Warnings(NetworkPolicy aCurrent, NetworkPolicy aNext, IPAddress aPeer, string aForwardedFor)
+		/// <param name="aHost">its Host header, null without one</param>
+		public static List<string> Warnings(NetworkPolicy aCurrent, NetworkPolicy aNext, IPAddress aPeer, string aForwardedFor, string aHost = null)
 		{
 			var warnings = new List<string>();
 			var now = aCurrent.Resolve(aPeer, aForwardedFor);
 			var next = aNext.Resolve(aPeer, aForwardedFor);
 
-			if (!aNext.IsAllowed(next))
+			if (!aNext.AllowedHosts.SequenceEqual(aCurrent.AllowedHosts) && !aNext.IsAllowedHost(aHost))
 			{
-				warnings.Add("Your address " + next + " is not in the new Allowed Networks: XG will refuse everything it asks (403), this page included. Only editing xg.config undoes it.");
+				string host = AllowedHosts.OfHost(aHost);
+				warnings.Add("The host this page was opened under" + (host != null ? " (" + host + ")" : "") +
+					" is not in the new Allowed Hosts: XG will answer 400 to everything under it, this page included. Only editing xg.config undoes it.");
 			}
 			if (aNext.Method != aCurrent.Method)
 			{
@@ -57,41 +60,41 @@ namespace XG.Plugin.Webserver.Security
 					warnings.Add("Authentication becomes Basic: the browser asks for the web password in a window of its own (any user name), and there is no logout.");
 				}
 			}
-			if (aNext.Method != AuthenticationMethod.External && aNext.Required == AuthenticationRequired.DisabledForTrustedNetworks)
+			if (aNext.Method != AuthenticationMethod.External && aNext.Required != aCurrent.Required && aNext.Required != AuthenticationRequired.Enabled &&
+				(aCurrent.Required == AuthenticationRequired.Enabled || aNext.Required == AuthenticationRequired.DisabledForLocalAddresses))
 			{
-				if (aCurrent.Required != AuthenticationRequired.DisabledForTrustedNetworks || aCurrent.Method == AuthenticationMethod.External)
+				warnings.Add(aNext.Required == AuthenticationRequired.DisabledForLocalAddresses
+					? "Authentication is no longer required from local addresses: anyone in 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 or a local IPv6 network" +
+						(aNext.TrustCgnatIpAddresses ? ", or 100.64.0.0/10," : "") + " uses XG without a password, and so does whoever a trusted proxy names as one."
+					: "Authentication is no longer required from this host itself: whatever runs on it uses XG without a password.");
+			}
+			if (aNext.Method != AuthenticationMethod.External && aNext.Required != AuthenticationRequired.Enabled)
+			{
+				var added = aNext.TrustedNetworks.Where(n => !aCurrent.TrustedNetworks.Contains(n)).ToList();
+				if (added.Count > 0)
 				{
-					warnings.Add("Authentication is no longer required from the Trusted Networks: anyone in " + List(aNext.TrustedNetworks) + " uses XG without a password.");
-					if (aNext.TrustedHostNames.Count > 0)
-					{
-						warnings.Add(HostNamesWarning(aNext.TrustedHostNames));
-					}
-				}
-				else
-				{
-					var added = aNext.TrustedNetworks.Where(n => !aCurrent.TrustedNetworks.Contains(n)).ToList();
-					if (added.Count > 0)
-					{
-						warnings.Add("These networks get in without a password too: " + List(added) + ".");
-					}
-					var addedNames = aNext.TrustedHostNames.Where(n => !aCurrent.TrustedHostNames.Contains(n)).ToList();
-					if (addedNames.Count > 0)
-					{
-						warnings.Add(HostNamesWarning(addedNames));
-					}
+					warnings.Add("XG believes X-Forwarded-For from " + List(added) + " too: whoever is there can name a local address and skip the login. Add only your reverse proxy.");
 				}
 			}
-			if (aNext.IsAllowed(next) && aCurrent.LoginBypassed(now) && !aNext.LoginBypassed(next))
+			if (OpenToRebinding(aNext) && !OpenToRebinding(aCurrent))
+			{
+				warnings.Add("Any host is allowed while the login is skipped for " +
+					(aNext.Required == AuthenticationRequired.DisabledForLocalhost ? "this host itself" : "local addresses") +
+					": any site a browser on your network opens can point a name of its own at XG and use it without a password (DNS rebinding). Set Allowed Hosts to the names you open XG under.");
+			}
+			if (aCurrent.LoginBypassed(now) && !aNext.LoginBypassed(next))
 			{
 				warnings.Add("Your address " + next + " will need the web password.");
 			}
 			return warnings;
 		}
 
-		static string HostNamesWarning(IEnumerable<string> aNames)
+		// the login skipped for some browsers, under any Host: only Allowed Hosts stop a page that
+		// points its own name at XG
+		static bool OpenToRebinding(NetworkPolicy aPolicy)
 		{
-			return "The login is no longer asked from the Trusted Networks under " + string.Join(", ", aNames) +
-				" either: a page of any site that gets such a name pointed at XG gets in without a password from there. List only names whose DNS you control.";
+			return aPolicy.Method != AuthenticationMethod.External && aPolicy.Required != AuthenticationRequired.Enabled &&
+				AllowedHosts.AllowsAny(aPolicy.AllowedHosts);
 		}
 
 		static string List(IEnumerable<IpNetwork> aNetworks)

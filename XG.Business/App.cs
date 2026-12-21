@@ -186,8 +186,10 @@ namespace XG.Business
 			if (!ShutdownInProgress)
 			{
 				ShutdownInProgress = true;
-				Log.Warn("OnShutdown() triggered by " + sender);
+				// a normal stop (SIGTERM, the nightly power-off) is no warning
+				Log.Info("OnShutdown() triggered by " + sender);
 				Stop();
+				Log.Info("OnShutdown() done: plugins stopped, the store written and closed");
 				FireShutdownComplete(sender, null);
 			}
 		}

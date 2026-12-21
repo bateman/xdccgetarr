@@ -4,7 +4,7 @@ import React from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient, ROUTES } from 'App/App';
-import { hostNameError, hostNamesError, isNetwork, networksError, parseNetworks } from 'Settings/networks';
+import { allowedHostError, allowedHostsError, hostNameError, hostNamesError, isNetwork, networksError, parseNetworks } from 'Settings/networks';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -37,6 +37,19 @@ describe('trusted host names', () => {
     expect(hostNamesError(['xg.home.lan', 'nas.local'])).toBeUndefined();
     expect(hostNamesError(['xg.home.lan', 'x:1'])).toBe('Not a host name like xg.home.lan: x:1');
     expect(hostNamesError(Array.from({ length: 21 }, (_, i) => `h${i}.lan`))).toBe('At most 20 names');
+  });
+});
+
+describe('allowed hosts', () => {
+  it('are names with or without dots and addresses, no port or wildcard', () => {
+    for (const good of ['xg', 'localhost', 'gluetun', 'xg.home.local', 'XG.Home.Local.', '192.168.1.10', '::1', '[::1]', 'fd00::1']) {
+      expect(allowedHostError(good)).toBeUndefined();
+    }
+    for (const bad of ['xg:5556', '*.home.lan', 'http://xg', '10.0.0', 'xg..lan', '-xg', '10.0.0.0/8', '[xg]']) {
+      expect(allowedHostError(bad)).toBe(`Not a host name like xg or xg.home.lan, or an IP address: ${bad}`);
+    }
+    expect(allowedHostsError(Array.from({ length: 51 }, (_, i) => `h${i}`))).toBe('At most 50 hosts');
+    expect(allowedHostsError(['xg', 'localhost'])).toBeUndefined();
   });
 });
 

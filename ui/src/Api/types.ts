@@ -215,6 +215,10 @@ export interface XgConfig {
   trustedHostNames: string[];
   // empty: every network
   allowedNetworks: string[];
+  // the hosts XG answers under, in effect at once; empty: any host
+  allowedHosts: string[];
+  // the security fields set by XG__AUTH__* or XG__SERVER__* in the environment: read-only here
+  fromEnvironment?: string[];
   // this browser as XG sees it, and the trusted proxy that named it
   clientAddress?: string | null;
   proxyAddress?: string | null;
@@ -222,7 +226,7 @@ export interface XgConfig {
 
 // A PUT /config: a field left out keeps its value, and so does an empty password
 export type ConfigUpdate = Partial<
-  Omit<XgConfig, 'fileHandlers' | 'ircPasswordSet' | 'clientAddress' | 'proxyAddress'>
+  Omit<XgConfig, 'fileHandlers' | 'ircPasswordSet' | 'clientAddress' | 'proxyAddress' | 'fromEnvironment'>
 > & {
   ircPassword?: string;
   // a security change that could lock this browser out, or lets more in, is saved with it only

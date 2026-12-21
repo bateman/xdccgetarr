@@ -73,6 +73,39 @@ export function hostNameError(entry: string): string | undefined {
   return undefined;
 }
 
+// Allowed Hosts: names with or without dots (xg, localhost, xg.home.lan) and addresses,
+// IPv6 bare or in brackets; written as XG compares them.
+export const MAX_ALLOWED_HOSTS = 50;
+
+export function normalizeAllowedHost(entry: string): string {
+  const host = entry.toLowerCase().replace(/\.$/, '');
+
+  return /^\[.*:.*\]$/.test(host) ? host.slice(1, -1) : host;
+}
+
+export function allowedHostError(entry: string): string | undefined {
+  const host = normalizeAllowedHost(entry);
+  const labels = host.split('.');
+
+  if (isIpv4(host) || (isIpv6(host) && !host.includes('/'))) {
+    return undefined;
+  }
+
+  if (host.length === 0 || host.length > 253 || !labels.every((label) => LABEL.test(label)) || /^\d+$/.test(labels[labels.length - 1])) {
+    return `Not a host name like xg or xg.home.lan, or an IP address: ${entry}`;
+  }
+
+  return undefined;
+}
+
+export function allowedHostsError(hosts: string[]): string | undefined {
+  if (hosts.length > MAX_ALLOWED_HOSTS) {
+    return `At most ${MAX_ALLOWED_HOSTS} hosts`;
+  }
+
+  return hosts.map(allowedHostError).find(Boolean);
+}
+
 export function hostNamesError(names: string[]): string | undefined {
   if (names.length > MAX_HOST_NAMES) {
     return `At most ${MAX_HOST_NAMES} names`;

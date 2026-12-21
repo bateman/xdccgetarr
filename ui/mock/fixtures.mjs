@@ -154,6 +154,9 @@ const config = {
   trustedNetworks: ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.0/8', '::1/128', 'fc00::/7', 'fe80::/10'],
   trustedHostNames: [],
   allowedNetworks: [],
+  allowedHosts: [],
+  // what XG__AUTH__* or XG__SERVER__* set in the environment: XG keeps them out of a PUT
+  fromEnvironment: [],
   // the browser as XG sees it, behind no proxy
   clientAddress: '192.168.1.20', proxyAddress: null,
 };
@@ -451,7 +454,9 @@ export function fixtures(method, route, body) {
   if (method === 'GET' && path === '/config') return config;
   if (method === 'PUT' && path === '/config') {
     // as XG: the file handlers and the flags are not changed, an empty password keeps the old one
-    const { fileHandlers, ircPasswordSet, ircPassword, clientAddress, proxyAddress, confirm, ...rest } = body ?? {};
+    const { fileHandlers, ircPasswordSet, ircPassword, clientAddress, proxyAddress, confirm, fromEnvironment, ...rest } = body ?? {};
+    const setByEnvironment = config.fromEnvironment.find((name) => name in rest && JSON.stringify(rest[name]) !== JSON.stringify(config[name]));
+    if (setByEnvironment) return { status: 400, message: `${setByEnvironment} is set from the environment: change it there` };
     const hostNames = trustedHostNames(body);
     if (hostNames.status) return hostNames;
     if (hostNames.value) rest.trustedHostNames = hostNames.value;

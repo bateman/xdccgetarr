@@ -48,7 +48,7 @@ sleep 5
 negotiate() {
 	curl -sS -o /dev/null -w '%{http_code}' -X POST ${2:+-b "xg.password=$2"} "$U/signalr/$1/negotiate?negotiateVersion=1"
 }
-cookie=$(curl -sS -o /dev/null -D - -H 'Content-Type: application/json' -d '{"username":"xdccgetarr","password":"xgisgreat"}' "$U/api/v1/login" | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: *xg\.password=\([0-9a-f]*\);.*/\1/p')
+cookie=$(curl -sS -o /dev/null -D - -H 'Content-Type: application/json' -d '{"username":"xdccgetarr","password":"xgisgreat"}' "$U/api/v1/login" | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: *xg\.password=\([0-9a-f.]*\);.*/\1/p')
 [[ -n "$cookie" ]] || { echo "FAIL: no v1 login cookie"; exit 1; }
 code=$(negotiate messages)
 [[ $code == 401 || $code == 403 ]] || { echo "FAIL: the messages hub connects without login (HTTP $code)"; exit 1; }
@@ -114,11 +114,13 @@ done
 # the password alone, as before the username, is no login
 code=$(json_post -o /dev/null -w '%{http_code}' -d '{"password":"xgisgreat"}' "$V/login")
 [[ $code == 400 ]] || fail "v1 login without a username answers HTTP $code"
-headers=$(json_post -o /dev/null -D - -d '{"username":"xdccgetarr","password":"xgisgreat"}' "$V/login" | tr -d '\r')
+headers=$(json_post -o /dev/null -D - -d '{"username":"xdccgetarr","password":"xgisgreat","rememberMe":true}' "$V/login" | tr -d '\r')
 grep -q '^HTTP/1\.[01] 204' <<<"$headers" || fail "v1 login: $(head -1 <<<"$headers")"
 set_cookie=$(grep -i '^set-cookie: *xg\.password=' <<<"$headers" || true)
-[[ $set_cookie == *"xg.password=$cookie;"* && $set_cookie == *"; HttpOnly"* && $set_cookie == *"; SameSite=Strict"* && $set_cookie == *"Max-Age=1814400"* && $set_cookie != *Secure* ]] \
+# a signed ticket of 7 days, kept by the browser with Remember Me only
+[[ $set_cookie =~ xg\.password=1\.[0-9]+\.[0-9]+\.1\.[0-9a-f]{64}\; && $set_cookie == *"; HttpOnly"* && $set_cookie == *"; SameSite=Strict"* && $set_cookie == *"Max-Age=604800"* && $set_cookie != *Secure* ]] \
 	|| fail "v1 login cookie: $set_cookie"
+[[ $cookie =~ ^1\.[0-9]+\.[0-9]+\.0\.[0-9a-f]{64}$ ]] || fail "v1 login cookie without Remember Me: $cookie"
 set_cookie=$(json_post -o /dev/null -D - -H 'X-Forwarded-Proto: https' -d '{"username":"xdccgetarr","password":"xgisgreat"}' "$V/login" | tr -d '\r' | grep -i '^set-cookie:' || true)
 [[ $set_cookie == *"; Secure"* ]] || fail "v1 login behind a TLS proxy sets no Secure cookie: $set_cookie"
 echo "ok   v1 login: 401 with a wrong username or password, an HttpOnly SameSite=Strict cookie with the right ones"
@@ -399,7 +401,7 @@ start_xg() {
 	fail "XG did not answer $1 after the restart"
 }
 login() {
-	curl -sS -o /dev/null -D - -H 'Content-Type: application/json' -d '{"username":"xdccgetarr","password":"xgisgreat"}' "$1/api/v1/login" | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: *xg\.password=\([0-9a-f]*\);.*/\1/p'
+	curl -sS -o /dev/null -D - -H 'Content-Type: application/json' -d '{"username":"xdccgetarr","password":"xgisgreat"}' "$1/api/v1/login" | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: *xg\.password=\([0-9a-f.]*\);.*/\1/p'
 }
 config_put() {
 	curl -sS -w '\n%{http_code}' -X PUT -H 'Content-Type: application/json' -H 'X-Requested-With: lab' "$@"
@@ -433,6 +435,35 @@ start_xg "$U/"
 cookie=$(login "$U")
 [[ -n $cookie ]] || fail "no login after undoing the lock-out in xg.config"
 echo "ok   the lock-out is undone by emptying AllowedHosts in xg.config and restarting"
+
+# Sonarr's Remember Me, lockout and reset: the login lasts over a restart (the key of
+# xg.sessionkey), 5 failures lock the address out, a token of the log resets the password
+remembered=$(json_post -o /dev/null -D - -d '{"username":"xdccgetarr","password":"xgisgreat","rememberMe":true}' "$V/login" | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: *xg\.password=\([0-9a-f.]*\);.*/\1/p')
+stop_xg
+start_xg "$U/"
+[[ $(code_of -b "xg.password=$remembered" -H "X-Requested-With: lab" "$V/system/status") == 200 ]] || fail "the login does not last over a restart"
+[[ $(stat -c %a "$STATE/home/.config/XG/xg.sessionkey") == 600 && $(stat -c %s "$STATE/home/.config/XG/xg.sessionkey") == 32 ]] || fail "xg.sessionkey: $(ls -l "$STATE/home/.config/XG/xg.sessionkey")"
+for i in 1 2 3 4; do
+	[[ $(json_post -o /dev/null -w '%{http_code}' -d '{"username":"xdccgetarr","password":"wrong"}' "$V/login") == 401 ]] || fail "wrong login $i"
+done
+answer=$(json_post -d '{"username":"xdccgetarr","password":"wrong"}' "$V/login")
+[[ $answer == *'"message":"Too many failed sign in attempts. Please try again in 5:00."'* && $answer == *'"lockoutUntil":'* ]] || fail "the 5th failure: $answer"
+[[ $(json_post -o /dev/null -w '%{http_code}' -d '{"username":"xdccgetarr","password":"xgisgreat"}' "$V/login") == 401 ]] || fail "locked out, the right password logs in"
+grep -q 'Auth-Failure ip 127.0.0.1' "$STATE/xg.log" && grep -q 'Auth-Lockout ip 127.0.0.1' "$STATE/xg.log" || fail "no Auth-Failure and Auth-Lockout in the log"
+# in memory, as Sonarr's: a restart ends it
+stop_xg
+start_xg "$U/"
+[[ $(curl -sS -X POST -H 'X-Requested-With: lab' "$V/reset-password/request") == '{"tokenUnavailable":false}' ]] || fail "no reset token written"
+token=$(grep -o 'Auth-ResetRequested ip 127.0.0.1 token: [A-Za-z0-9]* valid for 15 minutes' "$STATE/xg.log" | tail -1 | sed 's/.*token: \([A-Za-z0-9]*\) valid.*/\1/')
+[[ ${#token} == 20 ]] || fail "no reset token in the log: '$token'"
+[[ $(curl -sS -X POST -H 'X-Requested-With: lab' "$V/reset-password/request") == '{"tokenUnavailable":true}' ]] || fail "a second reset token within a minute"
+reset() { json_post -o /dev/null -w '%{http_code}' -H 'X-Requested-With: lab' -d "{\"token\":\"$1\",\"username\":\"xdccgetarr\",\"password\":\"lab reset one\",\"passwordConfirmation\":\"lab reset one\"}" "$V/reset-password"; }
+[[ $(reset "$token") == 204 ]] || fail "the reset with the token of the log"
+[[ $(reset "$token") == 401 ]] || fail "the token of the log was taken twice"
+[[ $(code_of -b "xg.password=$remembered" -H "X-Requested-With: lab" "$V/system/status") == 401 ]] || fail "a login before the reset still works"
+[[ $(json_post -o /dev/null -w '%{http_code}' -d '{"username":"xdccgetarr","password":"lab reset one"}' "$V/login") == 204 ]] || fail "no login with the reset password"
+grep -q "Auth-PasswordReset ip 127.0.0.1 username 'xdccgetarr'" "$STATE/xg.log" || fail "no Auth-PasswordReset in the log"
+echo "ok   Remember Me lasts over a restart, 5 failures lock out (the right password too), a token of the log resets the password once"
 
 # the web password as Sonarr keeps it: one in plain text in xg.config (an older XG, an old
 # backup) is hashed at the start, and an emptied one is the default again
@@ -495,9 +526,10 @@ headers=$(curl -sS -o /dev/null -D - "$U/" | tr -d '\r')
 grep -q '^HTTP/1\.[01] 401' <<<"$headers" && grep -q '^WWW-Authenticate: Basic realm="XDCCGetarr"' <<<"$headers" || fail "Basic: $headers"
 [[ $(code_of -u xdccgetarr:xgisgreat "$U/") == 200 ]] || fail "Basic with the username and the web password"
 [[ $(code_of -u XdccGetarr:xgisgreat -H "X-Requested-With: lab" "$V/system/status") == 200 ]] || fail "v1 with Basic"
+failures=$(grep -c "Auth-Failure ip 127.0.0.1" "$STATE/xg.log" || true)
 [[ $(code_of -u xdccgetarr:wrong "$U/") == 401 ]] || fail "Basic with a wrong password"
 [[ $(code_of -u lab:xgisgreat "$U/") == 401 ]] || fail "Basic with a wrong username"
-grep -q "wrong Basic username or password from 127.0.0.1" "$STATE/xg.log" || fail "a wrong Basic password is not logged"
+[[ $(grep -c "Auth-Failure ip 127.0.0.1" "$STATE/xg.log") -gt $failures ]] || fail "a wrong Basic password is not logged"
 [[ $(curl -sS "$U/sabnzbd/api?mode=version&output=json") == '{"version":"4.3.0"}' ]] || fail "SABnzbd asks for Basic"
 answer=$(config_put -u xdccgetarr:xgisgreat -d '{"authenticationMethod":"forms"}' "$V/config")
 [[ $(tail -1 <<<"$answer") == 200 ]] || fail "back to Forms: $answer"

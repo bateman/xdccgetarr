@@ -238,10 +238,15 @@ namespace XG.Plugin.Webserver.V1
 		/// files are served without the login, after every symbolic link on its way is followed</summary>
 		internal static bool InsideTheUi(string aFolder, string aBase)
 		{
+			// .NET takes a ".." away as text before it writes (/lib/../x is /x to it, not the parent of
+			// /lib's target), so the walk below could not say where it writes: none is taken
+			if (aFolder.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Contains(".."))
+			{
+				return true;
+			}
 			try
 			{
-				// no GetFullPath first: it would take /link/../x for /x, where the system goes to the
-				// link's target first and then up from there
+				// the links on the way followed as the system does; a ".." is then only one of a link's target
 				string folder = RealPath(Path.IsPathRooted(aFolder) ? aFolder : Path.Combine(aBase, aFolder));
 				string ui = RealPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Ui.UiHandler.Folder));
 				folder = folder.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
@@ -327,7 +332,7 @@ namespace XG.Plugin.Webserver.V1
 			{
 				if (!string.IsNullOrWhiteSpace(folder.Value) && InsideTheUi(folder.Value.Trim(), Environment.CurrentDirectory))
 				{
-					aErrors.Add(folder.Name + " must not be inside XG's ui folder, whose files are served to anyone");
+					aErrors.Add(folder.Name + " must not be inside XG's ui folder, whose files are served to anyone, nor hold a '..' or a link that can not be followed");
 				}
 			}
 
@@ -361,7 +366,7 @@ namespace XG.Plugin.Webserver.V1
 				else if (InsideTheUi(text.Trim(), Settings.Default.GetAppDataPath()))
 				{
 					// the UI's files are served without the login: a backup there would be too
-					aErrors.Add("backupFolder must not be inside XG's ui folder, whose files are served to anyone");
+					aErrors.Add("backupFolder must not be inside XG's ui folder, whose files are served to anyone, nor hold a '..' or a link that can not be followed");
 				}
 				else
 				{

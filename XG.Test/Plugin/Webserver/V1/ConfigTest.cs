@@ -157,7 +157,7 @@ namespace XG.Test.Plugin.Webserver.V1
 				foreach (string field in new[] { "readyPath", "tempPath", "backupFolder" })
 				{
 					// the folder itself, below it, by another case, and by a symbolic link to it
-					foreach (string folder in new[] { ui, System.IO.Path.Combine(ui, "dl"), ui.ToUpperInvariant(), System.IO.Path.Combine(link, "dl"), "/proc/self/root" + ui, deep + "/../dl", deep + "/./../../ui" })
+					foreach (string folder in new[] { ui, System.IO.Path.Combine(ui, "dl"), ui.ToUpperInvariant(), System.IO.Path.Combine(link, "dl"), "/proc/self/root" + ui, deep + "/../dl", deep + "/./../../ui", "/lib/.." + ui, System.IO.Path.GetTempPath() + "/.." + ui })
 					{
 						var errors = new List<string>();
 						Parse(new JObject { { field, folder } }.ToString(), errors);

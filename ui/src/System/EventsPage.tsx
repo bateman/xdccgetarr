@@ -206,18 +206,41 @@ function EventsPage() {
 
                   return (
                     <TableRow key={notification.guid}>
-                      <TableRowCell className={styles.level}>
-                        <Icon
-                          className={styles[level]}
-                          name={LEVEL_ICONS[level] ?? icons.INFO}
-                          title={level}
-                        />
-                      </TableRowCell>
-                      <RelativeDateCell date={notification.time} data-label="Time" />
-                      <TableRowCell data-cell="name">{eventText(notification.type)}</TableRowCell>
-                      <TableRowCell className={styles.objects} data-cell="wide">
-                        {breakableName(objectNames(notification))}
-                      </TableRowCell>
+                      {/* in the order of the columns, as Sonarr's LogsTableRow */}
+                      {columns.map(({ name, isVisible }) => {
+                        if (!isVisible) {
+                          return null;
+                        }
+
+                        switch (name) {
+                          case 'level':
+                            return (
+                              <TableRowCell key={name} className={styles.level}>
+                                <Icon
+                                  className={styles[level]}
+                                  name={LEVEL_ICONS[level] ?? icons.INFO}
+                                  title={level}
+                                />
+                              </TableRowCell>
+                            );
+                          case 'time':
+                            return <RelativeDateCell key={name} date={notification.time} data-label="Time" />;
+                          case 'type':
+                            return (
+                              <TableRowCell key={name} data-cell="name">
+                                {eventText(notification.type)}
+                              </TableRowCell>
+                            );
+                          case 'objects':
+                            return (
+                              <TableRowCell key={name} className={styles.objects} data-cell="wide">
+                                {breakableName(objectNames(notification))}
+                              </TableRowCell>
+                            );
+                          default:
+                            return null;
+                        }
+                      })}
                     </TableRow>
                   );
                 })}

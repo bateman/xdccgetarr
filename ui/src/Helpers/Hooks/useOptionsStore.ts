@@ -1,4 +1,6 @@
-/* modified for XDCCGetarr on 2026-12-20: no zustand, @fastify/deepmerge or createPersist: a small store on useSyncExternalStore, kept in localStorage as xdccgetarr_<name>. Columns are saved by name and visibility only (labels may be functions or elements), in the order of the defaults, as nothing moves them here; resetOptionsStores() for the tests; only the functions the pages use. */
+// Based on Sonarr's Helpers/Hooks/useOptionsStore.ts (GPL-3.0-or-later),
+// modified for XDCCGetarr on 2026-12-20: no zustand, @fastify/deepmerge or createPersist: a small store on useSyncExternalStore, kept in localStorage as xdccgetarr_<name>. Columns are saved by name and visibility only (labels may be functions or elements); resetOptionsStores() for the tests; only the functions the pages use.
+// modified for XDCCGetarr on 2026-12-21: columns read back in the order they were saved, as Sonarr's mergeColumns, now that Table Options moves them.
 import { useSyncExternalStore } from 'react';
 import Column from 'Components/Table/Column';
 import { SortDirection } from 'Helpers/Props/sortDirections';
@@ -135,8 +137,7 @@ const persisted = <T extends TSettings>(state: T) => {
   return state;
 };
 
-// What was saved, as long as it is still an option of the same type; columns in
-// the order of the defaults, with their saved visibility
+// What was saved, as long as it is still an option of the same type
 const merge = <T extends TSettings>(persistedState: unknown, currentState: T) => {
   if (!persistedState || typeof persistedState !== 'object') {
     return currentState;
@@ -152,18 +153,39 @@ const merge = <T extends TSettings>(persistedState: unknown, currentState: T) =>
   });
 
   if ('columns' in currentState && Array.isArray(saved.columns)) {
-    const visibility = new Map(
-      (saved.columns as Partial<Column>[]).map((column) => [column.name, column.isVisible])
-    );
-
-    merged.columns = currentState.columns.map((column) => {
-      const isVisible = visibility.get(column.name);
-
-      return typeof isVisible === 'boolean' ? { ...column, isVisible } : column;
-    });
+    merged.columns = mergeColumns(saved.columns as Partial<Column>[], currentState.columns);
   }
 
   return merged as T;
+};
+
+// As Sonarr's: the saved columns in their saved order, with their saved visibility,
+// as long as they are still columns; the ones added since at their place in the defaults
+// (each once: hand-edited or damaged data may hold a name twice, or no object)
+const mergeColumns = (saved: Partial<Column>[], currentColumns: Column[]) => {
+  const savedColumns = saved.filter(
+    (column, index) =>
+      !!column && typeof column === 'object' && saved.findIndex((other) => other?.name === column.name) === index
+  );
+  const columns: Column[] = [];
+
+  savedColumns.forEach((savedColumn) => {
+    const column = currentColumns.find((i) => i.name === savedColumn.name);
+
+    if (column) {
+      const { isVisible } = savedColumn;
+
+      columns.push(typeof isVisible === 'boolean' ? { ...column, isVisible } : column);
+    }
+  });
+
+  currentColumns.forEach((currentColumn, index) => {
+    if (!savedColumns.some((i) => i.name === currentColumn.name)) {
+      columns.splice(index, 0, currentColumn);
+    }
+  });
+
+  return columns;
 };
 
 export const applySort = <T extends TSettings>(

@@ -257,5 +257,58 @@ namespace XG.Test.Plugin.Webserver.Connect
 			new WebhookProvider().Validate(connection, errors);
 			CollectionAssert.Contains(errors, "Webhook URL is required");
 		}
+	
+		[Test]
+		public void AFailedMoveOfAJobsFileIsSentOnce()
+		{
+			_service.SetConnections(new[] { Discord() });
+			var packet = new XG.Model.Domain.Packet { Name = "Good.Show.S01E01.mkv", Size = 3145728, Id = 1 };
+			var file = new XG.Model.Domain.File("Good.Show.S01E01.mkv", 3145728);
+			// the finish path and the SABnzbd job report the same move
+			var finished = XG.Plugin.Webserver.Plugin.FinishedEvent(file, new[] { packet }, "/dl/Good.Show.S01E01.mkv", false);
+			Assert.AreEqual(ConnectEventType.Failure, finished.Type);
+			Assert.AreEqual(packet.Guid, finished.PacketGuid);
+			_service.Publish(finished);
+			_service.Publish(new ConnectEvent { Type = ConnectEventType.Failure, Title = "Good.Show.S01E01.mkv", PacketGuid = packet.Guid, Message = "XG could not move the finished file into its download folder" });
+			Assert.IsTrue(_service.WaitIdle(TimeSpan.FromSeconds(10)));
+			Assert.AreEqual(1, _handler.Sent.Count);
+
+			var moved = XG.Plugin.Webserver.Plugin.FinishedEvent(file, new[] { packet }, "/dl/Good.Show.S01E01.mkv", true);
+			Assert.AreEqual(ConnectEventType.Download, moved.Type);
+			Assert.AreEqual("/dl/Good.Show.S01E01.mkv", moved.Path);
+		}
+
+		[Test]
+		public void APublishAfterTheStopIsDropped()
+		{
+			_service.SetConnections(new[] { Discord() });
+			_service.Dispose();
+			Assert.DoesNotThrow(() => _service.Publish(Download()));
+			// TearDown disposes again: harmless
+			_service = new ConnectService(() => "Den", _handler);
+		}
+
+		[Test]
+		public void DiscordKeepsToItsLimitsAndPingsNoOne()
+		{
+			_service.SetConnections(new[] { Discord() });
+			_service.Publish(new ConnectEvent { Type = ConnectEventType.Failure, Title = new string('x', 300) + "@everyone", Message = new string('y', 2000) });
+			Assert.IsTrue(_service.WaitIdle(TimeSpan.FromSeconds(10)));
+			var body = _handler.Body(0);
+			Assert.AreEqual(0, ((JArray) body["allowed_mentions"]["parse"]).Count);
+			var embed = body["embeds"][0];
+			Assert.AreEqual(256, ((string) embed["title"]).Length);
+			Assert.IsTrue(embed["fields"].All(f => ((string) f["value"]).Length <= 1024));
+		}
+
+		[Test]
+		public void NoUserOrPasswordInAUrl()
+		{
+			var errors = new List<string>();
+			var connection = Webhook();
+			connection.Fields["url"] = "https://user:secret@hook.example/in";
+			new WebhookProvider().Validate(connection, errors);
+			CollectionAssert.Contains(errors, "Webhook URL must not hold a user name or password: use the fields for them");
+		}
 	}
 }

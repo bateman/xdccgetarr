@@ -80,6 +80,10 @@ namespace XG.Plugin.Webserver.Connect
 				{
 					aErrors.Add(field.Label + " must be an http or https URL");
 				}
+				else if (field.Type == "url" && value.Length > 0 && new Uri(value).UserInfo.Length > 0)
+				{
+					aErrors.Add(field.Label + " must not hold a user name or password: use the fields for them");
+				}
 				else if (field.Type == "select" && value.Length > 0 && !field.SelectOptions.Contains(value))
 				{
 					aErrors.Add(field.Label + " must be one of " + string.Join(", ", field.SelectOptions));
@@ -216,28 +220,28 @@ namespace XG.Plugin.Webserver.Connect
 					break;
 				case ConnectEventType.Grab:
 					embed["description"] = "Download Started";
-					embed["title"] = aEvent.Title;
+					embed["title"] = Clip(aEvent.Title, TitleMax);
 					embed["color"] = Standard;
 					break;
 				case ConnectEventType.Download:
 					embed["description"] = "Download Completed";
-					embed["title"] = aEvent.Title;
+					embed["title"] = Clip(aEvent.Title, TitleMax);
 					embed["color"] = Success;
 					break;
 				case ConnectEventType.Failure:
 					embed["description"] = "Download Failed";
-					embed["title"] = aEvent.Title;
+					embed["title"] = Clip(aEvent.Title, TitleMax);
 					embed["color"] = Danger;
 					AddField(fields, "Reason", aEvent.Message, false);
 					break;
 				case ConnectEventType.Health:
-					embed["title"] = aEvent.Title;
-					embed["description"] = aEvent.Message;
+					embed["title"] = Clip(aEvent.Title, TitleMax);
+					embed["description"] = Clip(aEvent.Message, DescriptionMax);
 					embed["color"] = aEvent.Level == HealthLevels.Warning ? Warning : Danger;
 					break;
 				case ConnectEventType.HealthRestored:
-					embed["title"] = "Health Issue Resolved: " + aEvent.Title;
-					embed["description"] = "The following issue is now resolved: " + aEvent.Message;
+					embed["title"] = Clip("Health Issue Resolved: " + aEvent.Title, TitleMax);
+					embed["description"] = Clip("The following issue is now resolved: " + aEvent.Message, DescriptionMax);
 					embed["color"] = Success;
 					break;
 			}
@@ -254,7 +258,8 @@ namespace XG.Plugin.Webserver.Connect
 				embed["fields"] = fields;
 			}
 
-			var body = new JObject { { "embeds", new JArray(embed) } };
+			// a file or health name never pings anyone: no mentions at all
+			var body = new JObject { { "embeds", new JArray(embed) }, { "allowed_mentions", new JObject { { "parse", new JArray() } } } };
 			if (aConnection.Field("username").Length > 0)
 			{
 				body["username"] = aConnection.Field("username");
@@ -271,8 +276,22 @@ namespace XG.Plugin.Webserver.Connect
 			if (!string.IsNullOrEmpty(aValue))
 			{
 				// Discord: a field's value is at most 1024 characters
-				aFields.Add(new JObject { { "name", aName }, { "value", aValue.Length > 1024 ? aValue.Substring(0, 1021) + "..." : aValue }, { "inline", aInline } });
+				aFields.Add(new JObject { { "name", aName }, { "value", Clip(aValue, FieldMax) }, { "inline", aInline } });
 			}
+		}
+
+		// Discord's limits of an embed
+		public const int TitleMax = 256;
+		public const int DescriptionMax = 4096;
+		public const int FieldMax = 1024;
+
+		static string Clip(string aText, int aMax)
+		{
+			if (string.IsNullOrEmpty(aText) || aText.Length <= aMax)
+			{
+				return aText;
+			}
+			return aText.Substring(0, aMax - 3) + "...";
 		}
 	}
 

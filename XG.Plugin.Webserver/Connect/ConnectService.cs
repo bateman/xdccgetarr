@@ -106,7 +106,18 @@ namespace XG.Plugin.Webserver.Connect
 			foreach (var connection in _connections.Where(c => c.Wants(aEvent)))
 			{
 				Interlocked.Increment(ref _pending);
-				if (!_queue.TryAdd(Tuple.Create(connection, aEvent)))
+				bool added;
+				try
+				{
+					added = _queue.TryAdd(Tuple.Create(connection, aEvent));
+				}
+				catch (InvalidOperationException)
+				{
+					// stopping (also disposed): nothing more is sent, and the IRC or download thread that raised it goes on
+					Interlocked.Decrement(ref _pending);
+					return;
+				}
+				if (!added)
 				{
 					Interlocked.Decrement(ref _pending);
 					Log.Warn("Publish() " + aEvent.Type + " not sent to '" + connection.Name + "': too many messages waiting");
@@ -163,7 +174,8 @@ namespace XG.Plugin.Webserver.Connect
 			{
 				using (var request = provider.Build(aConnection, aEvent, _instanceName()))
 				using (var timeout = new CancellationTokenSource(Timeout))
-				using (var response = _http.SendAsync(request, timeout.Token).GetAwaiter().GetResult())
+				// the status is all it needs: the body of the answer is never read
+				using (var response = _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).GetAwaiter().GetResult())
 				{
 					if (!response.IsSuccessStatusCode)
 					{

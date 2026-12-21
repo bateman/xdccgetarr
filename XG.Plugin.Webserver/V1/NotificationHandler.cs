@@ -37,6 +37,18 @@ namespace XG.Plugin.Webserver.V1
 	{
 		public const int MaxConnections = 50;
 
+		// one change at a time: two at once could take the same id or lose one of them
+		static readonly object SaveLock = new object();
+
+		/// <summary>
+		/// Whether this request may change the connections beyond the login: null today. Should the
+		/// owner want the web password asked as for the file handlers (#58), the check goes here.
+		/// </summary>
+		HttpResponseData Denied(HttpRequestData aRequest)
+		{
+			return null;
+		}
+
 		public NotificationHandler(WebState aState) : base(aState) {}
 
 		ConnectService Service
@@ -61,12 +73,25 @@ namespace XG.Plugin.Webserver.V1
 
 		public HttpResponseData AddNotification(HttpRequestData aRequest)
 		{
+			var denied = Denied(aRequest);
+			if (denied != null)
+			{
+				return denied;
+			}
 			List<string> errors;
 			var connection = Parse(aRequest, null, out errors);
 			if (connection == null)
 			{
 				return Invalid(errors);
 			}
+			lock (SaveLock)
+			{
+				return Add(aRequest, connection);
+			}
+		}
+
+		HttpResponseData Add(HttpRequestData aRequest, Connection connection)
+		{
 			var all = Service.Connections.ToList();
 			if (all.Count >= MaxConnections)
 			{
@@ -84,6 +109,19 @@ namespace XG.Plugin.Webserver.V1
 		}
 
 		public HttpResponseData UpdateNotification(HttpRequestData aRequest)
+		{
+			var denied = Denied(aRequest);
+			if (denied != null)
+			{
+				return denied;
+			}
+			lock (SaveLock)
+			{
+				return Update(aRequest);
+			}
+		}
+
+		HttpResponseData Update(HttpRequestData aRequest)
 		{
 			var stored = Find(aRequest.RouteValue("id"));
 			if (stored == null)
@@ -110,12 +148,21 @@ namespace XG.Plugin.Webserver.V1
 
 		public HttpResponseData DeleteNotification(HttpRequestData aRequest)
 		{
-			var stored = Find(aRequest.RouteValue("id"));
-			if (stored == null)
+			var denied = Denied(aRequest);
+			if (denied != null)
 			{
-				return Error(HttpStatus.NotFound, "Unknown connection");
+				return denied;
 			}
-			Save(Service.Connections.Where(c => c.Id != stored.Id).ToList());
+			Connection stored;
+			lock (SaveLock)
+			{
+				stored = Find(aRequest.RouteValue("id"));
+				if (stored == null)
+				{
+					return Error(HttpStatus.NotFound, "Unknown connection");
+				}
+				Save(Service.Connections.Where(c => c.Id != stored.Id).ToList());
+			}
 			Log.Info("DeleteNotification() " + aRequest.RemoteAddress + " deleted the connection '" + stored.Name + "'");
 			return NoContent();
 		}
@@ -123,6 +170,11 @@ namespace XG.Plugin.Webserver.V1
 		/// <summary>a test message with the connection as sent, saved or not (Sonarr's test)</summary>
 		public HttpResponseData TestNotification(HttpRequestData aRequest)
 		{
+			var denied = Denied(aRequest);
+			if (denied != null)
+			{
+				return denied;
+			}
 			var errors = new List<string>();
 			var body = ReadBody(aRequest, errors);
 			Connection stored = null;
@@ -224,6 +276,7 @@ namespace XG.Plugin.Webserver.V1
 					}
 				}
 			}
+			var restored = new List<ConnectField>();
 			foreach (var field in provider.Fields)
 			{
 				string value;
@@ -233,11 +286,38 @@ namespace XG.Plugin.Webserver.V1
 				if (aStored != null && value.Length > 0 && value == ConnectProvider.Masked(field, aStored.Field(field.Name)) && value != aStored.Field(field.Name))
 				{
 					value = aStored.Field(field.Name);
+					restored.Add(field);
 				}
 				connection.Fields[field.Name] = value;
 			}
+			// a saved secret goes only where it went: another server must be given it again
+			// (else "change the host, keep the token" would send it there)
+			if (restored.Count > 0 && aStored != null && !SameServer(provider, connection, aStored))
+			{
+				foreach (var field in restored)
+				{
+					aErrors.Add("The URL is another server now: enter the " + field.Label + " again");
+				}
+				return null;
+			}
 			provider.Validate(connection, aErrors);
 			return aErrors.Count > 0 ? null : connection;
+		}
+
+		// the scheme, host and port of every URL field: the same as saved
+		static bool SameServer(ConnectProvider aProvider, Connection aConnection, Connection aStored)
+		{
+			foreach (var field in aProvider.Fields.Where(f => f.Type == "url"))
+			{
+				Uri now, before;
+				bool hasNow = Uri.TryCreate(aConnection.Field(field.Name), UriKind.Absolute, out now);
+				bool hasBefore = Uri.TryCreate(aStored.Field(field.Name), UriKind.Absolute, out before);
+				if (hasNow != hasBefore || (hasNow && (now.Scheme != before.Scheme || !string.Equals(now.Authority, before.Authority, StringComparison.OrdinalIgnoreCase))))
+				{
+					return false;
+				}
+			}
+			return true;
 		}
 
 		public static JObject Resource(Connection aConnection)

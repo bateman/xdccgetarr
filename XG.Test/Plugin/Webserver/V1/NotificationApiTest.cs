@@ -134,5 +134,37 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.AreEqual(HttpStatus.OK, Send(Request("POST", "/api/v1/notification/test", resource.ToString())).StatusCode);
 			Assert.AreEqual("https://discord.example/api/webhooks/1/tok", _handler.Sent.Last().Item2);
 		}
+	
+		const string Hook = "{\"name\":\"Hook\",\"implementation\":\"Webhook\",\"onGrab\":true," +
+			"\"fields\":[{\"name\":\"url\",\"value\":\"https://hook.example/in\"},{\"name\":\"method\",\"value\":\"POST\"}," +
+			"{\"name\":\"username\",\"value\":\"u\"},{\"name\":\"password\",\"value\":\"s3cret\"}]}";
+
+		[Test]
+		public void ASavedPasswordGoesOnlyToItsOwnServer()
+		{
+			var resource = JObject.Parse(Send(Request("POST", "/api/v1/notification", Hook)).BodyText());
+			Assert.AreEqual(ConnectProvider.Mask, Field(resource, "password"));
+
+			// the same server: the masked password keeps the saved one
+			var same = resource.DeepClone();
+			same["fields"].First(f => (string) f["name"] == "url")["value"] = "https://hook.example/other-path";
+			Assert.AreEqual(HttpStatus.OK, Send(Request("PUT", "/api/v1/notification/1", same.ToString())).StatusCode);
+			Assert.AreEqual("s3cret", State.Connect.Connections.Single().Field("password"));
+
+			// another server with the mask: refused, for the update and the test
+			var evil = resource.DeepClone();
+			evil["fields"].First(f => (string) f["name"] == "url")["value"] = "https://evil.example/in";
+			var refused = Send(Request("PUT", "/api/v1/notification/1", evil.ToString()));
+			Assert.AreEqual(HttpStatus.BadRequest, refused.StatusCode);
+			StringAssert.Contains("enter the Password again", refused.BodyText());
+			Assert.AreEqual(HttpStatus.BadRequest, Send(Request("POST", "/api/v1/notification/test", evil.ToString())).StatusCode);
+			Assert.IsFalse(_handler.Sent.Any(s => s.Item2.Contains("evil.example")), "nothing was sent there");
+			Assert.AreEqual("https://hook.example/other-path", State.Connect.Connections.Single().Field("url"));
+
+			// another server with a new password: fine
+			evil["fields"].First(f => (string) f["name"] == "password")["value"] = "new-one";
+			Assert.AreEqual(HttpStatus.OK, Send(Request("PUT", "/api/v1/notification/1", evil.ToString())).StatusCode);
+			Assert.AreEqual("new-one", State.Connect.Connections.Single().Field("password"));
+		}
 	}
 }

@@ -163,10 +163,14 @@ namespace XG.Plugin.Webserver
 
 		void StopConnect()
 		{
-			if (_connect == null)
+			var connect = _connect;
+			if (connect == null)
 			{
 				return;
 			}
+			// first no one finds it any more (ObjectEnabledChanged and the others read _connect), then it stops
+			_connect = null;
+			WebState.Current.Connect = null;
 			_healthTimer.Dispose();
 			Notifications.OnAdded -= NotificationAdded;
 			FileActions.OnFileFinished -= FileFinishedForConnect;
@@ -174,9 +178,7 @@ namespace XG.Plugin.Webserver
 			{
 				_compatJobTracker.OnJobFailed -= JobFailed;
 			}
-			WebState.Current.Connect = null;
-			_connect.Dispose();
-			_connect = null;
+			connect.Dispose();
 		}
 
 		static Connect.ConnectEvent EventOf(Connect.ConnectEventType aType, Packet aPacket)
@@ -217,16 +219,15 @@ namespace XG.Plugin.Webserver
 				case Notification.Types.PacketFileMismatch:
 					reason = "The bot sent another file than the packet";
 					break;
-				case Notification.Types.FileFinishFailed:
-					reason = "XG could not move the finished file into its download folder";
-					break;
 				default:
 					return;
 			}
 			var packet = notification.Object1 as Packet;
-			var file = notification.Object1 as File;
-			var ev = packet != null ? EventOf(Connect.ConnectEventType.Failure, packet)
-				: new Connect.ConnectEvent { Type = Connect.ConnectEventType.Failure, Title = file != null ? file.Name : null, Size = file != null ? file.Size : 0 };
+			if (packet == null)
+			{
+				return;
+			}
+			var ev = EventOf(Connect.ConnectEventType.Failure, packet);
 			ev.Message = reason;
 			connect.Publish(ev);
 		}
@@ -234,16 +235,33 @@ namespace XG.Plugin.Webserver
 		void FileFinishedForConnect(object aSender, EventArgs<File, Packet[], string, bool> aEventArgs)
 		{
 			var connect = _connect;
-			if (connect == null || !aEventArgs.Value4)
+			if (connect == null)
 			{
 				return;
 			}
-			var packet = aEventArgs.Value2.FirstOrDefault();
-			var ev = packet != null ? EventOf(Connect.ConnectEventType.Download, packet) : new Connect.ConnectEvent { Type = Connect.ConnectEventType.Download };
-			ev.Title = System.IO.Path.GetFileName(aEventArgs.Value3);
-			ev.Size = aEventArgs.Value1.Size;
-			ev.Path = aEventArgs.Value3;
-			connect.Publish(ev);
+			connect.Publish(FinishedEvent(aEventArgs.Value1, aEventArgs.Value2, aEventArgs.Value3, aEventArgs.Value4));
+		}
+
+		/// <summary>
+		/// A finished file: Download, or Failure when it could not be moved, with the packet, so the
+		/// SABnzbd job's failure of the same move is the same failure and sent once.
+		/// </summary>
+		public static Connect.ConnectEvent FinishedEvent(File aFile, Packet[] aPackets, string aPath, bool aMoved)
+		{
+			var type = aMoved ? Connect.ConnectEventType.Download : Connect.ConnectEventType.Failure;
+			var packet = aPackets != null ? aPackets.FirstOrDefault() : null;
+			var ev = packet != null ? EventOf(type, packet) : new Connect.ConnectEvent { Type = type };
+			ev.Title = aMoved ? System.IO.Path.GetFileName(aPath) : aFile.Name;
+			ev.Size = aFile.Size;
+			if (aMoved)
+			{
+				ev.Path = aPath;
+			}
+			else
+			{
+				ev.Message = "XG could not move the finished file into its download folder";
+			}
+			return ev;
 		}
 
 		void JobFailed(CompatJob aJob, string aMessage)

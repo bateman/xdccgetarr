@@ -138,5 +138,35 @@ namespace XG.Test.Plugin.Webserver.V1
 			Parse("{\"webserverPort\":65535,\"maxDownloadSpeedInKB\":0,\"maxDownloads\":0,\"useWebserver\":true}", valid);
 			CollectionAssert.IsEmpty(valid);
 		}
-	}
+	
+		[Test]
+		public void NoFolderInsideTheUiFolderWhoseFilesAreServedToAnyone()
+		{
+			string ui = System.IO.Path.Combine(System.AppDomain.CurrentDomain.BaseDirectory, "ui");
+			string link = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "xg-ui-link-" + System.Guid.NewGuid().ToString("N"));
+			System.IO.Directory.CreateDirectory(ui);
+			System.IO.Directory.CreateSymbolicLink(link, ui);
+			try
+			{
+				foreach (string field in new[] { "readyPath", "tempPath", "backupFolder" })
+				{
+					// the folder itself, below it, by another case, and by a symbolic link to it
+					foreach (string folder in new[] { ui, System.IO.Path.Combine(ui, "dl"), ui.ToUpperInvariant(), System.IO.Path.Combine(link, "dl"), "/proc/self/root" + ui })
+					{
+						var errors = new List<string>();
+						Parse(new JObject { { field, folder } }.ToString(), errors);
+						Assert.AreEqual(1, errors.Count, field + " " + folder);
+						StringAssert.Contains("inside XG's ui folder", errors[0]);
+					}
+					var none = new List<string>();
+					Parse(new JObject { { field, System.IO.Path.Combine(System.IO.Path.GetTempPath(), "xg-elsewhere") } }.ToString(), none);
+					Assert.IsEmpty(none, field);
+				}
+			}
+			finally
+			{
+				System.IO.Directory.Delete(link);
+			}
+		}
+}
 }

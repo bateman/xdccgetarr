@@ -234,15 +234,14 @@ namespace XG.Plugin.Webserver.V1
 
 		ConfigUpdate() {}
 
-		/// <param name="aErrors">gets what is wrong; nothing may be applied then</param>
-		/// <summary>whether a backup folder, relative to the data folder as Backups takes it, is the
-		/// ui folder or below it</summary>
-		static bool InsideTheUi(string aFolder)
+		/// <summary>whether a folder (relative ones below aBase) is XG's ui folder or below it, whose
+		/// files are served without the login, after every symbolic link on its way is followed</summary>
+		internal static bool InsideTheUi(string aFolder, string aBase)
 		{
 			try
 			{
-				string folder = Path.GetFullPath(Path.IsPathRooted(aFolder) ? aFolder : Path.Combine(Settings.Default.GetAppDataPath(), aFolder));
-				string ui = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Ui.UiHandler.Folder));
+				string folder = RealPath(Path.GetFullPath(Path.IsPathRooted(aFolder) ? aFolder : Path.Combine(aBase, aFolder)));
+				string ui = RealPath(Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Ui.UiHandler.Folder)));
 				folder = folder.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
 				ui = ui.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
 				return folder.StartsWith(ui, StringComparison.OrdinalIgnoreCase);
@@ -254,6 +253,32 @@ namespace XG.Plugin.Webserver.V1
 			}
 		}
 
+		/// <summary>a full path with each symbolic link on it followed, as the system will write there
+		/// (/proc/self/root/app/ui is /app/ui); the part that does not exist yet as it is</summary>
+		internal static string RealPath(string aFullPath)
+		{
+			string root = Path.GetPathRoot(aFullPath);
+			string path = root;
+			string[] parts = aFullPath.Substring(root.Length).Split(new[] { Path.DirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries);
+			for (int i = 0; i < parts.Length; i++)
+			{
+				path = Path.Combine(path, parts[i]);
+				var info = new DirectoryInfo(path);
+				if (!info.Exists && !File.Exists(path))
+				{
+					// the rest is created below what exists
+					return Path.Combine(new[] { path }.Concat(parts.Skip(i + 1)).ToArray());
+				}
+				if (info.LinkTarget != null)
+				{
+					var target = info.ResolveLinkTarget(true);
+					path = target != null ? Path.GetFullPath(target.FullName) : path;
+				}
+			}
+			return path;
+		}
+
+		/// <param name="aErrors">gets what is wrong; nothing may be applied then</param>
 		public static ConfigUpdate Parse(JObject aBody, List<string> aErrors)
 		{
 			var reader = new BodyReader(aBody, aErrors);
@@ -277,6 +302,15 @@ namespace XG.Plugin.Webserver.V1
 			if (update.IrcNick != null && (update.IrcNick.Trim().Length == 0 || update.IrcNick.Any(char.IsWhiteSpace)))
 			{
 				aErrors.Add("ircNick must not be empty or contain spaces");
+			}
+
+			// a finished download there would be served from XG's own address: a page or a script of it
+			foreach (var folder in new[] { new { Name = "readyPath", Value = update.ReadyPath }, new { Name = "tempPath", Value = update.TempPath } })
+			{
+				if (!string.IsNullOrWhiteSpace(folder.Value) && InsideTheUi(folder.Value.Trim(), Environment.CurrentDirectory))
+				{
+					aErrors.Add(folder.Name + " must not be inside XG's ui folder, whose files are served to anyone");
+				}
 			}
 
 			string error;
@@ -306,7 +340,7 @@ namespace XG.Plugin.Webserver.V1
 				{
 					aErrors.Add("backupFolder must not be empty or hold control characters");
 				}
-				else if (InsideTheUi(text.Trim()))
+				else if (InsideTheUi(text.Trim(), Settings.Default.GetAppDataPath()))
 				{
 					// the UI's files are served without the login: a backup there would be too
 					aErrors.Add("backupFolder must not be inside XG's ui folder, whose files are served to anyone");

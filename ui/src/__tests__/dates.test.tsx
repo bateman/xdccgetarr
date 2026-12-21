@@ -69,15 +69,23 @@ describe('formatTime', () => {
 });
 
 describe('getRelativeDate', () => {
-  it('shows the time for today, Yesterday, a weekday within a week, else the date', () => {
+  it('shows the time for today, Yesterday, Tomorrow, else the date', () => {
     expect(getRelativeDate({ ...defaults, date: at(20, 14, 32) })).toBe('14:32');
     expect(getRelativeDate({ ...defaults, date: at(20, 0, 5) })).toBe('00:05');
     expect(getRelativeDate({ ...defaults, date: at(19, 23, 59) })).toBe('Yesterday');
     expect(getRelativeDate({ ...defaults, date: at(21, 9, 0) })).toBe('Tomorrow');
-    expect(getRelativeDate({ ...defaults, date: at(15, 8, 0) })).toBe('Tuesday');
-    expect(getRelativeDate({ ...defaults, date: at(14, 8, 0) })).toBe('Monday');
     expect(getRelativeDate({ ...defaults, date: at(13, 8, 0) })).toBe('Dec 13 2026');
     expect(getRelativeDate({ ...defaults, date: new Date(2025, 0, 3, 8, 0).toISOString() })).toBe('Jan 3 2025');
+  });
+
+  // Sonarr's isInNextWeek: a weekday only up to six days ahead, never for the past
+  it('shows a weekday for the next week only; a day of the past week is a date, as Sonarr', () => {
+    expect(getRelativeDate({ ...defaults, date: at(18, 8, 0) })).toBe('Dec 18 2026');
+    expect(getRelativeDate({ ...defaults, date: at(15, 8, 0) })).toBe('Dec 15 2026');
+    expect(getRelativeDate({ ...defaults, date: at(14, 8, 0) })).toBe('Dec 14 2026');
+    expect(getRelativeDate({ ...defaults, date: at(22, 8, 0) })).toBe('Tuesday');
+    expect(getRelativeDate({ ...defaults, date: at(26, 23, 59) })).toBe('Saturday');
+    expect(getRelativeDate({ ...defaults, date: at(27, 0, 0) })).toBe('Dec 27 2026');
   });
 
   it('follows the short date and time formats', () => {
@@ -99,7 +107,8 @@ describe('getRelativeDate', () => {
     const withTime = { ...defaults, timeForToday: false, includeTime: true };
     expect(getRelativeDate({ ...withTime, date: at(20, 9, 0) })).toBe('Today at 09:00');
     expect(getRelativeDate({ ...withTime, date: at(19, 9, 0) })).toBe('Yesterday at 09:00');
-    expect(getRelativeDate({ ...withTime, date: at(15, 9, 0) })).toBe('Tuesday at 09:00');
+    expect(getRelativeDate({ ...withTime, date: at(22, 9, 0) })).toBe('Tuesday at 09:00');
+    expect(getRelativeDate({ ...withTime, date: at(15, 9, 0) })).toBe('Dec 15 2026 09:00');
     expect(getRelativeDate({ ...withTime, date: at(1, 9, 0) })).toBe('Dec 1 2026 09:00');
   });
 
@@ -153,9 +162,9 @@ describe('RelativeDateCell', () => {
     <table>
       <tbody>
         <tr>
-          <RelativeDateCell date={today.toISOString()} data-label="Date" />
-          <RelativeDateCell date={old.toISOString()} data-label="Old" />
-          <RelativeDateCell date={null} data-label="Last seen" />
+          <RelativeDateCell date={today.toISOString()} />
+          <RelativeDateCell date={old.toISOString()} />
+          <RelativeDateCell date={null} />
         </tr>
       </tbody>
     </table>
@@ -167,11 +176,10 @@ describe('RelativeDateCell', () => {
     const old = new Date(2020, 1, 3, 10, 0);
     render(cells(today, old));
     const cell = screen.getByText('08:04');
-    expect(cell.getAttribute('data-label')).toBe('Date');
     expect(cell.getAttribute('title')).toBe(formatDateTime(today, 'dddd, MMMM D YYYY', 'HH:mm'));
     expect(screen.getByText('Feb 3 2020').getAttribute('title')).toBe('Monday, February 3 2020 10:00');
-    // no date: an empty cell, which a phone card leaves out
-    expect(document.querySelector('td[data-label="Last seen"]')?.textContent).toBe('');
+    // no date: an empty cell, which keeps its column
+    expect(document.querySelectorAll('td')[2].textContent).toBe('');
   });
 
   it('follows the UI settings', () => {

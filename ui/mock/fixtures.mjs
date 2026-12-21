@@ -428,6 +428,11 @@ const logFiles = [
     text: logLine('2026-12-20 23:59:12.4', 'INFO', 'XG.Business.App', 'OnShutdown() triggered by SIGTERM'),
   },
   {
+    filename: 'xg.2.txt',
+    lastWriteTime: '2026-12-18T11:12:05Z',
+    text: logLine('2026-12-18 11:12:05.9', 'INFO', 'XG.Business.App', 'Load() 1002 objects'),
+  },
+  {
     filename: 'xg.debug.txt',
     lastWriteTime: '2026-12-21T07:35:02Z',
     text: logLine('2026-12-21 07:35:02.7', 'DEBUG', 'XG.Plugin.Irc.IrcConnection', 'WriteLine(NickServ [credentials redacted])'),
@@ -649,7 +654,7 @@ export function fixtures(method, route, body) {
     // the web password of the mock, as XG asks for its own
     return body?.password === 'test' ? { restartRequired: true } : { status: 401, body: { message: 'The password is wrong', passwordRequired: true } };
   }
-  // System → Log Files: the current file, a rolled one, the debug file
+  // System → Log Files: the current file, two rolled ones (an older one shows its date), the debug file
   if (method === 'GET' && path === '/log/file') {
     return logFiles.map(({ text, ...file }) => ({ ...file, size: text.length }));
   }

@@ -130,6 +130,17 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.IsTrue(Directory.Exists(Path.Combine(_ready, "Series", "TV")));
 			Assert.IsTrue(Directory.Exists(Path.Combine(_ready, "films")));
 
+			// made again only when the rows or the Download Folder change
+			Directory.Delete(Path.Combine(_ready, "films"));
+			Assert.AreEqual(HttpStatus.OK, Put(new JObject { { "maxDownloads", 2 } }).StatusCode);
+			Assert.IsFalse(Directory.Exists(Path.Combine(_ready, "films")));
+			Assert.AreEqual(HttpStatus.OK, Put(new JObject { { "readyPath", _ready } }).StatusCode);
+			Assert.IsFalse(Directory.Exists(Path.Combine(_ready, "films")), "the same Download Folder is no change");
+			string moved = Path.Combine(_dir, "dl2");
+			Assert.AreEqual(HttpStatus.OK, Put(new JObject { { "readyPath", moved } }).StatusCode);
+			Assert.IsTrue(Directory.Exists(Path.Combine(moved, "films")));
+			Assert.AreEqual(HttpStatus.OK, Put(new JObject { { "readyPath", _ready } }).StatusCode);
+
 			// a field left out keeps its value
 			Assert.AreEqual(HttpStatus.OK, Put(new JObject { { "allCategoryFolders", false } }).StatusCode);
 			Assert.AreEqual(2, Config()["categoryFolders"].Count());
@@ -155,9 +166,9 @@ namespace XG.Test.Plugin.Webserver.V1
 				new[] { "tv/../../x", "tv/../../x" },
 				new[] { "..", ".." },
 				new[] { "~/tv", "~/tv" },
-				// a link below the Download Folder to elsewhere
-				new[] { "away/tv", "away/tv" },
-				new[] { "away", "away" }
+				// a name that shows another one than written
+				new[] { "tv\u202e", "tv\u202e" },
+				new[] { "t\u200bv", "t\u200bv" }
 			})
 			{
 				var answer = Put(Folders(null, "tv", refused[0]));
@@ -175,6 +186,7 @@ namespace XG.Test.Plugin.Webserver.V1
 				Folders(null, "*", "tv"),
 				Folders(null, "../tv", "tv"),
 				Folders(null, ".tv", "tv"),
+				Folders(null, "t\u200bv", "tv"),
 				Folders(null, "tv", "a", "TV", "b"),
 				new JObject { { "categoryFolders", "tv" } },
 				new JObject { { "categoryFolders", new JArray(new JObject { { "category", "tv" } }) } },
@@ -184,6 +196,12 @@ namespace XG.Test.Plugin.Webserver.V1
 			{
 				Assert.AreEqual(HttpStatus.BadRequest, Put(body).StatusCode, body.ToString());
 			}
+
+			// a link the owner made below the Download Folder, to another disk: followed, as it always was
+			var linked = Put(Folders(null, "tv", "away", "movies", "away/movies"));
+			Assert.AreEqual(HttpStatus.OK, linked.StatusCode, linked.BodyText());
+			Assert.IsTrue(Directory.Exists(Path.Combine(outside, "movies")));
+			Assert.AreEqual("away/movies", State.CompatJobTracker.CategoryFolderName("movies"));
 
 			// a folder of the Download Folder sent with it is checked below that one
 			var moved = Put(new JObject { { "readyPath", outside }, { "categoryFolders", new JArray(new JObject { { "category", "tv" }, { "folder", "tv" } }) } });
@@ -251,6 +269,8 @@ namespace XG.Test.Plugin.Webserver.V1
 				new[] { "passiveDccPorts", "70000" },
 				new[] { "passiveDccPorts", "50004-50000" },
 				new[] { "passiveDccAddress", "2001:db8::1" },
+				new[] { "passiveDccAddress", "192.168.1" },
+				new[] { "passiveDccAddress", "0x7f.0.0.1" },
 				new[] { "passiveDccAddress", "xg.example.org" },
 				new[] { "passiveDccAddressUrl", "ftp://ip.example.org" },
 				new[] { "passiveDccAddressUrl", "https://user:secret@ip.example.org" }

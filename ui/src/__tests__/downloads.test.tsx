@@ -95,6 +95,8 @@ describe('Settings › Downloads', () => {
     // the folders keep their restart notes
     expect(screen.getAllByText('Requires restart to take effect')).toHaveLength(2);
 
+    fireEvent.change(input('Public Address'), { target: { value: '192.168.1' } });
+    expect(screen.getByText('An IPv4 address of four dotted numbers, or empty to look it up')).toBeTruthy();
     fireEvent.change(input('Public Address'), { target: { value: '203.0.113.9' } });
     fireEvent.click(screen.getByLabelText('Folder for Every Category'));
     fireEvent.change(input('Address Service'), { target: { value: 'ftp://ip.example.org' } });

@@ -83,14 +83,27 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 		}
 		volatile CategoryFolders _folders = CategoryFolders.None;
 
-		static readonly System.Text.RegularExpressions.Regex SafeFolder = new System.Text.RegularExpressions.Regex("^[A-Za-z0-9 _.-]+$");
-
 		/// <summary>
-		/// The folder of a category below the download folder, null if its downloads stay in the download folder.
+		/// The folder of a category below the download folder, null if its downloads stay in the download
+		/// folder: also when it would be XG's ui folder, so get_config's dir is where the files really go.
 		/// </summary>
 		public string CategoryFolderName(string aCategory)
 		{
-			return Folders.FolderOf(aCategory);
+			string folder = Folders.FolderOf(aCategory);
+			if (folder == null)
+			{
+				return null;
+			}
+			// checked when it is used: the Download Folder or a link below it may have changed since it was
+			// saved. Never where the UI's files are served without the login (a category named ui below a
+			// download folder that is XG's install folder: a page or a script of XG's own address)
+			string error = CategoryFolders.PlaceError(folder, _readyPath());
+			if (error != null)
+			{
+				Log.Warn("CategoryFolderName(" + aCategory + ") the download folder instead: " + error);
+				return null;
+			}
+			return folder;
 		}
 
 		/// <summary>
@@ -109,22 +122,9 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 				}
 				category = job.Category;
 			}
+			// right before the move: checked again there
 			string folder = CategoryFolderName(category);
-			if (folder == null)
-			{
-				return null;
-			}
-			// checked again here: the Download Folder or a link below it may have changed since. Never
-			// outside the Download Folder, nor where the UI's files are served without the login (a
-			// category named ui below a download folder that is XG's install folder: a page or a script
-			// of XG's own address)
-			string error = CategoryFolders.PlaceError(folder, _readyPath());
-			if (error != null)
-			{
-				Log.Warn("ReadyFolder(" + aFile + ") into the download folder: " + error);
-				return null;
-			}
-			return Path.Combine(_readyPath(), folder);
+			return folder != null ? Path.Combine(_readyPath(), folder) : null;
 		}
 
 		readonly object _lock = new object();
@@ -206,12 +206,12 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			// the category's folder, and the one named after it even if category folders were switched off since
 			var folders = new List<string> { _readyPath() };
 			string category = (aJob.Category ?? "").Trim();
-			if (category != "" && category != "*" && !category.StartsWith(".", StringComparison.Ordinal) && SafeFolder.IsMatch(category))
+			if (CategoryFolders.CategoryError(category) == null)
 			{
 				folders.Insert(0, Path.Combine(_readyPath(), category));
 			}
 			string mapped = CategoryFolderName(category);
-			if (mapped != null && CategoryFolders.PlaceError(mapped, _readyPath()) == null)
+			if (mapped != null)
 			{
 				folders.Insert(0, Path.Combine(_readyPath(), mapped));
 			}

@@ -47,6 +47,11 @@ export function folderError(folder: string) {
     return 'Required';
   }
 
+  // a format character (a right-to-left mark, a zero-width space) shows another name than the one written
+  if (/\p{Cc}|\p{Cf}/u.test(path)) {
+    return 'Without control or format characters';
+  }
+
   if (/^([/\\~]|[A-Za-z]:)/.test(path) || path.split(/[/\\]/).includes('..')) {
     return "Relative to the Download Folder: not absolute, and without '..'";
   }

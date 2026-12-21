@@ -19,6 +19,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -41,8 +42,8 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 	}
 
 	/// <summary>
-	/// Where the downloads of a SABnzbd category go: a folder below the Download Folder, never
-	/// anywhere else. In xg.config (CategoryFolders, AllCategoryFolders), unless XG_CATEGORY_FOLDERS
+	/// Where the downloads of a SABnzbd category go: a folder named below the Download Folder (which
+	/// may be a symbolic link the owner made, to another disk), never XG's ui folder. In xg.config (CategoryFolders, AllCategoryFolders), unless XG_CATEGORY_FOLDERS
 	/// sets them; replaced as a whole on a change, so it is in effect at once.
 	/// </summary>
 	public sealed class CategoryFolders
@@ -232,9 +233,11 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			{
 				return "a folder must not be empty";
 			}
-			if (folder.Length > MaxFolderLength || folder.Any(char.IsControl) || folder.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
+			// format characters (right-to-left marks, zero-width spaces) would show another name than the one written
+			if (folder.Length > MaxFolderLength || folder.Any(c => char.IsControl(c) || char.GetUnicodeCategory(c) == UnicodeCategory.Format) ||
+			    folder.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
 			{
-				return "the folder '" + folder + "' must be at most " + MaxFolderLength + " characters, without control characters";
+				return "the folder '" + folder + "' must be at most " + MaxFolderLength + " characters, without control or format characters";
 			}
 			if (Path.IsPathRooted(folder) || folder.StartsWith("~", StringComparison.Ordinal) ||
 			    folder.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Contains(".."))
@@ -250,37 +253,17 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 		}
 
 		/// <summary>
-		/// What is wrong with where a folder ends up, null when nothing is: below the Download Folder
-		/// after every symbolic link is followed, and never XG's ui folder, whose files are served without the login.
+		/// What is wrong with where a folder ends up, null when nothing is: never XG's ui folder, whose
+		/// files are served without the login, also through a symbolic link. A link to elsewhere is the
+		/// owner's own (dl/tv on another disk), so it is followed, as it always was.
 		/// </summary>
 		public static string PlaceError(string aFolder, string aReadyPath)
 		{
-			if (!Below(aFolder, aReadyPath))
-			{
-				return "the folder '" + aFolder + "' must stay below the Download Folder, also through a symbolic link";
-			}
 			if (V1.ConfigUpdate.InsideTheUi(Path.Combine(aReadyPath, aFolder), System.Environment.CurrentDirectory))
 			{
 				return "the folder '" + aFolder + "' must not be inside XG's ui folder, whose files are served to anyone";
 			}
 			return null;
-		}
-
-		// whether a relative folder, walked as the system walks it, is the Download Folder or below it
-		static bool Below(string aFolder, string aReadyPath)
-		{
-			try
-			{
-				string root = Path.GetFullPath(aReadyPath);
-				string folder = V1.ConfigUpdate.RealPath(Path.Combine(root, aFolder)).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-				root = V1.ConfigUpdate.RealPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-				return folder.StartsWith(root, StringComparison.Ordinal);
-			}
-			catch (Exception)
-			{
-				// a loop of links, a name the system refuses
-				return false;
-			}
 		}
 
 		static string NormalizeFolder(string aFolder)

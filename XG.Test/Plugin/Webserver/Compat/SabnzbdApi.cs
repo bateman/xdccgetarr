@@ -537,6 +537,10 @@ namespace XG.Test.Plugin.Webserver.Compat
 			var episode = new XG.Model.Domain.File(_data.Episode205.Name, 2000);
 			_tracker.FileFinishing(episode, new[] { _data.Episode205 });
 			Assert.IsNull(_tracker.ReadyFolder(episode, new[] { _data.Episode205 }), "the download folder itself, never ui");
+			// and get_config says so: its dir is where the files go
+			var config = Call("mode", "get_config")["config"]["categories"].ToDictionary(c => (string)c["name"]);
+			Assert.AreEqual("", (string)config["ui"]["dir"]);
+			Assert.AreEqual("tv", (string)config["tv"]["dir"]);
 		}
 
 		[Test]
@@ -584,11 +588,11 @@ namespace XG.Test.Plugin.Webserver.Compat
 			_tracker.FileFinishing(episode, new[] { _data.Episode205 });
 			Assert.AreEqual(Path.Combine(_readyPath, "Series/TV"), _tracker.ReadyFolder(episode, new[] { _data.Episode205 }));
 
-			// a link made below the Download Folder since, to elsewhere: the download folder itself
+			// a link the owner made below the Download Folder, to another disk: followed
 			string outside = Path.Combine(_dir, "outside");
 			Directory.CreateDirectory(outside);
 			Directory.CreateSymbolicLink(Path.Combine(_readyPath, "Series"), outside);
-			Assert.IsNull(_tracker.ReadyFolder(episode, new[] { _data.Episode205 }));
+			Assert.AreEqual(Path.Combine(_readyPath, "Series/TV"), _tracker.ReadyFolder(episode, new[] { _data.Episode205 }));
 		}
 	}
 }

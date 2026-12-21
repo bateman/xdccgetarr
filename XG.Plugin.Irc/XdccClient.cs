@@ -754,7 +754,18 @@ namespace XG.Plugin.Irc
 				_client.ValidateServerCertificate = useSsl;
 
 				_log.Info("connecting " + Server + (useSsl ? " using TLS" : ""));
-				_client.Connect(connectHost, Server.Port);
+				// a connect blocks with no word until the system's TCP timeout, for every address
+				// of the name: say what it waits for, once a minute
+				var started = DateTime.UtcNow;
+				using (new Timer(_ => WarnSlowConnect(started), null, SlowConnect, SlowConnect))
+				{
+					_client.Connect(connectHost, Server.Port);
+				}
+				long seconds = (long) (DateTime.UtcNow - started).TotalSeconds;
+				if (seconds >= SlowConnect.TotalSeconds)
+				{
+					_log.Warn("Connect() connected to " + Server + " at " + _client.RemoteEndPoint + " after " + seconds + " s");
+				}
 
 				// this is blocking, so we have a straight flow
 				_client.Listen();
@@ -797,6 +808,18 @@ namespace XG.Plugin.Irc
 			{
 				OnDisconnected(this, new EventArgs<Server>(Server));
 			}
+		}
+
+		static readonly TimeSpan SlowConnect = TimeSpan.FromSeconds(60);
+
+		void WarnSlowConnect(DateTime aStarted)
+		{
+			string phase = _client.ConnectPhase;
+			if (_client.IsConnected || string.IsNullOrEmpty(phase))
+			{
+				return;
+			}
+			_log.Warn("Connect() still connecting to " + Server + " after " + (long) (DateTime.UtcNow - aStarted).TotalSeconds + " s: " + phase);
 		}
 
 		public void Disconnect()

@@ -528,12 +528,12 @@ function GeneralSettingsPage() {
                 </Setting>
               </FieldSet>
 
+              {/* not advanced, unlike Sonarr: with every row advanced the section showed an empty box */}
               <FieldSet legend={translate('Backups')} caption={translate('BackupsCaption')}>
                 <Setting
                   name="backupFolder"
                   label={translate('Folder')}
                   help={translate('BackupFolderHelpText')}
-                  isAdvanced={true}
                   error={errors.backupFolder}
                 >
                   {text('backupFolder')}
@@ -542,7 +542,6 @@ function GeneralSettingsPage() {
                   name="backupInterval"
                   label={translate('Interval')}
                   help={`${translate('BackupIntervalHelpText')}, in days`}
-                  isAdvanced={true}
                   error={errors.backupInterval}
                 >
                   {text('backupInterval', 'number')}
@@ -551,7 +550,6 @@ function GeneralSettingsPage() {
                   name="backupRetention"
                   label={translate('Retention')}
                   help={`${translate('BackupRetentionHelpText')}, in days`}
-                  isAdvanced={true}
                   error={errors.backupRetention}
                 >
                   {text('backupRetention', 'number')}

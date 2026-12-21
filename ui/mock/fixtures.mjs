@@ -1,4 +1,6 @@
 // Fake answers of /api/v1 for the mock server (made-up hosts, bots and files)
+import { readFileSync } from 'fs';
+
 const servers = [
   { guid: 's1', name: 'irc.example-files.org', port: 6667, enabled: true, connected: true },
   { guid: 's2', name: 'irc.example-net.it', port: 6667, enabled: true, connected: false, errorCode: 'connectionRefused' },
@@ -151,6 +153,8 @@ const uiChoices = {
   shortDateFormat: ['MMM D YYYY', 'DD MMM YYYY', 'MM/D/YYYY', 'MM/DD/YYYY', 'DD/MM/YYYY', 'YYYY-MM-DD'],
   longDateFormat: ['dddd, MMMM D YYYY', 'dddd, D MMMM YYYY'],
   timeFormat: ['HH:mm', 'h(:mm)a'],
+  // the browser's, then Sonarr's zones: the list the UI shows and XG checks
+  timeZone: ['', ...JSON.parse(readFileSync(new URL('../src/Utilities/Date/timeZones.json', import.meta.url), 'utf8')).map((zone) => zone.key)],
   theme: ['auto', 'light', 'dark'],
   headerColor: ['fullColor', 'gradient'],
 };
@@ -168,7 +172,7 @@ const config = {
   bindAddress: '*', urlBase: '', instanceName: 'XDCCGetarr', applicationUrl: '', logLevel: 'info', logSizeLimit: 1,
   backupFolder: 'Backups', backupInterval: 7, backupRetention: 28,
   // Settings › UI: XG's defaults
-  shortDateFormat: 'MMM D YYYY', longDateFormat: 'dddd, MMMM D YYYY', timeFormat: 'HH:mm', showRelativeDates: true,
+  shortDateFormat: 'MMM D YYYY', longDateFormat: 'dddd, MMMM D YYYY', timeFormat: 'HH:mm', timeZone: '', showRelativeDates: true,
   theme: 'auto', headerColor: 'fullColor', enableColorImpairedMode: false,
   authenticationMethod: 'forms', authenticationRequired: 'enabled', certificateValidation: 'enabled',
   trustedNetworks: [],
@@ -666,6 +670,7 @@ export function fixtures(method, route, body) {
     if (setByEnvironment) return { status: 400, message: `${setByEnvironment} is set from the environment: change it there` };
     // as XG (UiOptions): Sonarr's choices only
     const wrongChoice = Object.entries(uiChoices).find(([name, values]) => name in rest && !values.includes(rest[name]));
+    if (wrongChoice?.[0] === 'timeZone') return { status: 400, message: `timeZone ${rest.timeZone} is not one of the time zones of Settings › UI` };
     if (wrongChoice) return { status: 400, message: `${wrongChoice[0]} must be one of ${wrongChoice[1].join(', ')}` };
     delete rest.allowedNetworks;
     delete rest.trustedHostNames;

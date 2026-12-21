@@ -44,6 +44,9 @@ Settings files named as Sonarr's (`Settings`, `SettingsPage`,
 `src/Settings/EditFileHandlerModal.module.css` (the rows of Sonarr's filter builder) and
 `src/Search/SearchPage.module.css` (Sonarr's `AddNewSeries.module.css`), the login
 page (`src/Login`, from Sonarr's `login.html`) and `postcss.config.cjs`.
+`src/Utilities/Date/timeZones.json` is the list of Sonarr's
+`Utilities/Date/timeZoneOptions.ts` (develop, 2026-12-21) as data, which XG checks the
+time zone of a `PUT /config` against too.
 
 > Copyright (C) 2014-2017 Mark McDowall, Keivan Beigi, Taloth Saldono and
 > contributors; 2010-2014 Mark McDowall, Keivan Beigi and contributors.

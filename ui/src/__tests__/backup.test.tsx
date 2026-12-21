@@ -46,7 +46,13 @@ describe('System Backup', () => {
         backups = [];
         return new Response(null, { status: 204 });
       }
-      if (path === '/system/backup/11/file') return new Response('zip');
+      if (path === '/system/backup/11/file') {
+        const password = decodeURIComponent((init?.headers as Record<string, string>)['X-XG-Password'] ?? '');
+        if (password !== 'xgisgreat') {
+          return new Response(JSON.stringify({ message: 'The password is wrong', passwordRequired: true }), { status: 401 });
+        }
+        return new Response('zip');
+      }
       if (path.startsWith('/system/backup/restore/')) {
         const password =
           path.endsWith('/upload')
@@ -100,16 +106,38 @@ describe('System Backup', () => {
     expect(calls(fetchMock, 'DELETE', '/system/backup/11')).toHaveLength(1);
   });
 
-  it('downloads a backup with the header of the API', async () => {
+  it('downloads a backup after it asks for the web password', async () => {
     const fetchMock = mockApi();
     const createObjectURL = vi.fn(() => 'blob:xg');
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
     renderAt('/system/backup');
 
     fireEvent.click(await screen.findByText(scheduled.name));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(`Would you like to download the backup '${scheduled.name}'?`)).toBeTruthy();
+    // nothing is fetched before the password
+    expect(calls(fetchMock, 'GET', '/system/backup/11/file')).toHaveLength(0);
+    expect(within(dialog).getByRole('button', { name: 'Download' }).hasAttribute('disabled')).toBe(true);
+    expect(within(dialog).getByLabelText('Password').getAttribute('autocomplete')).toBe('current-password');
+
+    // a wrong password: said in the modal, the browser stays logged in
+    typePassword(dialog, 'pass wörd');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Download' }));
+    expect(await within(dialog).findByText('The password is wrong')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Backup' })).toBeTruthy();
+    expect(createObjectURL).not.toHaveBeenCalled();
+    const [url, init] = calls(fetchMock, 'GET', '/system/backup/11/file')[0];
+    const headers = init?.headers as Record<string, string>;
+    // percent-encoded, never in the query; the header of the API too
+    expect(headers['X-XG-Password']).toBe('pass%20w%C3%B6rd');
+    expect(headers['X-Requested-With']).toBe('XDCCGetarr');
+    expect(String(url)).not.toContain('?');
+
+    typePassword(dialog);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Download' }));
     await waitFor(() => expect(createObjectURL).toHaveBeenCalled());
-    const [, init] = calls(fetchMock, 'GET', '/system/backup/11/file')[0];
-    expect((init?.headers as Record<string, string>)['X-Requested-With']).toBe('XDCCGetarr');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(calls(fetchMock, 'GET', '/system/backup/11/file')).toHaveLength(2);
   });
 
   it('restores a backup, waits for the restart and reloads', async () => {

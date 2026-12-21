@@ -36,7 +36,8 @@ namespace XG.Plugin.Webserver.V1
 	/// Delete, and Restore from one of them or from an upload, after which XG restarts. A restore
 	/// replaces xg.config, its file handlers too, which run command lines: it asks for the web
 	/// password every time, as changing the file handlers does, also of a logged in browser and of
-	/// a client the login is skipped for.
+	/// a client the login is skipped for. So does a backup's zip, which holds the API keys and the
+	/// web and IRC passwords as they are.
 	/// </summary>
 	public class BackupHandler : V1Handler
 	{
@@ -49,10 +50,12 @@ namespace XG.Plugin.Webserver.V1
 
 		public const string UploadPath = "/system/backup/restore/upload";
 
-		/// <summary>the web password of an upload, whose body is the zip: percent-encoded (a header is Latin-1), never in the query, which proxies log</summary>
+		/// <summary>the web password of an upload, whose body is the zip, and of a download: percent-encoded (a header is Latin-1), never in the query, which proxies log</summary>
 		public const string PasswordHeader = "X-XG-Password";
 
 		public const string RestorePasswordNeeded = "The web password is needed to restore a backup";
+
+		public const string DownloadPasswordNeeded = "The web password is needed to download a backup";
 
 		static string HeaderPassword(HttpRequestData aRequest)
 		{
@@ -147,8 +150,14 @@ namespace XG.Plugin.Webserver.V1
 			return NoContent();
 		}
 
-		public HttpResponseData GetBackupFile(HttpRequestData aRequest)
+		/// <summary>the zip, with the web password in PasswordHeader, checked before anything is read</summary>
+		public async Task<HttpResponseData> GetBackupFile(HttpRequestData aRequest)
 		{
+			var denied = await PasswordDenied(aRequest, HeaderPassword(aRequest), _delay, "GetBackupFile", DownloadPasswordNeeded, "nothing is served");
+			if (denied != null)
+			{
+				return denied;
+			}
 			var file = Find(aRequest);
 			if (file == null)
 			{

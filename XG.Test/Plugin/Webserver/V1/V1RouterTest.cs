@@ -216,13 +216,15 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.IsNull(response.Body);
 			Assert.AreEqual(1, response.SetCookies.Count);
 			// without Remember Me, a cookie of the browser's session
-			StringAssert.IsMatch("^xg\\.password=1\\.[0-9]+\\.[0-9]+\\.0\\.[0-9a-f]{64}; Path=/; HttpOnly; SameSite=Strict$", response.SetCookies[0]);
+			StringAssert.IsMatch("^xg\\.password=2\\.[0-9a-f]{32}\\.[0-9]+\\.[0-9]+\\.0\\.[0-9a-f]{64}; Path=/; HttpOnly; SameSite=Strict$", response.SetCookies[0]);
 			Assert.IsTrue(State.IsLoggedIn(TicketOf(response)));
 			CollectionAssert.IsEmpty(Delays);
 			// with it, one of 7 days
 			var remembered = Send(Request("POST", "/api/v1/login", "{\"username\":\"xdccgetarr\",\"password\":\"xgisgreat\",\"rememberMe\":true}", false));
 			StringAssert.EndsWith("; Max-Age=604800", remembered.SetCookies.Single());
-			StringAssert.Contains(".1.", TicketOf(remembered));
+			Assert.AreEqual("1", TicketOf(remembered).Split('.')[4]);
+			// two logins of the same second are two: each has its own id
+			Assert.AreNotEqual(TicketOf(response), TicketOf(Send(Request("POST", "/api/v1/login", "{\"username\":\"xdccgetarr\",\"password\":\"xgisgreat\"}", false))));
 
 			// the username in any case, as Sonarr's
 			Assert.AreEqual(HttpStatus.NoContent, Send(Request("POST", "/api/v1/login", "{\"username\":\"XdccGetarr\",\"password\":\"xgisgreat\"}", false)).StatusCode);

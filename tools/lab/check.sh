@@ -123,9 +123,9 @@ headers=$(json_post -o /dev/null -D - -H 'X-Requested-With: lab' -d '{"username"
 grep -q '^HTTP/1\.[01] 204' <<<"$headers" || fail "v1 login: $(head -1 <<<"$headers")"
 set_cookie=$(grep -i '^set-cookie: *xg\.password=' <<<"$headers" || true)
 # a signed ticket of 7 days, kept by the browser with Remember Me only
-[[ $set_cookie =~ xg\.password=1\.[0-9]+\.[0-9]+\.1\.[0-9a-f]{64}\; && $set_cookie == *"; HttpOnly"* && $set_cookie == *"; SameSite=Strict"* && $set_cookie == *"Max-Age=604800"* && $set_cookie != *Secure* ]] \
+[[ $set_cookie =~ xg\.password=2\.[0-9a-f]{32}\.[0-9]+\.[0-9]+\.1\.[0-9a-f]{64}\; && $set_cookie == *"; HttpOnly"* && $set_cookie == *"; SameSite=Strict"* && $set_cookie == *"Max-Age=604800"* && $set_cookie != *Secure* ]] \
 	|| fail "v1 login cookie: $set_cookie"
-[[ $cookie =~ ^1\.[0-9]+\.[0-9]+\.0\.[0-9a-f]{64}$ ]] || fail "v1 login cookie without Remember Me: $cookie"
+[[ $cookie =~ ^2\.[0-9a-f]{32}\.[0-9]+\.[0-9]+\.0\.[0-9a-f]{64}$ ]] || fail "v1 login cookie without Remember Me: $cookie"
 set_cookie=$(json_post -o /dev/null -D - -H 'X-Forwarded-Proto: https' -H 'X-Requested-With: lab' -d '{"username":"xdccgetarr","password":"xgisgreat"}' "$V/login" | tr -d '\r' | grep -i '^set-cookie:' || true)
 [[ $set_cookie == *"; Secure"* ]] || fail "v1 login behind a TLS proxy sets no Secure cookie: $set_cookie"
 echo "ok   v1 login: 401 with a wrong username or password, an HttpOnly SameSite=Strict cookie with the right ones"
@@ -228,7 +228,14 @@ answer=$(json_post -w '\n%{http_code}' -b "xg.password=$cookie" -H 'X-Requested-
 [[ $(tail -1 <<<"$answer") == 404 ]] || fail "v1 release of an unknown packet: $answer"
 headers=$(curl -sS -o /dev/null -D - -X POST -H 'X-Requested-With: XMLHttpRequest' "$V/logout" | tr -d '\r')
 grep -q '^HTTP/1\.[01] 204' <<<"$headers" && grep -qi '^set-cookie: *xg\.password=;.*Max-Age=0' <<<"$headers" || fail "v1 logout: $headers"
-echo "ok   v1 logout clears the cookie"
+# a logout with a cookie ends its login: a copy of the cookie is refused afterwards
+copied=$(json_post -o /dev/null -D - -H 'X-Requested-With: lab' -d '{"username":"xdccgetarr","password":"xgisgreat"}' "$V/login" | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: *xg\.password=\([0-9a-f.]*\);.*/\1/p')
+[[ $copied != "$cookie" ]] || fail "two logins got the same cookie"
+[[ $(curl -sS -o /dev/null -w '%{http_code}' -b "xg.password=$copied" -H 'X-Requested-With: lab' "$V/system/status") == 200 ]] || fail "the copied cookie logs in before the logout"
+[[ $(curl -sS -o /dev/null -w '%{http_code}' -X POST -b "xg.password=$copied" -H 'X-Requested-With: lab' "$V/logout") == 204 ]] || fail "v1 logout with the cookie"
+code=$(curl -sS -o /dev/null -w '%{http_code}' -b "xg.password=$copied" -H 'X-Requested-With: lab' "$V/system/status")
+[[ $code == 401 ]] || fail "a copy of a logged-out cookie answers HTTP $code"
+echo "ok   v1 logout clears the cookie and ends its login, copies of the cookie too"
 
 grab() {
 	local link

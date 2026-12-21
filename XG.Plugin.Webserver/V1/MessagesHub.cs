@@ -55,8 +55,9 @@ namespace XG.Plugin.Webserver.V1
 
 		public override Task OnConnectedAsync()
 		{
-			Logins[Context.ConnectionId] = HubLogin.Of(Context.GetHttpContext());
+			// the connection first: a check that finds its login ended in between can close it
 			Connections[Context.ConnectionId] = Context;
+			Logins[Context.ConnectionId] = HubLogin.Of(Context.GetHttpContext());
 			return base.OnConnectedAsync();
 		}
 

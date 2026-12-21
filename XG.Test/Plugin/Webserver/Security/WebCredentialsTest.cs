@@ -102,7 +102,17 @@ namespace XG.Test.Plugin.Webserver.Security
 			var now = new DateTime(2026, 12, 1, 12, 0, 0, DateTimeKind.Utc);
 			var credentials = TestCredentials.Of();
 			string ticket = credentials.IssueTicket(now, true);
-			StringAssert.IsMatch("^1\\.1796126400\\.1796731200\\.1\\.[0-9a-f]{64}$", ticket);
+			StringAssert.IsMatch("^2\\.[0-9a-f]{32}\\.1796126400\\.1796731200\\.1\\.[0-9a-f]{64}$", ticket);
+			// the id, the times and Remember Me are signed: none of them can be changed
+			string[] parts = ticket.Split('.');
+			foreach (int part in new[] { 1, 2, 3, 4 })
+			{
+				string[] changed = (string[])parts.Clone();
+				changed[part] = part == 1 ? new string('0', 32) : part == 4 ? "0" : (long.Parse(parts[part]) - 1).ToString();
+				Assert.IsNull(credentials.ReadTicket(string.Join(".", changed), now), "part " + part);
+			}
+			// a ticket of the format before the id is none
+			Assert.IsNull(credentials.ReadTicket("1.1796126400.1796731200.1." + parts[5], now));
 			// the same credentials, loaded again at a restart with the same key
 			Assert.IsNotNull(TestCredentials.Of().ReadTicket(ticket, now));
 			Assert.IsNull(credentials.WithUsername("someone").ReadTicket(ticket, now));

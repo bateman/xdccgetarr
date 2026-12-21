@@ -148,9 +148,6 @@ namespace XG.Plugin.Webserver.V1
 		}
 
 		/// <summary>
-		/// The IRC numerics a server refuses a join with, in words.
-		/// </summary>
-		/// <summary>
 		/// What a connection is told: one item per check, as Sonarr's, with its level and messages. A
 		/// notice is no issue to tell a connection of, as in Sonarr.
 		/// </summary>
@@ -160,6 +157,9 @@ namespace XG.Plugin.Webserver.V1
 				System.Tuple.Create(g.Any(p => p.Type == Error) ? Connect.HealthLevels.Error : Connect.HealthLevels.Warning, string.Join(" ", g.Select(p => p.Message))))).ToList();
 		}
 
+		/// <summary>
+		/// The IRC numerics a server refuses a join with, in words.
+		/// </summary>
 		public static string JoinError(int aReplyCode)
 		{
 			switch (aReplyCode)

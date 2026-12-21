@@ -302,7 +302,7 @@ namespace XG.Plugin.Webserver.V1
 			return CheckAccess(aRequest) ?? await _backups.UploadDenied(aRequest);
 		}
 
-		// Sonarr's sliding expiration: a login past half of its 7 days gets a new ticket of 7 days, kept
+		// Sonarr's sliding expiration: a login past half of its 7 days gets a new ticket of 7 days, of the same id, kept
 		// by the browser as the old one was; not over a cookie the route set itself (login, logout, change)
 		HttpResponseData Renew(HttpRequestData aRequest, HttpResponseData aResponse)
 		{
@@ -315,7 +315,7 @@ namespace XG.Plugin.Webserver.V1
 			var ticket = _state.ReadTicket(aRequest.Cookie(Auth.CookieName));
 			if (credentials != null && ticket != null && ticket.NeedsRenewal(now))
 			{
-				aResponse.SetCookies.Add(Auth.LoginCookie(credentials.IssueTicket(now, ticket.Persistent), ticket.Persistent, aRequest.Header("X-Forwarded-Proto")));
+				aResponse.SetCookies.Add(Auth.LoginCookie(credentials.IssueTicket(now, ticket.Persistent, ticket.Id), ticket.Persistent, aRequest.Header("X-Forwarded-Proto")));
 			}
 			return aResponse;
 		}

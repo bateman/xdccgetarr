@@ -20,6 +20,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -275,21 +276,32 @@ namespace XG.Plugin.Webserver.Security
 		#region TICKETS
 
 		/// <summary>
-		/// A login cookie, valid until aNow + TicketLifetime: 1.issued.expires.persistent.mac, the
-		/// times in Unix seconds, the mac an HMAC-SHA256 with the session key of the username, the salt
-		/// and the hash with them, so a change of either ends every login. Null when nobody can log in.
+		/// A login cookie, valid until aNow + TicketLifetime: 2.id.issued.expires.persistent.mac, the id
+		/// 16 random bytes in hex that a renewal carries on (a logout ends the id: every copy of the
+		/// login, renewed or not), the times in Unix seconds, the mac an HMAC-SHA256 with the session key
+		/// of the username, the salt and the hash with them, so a change of either ends every login.
+		/// Null when nobody can log in.
 		/// </summary>
 		/// <param name="aPersistent">Remember Me: the browser keeps it 7 days, else until it closes</param>
-		public string IssueTicket(DateTime aNow, bool aPersistent)
+		/// <param name="aId">the id of the ticket a renewal replaces; null for a new login</param>
+		public string IssueTicket(DateTime aNow, bool aPersistent, string aId = null)
 		{
 			if (_hash == null)
 			{
 				return null;
 			}
+			string id = aId ?? Convert.ToHexString(RandomNumberGenerator.GetBytes(TicketIdSize)).ToLowerInvariant();
 			long issued = new DateTimeOffset(DateTime.SpecifyKind(aNow, DateTimeKind.Utc)).ToUnixTimeSeconds();
 			long expires = issued + (long)TicketLifetime.TotalSeconds;
 			string persistent = aPersistent ? "1" : "0";
-			return "1." + issued + "." + expires + "." + persistent + "." + Mac(issued, expires, persistent);
+			return "2." + id + "." + issued + "." + expires + "." + persistent + "." + Mac(id, issued, expires, persistent);
+		}
+
+		const int TicketIdSize = 16;
+
+		static bool IsTicketId(string aId)
+		{
+			return aId.Length == TicketIdSize * 2 && aId.All(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'));
 		}
 
 		/// <summary>the ticket of a cookie, null when it is none of these credentials or has expired</summary>
@@ -301,13 +313,13 @@ namespace XG.Plugin.Webserver.Security
 			}
 			string[] parts = aCookie.Split('.');
 			long issued, expires;
-			if (parts.Length != 5 || parts[0] != "1" || (parts[3] != "0" && parts[3] != "1") ||
-				!long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out issued) ||
-				!long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out expires))
+			if (parts.Length != 6 || parts[0] != "2" || !IsTicketId(parts[1]) || (parts[4] != "0" && parts[4] != "1") ||
+				!long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out issued) ||
+				!long.TryParse(parts[3], NumberStyles.None, CultureInfo.InvariantCulture, out expires))
 			{
 				return null;
 			}
-			if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(Mac(issued, expires, parts[3])), Encoding.ASCII.GetBytes(parts[4])))
+			if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(Mac(parts[1], issued, expires, parts[4])), Encoding.ASCII.GetBytes(parts[5])))
 			{
 				return null;
 			}
@@ -316,12 +328,12 @@ namespace XG.Plugin.Webserver.Security
 			{
 				return null;
 			}
-			return new Ticket(issued, expires, parts[3] == "1", parts[4]);
+			return new Ticket(parts[1], issued, expires, parts[4] == "1");
 		}
 
-		string Mac(long aIssued, long aExpires, string aPersistent)
+		string Mac(string aId, long aIssued, long aExpires, string aPersistent)
 		{
-			string signed = "1\n" + Username + "\n" + Salt + "\n" + PasswordHash + "\n" + aIssued + "\n" + aExpires + "\n" + aPersistent;
+			string signed = "2\n" + Username + "\n" + Salt + "\n" + PasswordHash + "\n" + aId + "\n" + aIssued + "\n" + aExpires + "\n" + aPersistent;
 			return Convert.ToHexString(HMACSHA256.HashData(_sessionKey, Encoding.UTF8.GetBytes(signed))).ToLowerInvariant();
 		}
 
@@ -343,7 +355,7 @@ namespace XG.Plugin.Webserver.Security
 
 		/// <summary>
 		/// Whether the password is the web password, in a time that does not depend on where it differs;
-		/// hashed in a slot of HashGate.Default (Busy without one in time, Wrong while aClient has a check going).
+		/// hashed in a slot of HashGate.Default (Busy without one in time, Repeated while aClient has a check going).
 		/// </summary>
 		/// <param name="aClient">the address the check is for (LoginLockout.ClientOf); null for none</param>
 		public Task<PasswordCheck> CheckPasswordAsync(string aPassword, string aClient)
@@ -459,22 +471,23 @@ namespace XG.Plugin.Webserver.Security
 		}
 	}
 
-	/// <summary>A valid login cookie: when it was issued and expires, in Unix seconds, and whether the browser keeps it.</summary>
+	/// <summary>A valid login cookie: its id, when it was issued and expires, in Unix seconds, and whether the browser keeps it.</summary>
 	public sealed class Ticket
 	{
-		public Ticket(long aIssued, long aExpires, bool aPersistent, string aMac)
+		public Ticket(string aId, long aIssued, long aExpires, bool aPersistent)
 		{
+			Id = aId;
 			Issued = aIssued;
 			Expires = aExpires;
 			Persistent = aPersistent;
-			Mac = aMac;
 		}
+
+		/// <summary>the id of the login, the same in each renewal of it: what a logout ends (LoggedOutTickets)</summary>
+		public string Id { get; private set; }
 
 		public long Issued { get; private set; }
 		public long Expires { get; private set; }
 		public bool Persistent { get; private set; }
-		/// <summary>the mac of the cookie: what a logout remembers (LoggedOutTickets)</summary>
-		public string Mac { get; private set; }
 
 		/// <summary>whether more than half of its time has passed: a new one is issued then, as Sonarr's sliding expiration</summary>
 		public bool NeedsRenewal(DateTime aNow)

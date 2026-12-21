@@ -24,7 +24,8 @@ using System.Linq;
 namespace XG.Plugin.Webserver.Security
 {
 	/// <summary>
-	/// The tickets of a logout, by their mac, until each would have expired: a copy of the cookie
+	/// The logins of a logout, by the id of their ticket, until the last renewal of it made before the
+	/// logout could have expired (the logout + TicketLifetime): a copy of the cookie, renewed or not,
 	/// logs in no more. In memory, as XG keeps no sessions: a restart forgets them (a copy kept by
 	/// then works again until its 7 days are over). At most MaxEntries: the expired go first, then
 	/// the soonest to expire.
@@ -51,7 +52,8 @@ namespace XG.Plugin.Webserver.Security
 						_expires.Remove(_expires.MinBy(e => e.Value).Key);
 					}
 				}
-				_expires[aTicket.Mac] = aTicket.Expires;
+				// a copy renewed before the logout expires by then at the latest
+				_expires[aTicket.Id] = now + (long)WebCredentials.TicketLifetime.TotalSeconds;
 			}
 		}
 
@@ -59,7 +61,7 @@ namespace XG.Plugin.Webserver.Security
 		{
 			lock (_expires)
 			{
-				return _expires.ContainsKey(aTicket.Mac);
+				return _expires.ContainsKey(aTicket.Id);
 			}
 		}
 

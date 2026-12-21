@@ -101,25 +101,46 @@ namespace XG.Test.Plugin.Webserver.V1
 			StringAssert.StartsWith("xg.password=;", logout.SetCookies.Single());
 		}
 
+		HttpResponseData Logout(string aTicket)
+		{
+			var request = Request("POST", "/api/v1/logout", null, false);
+			request.Cookies[Auth.CookieName] = aTicket;
+			return Send(request);
+		}
+
 		[Test]
-		public void ACopyOfTheCookieLogsInNoMoreAfterTheLogout()
+		public void ALogoutEndsEveryCopyOfTheLoginRenewedOrNot()
 		{
 			string cookie;
-			string ticket = LoginTicket(true, out cookie);
-			// another browser, a second later (a ticket is of its second)
-			_now = _now.AddSeconds(1);
+			string first = LoginTicket(true, out cookie);
+			// another browser in the same second: a login of its own
 			string other = LoginTicket(true, out cookie);
-			Assert.AreEqual(HttpStatus.OK, With(ticket).StatusCode);
-			var request = Request("POST", "/api/v1/logout", null, false);
-			request.Cookies[Auth.CookieName] = ticket;
-			Assert.AreEqual(HttpStatus.NoContent, Send(request).StatusCode);
-			// a copy kept elsewhere: no more, also after its renewal time
-			Assert.AreEqual(HttpStatus.Unauthorized, With(ticket).StatusCode);
+			Assert.AreNotEqual(first, other);
+
+			// past half of the 7 days the browser gets a renewal, and so does a copy of its first cookie
 			_now = _now.AddDays(4);
-			Assert.AreEqual(HttpStatus.Unauthorized, With(ticket).StatusCode);
-			CollectionAssert.IsEmpty(With(ticket).SetCookies, "no renewal of it");
-			// the other logins go on
-			Assert.AreEqual(HttpStatus.OK, With(other).StatusCode);
+			string renewed = TicketOf(With(first));
+			Assert.IsNotNull(renewed);
+			string otherRenewed = TicketOf(With(other));
+			_now = _now.AddSeconds(1);
+			string copy = TicketOf(With(first));
+			Assert.IsNotNull(copy);
+			Assert.AreNotEqual(renewed, copy);
+
+			// the logout with the renewed cookie ends them all, and none is renewed any more
+			_now = _now.AddSeconds(1);
+			Assert.AreEqual(HttpStatus.NoContent, Logout(renewed).StatusCode);
+			foreach (string ticket in new[] { first, renewed, copy })
+			{
+				var refused = With(ticket);
+				Assert.AreEqual(HttpStatus.Unauthorized, refused.StatusCode);
+				CollectionAssert.IsEmpty(refused.SetCookies);
+			}
+			// the copy's renewal would last nearly 7 days from the logout: refused until its end
+			_now = _now.AddDays(6).AddHours(23);
+			Assert.AreEqual(HttpStatus.Unauthorized, With(copy).StatusCode);
+			// the other login goes on
+			Assert.AreEqual(HttpStatus.OK, With(otherRenewed).StatusCode);
 		}
 
 		[Test]
@@ -127,25 +148,24 @@ namespace XG.Test.Plugin.Webserver.V1
 		{
 			var logouts = new LoggedOutTickets();
 			var credentials = TestCredentials.Of();
-			Func<DateTime, Ticket> issued = aAt => credentials.ReadTicket(credentials.IssueTicket(aAt, false), aAt);
-			// one a second: each expires a second after the one before
-			var tickets = Enumerable.Range(0, LoggedOutTickets.MaxEntries).Select(i => issued(_now.AddSeconds(i))).ToList();
-			foreach (var ticket in tickets)
+			Func<Ticket> issued = () => credentials.ReadTicket(credentials.IssueTicket(_now, false), _now);
+			// one logout a second: each entry ends a second after the one before
+			var tickets = Enumerable.Range(0, LoggedOutTickets.MaxEntries).Select(i => issued()).ToList();
+			for (int i = 0; i < tickets.Count; i++)
 			{
-				logouts.Add(ticket, _now);
+				logouts.Add(tickets[i], _now.AddSeconds(i));
 			}
 			Assert.AreEqual(LoggedOutTickets.MaxEntries, logouts.Count);
 
-			// full, none expired: the soonest to expire goes
-			logouts.Add(issued(_now.AddSeconds(LoggedOutTickets.MaxEntries)), _now);
+			// full, none expired: the soonest to end goes
+			logouts.Add(issued(), _now.AddSeconds(LoggedOutTickets.MaxEntries));
 			Assert.AreEqual(LoggedOutTickets.MaxEntries, logouts.Count);
 			Assert.IsFalse(logouts.Contains(tickets[0]));
 			Assert.IsTrue(logouts.Contains(tickets[1]));
 
-			// full, some expired: they all go first
-			var later = _now.AddDays(7).AddSeconds(10);
-			var last = issued(later);
-			logouts.Add(last, later);
+			// full, some ended (7 days after their logout): they all go first
+			var last = issued();
+			logouts.Add(last, _now.AddDays(7).AddSeconds(10));
 			Assert.AreEqual(LoggedOutTickets.MaxEntries - 9, logouts.Count);
 			Assert.IsFalse(logouts.Contains(tickets[10]));
 			Assert.IsTrue(logouts.Contains(tickets[11]));

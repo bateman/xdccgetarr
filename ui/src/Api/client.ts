@@ -38,7 +38,7 @@ export async function api<T>(
   path: string,
   body?: unknown
 ): Promise<T> {
-  // XG wants the header on every route but the login (its CSRF guard)
+  // XG wants the header on every route but GET /auth, the login too (its CSRF guard)
   const headers: Record<string, string> = {
     Accept: 'application/json',
     'X-Requested-With': 'XDCCGetarr',

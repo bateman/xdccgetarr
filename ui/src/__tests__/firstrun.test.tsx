@@ -25,7 +25,7 @@ describe('Authentication Required at first start', () => {
 
   // a fake XG: the login skipped for this (local) browser until Authentication Required becomes
   // enabled; then only the cookie that PUT /password sets lets it in
-  function mockApi({ isDefault = true, environment = [] as string[], confirm = false, failConfig = 0, failPassword = 0 } = {}) {
+  function mockApi({ isDefault = true, environment = [] as string[], confirm = false, failConfig = 0, failPassword = 0, changedElsewhere = false } = {}) {
     let passwordIsDefault = isDefault;
     let confirmed = !confirm;
     let required = 'disabledForLocalAddresses';
@@ -63,6 +63,11 @@ describe('Authentication Required at first start', () => {
         return new Response(JSON.stringify({ ...config, ...body, authenticationRequired: required }));
       }
       if (path === '/password' && method === 'PUT') {
+        // another tab changed it, or the 204 of an earlier try was lost
+        if (changedElsewhere) {
+          passwordIsDefault = false;
+          return new Response(JSON.stringify({ message: 'The current password is wrong' }), { status: 400 });
+        }
         if (passwordFailures > 0) {
           passwordFailures--;
           return new Response(JSON.stringify({ message: 'Can not write xg.config' }), { status: 500 });
@@ -161,6 +166,9 @@ describe('Authentication Required at first start', () => {
 
     expect(await within(dialog).findByText('Can not write xg.config')).toBeTruthy();
     expect(screen.getByRole('dialog')).toBeTruthy();
+    // the saved password is not kept in the page
+    expect((within(dialog).getByLabelText('Password') as HTMLInputElement).value).toBe('');
+    expect((within(dialog).getByLabelText('Password Confirmation') as HTMLInputElement).value).toBe('');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(calls.map((c) => c.path)).toEqual(['/password', '/config', '/config']);
@@ -182,6 +190,18 @@ describe('Authentication Required at first start', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(calls.map((c) => c.path)).toEqual(['/password', '/password', '/config']);
+  });
+
+  it('goes when the password was changed elsewhere', async () => {
+    const calls = mockApi({ changedElsewhere: true });
+    renderAt('/');
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByLabelText('Password Confirmation');
+    fireEvent.change(within(dialog).getByLabelText('Password'), { target: { value: 'my own' } });
+    fireEvent.change(within(dialog).getByLabelText('Password Confirmation'), { target: { value: 'my own' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(calls.map((c) => c.path)).toEqual(['/password']);
   });
 
   it('keeps what the environment sets read-only', async () => {

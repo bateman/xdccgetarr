@@ -9,7 +9,7 @@ import React, { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError } from 'Api/client';
 import { useChangePassword, useConfig, useSaveConfig } from 'Api/hooks';
-import { ConfigUpdate, XgConfig } from 'Api/types';
+import { AuthState, ConfigUpdate, XgConfig } from 'Api/types';
 import Alert from 'Components/Alert';
 import FormInputHelpText from 'Components/Form/FormInputHelpText';
 import FormLabel from 'Components/Form/FormLabel';
@@ -30,6 +30,9 @@ import translate from 'Utilities/String/translate';
 
 // the web password of a new XG, as the server's Auth.DefaultPassword: the current one to change
 export const DEFAULT_PASSWORD = 'xgisgreat';
+
+// PasswordChange.WrongCurrent: the default is no longer the password
+const WRONG_CURRENT = 'The current password is wrong';
 
 function onModalClose() {
   // No-op: it closes once XG has a password of the owner's own
@@ -79,8 +82,27 @@ function AuthenticationRequiredModalContent({ config, onDone }: { config: XgConf
 
     try {
       if (!passwordSaved) {
-        await changePassword.mutateAsync({ currentPassword: DEFAULT_PASSWORD, newPassword: password });
+        try {
+          await changePassword.mutateAsync({ currentPassword: DEFAULT_PASSWORD, newPassword: password });
+        } catch (e) {
+          // no longer the default: changed in another tab, or its answer was lost. Done, if XG says so
+          if (e instanceof ApiError && e.status === 400 && e.message === WRONG_CURRENT) {
+            await queryClient.invalidateQueries({ queryKey: ['auth'] });
+
+            if (!queryClient.getQueryData<AuthState>(['auth'])?.passwordIsDefault) {
+              onDone();
+
+              return;
+            }
+          }
+
+          throw e;
+        }
+
         setPasswordSaved(true);
+        // nothing of it kept in the page
+        setPassword('');
+        setConfirmation('');
       }
 
       const update: ConfigUpdate = {};

@@ -435,6 +435,7 @@ Packets you start yourself in the XG web interface have no category and stay in 
 | Job failed: *its public address is unknown* | XG could not look up its public address. Set `XG_PASSIVE_DCC_IP`. |
 | Job failed: *XG could not open the file transfer from the bot* | The bot's DCC port refused the connection or sent nothing, even after XG asked again 3 times. Usually a problem on the bot's side; try another bot. |
 | Job stays *queued* for a long time | The bot answered with a queue position. XG waits as long as the bot keeps it queued; the XG web interface shows the bot's last message. |
+| A network takes minutes to connect | XG logs a WARN `Connect() still connecting to … after 60 s` once a minute, with what it waits for: the TCP connect, with every address of the server's name (they are tried in turn, each until the system's TCP timeout, about 2 minutes), or the TLS handshake. Once connected after a minute or more it logs the address it reached. A server whose name has unreachable addresses is faster by one of its reachable addresses, or another server of the network. |
 | A downloaded file ends in `_(1)` | A file with that name already existed in the target folder. XG never overwrites finished files. |
 
 The XG log (`docker logs xdccgetarr`, or System › Log Files) shows what happened to each grab: the request to the bot, its offer, and why a transfer failed.

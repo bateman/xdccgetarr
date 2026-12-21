@@ -79,6 +79,7 @@ namespace Meebey.SmartIrc4net
         public bool EnableUTF8Recode { get; set; }
         private int              _SocketReceiveTimeout  = 600;
         private int              _SocketSendTimeout = 600;
+        private volatile string  _ConnectPhase = "";
         private int              _IdleWorkerInterval = 60;
         private int              _PingInterval = 60;
         private int              _PingTimeout = 300;
@@ -201,6 +202,34 @@ namespace Meebey.SmartIrc4net
                 }
 #endif
                 _AutoReconnect = value;
+            }
+        }
+
+        /// <summary>
+        /// What Connect() is doing while it blocks, for a caller that waits too long: the TCP
+        /// connect with the addresses of the name, or the TLS handshake. Empty once connected.
+        /// </summary>
+        public string ConnectPhase {
+            get {
+                return _ConnectPhase;
+            }
+        }
+
+        /// <summary>the address and port of the server, once connected</summary>
+        public string RemoteEndPoint {
+            get {
+                TcpClient client = _TcpClient;
+                try {
+                    IPEndPoint endPoint = client != null && client.Client != null ? client.Client.RemoteEndPoint as IPEndPoint : null;
+                    if (endPoint == null) {
+                        return "";
+                    }
+                    // a dual-mode socket names an IPv4 server as ::ffff:a.b.c.d
+                    IPAddress address = endPoint.Address.IsIPv4MappedToIPv6 ? endPoint.Address.MapToIPv4() : endPoint.Address;
+                    return new IPEndPoint(address, endPoint.Port).ToString();
+                } catch (ObjectDisposedException) {
+                    return "";
+                }
             }
         }
 
@@ -523,10 +552,17 @@ namespace Meebey.SmartIrc4net
                 _TcpClient.ReceiveTimeout = _SocketReceiveTimeout * 1000;
                 _TcpClient.SendTimeout = _SocketSendTimeout * 1000;
                 
-                _TcpClient.Connect(Address, port);
+                // the addresses first, to say which ones a slow connect tries: TcpClient tries
+                // them in this order, each until the system's TCP timeout
+                _ConnectPhase = "resolving " + Address;
+                IPAddress[] addresses = Dns.GetHostAddresses(Address);
+                _ConnectPhase = "TCP connect to " + Address + ":" + port + " (" +
+                    String.Join(", ", Array.ConvertAll(addresses, a => a.ToString())) + ")";
+                _TcpClient.Connect(addresses, port);
                 
                 Stream stream = _TcpClient.GetStream();
                 if (_UseSsl) {
+                    _ConnectPhase = "TLS handshake with " + RemoteEndPoint;
                     RemoteCertificateValidationCallback certValidation;
                     if (_ValidateServerCertificate) {
                         certValidation = ServicePointManager.ServerCertificateValidationCallback;
@@ -598,6 +634,7 @@ namespace Meebey.SmartIrc4net
 
                 // Connection was succeful, reseting the connect counter
                 _AutoRetryAttempt = 0;
+                _ConnectPhase = "";
 
                 // updating the connection error state, so connecting is possible again
                 IsConnectionError = false;
@@ -620,6 +657,8 @@ namespace Meebey.SmartIrc4net
 #endif
                 throw new CouldNotConnectException("Could not connect to: " + Address + ":" + Port + " " + ex.Message, ex);
             } catch (Exception e) {
+                // not connecting while it waits to retry
+                _ConnectPhase = "";
                 if (_Reader != null) {
                     try {
                         _Reader.Close();

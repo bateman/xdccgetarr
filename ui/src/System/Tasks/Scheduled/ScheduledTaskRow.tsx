@@ -1,6 +1,6 @@
 // Based on Sonarr's System/Tasks/Scheduled/ScheduledTaskRow.tsx (GPL-3.0-or-later),
-// modified for XDCCGetarr on 2026-12-21: Date instead of moment, XG's API hooks, the duration in seconds; a task that has not
-// run since XG started shows "-"; no run button for a task XG does not run on demand
+// modified for XDCCGetarr on 2026-12-21: Date instead of moment, XG's API hooks, the
+// duration in seconds; a task that has not run since XG started shows "-"; no run button for a task XG does not run on demand
 // (the stats sample, the IRC queues); an interval under a minute in seconds; XG's
 // phone cards (data-cell, data-label); spinning while the task runs, also for a run
 // the queue does not hold.
@@ -12,10 +12,9 @@ import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import TableRow from 'Components/Table/TableRow';
 import { icons } from 'Helpers/Props';
 import { useUiSettings } from 'Settings/UI/uiSettings';
-import { formatDate, parseDate } from 'Utilities/Date/dateParts';
 import formatDateTime from 'Utilities/Date/formatDateTime';
 import formatTimeSpan from 'Utilities/Date/formatTimeSpan';
-import { fromNow, humanizeDuration } from 'Utilities/Date/relativeTime';
+import { formatTaskDate, humanizeDuration } from 'Utilities/Date/relativeTime';
 import translate from 'Utilities/String/translate';
 import styles from './ScheduledTaskRow.module.css';
 
@@ -47,15 +46,7 @@ function ScheduledTaskRow({
   const duration = useMemo(() => humanizeDuration(interval), [interval]);
 
   const { lastExecutionTime, nextExecutionTime } = useMemo(() => {
-    const format = (date: string | null) => {
-      const parsed = parseDate(date);
-
-      if (!parsed) {
-        return '-';
-      }
-
-      return showRelativeDates ? fromNow(date, time) : formatDate(parsed, shortDateFormat);
-    };
+    const format = (date: string | null) => formatTaskDate(date, showRelativeDates, shortDateFormat, time);
 
     return {
       lastExecutionTime: format(lastExecution),

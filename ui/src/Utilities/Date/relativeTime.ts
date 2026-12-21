@@ -1,3 +1,5 @@
+import { formatDate, parseDate } from './dateParts';
+
 // moment's relative times, which Sonarr's System › Tasks shows (moment().fromNow() and
 // moment.duration().humanize(), English, its default thresholds), without moment.
 // XG's tasks can run every few seconds: humanizeDuration gives "5 seconds" there, where
@@ -61,4 +63,21 @@ export function humanizeDuration(minutes: number) {
   }
 
   return relative(milliseconds).replace(/^an?(?=\s)/, '1');
+}
+
+// a task's date as Sonarr's System › Tasks shows it: relative with Show Relative Dates,
+// else in the Short Date Format; "-" without one
+export function formatTaskDate(
+  date: string | null | undefined,
+  showRelativeDates: boolean,
+  shortDateFormat: string,
+  now = Date.now()
+) {
+  const parsed = parseDate(date);
+
+  if (!parsed) {
+    return '-';
+  }
+
+  return showRelativeDates ? fromNow(date, now) : formatDate(parsed, shortDateFormat);
 }

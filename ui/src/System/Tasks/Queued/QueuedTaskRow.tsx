@@ -1,9 +1,8 @@
 // Based on Sonarr's System/Tasks/Queued/QueuedTaskRow.tsx and QueuedTaskRowNameCell.tsx
 // (GPL-3.0-or-later), modified for XDCCGetarr on 2026-12-21: Date instead of moment,
-// the duration in seconds; no Cancel: XG
-// starts a queued run at once, so there is nothing to cancel; a name without series or
-// the calling app's User-Agent, which XG's runs do not have; XG's phone cards
-// (data-cell, data-label).
+// the duration in seconds; no Cancel: XG starts a queued run at once, so there is
+// nothing to cancel; a name without series or the calling app's User-Agent, which XG's
+// runs do not have; XG's phone cards (data-cell, data-label).
 import React, { useEffect, useState } from 'react';
 import { Command } from 'Api/types';
 import Icon, { IconProps } from 'Components/Icon';
@@ -11,10 +10,9 @@ import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import TableRow from 'Components/Table/TableRow';
 import { icons, kinds } from 'Helpers/Props';
 import { useUiSettings } from 'Settings/UI/uiSettings';
-import { formatDate, parseDate } from 'Utilities/Date/dateParts';
 import formatDateTime from 'Utilities/Date/formatDateTime';
 import formatTimeSpan from 'Utilities/Date/formatTimeSpan';
-import { fromNow } from 'Utilities/Date/relativeTime';
+import { formatTaskDate } from 'Utilities/Date/relativeTime';
 import translate from 'Utilities/String/translate';
 import styles from './QueuedTaskRow.module.css';
 
@@ -66,15 +64,7 @@ function getFormattedDates(
   showRelativeDates: boolean,
   shortDateFormat: string
 ) {
-  const format = (date: string | null) => {
-    const parsed = parseDate(date);
-
-    if (!parsed) {
-      return '-';
-    }
-
-    return showRelativeDates ? fromNow(date) : formatDate(parsed, shortDateFormat);
-  };
+  const format = (date: string | null) => formatTaskDate(date, showRelativeDates, shortDateFormat);
 
   return {
     queuedAt: format(queued),

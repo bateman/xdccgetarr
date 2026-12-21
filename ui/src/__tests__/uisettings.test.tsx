@@ -61,7 +61,23 @@ describe('Settings › UI', () => {
           },
         ]);
       }
-      if (path === '/command') return json([]);
+      if (path === '/command') {
+        return json([
+          {
+            id: 1,
+            name: 'UpdateSearchIndex',
+            commandName: 'Update Search Index',
+            trigger: 'manual',
+            status: 'completed',
+            message: null,
+            queued: new Date(2020, 1, 4, 8, 15).toISOString(),
+            started: new Date(2020, 1, 4, 8, 15).toISOString(),
+            ended: new Date(2020, 1, 4, 8, 16).toISOString(),
+            body: {},
+            duration: 60,
+          },
+        ]);
+      }
       if (path === '/system/status') return json({ version: '4.0.0.0', appData: '/config/.config/XG/' });
       return json({ message: 'not found' }, 404);
     });
@@ -163,6 +179,13 @@ describe('Settings › UI', () => {
     const last = await screen.findByText('2020-02-03');
     expect(last.getAttribute('title')).toBe('Monday, 3 February 2020 5:30pm');
     expect(screen.getByText('2099-02-03').getAttribute('title')).toBe('Tuesday, 3 February 2099 5:31:00pm');
+
+    const runs = await screen.findAllByText('2020-02-04');
+    expect(runs.map((cell) => cell.getAttribute('title'))).toEqual([
+      'Tuesday, 4 February 2020 8:15am',
+      'Tuesday, 4 February 2020 8:15am',
+      'Tuesday, 4 February 2020 8:16am',
+    ]);
   });
 
   it('starts from the copy of this browser until XG answers', async () => {

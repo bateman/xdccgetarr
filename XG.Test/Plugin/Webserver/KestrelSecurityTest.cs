@@ -465,12 +465,18 @@ namespace XG.Test.Plugin.Webserver
 			Assert.IsFalse(response.Headers.WwwAuthenticate.Any());
 			// the UI's files need no login
 			Assert.AreEqual(HttpStatusCode.OK, Get(url + "/assets/app.js").StatusCode);
-			// but a file written into the ui folder after the start is never served: no backup
-			// there, by whatever path its folder was set
-			System.IO.File.WriteAllText(Path.Combine(_folder, "xg_backup.zip"), "secrets");
-			System.IO.File.WriteAllText(Path.Combine(_folder, "assets", "late.js"), "secrets");
-			Assert.AreEqual(HttpStatusCode.NotFound, Get(url + "/xg_backup.zip").StatusCode);
-			Assert.AreEqual(HttpStatusCode.NotFound, Get(url + "/assets/late.js").StatusCode);
+			// but never a backup there, by whatever path its folder was set: no zip, no copy of the
+			// store, nothing whose name or folder starts with a dot, nothing but web files
+			Directory.CreateDirectory(Path.Combine(_folder, "manual"));
+			Directory.CreateDirectory(Path.Combine(_folder, ".hidden"));
+			foreach (string file in new[] { "manual/xg_backup_v4.0.0.0_2026.12.21_12.00.00.zip", ".xg.sqlite", "xg.sqlite", "xg.config", ".hidden/app.js", "assets/.app.js", "notes.txt" })
+			{
+				System.IO.File.WriteAllText(Path.Combine(_folder, file), "secrets");
+				Assert.AreEqual(HttpStatusCode.NotFound, Get(url + "/" + file).StatusCode, file);
+			}
+			// a web file written after the start is served as before
+			System.IO.File.WriteAllText(Path.Combine(_folder, "assets", "late.js"), "console.log(2)");
+			Assert.AreEqual(HttpStatusCode.OK, Get(url + "/assets/late.js").StatusCode);
 			// the cookie still works
 			Assert.AreEqual(HttpStatusCode.OK, Get(url + "/api/v1/system/status", "X-Requested-With", "test", "Cookie", "xg.password=" + Hash).StatusCode);
 		}

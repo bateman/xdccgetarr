@@ -21,6 +21,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.StaticFiles;
@@ -33,27 +34,25 @@ namespace XG.Plugin.Webserver.Kestrel
 	/// The files of the UI, as Nancy's static convention served them: a file of the ui folder with
 	/// an extension, nothing outside it, with an ETag and a Last-Modified of its write time and a
 	/// 304 when the browser has it already. No Cache-Control: the browser asks again, the
-	/// index.html (UiHandler) says no-cache itself. Only the files the folder had when XG started:
-	/// nothing written there later (a backup folder set into it, by whatever path) is served.
+	/// index.html (UiHandler) says no-cache itself. Only the kinds of file a web interface is made of,
+	/// and nothing whose name or folder starts with a dot: a backup (a zip, the store's copy) is never
+	/// served, whatever path its folder was set into the ui folder by.
 	/// </summary>
 	public class StaticFiles
 	{
 		static readonly FileExtensionContentTypeProvider ContentTypes = new FileExtensionContentTypeProvider();
 
+		static readonly HashSet<string> WebFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+		{
+			".html", ".js", ".mjs", ".css", ".map", ".png", ".svg", ".ico", ".jpg", ".webp", ".gif", ".woff", ".woff2", ".webmanifest"
+		};
+
 		readonly string _folder;
-		readonly HashSet<string> _files = new HashSet<string>(StringComparer.Ordinal);
 
 		/// <param name="aFolder">the full path of the ui folder</param>
 		public StaticFiles(string aFolder)
 		{
 			_folder = Path.GetFullPath(aFolder).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-			if (Directory.Exists(_folder))
-			{
-				foreach (string file in Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories))
-				{
-					_files.Add(Path.GetFullPath(file));
-				}
-			}
 		}
 
 		/// <summary>
@@ -69,12 +68,12 @@ namespace XG.Plugin.Webserver.Kestrel
 			try
 			{
 				string relative = aPath.TrimStart('/');
-				if (relative.Length == 0 || !Path.HasExtension(relative))
+				if (relative.Length == 0 || !WebFiles.Contains(Path.GetExtension(relative)) || relative.Split('/').Any(part => part.StartsWith(".", StringComparison.Ordinal)))
 				{
 					return null;
 				}
 				string file = Path.GetFullPath(Path.Combine(_folder, relative.Replace('/', Path.DirectorySeparatorChar)));
-				return file.StartsWith(_folder, StringComparison.Ordinal) && _files.Contains(file) && File.Exists(file) ? file : null;
+				return file.StartsWith(_folder, StringComparison.Ordinal) && File.Exists(file) ? file : null;
 			}
 			catch (Exception)
 			{

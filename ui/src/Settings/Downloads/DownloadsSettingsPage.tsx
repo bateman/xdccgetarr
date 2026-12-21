@@ -116,7 +116,9 @@ function DownloadsSettingsPage() {
     />
   );
 
+  // XG looks it up only while it has ports and no address of its own
   const detected = config?.passiveDccDetectedAddress;
+  const detectedHelp = detected ? `. Detected: ${detected}` : config?.passiveDccAddress ? '' : '. Not detected yet';
 
   return (
     <SettingsPage
@@ -190,9 +192,7 @@ function DownloadsSettingsPage() {
                 <Setting
                   name="passiveDccAddress"
                   label="Public Address"
-                  help={`The IPv4 address bots connect to; empty to look it up. ${
-                    detected ? `Detected: ${detected}` : 'Not detected yet'
-                  }`}
+                  help={`The IPv4 address bots connect to; empty to look it up${detectedHelp}`}
                   error={errors.passiveDccAddress}
                   environment={env('passiveDccAddress')}
                 >

@@ -16,7 +16,7 @@ import Table from 'Components/Table/Table';
 import TableBody from 'Components/Table/TableBody';
 import TableOptionsModal from 'Components/Table/TableOptions/TableOptionsModal';
 import TablePager from 'Components/Table/TablePager';
-import TableRow from 'Components/Table/TableRow';
+import TableRowButton from 'Components/Table/TableRowButton';
 import RelativeDateCell from 'Components/Table/Cells/RelativeDateCell';
 import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import { Filter } from 'Filters/Filter';
@@ -32,6 +32,7 @@ import {
   useEventOptions,
 } from './eventOptionsStore';
 import styles from './EventsPage.module.css';
+import LogsTableDetailsModal from './LogsTableDetailsModal';
 
 // as Sonarr's System/Events/useEvents.ts; XG filters by the key, /notifications?level=
 const FILTERS: Filter[] = [
@@ -92,11 +93,19 @@ function objectNames(notification: XgNotification) {
     .join(', ');
 }
 
+// XG keeps no message of an event: the one of the details is the row, the event and its names
+function eventMessage(notification: XgNotification) {
+  const names = objectNames(notification);
+  return names ? `${eventText(notification.type)}: ${names}` : eventText(notification.type);
+}
+
 function EventsPage() {
   const { columns, pageSize, sortKey, sortDirection, selectedFilterKey } = useEventOptions();
   const { page, goToPage } = usePage('events');
   const [isTableOptionsModalOpen, setIsTableOptionsModalOpen] = useState(false);
   const [isClearModalOpen, setIsClearModalOpen] = useState(false);
+  // the event whose details are shown, as Sonarr's LogsTableRow opens them on a click
+  const [details, setDetails] = useState<XgNotification | null>(null);
   const clear = useClearNotifications();
   const { data, isLoading, error, isFetching, refetch } = useNotifications({
     page,
@@ -205,7 +214,7 @@ function EventsPage() {
                   const level = notification.level ?? 'debug';
 
                   return (
-                    <TableRow key={notification.guid}>
+                    <TableRowButton key={notification.guid} onPress={() => setDetails(notification)}>
                       {/* in the order of the columns, as Sonarr's LogsTableRow */}
                       {columns.map(({ name, isVisible }) => {
                         if (!isVisible) {
@@ -241,7 +250,7 @@ function EventsPage() {
                             return null;
                         }
                       })}
-                    </TableRow>
+                    </TableRowButton>
                   );
                 })}
               </TableBody>
@@ -266,6 +275,13 @@ function EventsPage() {
         confirmLabel="Clear"
         onConfirm={handleClearConfirmed}
         onCancel={() => setIsClearModalOpen(false)}
+      />
+
+      <LogsTableDetailsModal
+        isOpen={details !== null}
+        message={details ? eventMessage(details) : ''}
+        reason={details?.reason}
+        onModalClose={() => setDetails(null)}
       />
 
       <TableOptionsModal

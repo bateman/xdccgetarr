@@ -53,8 +53,9 @@ time zone of a `PUT /config` against too.
 > Licensed under the GNU General Public License, version 3 or later.
 
 The files of `src/System/Status` come from Sonarr's `System/Status` too (its
-`Health`, `DiskSpace`, `About` and `MoreInfo` folders in one), as does
-`src/System/StatusPage.tsx` (Sonarr's `Status.tsx`).
+`Health`, `DiskSpace`, `About` and `MoreInfo` folders in one), as do
+`src/System/StatusPage.tsx` (Sonarr's `Status.tsx`) and `src/System/LogsTableDetailsModal`
+(Sonarr's `System/Events`).
 
 Files changed for XDCCGetarr say so in a comment at their top, with the date.
 The rest is XDCCGetarr's own code. All of it is distributed under the

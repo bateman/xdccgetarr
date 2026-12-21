@@ -24,6 +24,7 @@
 //  
 
 using System;
+using System.Text.RegularExpressions;
 
 namespace XG.Model.Domain
 {
@@ -95,16 +96,41 @@ namespace XG.Model.Domain
 			get { return _time; }
 		}
 
+		/// <summary>
+		/// The longest reason answered, once its secrets are masked (by the web API, as the log does).
+		/// </summary>
+		public const int MaxReasonLength = 2000;
+
+		// what is kept in memory with the newest events (Notifications.Max): room for the masking,
+		// which can change the length, before the reason is cut to MaxReasonLength
+		const int MaxStoredReasonLength = 2 * MaxReasonLength;
+
+		// bidi and zero-width characters: the reason shows what the log means
+		static readonly Regex FormatCharacters = new Regex(@"\p{Cf}", RegexOptions.Compiled);
+
+		readonly string _reason;
+
+		/// <summary>
+		/// Why it failed, as the log says it, without format characters; null when the event says it all.
+		/// Not masked and not cut to <see cref="MaxReasonLength"/> yet: the web API does both.
+		/// </summary>
+		public string Reason
+		{
+			get { return _reason; }
+		}
+
 		#endregion
 
 		#region CONSTRUCTOR
 
-		public Notification(Notification.Types aType, AObject aObject1, AObject aObject2 = null)
+		public Notification(Notification.Types aType, AObject aObject1, AObject aObject2 = null, string aReason = null)
 		{
 			_type = aType;
 			_object1 = aObject1;
 			_object2 = aObject2;
 			_time = DateTime.Now;
+			string reason = aReason != null ? FormatCharacters.Replace(aReason, "") : null;
+			_reason = string.IsNullOrWhiteSpace(reason) ? null : Helper.Shorten(reason, MaxStoredReasonLength);
 		}
 
 		#endregion

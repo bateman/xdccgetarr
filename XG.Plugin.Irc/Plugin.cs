@@ -599,7 +599,7 @@ namespace XG.Plugin.Irc
 					IrcConnection connection = Connection(aEventArgs.Value1.Parent.Parent.Parent);
 					if (download.ConnectFailed)
 					{
-						ConnectFailed(aEventArgs.Value1, connection);
+						ConnectFailed(aEventArgs.Value1, connection, download.ConnectError);
 					}
 					else
 					{
@@ -724,7 +724,8 @@ namespace XG.Plugin.Irc
 		/// and re-send it when asked again, so cancel it; the next request gets a new port.
 		/// Only after several failed attempts the packet is given up.
 		/// </summary>
-		void ConnectFailed(Packet aPacket, IrcConnection aConnection)
+		/// <param name="aError">why this attempt failed, as the download logged it</param>
+		void ConnectFailed(Packet aPacket, IrcConnection aConnection, string aError)
 		{
 			int failures;
 			lock (_connectFailures)
@@ -755,10 +756,11 @@ namespace XG.Plugin.Irc
 			}
 			else
 			{
-				_log.Error("ConnectFailed(" + aPacket + ") attempt " + failures + " of " + MaxConnectAttempts + " failed, disabling packet");
+				string reason = "attempt " + failures + " of " + MaxConnectAttempts + " failed" + (aError != null ? " (" + aError + ")" : "") + ", disabling packet";
+				_log.Error("ConnectFailed(" + aPacket + ") " + reason);
 				aPacket.Enabled = false;
 				aPacket.Commit();
-				AddNotification(this, new EventArgs<Notification>(new Notification(Notification.Types.BotConnectFailed, aPacket)));
+				AddNotification(this, new EventArgs<Notification>(new Notification(Notification.Types.BotConnectFailed, aPacket, null, reason)));
 			}
 		}
 

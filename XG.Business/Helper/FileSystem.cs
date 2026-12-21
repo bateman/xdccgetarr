@@ -37,6 +37,14 @@ namespace XG.Business.Helper
 
 		public static bool MoveFile(string aNameOld, string aNameNew)
 		{
+			string error;
+			return MoveFile(aNameOld, aNameNew, out error);
+		}
+
+		/// <param name="aError">why it could not be moved, null if it was</param>
+		public static bool MoveFile(string aNameOld, string aNameNew, out string aError)
+		{
+			aError = null;
 			if (File.Exists(aNameOld))
 			{
 				try
@@ -47,9 +55,11 @@ namespace XG.Business.Helper
 				catch (Exception ex)
 				{
 					Log.Fatal("MoveFile('" + aNameOld + "', '" + aNameNew + "') ", ex);
+					aError = ex.Message;
 					return false;
 				}
 			}
+			aError = "the file " + aNameOld + " does not exist";
 			return false;
 		}
 

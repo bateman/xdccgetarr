@@ -1,9 +1,10 @@
 // Based on Sonarr's System/Backup/RestoreBackupModal(Content).tsx (GPL-3.0-or-later):
 // the steps Restore, Restart and Reload. XG restarts by itself after a restore (it stops,
 // and the container's restart policy starts it again): the modal asks for the status until
-// XG has a new start time, then reloads the page.
+// XG has a new start time, or no longer knows the login (a new start makes a new salt, the
+// cookie is gone), then reloads the page, which shows the login then.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from 'Api/client';
+import { api, ApiError } from 'Api/client';
 import { useRestoreBackup } from 'Api/hooks';
 import { SystemStatus } from 'Api/types';
 import Alert from 'Components/Alert';
@@ -47,13 +48,17 @@ function RestoreBackupModalContent({ id, name, onModalClose }: Omit<RestoreBacku
   const restore = useRestoreBackup();
   const [file, setFile] = useState<File | null>(null);
   const [step, setStep] = useState<Step>('idle');
+  const [statusError, setStatusError] = useState<string | null>(null);
   const startTime = useRef<string | undefined>(undefined);
 
   const handleRestorePress = useCallback(async () => {
+    // the start time before the restore: without it the restart could not be told
+    setStatusError(null);
     try {
       startTime.current = (await api<SystemStatus>('GET', '/system/status')).startTime;
-    } catch {
-      startTime.current = undefined;
+    } catch (error) {
+      setStatusError(`XG did not answer, nothing was restored: ${(error as Error).message}`);
+      return;
     }
     setStep('restoring');
     restore.mutate(id !== undefined ? { id } : { file: file! }, {
@@ -67,16 +72,23 @@ function RestoreBackupModalContent({ id, name, onModalClose }: Omit<RestoreBacku
     if (step !== 'restarting') {
       return undefined;
     }
+    const reload = () => {
+      clearInterval(timer);
+      setStep('reloading');
+      window.location.reload();
+    };
     const timer = setInterval(async () => {
       try {
         const status = await api<SystemStatus>('GET', '/system/status');
         if (status.startTime !== startTime.current) {
-          clearInterval(timer);
-          setStep('reloading');
-          window.location.reload();
+          reload();
         }
-      } catch {
-        // XG is still down
+      } catch (error) {
+        // the login of the XG before is gone: XG is back
+        if (error instanceof ApiError && error.status === 401) {
+          reload();
+        }
+        // anything else: XG is still down
       }
     }, POLL_MS);
     return () => clearInterval(timer);
@@ -103,6 +115,12 @@ function RestoreBackupModalContent({ id, name, onModalClose }: Omit<RestoreBacku
             onChange={(event) => setFile(event.target.files?.[0] ?? null)}
           />
         )}
+
+        {statusError ? (
+          <Alert className={styles.error} kind={kinds.DANGER}>
+            {statusError}
+          </Alert>
+        ) : null}
 
         {restore.error ? (
           <Alert className={styles.error} kind={kinds.DANGER}>

@@ -845,6 +845,36 @@ CREATE TABLE snapshot_network (
 		/// <summary>the tables a store file must have to be one</summary>
 		public static readonly string[] StoreTables = { "meta", "server", "channel", "bot", "packet", "file", "search", "api_key", "snapshot", "snapshot_server", "snapshot_network" };
 
+		// what XG's schema makes, as "type name": a store from elsewhere may hold nothing else
+		// (a trigger or a view would run XG's own statements through code of someone else)
+		static readonly Lazy<HashSet<string>> SchemaObjects = new Lazy<HashSet<string>>(() =>
+		{
+			using (var connection = new SqliteConnection("Data Source=:memory:"))
+			{
+				connection.Open();
+				using (var command = connection.CreateCommand())
+				{
+					command.CommandText = Schema;
+					command.ExecuteNonQuery();
+					return ReadSchemaObjects(command);
+				}
+			}
+		});
+
+		static HashSet<string> ReadSchemaObjects(SqliteCommand aCommand)
+		{
+			aCommand.CommandText = "SELECT type, name FROM sqlite_master WHERE name NOT LIKE 'sqlite\\_%' ESCAPE '\\'";
+			var objects = new HashSet<string>(StringComparer.Ordinal);
+			using (var reader = aCommand.ExecuteReader())
+			{
+				while (reader.Read())
+				{
+					objects.Add(reader.GetString(0) + " " + reader.GetString(1));
+				}
+			}
+			return objects;
+		}
+
 		/// <summary>
 		/// Writes a copy of the store to aPath with SQLite's online backup, through the store's own
 		/// connection: what changed is written first, then the copy is taken under the store's lock,
@@ -893,25 +923,25 @@ CREATE TABLE snapshot_network (
 					connection.Open();
 					using (var command = connection.CreateCommand())
 					{
+						// no function of the schema runs while it is read
+						command.CommandText = "PRAGMA trusted_schema = OFF";
+						command.ExecuteNonQuery();
 						command.CommandText = "PRAGMA quick_check";
 						string result = Convert.ToString(command.ExecuteScalar());
 						if (result != "ok")
 						{
 							return "SQLite finds it damaged: " + result;
 						}
-						command.CommandText = "SELECT name FROM sqlite_master WHERE type = 'table'";
-						var tables = new HashSet<string>();
-						using (var reader = command.ExecuteReader())
-						{
-							while (reader.Read())
-							{
-								tables.Add(reader.GetString(0));
-							}
-						}
-						var missing = StoreTables.Where(t => !tables.Contains(t)).ToList();
+						var objects = ReadSchemaObjects(command);
+						var missing = StoreTables.Where(t => !objects.Contains("table " + t)).ToList();
 						if (missing.Count > 0)
 						{
 							return "it is no XG store: no table " + string.Join(", ", missing);
+						}
+						var foreign = objects.Where(o => !SchemaObjects.Value.Contains(o)).OrderBy(o => o).ToList();
+						if (foreign.Count > 0)
+						{
+							return "it holds what XG does not make: " + string.Join(", ", foreign.Take(5));
 						}
 						command.CommandText = "SELECT value FROM meta WHERE name = 'schema_version'";
 						int version;

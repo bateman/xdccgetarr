@@ -20,16 +20,22 @@ describe('System Backup', () => {
     time: '2026-12-21T06:25:30Z',
   };
 
-  function mockApi({ restoreError }: { restoreError?: string } = {}) {
+  function mockApi({ restoreError, afterRestart = 'new start', statusDown = false }: { restoreError?: string; afterRestart?: 'new start' | 'login'; statusDown?: boolean } = {}) {
     let backups = [scheduled];
     let startTime = '2026-12-21T06:25:00Z';
+    let restarted = false;
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       const parsed = new URL(url, 'http://localhost');
       const method = init?.method ?? 'GET';
       const path = parsed.pathname.replace('/api/v1', '');
       if (path === '/auth') return new Response(JSON.stringify({ loggedIn: true }));
       if (path === '/health') return new Response('[]');
-      if (path === '/system/status') return new Response(JSON.stringify({ version: '4.0.0.0', startTime }));
+      if (path === '/system/status') {
+        if (statusDown) return new Response('bad gateway', { status: 502 });
+        // with the Forms login XG makes a new salt at start: the cookie of before is no longer known
+        if (restarted && afterRestart === 'login') return new Response(JSON.stringify({ message: 'Not logged in' }), { status: 401 });
+        return new Response(JSON.stringify({ version: '4.0.0.0', startTime }));
+      }
       if (path === '/system/backup' && method === 'GET') return new Response(JSON.stringify(backups));
       if (path === '/system/backup' && method === 'POST') {
         const backup = { ...scheduled, id: 12, name: 'xg_backup_v4.0.0.0_2026.12.21_08.00.00.zip', type: 'manual', path: '/system/backup/12/file' };
@@ -45,6 +51,7 @@ describe('System Backup', () => {
         if (restoreError) return new Response(JSON.stringify({ message: restoreError }), { status: 400 });
         // XG restarts with a new start time
         startTime = '2026-12-21T08:01:00Z';
+        restarted = true;
         return new Response(JSON.stringify({ restartRequired: true }));
       }
       return new Response(JSON.stringify({ message: 'not found' }), { status: 404 });
@@ -108,6 +115,34 @@ describe('System Backup', () => {
 
     await waitFor(() => expect(calls(fetchMock, 'POST', '/system/backup/restore/11')).toHaveLength(1));
     await waitFor(() => expect(reload).toHaveBeenCalled(), { timeout: 5000 });
+  });
+
+  it('reloads when XG is back and asks for the login again', async () => {
+    const fetchMock = mockApi({ afterRestart: 'login' });
+    const reload = vi.fn();
+    vi.stubGlobal('location', { ...window.location, reload });
+    renderAt('/system/backup');
+
+    fireEvent.click(await screen.findByRole('button', { name: `Restore backup ${scheduled.name}` }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Restore' }));
+
+    await waitFor(() => expect(calls(fetchMock, 'POST', '/system/backup/restore/11')).toHaveLength(1));
+    await waitFor(() => expect(reload).toHaveBeenCalled(), { timeout: 5000 });
+  });
+
+  it('restores nothing when XG does not answer first', async () => {
+    const fetchMock = mockApi({ statusDown: true });
+    const reload = vi.fn();
+    vi.stubGlobal('location', { ...window.location, reload });
+    renderAt('/system/backup');
+
+    fireEvent.click(await screen.findByRole('button', { name: `Restore backup ${scheduled.name}` }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Restore' }));
+
+    expect(await within(dialog).findByText(/XG did not answer, nothing was restored/)).toBeTruthy();
+    expect(calls(fetchMock, 'POST', '/system/backup/restore/11')).toHaveLength(0);
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it('uploads a zip and shows why it was refused', async () => {

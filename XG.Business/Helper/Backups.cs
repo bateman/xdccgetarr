@@ -33,12 +33,11 @@ using XG.DB;
 
 namespace XG.Business.Helper
 {
-	/// <summary>as Sonarr's BackupType: the folder below the backup folder</summary>
+	/// <summary>as Sonarr's BackupType, without Update (XG has no updater): the folder below the backup folder</summary>
 	public enum BackupType
 	{
 		Scheduled,
-		Manual,
-		Update
+		Manual
 	}
 
 	public sealed class BackupFile
@@ -78,10 +77,13 @@ namespace XG.Business.Helper
 		/// <summary>the largest zip a restore takes from an upload</summary>
 		public const long MaxUploadBytes = 500L * 1024 * 1024;
 
+		/// <summary>the most a restore unpacks, all files together</summary>
+		public const long MaxUnpackedBytes = 2L * 1024 * 1024 * 1024;
+
 		/// <summary>the files a backup holds, in the order a restore puts them in place, and how large each may be</summary>
 		static readonly Dictionary<string, long> Entries = new Dictionary<string, long>(StringComparer.Ordinal)
 		{
-			{ DatabaseFile, 4L * 1024 * 1024 * 1024 },
+			{ DatabaseFile, MaxUnpackedBytes },
 			{ ConfigFile, 4 * 1024 * 1024 },
 			{ JobsFile, 256 * 1024 * 1024 },
 			{ InfoFile, 4 * 1024 }
@@ -135,7 +137,13 @@ namespace XG.Business.Helper
 				string folder = FolderOf(aType);
 				Directory.CreateDirectory(folder);
 				var now = DateTime.Now;
-				string name = "xg_backup_v" + _version + "_" + now.ToString("yyyy.MM.dd_HH.mm.ss", CultureInfo.InvariantCulture) + ".zip";
+				string stem = "xg_backup_v" + _version + "_" + now.ToString("yyyy.MM.dd_HH.mm.ss", CultureInfo.InvariantCulture);
+				// a second backup in the same second gets a number
+				string name = stem + ".zip";
+				for (int n = 2; File.Exists(System.IO.Path.Combine(folder, name)); n++)
+				{
+					name = stem + "_" + n + ".zip";
+				}
 				string path = System.IO.Path.Combine(folder, name);
 				string database = System.IO.Path.Combine(folder, "." + name + ".sqlite");
 				string temporary = path + ".tmp";
@@ -237,13 +245,14 @@ namespace XG.Business.Helper
 		}
 
 		/// <summary>
-		/// As Sonarr's scheduled backups: due aInterval after the newest scheduled one, or after
-		/// aInterval of running when there is none (a restart is no reason for a backup).
+		/// As Sonarr's scheduled backups: due aInterval after the newest scheduled one, which is
+		/// kept as the file's time, so a restart does not start the interval again; with none yet,
+		/// at once.
 		/// </summary>
-		public bool IsDue(DateTime aNowUtc, TimeSpan aInterval, DateTime aStartUtc)
+		public bool IsDue(DateTime aNowUtc, TimeSpan aInterval)
 		{
 			var newest = List().Where(f => f.Type == BackupType.Scheduled).Select(f => (DateTime?) f.Time).FirstOrDefault();
-			return aNowUtc - (newest ?? aStartUtc) >= aInterval;
+			return newest == null || aNowUtc - newest.Value >= aInterval;
 		}
 
 		/// <summary>
@@ -280,9 +289,22 @@ namespace XG.Business.Helper
 				{
 					var files = Extract(aZip, folder);
 					Validate(files);
-					foreach (var file in files)
+					// a restore is all of one zip: what an earlier one left goes first
+					DeletePending(_appData);
+					var staged = new List<string>();
+					try
 					{
-						File.Move(file.Value, System.IO.Path.Combine(_appData, file.Key + RestoreSuffix), true);
+						foreach (var file in files)
+						{
+							string target = System.IO.Path.Combine(_appData, file.Key + RestoreSuffix);
+							File.Move(file.Value, target);
+							staged.Add(target);
+						}
+					}
+					catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+					{
+						staged.ForEach(Delete);
+						throw new BackupException("The files of the backup can not be put beside XG's: " + ex.Message);
 					}
 					Log.Info("PrepareRestore() " + System.IO.Path.GetFileName(aZip) + ": " + string.Join(", ", files.Keys) + " are put in place at the next start");
 				}
@@ -306,6 +328,7 @@ namespace XG.Business.Helper
 		static Dictionary<string, string> Extract(string aZip, string aFolder)
 		{
 			var files = new Dictionary<string, string>(StringComparer.Ordinal);
+			long unpacked = 0;
 			try
 			{
 				using (var zip = ZipFile.OpenRead(aZip))
@@ -330,7 +353,7 @@ namespace XG.Business.Helper
 						using (var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write))
 						{
 							// the size the zip says can be a lie
-							Copy(source, output, max, entry.FullName);
+							unpacked += Copy(source, output, Math.Min(max, MaxUnpackedBytes - unpacked), entry.FullName);
 						}
 						files.Add(entry.FullName, target);
 					}
@@ -352,7 +375,7 @@ namespace XG.Business.Helper
 			return Entries.Keys.Where(files.ContainsKey).ToDictionary(n => n, n => files[n]);
 		}
 
-		static void Copy(Stream aSource, Stream aTarget, long aMax, string aName)
+		static long Copy(Stream aSource, Stream aTarget, long aMax, string aName)
 		{
 			var buffer = new byte[81920];
 			long total = 0;
@@ -366,6 +389,7 @@ namespace XG.Business.Helper
 				}
 				aTarget.Write(buffer, 0, read);
 			}
+			return total;
 		}
 
 		static string Clip(string aName)
@@ -432,61 +456,117 @@ namespace XG.Business.Helper
 			}
 		}
 
-		/// <summary>
-		/// Puts the files a restore left as *.restore in place, before XG reads any of them: the file
-		/// it replaces is kept as *.pre-restore (one, the last), the store's WAL files with it.
-		/// Returns what it did, to be logged once the log is set up.
-		/// </summary>
-		public static IList<string> ApplyPendingRestore(string aAppData)
+		/// <summary>the *.restore files a restore left, deleted</summary>
+		static void DeletePending(string aAppData)
 		{
-			var done = new List<string>();
 			foreach (string name in Entries.Keys)
 			{
-				string path = System.IO.Path.Combine(aAppData, name);
-				string pending = path + RestoreSuffix;
-				if (!File.Exists(pending))
+				string pending = System.IO.Path.Combine(aAppData, name + RestoreSuffix);
+				if (File.Exists(pending))
 				{
-					continue;
+					File.Delete(pending);
 				}
-				try
+			}
+		}
+
+		/// <summary>
+		/// Puts the files a restore left as *.restore in place, before XG reads any of them, all or
+		/// none: on any failure every file is moved back and XG starts on what it had. The files
+		/// replaced are kept as *.pre-restore (the store's WAL files with it), the last restore's only.
+		/// Returns what it did, to be logged once the log is set up.
+		/// </summary>
+		/// <param name="aMove">File.Move; the tests make it fail</param>
+		public static IList<string> ApplyPendingRestore(string aAppData, Action<string, string> aMove = null)
+		{
+			var move = aMove ?? ((aFrom, aTo) => File.Move(aFrom, aTo));
+			var names = Entries.Keys.Where(n => File.Exists(System.IO.Path.Combine(aAppData, n + RestoreSuffix))).ToList();
+			if (names.Count == 0)
+			{
+				return new List<string>();
+			}
+
+			// the files a restore replaces: the store with its WAL, which would be applied to the new one
+			var replaced = new List<string>();
+			foreach (string name in names)
+			{
+				string path = System.IO.Path.Combine(aAppData, name);
+				replaced.Add(path);
+				if (name == DatabaseFile)
 				{
-					var moved = new List<string> { path };
-					if (name == DatabaseFile)
-					{
-						// a WAL of the old store would be applied to the new one
-						moved.Add(path + "-wal");
-						moved.Add(path + "-shm");
-					}
-					foreach (string old in moved)
-					{
-						string kept = old == path ? path + PreRestoreSuffix : path + PreRestoreSuffix + old.Substring(path.Length);
-						if (File.Exists(kept))
-						{
-							File.Delete(kept);
-						}
-						if (File.Exists(old))
-						{
-							File.Move(old, kept);
-						}
-					}
+					replaced.Add(path + "-wal");
+					replaced.Add(path + "-shm");
+				}
+			}
+
+			// every move done, to be undone in reverse on a failure
+			var done = new List<KeyValuePair<string, string>>();
+			Action<string, string> step = (aFrom, aTo) =>
+			{
+				move(aFrom, aTo);
+				done.Add(new KeyValuePair<string, string>(aFrom, aTo));
+			};
+			const string aside = ".restoring";
+			try
+			{
+				foreach (string path in replaced.Where(File.Exists))
+				{
+					step(path, path + aside);
+				}
+				foreach (string name in names)
+				{
+					string path = System.IO.Path.Combine(aAppData, name);
+					step(path + RestoreSuffix, path);
+				}
+			}
+			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+			{
+				var failed = new List<string>();
+				for (int i = done.Count - 1; i >= 0; i--)
+				{
 					try
 					{
-						File.Move(pending, path);
+						File.Move(done[i].Value, done[i].Key);
 					}
-					catch (Exception) when (!File.Exists(path) && File.Exists(path + PreRestoreSuffix))
+					catch (Exception undo) when (undo is IOException || undo is UnauthorizedAccessException)
 					{
-						// never start without the file: an empty store would be made in its place
-						File.Move(path + PreRestoreSuffix, path);
-						throw;
+						failed.Add(done[i].Value + " (" + undo.Message + ")");
 					}
-					done.Add("restored " + name + " from a backup, the one it replaced is " + name + PreRestoreSuffix);
+				}
+				var lines = new List<string> { "can not restore the backup, XG starts on the files it had, the restore waits for the next start: " + ex.Message };
+				if (failed.Count > 0)
+				{
+					lines.Add("can not move back " + string.Join(", ", failed));
+				}
+				return lines;
+			}
+
+			// all in place: the files set aside become the *.pre-restore ones, the older ones go
+			var result = new List<string>();
+			foreach (string path in replaced)
+			{
+				string kept = path.Substring(0, path.Length - (path.EndsWith("-wal") || path.EndsWith("-shm") ? 4 : 0)) + PreRestoreSuffix +
+					(path.EndsWith("-wal") ? "-wal" : path.EndsWith("-shm") ? "-shm" : "");
+				try
+				{
+					if (File.Exists(kept))
+					{
+						File.Delete(kept);
+					}
+					if (File.Exists(path + aside))
+					{
+						File.Move(path + aside, kept);
+					}
 				}
 				catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
 				{
-					done.Add("can not restore " + name + ", the file stays as it was: " + ex.Message);
+					result.Add("can not keep " + path + " as " + kept + ": " + ex.Message);
 				}
 			}
-			return done;
+			foreach (string name in names)
+			{
+				result.Insert(0, "restored " + name + " from a backup, the one it replaced is " + name + PreRestoreSuffix);
+			}
+			return result;
 		}
 
 		#endregion

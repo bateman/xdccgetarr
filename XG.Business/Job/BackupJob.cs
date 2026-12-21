@@ -28,8 +28,9 @@ namespace XG.Business.Job
 {
 	/// <summary>
 	/// The scheduled backups, as Sonarr's: every Backup Interval days, the scheduled ones older than
-	/// Backup Retention days deleted first. Checked every CheckInterval, so a changed setting counts
-	/// at once and a restart does not start the interval again.
+	/// Backup Retention days deleted first; the first at the first check. Checked every
+	/// CheckInterval, so a changed setting counts at once and a restart does not start the
+	/// interval again.
 	/// </summary>
 	public class BackupJob : IJob
 	{
@@ -39,17 +40,15 @@ namespace XG.Business.Job
 
 		public Backups Backups { get; set; }
 
-		public DateTime StartTime { get; set; }
-
 		public void Execute()
 		{
-			Run(Backups, DateTime.UtcNow, StartTime, Settings.Default.BackupInterval, Settings.Default.BackupRetention);
+			Run(Backups, DateTime.UtcNow, Settings.Default.BackupInterval, Settings.Default.BackupRetention);
 		}
 
 		/// <returns>whether it made a backup</returns>
-		public static bool Run(Backups aBackups, DateTime aNowUtc, DateTime aStartUtc, int aIntervalDays, int aRetentionDays)
+		public static bool Run(Backups aBackups, DateTime aNowUtc, int aIntervalDays, int aRetentionDays)
 		{
-			if (aBackups == null || !aBackups.IsDue(aNowUtc, TimeSpan.FromDays(Math.Clamp(aIntervalDays, 1, 7)), aStartUtc))
+			if (aBackups == null || !aBackups.IsDue(aNowUtc, TimeSpan.FromDays(Math.Clamp(aIntervalDays, 1, 7))))
 			{
 				return false;
 			}

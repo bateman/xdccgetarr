@@ -40,9 +40,6 @@ function typeIcon(type: Backup['type']) {
   if (type === 'manual') {
     return { name: icons.INTERACTIVE, title: 'Manual' };
   }
-  if (type === 'update') {
-    return { name: icons.UPDATE, title: 'Before update' };
-  }
   return { name: icons.SCHEDULED, title: 'Scheduled' };
 }
 

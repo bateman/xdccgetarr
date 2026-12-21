@@ -333,7 +333,7 @@ export interface Stats {
 }
 
 // A backup of System → Backup, as Sonarr's: newest first
-export type BackupType = 'manual' | 'scheduled' | 'update';
+export type BackupType = 'manual' | 'scheduled';
 
 export interface Backup {
   id: number;

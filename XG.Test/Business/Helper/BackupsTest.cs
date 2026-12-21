@@ -104,6 +104,15 @@ namespace XG.Test.Business.Helper
 		}
 
 		[Test]
+		public void TwoBackupsInTheSameSecond()
+		{
+			var names = Enumerable.Range(0, 3).Select(_ => _backups.Create(BackupType.Manual).Name).ToList();
+			Assert.AreEqual(3, names.Distinct().Count());
+			Assert.IsTrue(names.All(n => Backups.FileName.IsMatch(n)), string.Join(", ", names));
+			Assert.AreEqual(3, _backups.List().Count);
+		}
+
+		[Test]
 		public void AnAbsoluteFolderIsTakenAsItIs()
 		{
 			string other = _dir + "elsewhere";
@@ -114,15 +123,16 @@ namespace XG.Test.Business.Helper
 		[Test]
 		public void ScheduledBackupsComeEveryIntervalAndGoAfterTheRetention()
 		{
-			var start = DateTime.UtcNow;
-			// none yet: an interval after the start, not at every start
-			Assert.IsFalse(BackupJob.Run(_backups, start.AddDays(6), start, 7, 28));
-			Assert.IsTrue(BackupJob.Run(_backups, start.AddDays(7), start, 7, 28));
+			// none yet: at the first check, so an XG restarted every day still gets one
+			Assert.IsTrue(BackupJob.Run(_backups, DateTime.UtcNow, 7, 28));
 			var first = _backups.List().Single();
 			Assert.AreEqual(BackupType.Scheduled, first.Type);
-			// the newest scheduled one counts, the manual ones not
+			// then an interval after the newest scheduled one, however often XG starts
+			Assert.IsFalse(BackupJob.Run(_backups, DateTime.UtcNow.AddDays(6), 7, 28));
+			// the manual ones do not count
 			_backups.Create(BackupType.Manual);
-			Assert.IsFalse(BackupJob.Run(_backups, DateTime.UtcNow.AddDays(6), start, 7, 28));
+			Assert.IsFalse(BackupJob.Run(_backups, DateTime.UtcNow.AddDays(6), 7, 28));
+			Assert.IsTrue(_backups.IsDue(DateTime.UtcNow.AddDays(7).AddMinutes(1), TimeSpan.FromDays(7)));
 
 			// an old scheduled one and an old manual one: only the scheduled one goes
 			File.SetLastWriteTimeUtc(first.Path, DateTime.UtcNow.AddDays(-30));
@@ -187,6 +197,39 @@ namespace XG.Test.Business.Helper
 				}
 			}
 			AssertRefused(Zip(("xgobjects.sqlite", File.ReadAllBytes(other))), "it is no XG store: no table meta");
+
+			// a store with a trigger or a view XG does not make
+			foreach (var sql in new[] { "CREATE TRIGGER t AFTER INSERT ON meta BEGIN DELETE FROM server; END", "CREATE VIEW v AS SELECT * FROM meta" })
+			{
+				string copy = _dir + "foreign-" + Guid.NewGuid().ToString("N") + ".sqlite";
+				_store.BackupTo(copy);
+				using (var connection = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + copy + ";Pooling=False"))
+				{
+					connection.Open();
+					using (var command = connection.CreateCommand())
+					{
+						command.CommandText = sql;
+						command.ExecuteNonQuery();
+					}
+				}
+				AssertRefused(Zip(("xgobjects.sqlite", File.ReadAllBytes(copy))), "it holds what XG does not make: " + (sql.Contains("TRIGGER") ? "trigger t" : "view v"));
+			}
+		}
+
+		[Test]
+		public void ARestoreReplacesTheOneBeforeAndIsNeverHalf()
+		{
+			var config = Encoding.UTF8.GetBytes(Config);
+			// an earlier restore with a store; the next one has only the settings: the store of the first goes
+			_backups.PrepareRestore(_backups.Create(BackupType.Manual).Path);
+			Assert.IsTrue(File.Exists(_dir + Backups.DatabaseFile + Backups.RestoreSuffix));
+			_backups.PrepareRestore(Zip(("xg.config", config)));
+			CollectionAssert.AreEqual(new[] { "xg.config.restore" }, Directory.GetFiles(_dir, "*.restore").Select(Path.GetFileName));
+
+			// a file in the way of one: nothing of that zip is left
+			Directory.CreateDirectory(_dir + Backups.JobsFile + Backups.RestoreSuffix);
+			Assert.Throws<BackupException>(() => _backups.PrepareRestore(Zip(("xg.config", config), ("arr-jobs.json", Encoding.ASCII.GetBytes("[]")))));
+			Assert.IsEmpty(Directory.GetFiles(_dir, "*.restore"));
 		}
 
 		[Test]
@@ -214,6 +257,48 @@ namespace XG.Test.Business.Helper
 
 			// nothing pending: nothing happens
 			Assert.IsEmpty(Backups.ApplyPendingRestore(_dir));
+		}
+
+		[Test]
+		public void ARestoreThatFailsAtStartLeavesEverythingAsItWas()
+		{
+			_store.ApiKeys.Add(new ApiKey { Name = "from the backup", Enabled = true });
+			_backups.PrepareRestore(_backups.Create(BackupType.Manual).Path);
+			_store.ApiKeys.Add(new ApiKey { Name = "after the backup", Enabled = true });
+			_store.Dispose();
+			// a WAL the old store left, and a .pre-restore of an earlier restore
+			File.WriteAllText(_dir + Backups.DatabaseFile + "-wal", "old wal");
+			File.WriteAllText(_dir + Backups.ConfigFile + Backups.PreRestoreSuffix, "earlier");
+			var before = Directory.GetFiles(_dir).Select(Path.GetFileName).OrderBy(n => n).ToArray();
+			var contents = before.ToDictionary(n => n, n => File.ReadAllBytes(_dir + n));
+
+			// the move of xg.config.restore into place fails
+			var done = Backups.ApplyPendingRestore(_dir, (aFrom, aTo) =>
+			{
+				if (aFrom.EndsWith(Backups.ConfigFile + Backups.RestoreSuffix))
+				{
+					throw new IOException("disk full");
+				}
+				File.Move(aFrom, aTo);
+			});
+
+			StringAssert.Contains("can not restore the backup", done[0]);
+			StringAssert.Contains("disk full", done[0]);
+			Assert.AreEqual(1, done.Count, string.Join("\n", done));
+			CollectionAssert.AreEqual(before, Directory.GetFiles(_dir).Select(Path.GetFileName).OrderBy(n => n).ToArray());
+			foreach (var file in contents)
+			{
+				CollectionAssert.AreEqual(file.Value, File.ReadAllBytes(_dir + file.Key), file.Key);
+			}
+
+			// the next start tries again, and keeps only this restore's files
+			done = Backups.ApplyPendingRestore(_dir);
+			Assert.AreEqual(3, done.Count, string.Join("\n", done));
+			Assert.AreEqual("old wal", File.ReadAllText(_dir + Backups.DatabaseFile + Backups.PreRestoreSuffix + "-wal"));
+			Assert.IsFalse(File.Exists(_dir + Backups.DatabaseFile + "-wal"));
+			StringAssert.Contains("<value>xg</value>", File.ReadAllText(_dir + Backups.ConfigFile + Backups.PreRestoreSuffix));
+			_store = new SqliteStore(_dir + Backups.DatabaseFile, "4.0.0.0", TimeSpan.FromHours(1));
+			CollectionAssert.AreEqual(new[] { "from the backup" }, _store.ApiKeys.All.Select(k => k.Name).ToArray());
 		}
 	}
 }

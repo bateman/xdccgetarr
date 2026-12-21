@@ -150,7 +150,7 @@ namespace XG.Business
 
 			// System → Backup: the scheduled backups
 			AddRepeatingJob(typeof(Job.BackupJob), "Backup", "Core", Job.BackupJob.CheckInterval, Job.BackupJob.CheckInterval,
-				new JobItem("Backups", Backups), new JobItem("StartTime", DateTime.UtcNow));
+				new JobItem("Backups", Backups));
 		}
 
 		void ClearOldDownloads()

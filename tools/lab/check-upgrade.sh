@@ -26,7 +26,9 @@
 #     folder stops at once, a change made now stays, and the first statistics
 #     sample, five minutes after the start, counts the bytes of a download, the
 #     bots online, the packets and the network;
-#  6. 3.4 again (a rollback): it starts on xgobjects.sqlite, with that change.
+#  6. 3.4 again (a rollback): it starts on xgobjects.sqlite, with that change,
+#     once the password is back in plain text in xg.config (the new build keeps
+#     its hash only).
 #
 # Every run keeps the answers and the logs in $XG_UPGRADE_OUT (default: a new
 # temporary folder).
@@ -93,7 +95,7 @@ stop_xg() {
 }
 
 login() {
-	cookie=$(curl -sS -o /dev/null -D - -H 'Content-Type: application/json' -d '{"password":"xgisgreat"}' "$U/api/v1/login" | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: *xg\.password=\([0-9a-f]*\);.*/\1/p')
+	cookie=$(curl -sS -o /dev/null -D - -H 'Content-Type: application/json' -d '{"username":"xdccgetarr","password":"xgisgreat"}' "$U/api/v1/login" | tr -d '\r' | sed -n 's/^[Ss]et-[Cc]ookie: *xg\.password=\([0-9a-f]*\);.*/\1/p')
 	[[ -n "$cookie" ]] || fail "no v1 login cookie"
 }
 
@@ -344,6 +346,17 @@ stop_xg
 echo "ok   the first statistics sample counts the download, both bots, the 10 packets and the connected network"
 
 # --- 6. a rollback: 3.4 on what the new build wrote ---
+# 3.4 would take the hash of the web password for the password itself: as the README says,
+# the password goes back into Password in plain text first, PasswordSalt emptied
+grep -q '<setting name="PasswordSalt" serializeAs="String">' "$DATA/xg.config" || fail "no hash of the web password in xg.config"
+grep -q 'xgisgreat' "$DATA/xg.config" && fail "xg.config holds the web password in plain text"
+python3 - "$DATA/xg.config" <<'PY' || fail "can not put the password back into xg.config"
+import sys, xml.etree.ElementTree as ET
+tree = ET.parse(sys.argv[1])
+tree.getroot().find(".//setting[@name='Password']/value").text = "xgisgreat"
+tree.getroot().find(".//setting[@name='PasswordSalt']/value").text = None
+tree.write(sys.argv[1], encoding="utf-8", xml_declaration=True)
+PY
 start_xg "$OLD"
 v1 searches >"$OUT/rollback-searches.json"
 grep -q '"Compat Show"' "$OUT/rollback-searches.json" || fail "3.4 lost its own search after the rollback"

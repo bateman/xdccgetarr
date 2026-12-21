@@ -75,7 +75,16 @@
       <Value Profile="(Default)" />
     </Setting>
     <Setting Name="Password" Provider="XgSettingsProvider" Type="System.String" Scope="User">
-      <Value Profile="(Default)">xgisgreat</Value>
+      <Value Profile="(Default)" />
+    </Setting>
+    <Setting Name="PasswordSalt" Provider="XgSettingsProvider" Type="System.String" Scope="User">
+      <Value Profile="(Default)" />
+    </Setting>
+    <Setting Name="PasswordIterations" Provider="XgSettingsProvider" Type="System.Int32" Scope="User">
+      <Value Profile="(Default)">0</Value>
+    </Setting>
+    <Setting Name="Username" Provider="XgSettingsProvider" Type="System.String" Scope="User">
+      <Value Profile="(Default)">xdccgetarr</Value>
     </Setting>
     <Setting Name="UseWebserver" Provider="XgSettingsProvider" Type="System.Boolean" Scope="User">
       <Value Profile="(Default)">True</Value>

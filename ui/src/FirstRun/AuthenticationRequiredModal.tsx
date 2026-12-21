@@ -1,8 +1,8 @@
 // Based on Sonarr's FirstRun/AuthenticationRequiredModal.tsx and
 // AuthenticationRequiredModalContent.tsx (GPL-3.0-or-later), modified for XDCCGetarr on
-// 2026-12-21: XG has no username and no OIDC; it asks while the web password is still the one
-// every XG starts with. The password goes first (PUT /password, the default as the current
-// one): its answer is the cookie that keeps this browser in whatever the requirement becomes.
+// 2026-12-21: no OIDC; it asks while the web password is still the one every XG starts with.
+// The username and password go first (PUT /password, the default as the current password):
+// its answer is the cookie that keeps this browser in whatever the requirement becomes.
 // Then Authentication Required and Allowed Hosts, as the settings page saves them (a change
 // that needs a confirmation asks first). The window stays until both are saved.
 import React, { useEffect, useState } from 'react';
@@ -25,6 +25,7 @@ import ModalContent from 'Components/Modal/ModalContent';
 import ModalFooter from 'Components/Modal/ModalFooter';
 import ModalHeader from 'Components/Modal/ModalHeader';
 import { kinds, sizes } from 'Helpers/Props';
+import { usernameError } from 'Settings/ChangePasswordModal';
 import { AUTHENTICATION_REQUIRED, authenticationMethods } from 'Settings/securityOptions';
 import translate from 'Utilities/String/translate';
 
@@ -51,6 +52,7 @@ function AuthenticationRequiredModalContent({ config, onDone }: { config: XgConf
   const fromEnvironment = (name: string) => config.fromEnvironment?.includes(name) ?? false;
   const [required, setRequired] = useState<string>(config.authenticationRequired ?? 'enabled');
   const [allowedHosts, setAllowedHosts] = useState((config.allowedHosts ?? []).join(', '));
+  const [username, setUsername] = useState(config.username ?? '');
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [showErrors, setShowErrors] = useState(false);
@@ -60,6 +62,8 @@ function AuthenticationRequiredModalContent({ config, onDone }: { config: XgConf
   // a retry, or the confirmation round, does not send it again: XG has it already
   const [passwordSaved, setPasswordSaved] = useState(false);
 
+  const isUsernameMissing = username.trim() === '';
+  const usernameProblem = usernameError(username);
   const isPasswordMissing = password.trim() === '';
   const isMismatch = confirmation !== password;
   const isDefault = password === DEFAULT_PASSWORD;
@@ -71,7 +75,7 @@ function AuthenticationRequiredModalContent({ config, onDone }: { config: XgConf
   };
 
   const handleSavePress = async () => {
-    if (!passwordSaved && (isPasswordMissing || isMismatch || isDefault)) {
+    if (!passwordSaved && (isUsernameMissing || !!usernameProblem || isPasswordMissing || isMismatch || isDefault)) {
       setShowErrors(true);
 
       return;
@@ -83,7 +87,12 @@ function AuthenticationRequiredModalContent({ config, onDone }: { config: XgConf
     try {
       if (!passwordSaved) {
         try {
-          await changePassword.mutateAsync({ currentPassword: DEFAULT_PASSWORD, newPassword: password });
+          await changePassword.mutateAsync({
+            currentPassword: DEFAULT_PASSWORD,
+            newPassword: password,
+            // the environment's is not XG's to change
+            ...(fromEnvironment('username') ? {} : { username }),
+          });
         } catch (e) {
           // no longer the default: changed in another tab, or its answer was lost. Done, if XG says so
           if (e instanceof ApiError && e.status === 400 && e.message === WRONG_CURRENT) {
@@ -176,6 +185,32 @@ function AuthenticationRequiredModalContent({ config, onDone }: { config: XgConf
             values={AUTHENTICATION_REQUIRED}
             isDisabled={fromEnvironment('authenticationRequired')}
             onChange={edit(setRequired)}
+          />
+        </FormRow>
+
+        <FormRow>
+          <FormLabel name="username" hasError={showErrors && (isUsernameMissing || !!usernameProblem)}>
+            {translate('Username')}
+          </FormLabel>
+          <FormInputHelpText
+            text={
+              showErrors && isUsernameMissing
+                ? translate('AuthenticationRequiredUsernameHelpTextWarning')
+                : showErrors
+                  ? usernameProblem
+                  : undefined
+            }
+            isWarning={true}
+          />
+          {fromEnvironment('username') ? <FormInputHelpText text="Set by XG__AUTH__USERNAME in the environment" /> : null}
+          <TextInput
+            id="username"
+            name="username"
+            value={username}
+            autoComplete="username"
+            readOnly={passwordSaved || fromEnvironment('username')}
+            hasError={!passwordSaved && showErrors && (isUsernameMissing || !!usernameProblem)}
+            onChange={edit(setUsername)}
           />
         </FormRow>
 

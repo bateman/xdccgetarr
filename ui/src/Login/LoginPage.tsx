@@ -1,8 +1,9 @@
 // Sonarr's login page (frontend/src/login.html, GPL-3.0-or-later) as a React page,
-// modified for XDCCGetarr on 2026-12-20: the password only (XG has no users), no
-// Remember Me, password reset or SSO, and the name instead of the logo.
+// modified for XDCCGetarr on 2026-12-20: no Remember Me, password reset or SSO, and
+// the name instead of the logo.
 // modified for XDCCGetarr on 2026-12-20: XDCCGetarr's logo above the name.
 // modified for XDCCGetarr on 2026-12-20: the instance name.
+// modified for XDCCGetarr on 2026-12-21: Sonarr's username field again.
 import React, { FormEvent, useState } from 'react';
 import { ApiError } from 'Api/client';
 import { useLogin } from 'Api/hooks';
@@ -11,14 +12,15 @@ import { INSTANCE_NAME } from 'Utilities/instance';
 import styles from './LoginPage.module.css';
 
 function LoginPage() {
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const login = useLogin();
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
 
-    if (password && !login.isPending) {
-      login.mutate(password);
+    if (username && password && !login.isPending) {
+      login.mutate({ username, password });
     }
   };
 
@@ -39,6 +41,22 @@ function LoginPage() {
             <form onSubmit={handleSubmit}>
               <div className={styles.formGroup}>
                 <input
+                  id="username"
+                  className={styles.formInput}
+                  type="text"
+                  name="username"
+                  placeholder="Username"
+                  aria-label="Username"
+                  autoComplete="username"
+                  autoCapitalize="off"
+                  autoFocus={true}
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
+                />
+              </div>
+
+              <div className={styles.formGroup}>
+                <input
                   id="password"
                   className={styles.formInput}
                   type="password"
@@ -46,7 +64,6 @@ function LoginPage() {
                   placeholder="Password"
                   aria-label="Password"
                   autoComplete="current-password"
-                  autoFocus={true}
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                 />
@@ -58,7 +75,7 @@ function LoginPage() {
 
               {error ? (
                 <div className={styles.loginFailed} role="alert">
-                  {error.status === 401 ? 'Incorrect Password' : error.message}
+                  {error.status === 401 ? 'Incorrect Username or Password' : error.message}
                 </div>
               ) : null}
             </form>

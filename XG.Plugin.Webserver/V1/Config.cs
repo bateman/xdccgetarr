@@ -34,7 +34,7 @@ namespace XG.Plugin.Webserver.V1
 {
 	/// <summary>
 	/// The settings without a single secret: whether the IRC password
-	/// is set instead of its value, never the web password. The file handlers, which run
+	/// is set instead of its value, never the web password nor its hash. The file handlers, which run
 	/// commands after every download, are changed by PUT /config/filehandlers only (FileHandlerUpdate).
 	/// </summary>
 	public class ConfigResource
@@ -66,6 +66,8 @@ namespace XG.Plugin.Webserver.V1
 		// Security: in effect at once
 		public AuthenticationMethod AuthenticationMethod { get; set; }
 		public AuthenticationRequired AuthenticationRequired { get; set; }
+		/// <summary>the username of the login, as Sonarr's: changed with the current password only, by PUT /password</summary>
+		public string Username { get; set; }
 		/// <summary>the networks of the reverse proxies whose X-Forwarded-For XG believes</summary>
 		public IEnumerable<string> TrustedNetworks { get; set; }
 

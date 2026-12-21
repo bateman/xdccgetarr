@@ -39,7 +39,7 @@ namespace XG.Test.Plugin.Webserver.V1
 			public readonly List<string> Sent = new List<string>();
 			public string Hash;
 
-			protected override string PasswordHash
+			protected override string SessionToken
 			{
 				get { return Hash; }
 			}

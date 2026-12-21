@@ -47,7 +47,7 @@ namespace XG.Plugin.Webserver.V1
 		// let in by SecurityGate (a trusted network, External, the Basic password), or the login cookie
 		bool LoggedIn(HttpContext aContext)
 		{
-			return Kestrel.SecurityGate.IsAuthenticated(aContext) || Auth.IsLoggedIn(HubAudience.CookieOf(aContext), _state.PasswortHash);
+			return Kestrel.SecurityGate.IsAuthenticated(aContext) || Auth.IsLoggedIn(HubAudience.CookieOf(aContext), _state.SessionToken);
 		}
 
 		/// <summary>
@@ -115,8 +115,8 @@ namespace XG.Plugin.Webserver.V1
 	}
 
 	/// <summary>
-	/// How a connection of the hub logged in: the cookie it connected with (for Basic, the hash of
-	/// the password it was let in with), and the peer and X-Forwarded-For it came with, which the
+	/// How a connection of the hub logged in: the cookie it connected with (for Basic, the session token of
+	/// the username and password it was let in with), and the peer and X-Forwarded-For it came with, which the
 	/// security settings XG has at each message decide about: a proxy taken out of the Trusted
 	/// Networks no longer vouches for the client of an open connection.
 	/// </summary>
@@ -146,7 +146,7 @@ namespace XG.Plugin.Webserver.V1
 
 	/// <summary>
 	/// Who gets what the hub pushes. A WebSocket stays open after its login was checked, so a connection
-	/// keeps the login it connected with: it gets nothing once the password changed, or once the
+	/// keeps the login it connected with: it gets nothing once the username or the password changed, or once the
 	/// security settings no longer let it in.
 	/// </summary>
 	public static class HubAudience
@@ -161,7 +161,7 @@ namespace XG.Plugin.Webserver.V1
 		/// The ids of the connections the policy XG has now lets in: with the cookie of the password
 		/// XG has now, or without the need for one.
 		/// </summary>
-		public static List<string> Current(IEnumerable<KeyValuePair<string, HubLogin>> aLoginsById, string aPasswordHash, NetworkPolicy aPolicy)
+		public static List<string> Current(IEnumerable<KeyValuePair<string, HubLogin>> aLoginsById, string aSessionToken, NetworkPolicy aPolicy)
 		{
 			var policy = aPolicy ?? NetworkPolicy.Default;
 			return aLoginsById.Where(connection =>
@@ -169,7 +169,7 @@ namespace XG.Plugin.Webserver.V1
 				var login = connection.Value;
 				// decided again with the settings of now, not those of the connect
 				var caller = login != null ? policy.Resolve(login.Peer, login.ForwardedFor) : Caller.Direct(null);
-				return (policy.LoginBypassed(caller) || (login != null && Auth.IsLoggedIn(login.Cookie, aPasswordHash)));
+				return (policy.LoginBypassed(caller) || (login != null && Auth.IsLoggedIn(login.Cookie, aSessionToken)));
 			}).Select(connection => connection.Key).ToList();
 		}
 	}

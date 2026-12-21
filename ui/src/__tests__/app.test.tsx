@@ -35,38 +35,55 @@ describe('AppRoutes', () => {
     expect(await screen.findByLabelText('Password')).toBeTruthy();
   });
 
-  it('says a wrong password under the button, and logs in with the right one', async () => {
+  it('says a wrong username or password under the button, and logs in with the right ones', async () => {
     let loggedIn = false;
+    const sent: unknown[] = [];
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string, init?: RequestInit) => {
         const path = url.replace('/api/v1', '');
         if (path === '/auth') return new Response(JSON.stringify({ loggedIn }), { status: 200 });
         if (path === '/login') {
-          loggedIn = JSON.parse(String(init?.body)).password === 'test';
+          const body = JSON.parse(String(init?.body));
+          sent.push(body);
+          loggedIn = body.username === 'xdccgetarr' && body.password === 'test';
           return loggedIn
             ? new Response(null, { status: 204 })
-            : new Response(JSON.stringify({ message: 'Wrong password' }), { status: 401 });
+            : new Response(JSON.stringify({ message: 'Incorrect Username or Password' }), { status: 401 });
         }
         return new Response(JSON.stringify({ message: 'not found' }), { status: 404 });
       })
     );
     renderAt('/');
-    const password = (await screen.findByLabelText('Password')) as HTMLInputElement;
-    // Sonarr's: no label, the placeholder says it
+    const username = (await screen.findByLabelText('Username')) as HTMLInputElement;
+    const password = screen.getByLabelText('Password') as HTMLInputElement;
+    // Sonarr's: no label, the placeholder says it; the username first
+    expect(username.placeholder).toBe('Username');
     expect(password.placeholder).toBe('Password');
+    expect(username.compareDocumentPosition(password)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(screen.getByText('SIGN IN TO CONTINUE')).toBeTruthy();
-    fireEvent.change(password, { target: { value: 'wrong' } });
+
+    // not without a username
+    fireEvent.change(password, { target: { value: 'test' } });
     fireEvent.click(screen.getByText('Login'));
-    expect((await screen.findByRole('alert')).textContent).toBe('Incorrect Password');
+    expect(sent).toEqual([]);
+
+    fireEvent.change(username, { target: { value: 'admin' } });
+    fireEvent.click(screen.getByText('Login'));
+    // Sonarr's words: neither is named
+    expect((await screen.findByRole('alert')).textContent).toBe('Incorrect Username or Password');
     // below the button
     expect(screen.getByText('Login').compareDocumentPosition(screen.getByRole('alert'))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING
     );
 
-    fireEvent.change(password, { target: { value: 'test' } });
+    fireEvent.change(username, { target: { value: 'xdccgetarr' } });
     fireEvent.click(screen.getByText('Login'));
     expect(await screen.findByLabelText('Search term')).toBeTruthy();
+    expect(sent).toEqual([
+      { username: 'admin', password: 'test' },
+      { username: 'xdccgetarr', password: 'test' },
+    ]);
   });
 
   it('shows the status page when logged in', async () => {

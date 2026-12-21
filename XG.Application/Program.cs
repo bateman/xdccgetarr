@@ -43,6 +43,7 @@ namespace XG.Application
 	class Programm
 	{
 		static App app;
+		static bool _passwordMigrated;
 
 		// kept for the life of XG: a registration that is collected stops handling its signal
 		static readonly List<PosixSignalRegistration> Signals = new List<PosixSignalRegistration>();
@@ -143,6 +144,10 @@ namespace XG.Application
 
 			// after the log files are open: what the restore did belongs in System › Log Files too
 			LogRestore(restored);
+			if (_passwordMigrated)
+			{
+				LogManager.GetLogger(typeof(Programm)).Info("Main() the web password of xg.config was in plain text or empty: it is a salted hash now");
+			}
 
 			// every TLS connection checks its certificate as this says, with or without the web server
 			CertificateValidation.Load(Settings.Default.CertificateValidation);
@@ -220,7 +225,10 @@ namespace XG.Application
 			{
 				try
 				{
-					Settings.Default.Save();
+					// a web password in plain text (an XG before the hash, a restored old backup) or an
+					// emptied one is written as a hash, with or without the web server; logged once the
+					// log is set up
+					_passwordMigrated = Plugin.Webserver.Security.WebCredentials.MigrateAndSave(Settings.Default);
 				}
 				catch (Exception ex)
 				{

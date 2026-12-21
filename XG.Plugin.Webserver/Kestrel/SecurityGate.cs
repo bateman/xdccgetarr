@@ -31,8 +31,8 @@ namespace XG.Plugin.Webserver.Kestrel
 	/// <summary>
 	/// The middleware after FrameGuard, in front of everything else: the Allowed Hosts (a 400), the
 	/// URL base, then the NetworkPolicy of WebState.Security for every request, the APIs, the hub and
-	/// the UI's files alike. In Basic mode a request without the password gets a 401 that makes the
-	/// browser ask for it. What is left goes on with the caller and
+	/// the UI's files alike. In Basic mode a request without the username and password gets a 401
+	/// that makes the browser ask for them. What is left goes on with the caller and
 	/// whether it still needs the login in HttpContext.Items, for the web API v1 (KestrelHttp.ToData)
 	/// and the hub (HubAuthorize).
 	/// </summary>
@@ -40,13 +40,13 @@ namespace XG.Plugin.Webserver.Kestrel
 	{
 		static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(SecurityGate));
 
-		/// <summary>true when the request needs no login (a local address when not required there, External, the Basic password)</summary>
+		/// <summary>true when the request needs no login (a local address when not required there, External, the Basic username and password)</summary>
 		public const string AuthenticatedItem = "xg.authenticated";
 
 		/// <summary>the Security.Caller of the request</summary>
 		public const string CallerItem = "xg.caller";
 
-		/// <summary>the hash of the Basic password the request was let in with: the hub keeps it as a cookie</summary>
+		/// <summary>the session token of the Basic credentials the request was let in with: the hub keeps it as a cookie</summary>
 		public const string CredentialItem = "xg.credential";
 
 		readonly WebState _state;
@@ -63,7 +63,7 @@ namespace XG.Plugin.Webserver.Kestrel
 		}
 
 		/// <summary>
-		/// How a wrong Basic password waits; tests wait for nothing.
+		/// How a wrong Basic username or password waits; tests wait for nothing.
 		/// </summary>
 		public Func<TimeSpan, Task> Delay { get; set; }
 
@@ -141,20 +141,21 @@ namespace XG.Plugin.Webserver.Kestrel
 				}
 				return;
 			}
-			if (verdict == Verdict.Challenge)
+			// the credentials the header is checked with give the hub its cookie too: a change in between is no mix
+			var credentials = _state.Credentials;
+			if (verdict == Verdict.Challenge && credentials != null)
 			{
-				string password = BasicCredentials.Password(request.Headers.Authorization.ToString());
-				if (password != null)
+				bool? right = await credentials.VerifyBasicAsync(request.Headers.Authorization.ToString());
+				if (right.HasValue)
 				{
-					bool right = Auth.FixedTimeEquals(Auth.HashPassword(_state.Salt, password), _state.PasswortHash);
-					verdict = policy.Decide(kind, caller, right);
+					verdict = policy.Decide(kind, caller, right.Value);
 				}
 			}
 			switch (verdict)
 			{
 				case Verdict.WrongPassword:
 					// as a wrong login: logged, and slow
-					Log.Warn("Check() wrong Basic password from " + caller);
+					Log.Warn("Check() wrong Basic username or password from " + caller);
 					await Delay(Auth.FailedLoginDelay);
 					await Challenge(aContext);
 					return;
@@ -165,7 +166,7 @@ namespace XG.Plugin.Webserver.Kestrel
 					aContext.Items[AuthenticatedItem] = true;
 					if (policy.Method == AuthenticationMethod.Basic && !policy.LoginBypassed(caller))
 					{
-						aContext.Items[CredentialItem] = _state.PasswortHash;
+						aContext.Items[CredentialItem] = credentials != null ? credentials.SessionToken : null;
 					}
 					break;
 			}

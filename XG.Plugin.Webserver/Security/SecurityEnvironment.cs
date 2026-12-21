@@ -27,7 +27,8 @@ namespace XG.Plugin.Webserver.Security
 	/// <summary>
 	/// The security settings the environment sets, with the names Sonarr gives them
 	/// (SONARR__AUTH__METHOD, SONARR__AUTH__REQUIRED, SONARR__AUTH__TRUSTCGNATIPADDRESSES,
-	/// SONARR__SERVER__TRUSTEDNETWORKS, SONARR__SERVER__ALLOWEDHOSTS): they take precedence over
+	/// SONARR__SERVER__TRUSTEDNETWORKS, SONARR__SERVER__ALLOWEDHOSTS), and the username, which
+	/// Sonarr keeps in its database and sets from no variable: they take precedence over
 	/// xg.config and are never written to it, so removing a variable brings xg.config's value back.
 	/// A variable that is not set changes nothing; one that is wrong in any part changes nothing
 	/// either and is logged, so a typo never opens more than xg.config does. An empty Trusted
@@ -43,6 +44,7 @@ namespace XG.Plugin.Webserver.Security
 		public const string TrustCgnatVariable = "XG__AUTH__TRUSTCGNATIPADDRESSES";
 		public const string TrustedNetworksVariable = "XG__SERVER__TRUSTEDNETWORKS";
 		public const string AllowedHostsVariable = "XG__SERVER__ALLOWEDHOSTS";
+		public const string UsernameVariable = "XG__AUTH__USERNAME";
 
 		// the variable of each field of the web API, in its order; Trust CGNAT IP Addresses has no field
 		static readonly KeyValuePair<string, string>[] Variables =
@@ -51,7 +53,8 @@ namespace XG.Plugin.Webserver.Security
 			new KeyValuePair<string, string>("authenticationRequired", RequiredVariable),
 			new KeyValuePair<string, string>("trustCgnatIpAddresses", TrustCgnatVariable),
 			new KeyValuePair<string, string>("trustedNetworks", TrustedNetworksVariable),
-			new KeyValuePair<string, string>("allowedHosts", AllowedHostsVariable)
+			new KeyValuePair<string, string>("allowedHosts", AllowedHostsVariable),
+			new KeyValuePair<string, string>("username", UsernameVariable)
 		};
 
 		const int MaxNetworks = 100;
@@ -64,6 +67,9 @@ namespace XG.Plugin.Webserver.Security
 		public bool? TrustCgnatIpAddresses { get; private set; }
 		public List<IpNetwork> TrustedNetworks { get; private set; }
 		public List<string> AllowedHosts { get; private set; }
+
+		/// <summary>in lower case, as WebCredentials keeps it</summary>
+		public string Username { get; private set; }
 
 		SecurityEnvironment() {}
 
@@ -80,6 +86,7 @@ namespace XG.Plugin.Webserver.Security
 				if (TrustCgnatIpAddresses.HasValue) fields.Add("trustCgnatIpAddresses");
 				if (TrustedNetworks != null) fields.Add("trustedNetworks");
 				if (AllowedHosts != null) fields.Add("allowedHosts");
+				if (Username != null) fields.Add("username");
 				return fields;
 			}
 		}
@@ -169,6 +176,20 @@ namespace XG.Plugin.Webserver.Security
 				}
 			}
 
+			text = get(UsernameVariable);
+			if (text != null)
+			{
+				string error = WebCredentials.UsernameError(text);
+				if (error == null)
+				{
+					env.Username = WebCredentials.Canonical(text);
+				}
+				else
+				{
+					Rejected(UsernameVariable, error);
+				}
+			}
+
 			if (aGet == null)
 			{
 				WarnMisspelled();
@@ -239,6 +260,7 @@ namespace XG.Plugin.Webserver.Security
 			if (TrustCgnatIpAddresses.HasValue) parts.Add(TrustCgnatVariable + "=" + (TrustCgnatIpAddresses.Value ? "true" : "false"));
 			if (TrustedNetworks != null) parts.Add(TrustedNetworksVariable + "=" + IpNetwork.Join(TrustedNetworks));
 			if (AllowedHosts != null) parts.Add(AllowedHostsVariable + "=" + string.Join(",", AllowedHosts));
+			if (Username != null) parts.Add(UsernameVariable + "=" + Username);
 			return parts.Count > 0 ? string.Join(" ", parts) : "none";
 		}
 

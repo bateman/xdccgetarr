@@ -4,9 +4,9 @@
   "announce_every": 20,
   "drop_after": 10,
   "bots": [
-    { "nick": "LAB-DROP-DCC", "mode": "good", "ports": [46001], "speed": 524288, "drop_irc_at": 1048576,
+    { "nick": "LAB-DROP-DCC", "mode": "good", "ports": [30001], "speed": 524288, "drop_irc_at": 1048576,
       "packs": [ { "id": 1, "name": "Drop.Show.S01E01.720p.mkv", "size": 3145728 } ] },
-    { "nick": "LAB-LATER", "mode": "good", "ports": [46002], "announce_after_drops": 1,
+    { "nick": "LAB-LATER", "mode": "good", "ports": [30002], "announce_after_drops": 1,
       "packs": [ { "id": 1, "name": "Later.Show.S01E02.720p.mkv", "size": 1048576 } ] }
   ]
 }

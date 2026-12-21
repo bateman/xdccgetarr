@@ -174,7 +174,7 @@ namespace XG.Test.Plugin.Webserver.V1
 		public void TheApplicationUrlIsCheckedAndSaved()
 		{
 			AssertError(Send(From("PUT", "/api/v1/config", "{\"applicationUrl\":\"xg.example.com\",\"instanceName\":\"Den\"}", "127.0.0.1")),
-				HttpStatus.BadRequest, "applicationUrl: 'xg.example.com' is not a URL like https://xg.example.com:5556/xg: http(s)://, a host, an optional port and URL base, without a user name or password");
+				HttpStatus.BadRequest, "applicationUrl: 'xg.example.com' is not a URL like https://xg.example.com:5556/xg: http(s)://, a host, an optional port and URL base, without a user name, password, query or fragment");
 			// nothing of a refused change is applied
 			Assert.AreEqual("", State.Settings.ApplicationUrl);
 			Assert.AreEqual("XDCCGetarr", State.Settings.InstanceName);

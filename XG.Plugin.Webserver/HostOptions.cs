@@ -176,7 +176,7 @@ namespace XG.Plugin.Webserver
 				|| (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) || uri.Host.Length == 0 || uri.UserInfo.Length > 0
 				|| uri.Query.Length > 0 || uri.Fragment.Length > 0)
 			{
-				aError = "'" + Clip(text) + "' is not a URL like https://xg.example.com:5556/xg: http(s)://, a host, an optional port and URL base, without a user name or password";
+				aError = "'" + Clip(text) + "' is not a URL like https://xg.example.com:5556/xg: http(s)://, a host, an optional port and URL base, without a user name, password, query or fragment";
 				return null;
 			}
 			return text;

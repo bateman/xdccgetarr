@@ -1,4 +1,4 @@
-/* modified for XDCCGetarr on 2026-12-20: no keyboard shortcut (no mousetrap); the discard button has the focus, so Enter presses it. */
+/* modified for XDCCGetarr on 2026-12-20: no acceptConfirmModal shortcut (Sonarr's 'Enter' never matches mousetrap's 'enter'); the discard button has the focus, so Enter presses it. */
 import React from 'react';
 import Button from 'Components/Link/Button';
 import Modal from 'Components/Modal/Modal';

@@ -30,7 +30,11 @@ function readBody(req) {
 
 async function api(req, res, route) {
   const loggedIn = /(?:^|; )mock=1(?:;|$)/.test(req.headers.cookie ?? '');
-  if (route === '/auth') return json(res, 200, { loggedIn, authenticationMethod: 'forms', loginRequired: true });
+  // the cookie mockDefault=1: XG still has its default password (the Authentication Required modal)
+  const passwordIsDefault = /(?:^|; )mockDefault=1(?:;|$)/.test(req.headers.cookie ?? '');
+  if (route === '/auth') {
+    return json(res, 200, { loggedIn, authenticationMethod: 'forms', loginRequired: true, ...(loggedIn ? { passwordIsDefault } : {}) });
+  }
   if (route === '/login') {
     const body = await readBody(req);
     if (body?.password !== 'test') return json(res, 401, { message: 'wrong password' });

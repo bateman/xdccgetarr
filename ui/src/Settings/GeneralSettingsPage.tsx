@@ -18,6 +18,7 @@ import PageContentBody from 'Components/Page/PageContentBody';
 import PageHeading from 'Components/Page/PageHeading';
 import { kinds } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
+import { AUTHENTICATION_REQUIRED, authenticationMethods } from './securityOptions';
 import { useShowAdvancedSettings } from './advancedSettingsStore';
 import ChangePasswordModal from './ChangePasswordModal';
 import FileHandlers from './FileHandlers';
@@ -66,22 +67,6 @@ type ListField = (typeof LIST_FIELDS)[number];
 
 type Draft = Record<TextField | NumberField | SelectField | ListField | typeof ALLOWED_HOSTS_FIELD, string> &
   Record<CheckField, boolean> & { ircPassword: string };
-
-// Sonarr's options: Forms only; Basic and External are set in xg.config or the environment and
-// shown, not chosen, while they are in effect
-function authenticationMethods(config: XgConfig): SelectInputOption[] {
-  return [
-    { key: 'forms', value: () => translate('AuthForm') },
-    ...(config.authenticationMethod === 'basic' ? [{ key: 'basic', value: () => translate('AuthBasic'), disabled: true }] : []),
-    ...(config.authenticationMethod === 'external' ? [{ key: 'external', value: () => translate('External'), disabled: true }] : []),
-  ];
-}
-
-const AUTHENTICATION_REQUIRED: SelectInputOption[] = [
-  { key: 'enabled', value: () => translate('Enabled') },
-  { key: 'disabledForLocalAddresses', value: () => translate('DisabledForLocalAddresses') },
-  { key: 'disabledForLocalhost', value: () => translate('DisabledForLocalhost') },
-];
 
 // as Sonarr's LoggingSettings
 const LOG_LEVELS: SelectInputOption[] = [

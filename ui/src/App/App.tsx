@@ -20,6 +20,7 @@ import SearchPage from 'Search/SearchPage';
 import ApiKeysPage from 'Settings/ApiKeysPage';
 import Settings from 'Settings/Settings';
 import GeneralSettingsPage from 'Settings/GeneralSettingsPage';
+import AuthenticationRequiredModal from 'FirstRun/AuthenticationRequiredModal';
 import BackupsPage from 'System/Backup/BackupsPage';
 import EventsPage from 'System/EventsPage';
 import LogFilesPage from 'System/LogFilesPage';
@@ -88,6 +89,7 @@ export function AppRoutes() {
         <Route path="/system/stats" element={<StatsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
+      <AuthenticationRequiredModal isOpen={!!data.passwordIsDefault} />
     </Page>
   );
 }

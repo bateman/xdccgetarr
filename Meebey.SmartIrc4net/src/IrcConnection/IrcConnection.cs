@@ -206,6 +206,55 @@ namespace Meebey.SmartIrc4net
         }
 
         /// <summary>
+        /// How long the connect to one address of the server's name may take while another one is
+        /// left to try: a name with an address that never answers would otherwise wait for the
+        /// system's TCP timeout (about two minutes) before the next one. The last address gets
+        /// the system's timeout, as before.
+        /// </summary>
+        public static TimeSpan AddressConnectTimeout = TimeSpan.FromSeconds(10);
+
+        TcpClient NewTcpClient()
+        {
+            var client = new TcpClient();
+            client.NoDelay = true;
+            client.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, 1);
+            // set timeout, after this the connection will be aborted
+            client.ReceiveTimeout = _SocketReceiveTimeout * 1000;
+            client.SendTimeout = _SocketSendTimeout * 1000;
+            return client;
+        }
+
+        // the addresses in the order of the name, each on its own socket
+        TcpClient ConnectToOneOf(IPAddress[] aAddresses, int aPort)
+        {
+            Exception last = null;
+            for (int i = 0; i < aAddresses.Length; i++) {
+                bool isLast = i == aAddresses.Length - 1;
+                _ConnectPhase = "TCP connect to " + Address + ":" + aPort + " at " + aAddresses[i] +
+                    " (address " + (i + 1) + " of " + aAddresses.Length + ")";
+                TcpClient client = NewTcpClient();
+                try {
+                    if (isLast) {
+                        client.Connect(aAddresses[i], aPort);
+                    } else {
+                        using (var timeout = new CancellationTokenSource(AddressConnectTimeout)) {
+                            client.ConnectAsync(aAddresses[i], aPort, timeout.Token).AsTask().GetAwaiter().GetResult();
+                        }
+                    }
+                    return client;
+                } catch (OperationCanceledException) {
+                    client.Close();
+                    last = new SocketException((int) SocketError.TimedOut);
+                } catch (Exception ex) {
+                    // also an address of a family this host can't use (IPv6 without IPv6): the next one
+                    client.Close();
+                    last = ex;
+                }
+            }
+            throw last ?? new SocketException((int) SocketError.HostNotFound);
+        }
+
+        /// <summary>
         /// What Connect() is doing while it blocks, for a caller that waits too long: the TCP
         /// connect with the addresses of the name, or the TLS handshake. Empty once connected.
         /// </summary>
@@ -545,20 +594,9 @@ namespace Meebey.SmartIrc4net
                 OnConnecting(this, EventArgs.Empty);
             }
             try {
-                _TcpClient = new TcpClient();
-                _TcpClient.NoDelay = true;
-                _TcpClient.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, 1);
-                // set timeout, after this the connection will be aborted
-                _TcpClient.ReceiveTimeout = _SocketReceiveTimeout * 1000;
-                _TcpClient.SendTimeout = _SocketSendTimeout * 1000;
-                
-                // the addresses first, to say which ones a slow connect tries: TcpClient tries
-                // them in this order, each until the system's TCP timeout
                 _ConnectPhase = "resolving " + Address;
                 IPAddress[] addresses = Dns.GetHostAddresses(Address);
-                _ConnectPhase = "TCP connect to " + Address + ":" + port + " (" +
-                    String.Join(", ", Array.ConvertAll(addresses, a => a.ToString())) + ")";
-                _TcpClient.Connect(addresses, port);
+                _TcpClient = ConnectToOneOf(addresses, port);
                 
                 Stream stream = _TcpClient.GetStream();
                 if (_UseSsl) {

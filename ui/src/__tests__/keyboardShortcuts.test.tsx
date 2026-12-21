@@ -62,9 +62,12 @@ describe('Keyboard shortcuts', () => {
     await renderPage();
     const field = document.body.appendChild(document.createElement('input'));
 
-    pressQuestionMark(field);
-    expect(screen.queryByRole('dialog')).toBeNull();
-    field.remove();
+    try {
+      pressQuestionMark(field);
+      expect(screen.queryByRole('dialog')).toBeNull();
+    } finally {
+      field.remove();
+    }
   });
 
   it('opens the shortcuts modal from the header, and closes it with its button', async () => {

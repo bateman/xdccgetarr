@@ -397,6 +397,19 @@ namespace XG.Config.Properties {
         [global::System.Configuration.SettingsProviderAttribute(typeof(XgSettingsProvider))]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("")]
+        public string TrustedHostNames {
+            get {
+                return ((string)(this["TrustedHostNames"]));
+            }
+            set {
+                this["TrustedHostNames"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Configuration.SettingsProviderAttribute(typeof(XgSettingsProvider))]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("")]
         public string AllowedNetworks {
             get {
                 return ((string)(this["AllowedNetworks"]));

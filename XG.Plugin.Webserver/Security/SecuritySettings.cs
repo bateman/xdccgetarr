@@ -39,7 +39,7 @@ namespace XG.Plugin.Webserver.Security
 		/// <summary>
 		/// The policy of the settings. xg.config is edited by hand to get out of a lock-out, so a
 		/// mistake in it never opens more: an unknown method is Forms, an unknown requirement
-		/// Enabled, a wrong network is left out, and allowed networks that are all wrong allow
+		/// Enabled, a wrong network or host name is left out, and allowed networks that are all wrong allow
 		/// the host itself only. Each mistake is logged.
 		/// </summary>
 		public static NetworkPolicy PolicyFrom(Settings aSettings)
@@ -73,7 +73,13 @@ namespace XG.Plugin.Webserver.Security
 					allowed = Loopback.ToList();
 				}
 			}
-			return new NetworkPolicy(method, required, trusted, allowed);
+			invalid.Clear();
+			var hostNames = HostName.ParseList(IpNetwork.Split(aSettings.TrustedHostNames), invalid);
+			if (invalid.Count > 0)
+			{
+				Log.Error("PolicyFrom() TrustedHostNames without what is no name: " + string.Join(", ", invalid));
+			}
+			return new NetworkPolicy(method, required, trusted, allowed, hostNames);
 		}
 
 		/// <summary>
@@ -85,6 +91,7 @@ namespace XG.Plugin.Webserver.Security
 			aSettings.AuthenticationRequired = aPolicy.Required.ToString();
 			aSettings.TrustedNetworks = IpNetwork.Join(aPolicy.TrustedNetworks);
 			aSettings.AllowedNetworks = IpNetwork.Join(aPolicy.AllowedNetworks);
+			aSettings.TrustedHostNames = string.Join(",", aPolicy.TrustedHostNames);
 		}
 
 		public static bool TryParseMethod(string aText, out AuthenticationMethod aMethod)

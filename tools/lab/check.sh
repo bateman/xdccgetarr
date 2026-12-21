@@ -426,6 +426,20 @@ answer=$(curl -sS "$U/sabnzbd/api?mode=queue&output=json")
 [[ $(code_of -H "X-Requested-With: lab" -H "X-Forwarded-For: 203.0.113.5" "$V/system/status") == 401 ]] || fail "a client named by a trusted proxy is trusted"
 echo "ok   trusted 127.0.0.0/8 without login: v1 status passes without the cookie, still needs X-Requested-With; SABnzbd and Newznab still need the key"
 
+# under a name with dots only once it is a Trusted Host Name
+[[ $(code_of -H "Host: xg.home.lan:15556" -H "X-Requested-With: lab" "$V/system/status") == 401 ]] || fail "a name that is not trusted skips the login"
+answer=$(config_put -d '{"trustedHostNames":["XG.home.lan."]}' "$V/config")
+[[ $(tail -1 <<<"$answer") == 400 && $answer == *'no longer asked from the Trusted Networks under xg.home.lan'* ]] || fail "trusted host names, not confirmed: $answer"
+answer=$(config_put -d '{"trustedHostNames":["xg.home.lan:80"]}' "$V/config")
+[[ $(tail -1 <<<"$answer") == 400 && $answer == *"trustedHostNames: 'xg.home.lan:80' is not a host name"* ]] || fail "a trusted host name with a port: $answer"
+answer=$(config_put -d '{"trustedHostNames":["XG.home.lan."],"confirm":true}' "$V/config")
+[[ $(tail -1 <<<"$answer") == 200 && $answer == *'"trustedHostNames":["xg.home.lan"]'* ]] || fail "trusted host names, confirmed: $answer"
+[[ $(code_of -H "Host: xg.home.lan:15556" -H "X-Requested-With: lab" "$V/system/status") == 200 ]] || fail "a trusted host name needs the login"
+[[ $(code_of -H "Host: xg.home.lan:15556" -H "Origin: http://xg.home.lan:15556" -X POST "$U/signalr/messages/negotiate?negotiateVersion=1") == 200 ]] || fail "the hub under a trusted host name needs the cookie"
+[[ $(code_of -H "Host: nas.home.lan:15556" -H "X-Requested-With: lab" "$V/system/status") == 401 ]] || fail "a name that is not listed skips the login"
+grep -q "<value>xg.home.lan</value>" "$CONFIG" || fail "the trusted host names are not saved in xg.config"
+echo "ok   trusted host name xg.home.lan: skips the login once confirmed, other names with dots still need it"
+
 answer=$(config_put -d '{"authenticationMethod":"basic","authenticationRequired":"enabled","confirm":true}' "$V/config")
 [[ $(tail -1 <<<"$answer") == 200 ]] || fail "Basic, confirmed: $answer"
 headers=$(curl -sS -o /dev/null -D - "$U/" | tr -d '\r')

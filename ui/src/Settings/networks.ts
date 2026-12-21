@@ -47,3 +47,36 @@ export function networksError(networks: string[]): string | undefined {
 
   return wrong === undefined ? undefined : `Not a network like 192.168.0.0/16 or fd00::/8: ${wrong}`;
 }
+
+// Trusted Host Names: exact names XG is opened under, like xg.home.lan. No ports, no
+// wildcards; addresses, localhost and names without dots skip the login already.
+export const MAX_HOST_NAMES = 20;
+
+const LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i;
+
+export function hostNameError(entry: string): string | undefined {
+  const name = entry.replace(/\.$/, '');
+  const labels = name.split('.');
+
+  if (name.length === 0 || name.length > 253 || !labels.every((label) => LABEL.test(label))) {
+    return `Not a host name like xg.home.lan: ${entry}`;
+  }
+
+  if (/^\d+$/.test(labels[labels.length - 1])) {
+    return `An address skips the login already: ${entry}`;
+  }
+
+  if (labels.length === 1 || labels[labels.length - 1].toLowerCase() === 'localhost') {
+    return `A name without dots or localhost skips the login already: ${entry}`;
+  }
+
+  return undefined;
+}
+
+export function hostNamesError(names: string[]): string | undefined {
+  if (names.length > MAX_HOST_NAMES) {
+    return `At most ${MAX_HOST_NAMES} names`;
+  }
+
+  return names.map(hostNameError).find(Boolean);
+}

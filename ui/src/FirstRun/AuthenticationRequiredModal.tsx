@@ -1,0 +1,259 @@
+// Based on Sonarr's FirstRun/AuthenticationRequiredModal.tsx and
+// AuthenticationRequiredModalContent.tsx (GPL-3.0-or-later), modified for XDCCGetarr on
+// 2026-12-21: XG has no username and no OIDC; it asks while the web password is still the one
+// every XG starts with. The fields are saved as the settings page saves them: Authentication
+// Required and Allowed Hosts by PUT /config (a change that needs a confirmation asks first),
+// then the password by PUT /password with the default as the current one.
+import React, { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { ApiError } from 'Api/client';
+import { useChangePassword, useConfig, useSaveConfig } from 'Api/hooks';
+import { ConfigUpdate, XgConfig } from 'Api/types';
+import Alert from 'Components/Alert';
+import FormInputHelpText from 'Components/Form/FormInputHelpText';
+import FormLabel from 'Components/Form/FormLabel';
+import FormRow from 'Components/Form/FormRow';
+import PasswordInput from 'Components/Form/PasswordInput';
+import SelectInput from 'Components/Form/SelectInput';
+import TextInput from 'Components/Form/TextInput';
+import LoadingIndicator from 'Components/Loading/LoadingIndicator';
+import SpinnerButton from 'Components/Link/SpinnerButton';
+import Modal from 'Components/Modal/Modal';
+import ModalBody from 'Components/Modal/ModalBody';
+import ModalContent from 'Components/Modal/ModalContent';
+import ModalFooter from 'Components/Modal/ModalFooter';
+import ModalHeader from 'Components/Modal/ModalHeader';
+import { kinds, sizes } from 'Helpers/Props';
+import { AUTHENTICATION_REQUIRED, authenticationMethods } from 'Settings/securityOptions';
+import translate from 'Utilities/String/translate';
+
+// the web password of a new XG, as the server's Auth.DefaultPassword: the current one to change
+export const DEFAULT_PASSWORD = 'xgisgreat';
+
+function onModalClose() {
+  // No-op: it closes once XG has a password of the owner's own
+}
+
+const hostsOf = (text: string) =>
+  text
+    .split(',')
+    .map((host) => host.trim())
+    .filter((host) => host !== '');
+
+function AuthenticationRequiredModalContent({ config }: { config: XgConfig }) {
+  const queryClient = useQueryClient();
+  const saveConfig = useSaveConfig();
+  const changePassword = useChangePassword();
+  const fromEnvironment = (name: string) => config.fromEnvironment?.includes(name) ?? false;
+  const [required, setRequired] = useState<string>(config.authenticationRequired ?? 'enabled');
+  const [allowedHosts, setAllowedHosts] = useState((config.allowedHosts ?? []).join(', '));
+  const [password, setPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [showErrors, setShowErrors] = useState(false);
+  const [confirmChanges, setConfirmChanges] = useState<string[] | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const isPasswordMissing = password.trim() === '';
+  const isMismatch = confirmation !== password;
+  const isDefault = password === DEFAULT_PASSWORD;
+
+  const edit = (set: (value: string) => void) => ({ value }: { value: string }) => {
+    setError(null);
+    setConfirmChanges(null);
+    set(value);
+  };
+
+  const handleSavePress = async () => {
+    if (isPasswordMissing || isMismatch || isDefault) {
+      setShowErrors(true);
+
+      return;
+    }
+
+    setIsSaving(true);
+    setError(null);
+
+    try {
+      const update: ConfigUpdate = {};
+
+      if (!fromEnvironment('authenticationRequired') && required !== config.authenticationRequired) {
+        update.authenticationRequired = required as XgConfig['authenticationRequired'];
+      }
+
+      const hosts = hostsOf(allowedHosts);
+
+      if (!fromEnvironment('allowedHosts') && hosts.join(',') !== (config.allowedHosts ?? []).join(',')) {
+        update.allowedHosts = hosts;
+      }
+
+      if (Object.keys(update).length > 0) {
+        try {
+          await saveConfig.mutateAsync(confirmChanges ? { ...update, confirm: true } : update);
+        } catch (e) {
+          const body = e instanceof ApiError ? e.body : undefined;
+
+          if (body?.confirmationRequired && Array.isArray(body.changes) && !confirmChanges) {
+            setConfirmChanges(body.changes.map(String));
+
+            return;
+          }
+
+          throw e;
+        }
+      }
+
+      await changePassword.mutateAsync({ currentPassword: DEFAULT_PASSWORD, newPassword: password });
+      // the new password's cookie is set: XG no longer reports the default, the modal closes
+      await queryClient.invalidateQueries();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <ModalContent showCloseButton={false} onModalClose={onModalClose}>
+      <ModalHeader>{translate('AuthenticationRequired')}</ModalHeader>
+
+      <ModalBody>
+        <Alert kind={kinds.WARNING}>{translate('AuthenticationRequiredWarning')}</Alert>
+
+        <FormRow>
+          <FormLabel name="authenticationMethod">{translate('AuthenticationMethod')}</FormLabel>
+          <FormInputHelpText text={translate('AuthenticationMethodHelpText')} />
+          <SelectInput
+            id="authenticationMethod"
+            name="authenticationMethod"
+            value={config.authenticationMethod ?? 'forms'}
+            values={authenticationMethods(config)}
+            isDisabled={true}
+            onChange={() => undefined}
+          />
+        </FormRow>
+
+        <FormRow>
+          <FormLabel name="authenticationRequired">{translate('AuthenticationRequired')}</FormLabel>
+          <FormInputHelpText text={translate('AuthenticationRequiredHelpText')} />
+          {fromEnvironment('authenticationRequired') ? (
+            <FormInputHelpText text="Set by XG__AUTH__REQUIRED in the environment" />
+          ) : null}
+          <SelectInput
+            id="authenticationRequired"
+            name="authenticationRequired"
+            value={required}
+            values={AUTHENTICATION_REQUIRED}
+            isDisabled={fromEnvironment('authenticationRequired')}
+            onChange={edit(setRequired)}
+          />
+        </FormRow>
+
+        <FormRow>
+          <FormLabel name="password" hasError={showErrors && (isPasswordMissing || isDefault)}>
+            {translate('Password')}
+          </FormLabel>
+          <FormInputHelpText
+            text={
+              showErrors && isDefault
+                ? 'Not the password every XG starts with'
+                : showErrors && isPasswordMissing
+                  ? translate('AuthenticationRequiredPasswordHelpTextWarning')
+                  : undefined
+            }
+            isWarning={true}
+          />
+          <PasswordInput
+            id="password"
+            name="password"
+            value={password}
+            autoComplete="new-password"
+            autoFocus={true}
+            hasError={showErrors && (isPasswordMissing || isDefault)}
+            onChange={edit(setPassword)}
+          />
+        </FormRow>
+
+        <FormRow>
+          <FormLabel name="passwordConfirmation" hasError={showErrors && isMismatch}>
+            {translate('PasswordConfirmation')}
+          </FormLabel>
+          <FormInputHelpText
+            text={showErrors && isMismatch ? translate('AuthenticationRequiredPasswordConfirmationHelpTextWarning') : undefined}
+            isWarning={true}
+          />
+          <PasswordInput
+            id="passwordConfirmation"
+            name="passwordConfirmation"
+            value={confirmation}
+            autoComplete="new-password"
+            hasError={showErrors && isMismatch}
+            onChange={edit(setConfirmation)}
+          />
+        </FormRow>
+
+        <FormRow>
+          <FormLabel name="allowedHosts">{translate('AllowedHosts')}</FormLabel>
+          <FormInputHelpText text={translate('AllowedHostsHelpText')} />
+          {fromEnvironment('allowedHosts') ? (
+            <FormInputHelpText text="Set by XG__SERVER__ALLOWEDHOSTS in the environment" />
+          ) : null}
+          <TextInput
+            id="allowedHosts"
+            name="allowedHosts"
+            value={allowedHosts}
+            readOnly={fromEnvironment('allowedHosts')}
+            onChange={edit(setAllowedHosts)}
+          />
+        </FormRow>
+
+        {confirmChanges ? (
+          <Alert kind={kinds.DANGER}>
+            <p>Saving these settings will:</p>
+            <ul>
+              {confirmChanges.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </Alert>
+        ) : null}
+
+        {error ? <Alert kind={kinds.DANGER}>{error}</Alert> : null}
+      </ModalBody>
+
+      <ModalFooter>
+        <SpinnerButton kind={kinds.PRIMARY} isSpinning={isSaving} onPress={handleSavePress}>
+          {confirmChanges ? 'Save Anyway' : translate('Save')}
+        </SpinnerButton>
+      </ModalFooter>
+    </ModalContent>
+  );
+}
+
+interface AuthenticationRequiredModalProps {
+  isOpen: boolean;
+}
+
+// the settings only while it is open: a changed password never asks for them
+function AuthenticationRequiredModalLoader() {
+  const { data: config } = useConfig();
+
+  return config ? (
+    <AuthenticationRequiredModalContent config={config} />
+  ) : (
+    <ModalContent showCloseButton={false} onModalClose={onModalClose}>
+      <ModalHeader>{translate('AuthenticationRequired')}</ModalHeader>
+      <ModalBody>
+        <LoadingIndicator />
+      </ModalBody>
+    </ModalContent>
+  );
+}
+
+export default function AuthenticationRequiredModal({ isOpen }: AuthenticationRequiredModalProps) {
+  return (
+    <Modal size={sizes.MEDIUM} isOpen={isOpen} closeOnBackgroundClick={false} onModalClose={onModalClose}>
+      <AuthenticationRequiredModalLoader />
+    </Modal>
+  );
+}

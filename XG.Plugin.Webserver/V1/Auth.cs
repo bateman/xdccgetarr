@@ -52,6 +52,19 @@ namespace XG.Plugin.Webserver.V1
 		public static readonly TimeSpan FailedLoginDelay = TimeSpan.FromSeconds(1);
 
 		/// <summary>
+		/// The web password of a new XG (the default of Settings.Password), known to anyone who reads
+		/// the README: while XG has it, the interface asks for a password of the owner's own first,
+		/// as Sonarr's Authentication Required.
+		/// </summary>
+		public const string DefaultPassword = "xgisgreat";
+
+		/// <summary>whether the password of this hash is still the default</summary>
+		public static bool IsDefaultPassword(string aSalt, string aHash)
+		{
+			return FixedTimeEquals(HashPassword(aSalt, DefaultPassword), aHash);
+		}
+
+		/// <summary>
 		/// What a request to the path below /api/v1 may do.
 		/// </summary>
 		/// <param name="aMethod">the HTTP method</param>

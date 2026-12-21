@@ -280,5 +280,35 @@ namespace XG.Test.Plugin.Webserver.V1
 			// no login page, no logout
 			Assert.IsFalse((bool)auth["loginRequired"]);
 		}
+	
+		[Test]
+		public void AuthTellsWhoIsInWhetherThePasswordIsStillTheDefault()
+		{
+			// the fixture's hash is of the default password
+			var stranger = Body(Send(Request("GET", "/api/v1/auth", null, false, false)));
+			Assert.IsNull(stranger["passwordIsDefault"], "nothing for whom is not in");
+
+			var cookie = Body(Send(Request("GET", "/api/v1/auth", null, true, false)));
+			Assert.IsTrue((bool)cookie["passwordIsDefault"]);
+			StringAssert.DoesNotContain(Hash, cookie.ToString());
+
+			// the login skipped (a local address): the case the first-start setup protects
+			var request = Request("GET", "/api/v1/auth", null, false, false);
+			request.Authenticated = true;
+			Assert.IsTrue((bool)Body(Send(request))["passwordIsDefault"]);
+
+			// the default is no new password
+			var again = Send(Request("PUT", "/api/v1/password", "{\"currentPassword\":\"xgisgreat\",\"newPassword\":\"xgisgreat\"}"));
+			Assert.AreEqual(HttpStatus.BadRequest, again.StatusCode);
+			StringAssert.Contains(PasswordChange.DefaultRefused, again.BodyText());
+
+			// an own password, as the first-start setup saves it: never again
+			var saved = Send(Request("PUT", "/api/v1/password", "{\"currentPassword\":\"xgisgreat\",\"newPassword\":\"an own one\"}"));
+			Assert.AreEqual(HttpStatus.NoContent, saved.StatusCode, saved.BodyText());
+			Assert.AreEqual(Auth.HashPassword(State.Salt, "an own one"), State.PasswortHash);
+			request = Request("GET", "/api/v1/auth", null, false, false);
+			request.Authenticated = true;
+			Assert.IsFalse((bool)Body(Send(request))["passwordIsDefault"]);
+		}
 	}
 }

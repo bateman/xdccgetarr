@@ -1,5 +1,12 @@
 // English strings of the components taken from Sonarr (its Localization/Core/en.json, GPL-3.0-or-later)
 const strings: Record<string, string> = {
+  "AuthenticationMethod": "Authentication Method",
+  "AuthenticationMethodHelpText": "Require the web password to access {appName}",
+  "AuthenticationRequiredPasswordConfirmationHelpTextWarning": "Confirm new password",
+  "AuthenticationRequiredPasswordHelpTextWarning": "Enter a new password",
+  "AuthenticationRequiredWarning": "To prevent access with the password every copy of {appName} starts with, {appName} requires a password of your own. You can optionally disable authentication from local addresses.",
+  "Password": "Password",
+  "PasswordConfirmation": "Password Confirmation",
   "AddCustomFilter": "Add Custom Filter",
   "AddToDownloadQueue": "Add to download queue",
   "AddedToDownloadQueue": "Added to download queue",

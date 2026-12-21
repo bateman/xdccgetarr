@@ -38,6 +38,8 @@ namespace XG.Plugin.Webserver.V1
 
 		public const string WrongCurrent = "The current password is wrong";
 
+		public const string DefaultRefused = "newPassword must not be XG's default password";
+
 		public string Current { get; private set; }
 		public string New { get; private set; }
 
@@ -59,6 +61,10 @@ namespace XG.Plugin.Webserver.V1
 			if (aErrors.Count == 0 && string.IsNullOrWhiteSpace(change.New))
 			{
 				aErrors.Add("newPassword must not be empty");
+			}
+			if (aErrors.Count == 0 && change.New == Auth.DefaultPassword)
+			{
+				aErrors.Add(DefaultRefused);
 			}
 			return change;
 		}

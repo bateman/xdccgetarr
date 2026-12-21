@@ -50,6 +50,14 @@ namespace XG.Test.Plugin.Webserver.V1
 		}
 
 		[Test]
+		public void TheDefaultIsTheSettingsDefault()
+		{
+			Assert.AreEqual(Auth.DefaultPassword, new XG.Config.Properties.Settings().Properties["Password"].DefaultValue);
+			Assert.IsTrue(Auth.IsDefaultPassword(Salt, Auth.HashPassword(Salt, "xgisgreat")));
+			Assert.IsFalse(Auth.IsDefaultPassword(Salt, Auth.HashPassword(Salt, "xgisgreat ")));
+		}
+
+		[Test]
 		public void RefusesWhatIsWrong()
 		{
 			foreach (string body in new[]
@@ -61,6 +69,8 @@ namespace XG.Test.Plugin.Webserver.V1
 				"{\"currentPassword\":\"xgisgreat\",\"newPassword\":\"   \"}",
 				"{\"currentPassword\":\"xgisgreat\",\"newPassword\":5}",
 				"{\"currentPassword\":\"xgisgreat\",\"newPassword\":\"new\\r\\nline\"}",
+				// the default again: the first-start setup would never end
+				"{\"currentPassword\":\"xgisgreat\",\"newPassword\":\"xgisgreat\"}",
 				"{\"currentPassword\":\"xgisgreat\",\"newPassword\":\"" + new string('a', PasswordChange.MaxLength + 1) + "\"}"
 			})
 			{

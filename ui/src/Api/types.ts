@@ -182,6 +182,9 @@ export interface AuthState {
   authenticationMethod?: AuthenticationMethod;
   // false when the security settings let this browser in (no logout then)
   loginRequired?: boolean;
+  // for a browser that is in: XG still has the web password every XG starts with, and asks
+  // for one of the owner's own first (Sonarr's Authentication Required)
+  passwordIsDefault?: boolean;
 }
 
 // Settings › General › Security, as Sonarr's: the login page, the browser's own

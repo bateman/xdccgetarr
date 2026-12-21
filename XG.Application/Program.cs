@@ -99,66 +99,19 @@ namespace XG.Application
 				lockFailure = ex;
 			}
 
-			if (string.IsNullOrWhiteSpace(Settings.Default.TempPath))
+			// a restore of System → Backup: its files in place before any of them is read, by the
+			// XG that holds the lock only; then the settings. A restore that leaves the data folder
+			// half done stops XG before anything reads or writes the settings or the store, or a
+			// default xg.config, an empty store, would take its place
+			var restored = Backups.RestoreAtStart(Settings.Default.GetAppDataPath(), instanceLock != null, aFatal =>
 			{
-				Settings.Default.TempPath = Settings.Default.GetAppDataPath() + "tmp";
-			}
-			if (!Settings.Default.TempPath.EndsWith("" + Path.DirectorySeparatorChar, StringComparison.CurrentCulture))
-			{
-				Settings.Default.TempPath += Path.DirectorySeparatorChar;
-			}
-			new DirectoryInfo(Settings.Default.TempPath).Create();
+				ConfigureLog();
+				LogRestore(aFatal);
+				LogManager.GetLogger(typeof(Programm)).Fatal("Main() a restore could not put every file in place: XG stops before it reads or writes anything; restart XG and it sorts the *.restoring files out itself (do not rename them by hand), see the lines above");
+				WaitAndExit();
+			}, () => PrepareSettings(lockFailure == null));
 
-			if (string.IsNullOrWhiteSpace(Settings.Default.ReadyPath))
-			{
-				Settings.Default.ReadyPath = Settings.Default.GetAppDataPath() + "dl";
-			}
-			if (!Settings.Default.ReadyPath.EndsWith("" + Path.DirectorySeparatorChar, StringComparison.CurrentCulture))
-			{
-				Settings.Default.ReadyPath += Path.DirectorySeparatorChar;
-			}
-			new DirectoryInfo(Settings.Default.ReadyPath).Create();
-
-			if (lockFailure == null)
-			{
-				try
-				{
-					Settings.Default.Save();
-				}
-				catch (Exception ex)
-				{
-					// as before: XG starts with the settings it has; the log is not set up yet
-					Console.Error.WriteLine("Can not write the settings: " + ex.Message);
-				}
-			}
-
-			if (File.Exists(Settings.Default.GetAppDataPath() + "log4net.xml"))
-			{
-				// load settings from file
-				XmlConfigurator.Configure(new FileInfo(Settings.Default.GetAppDataPath() + "log4net.xml"));
-			}
-			else
-			{
-				// build our own, who logs only fatals to console
-				Logger root = ((Hierarchy)LogManager.GetRepository()).Root;
-
-				var lAppender = new ConsoleAppender
-				{
-					Name = "Console",
-					Layout = new PatternLayout("%date{dd-MM-yyyy HH:mm:ss,fff} %5level [%2thread] %line:%logger.%message%n"),
-#if DEBUG
-					Threshold = Level.Info
-#else
-					Threshold = Level.Fatal
-#endif
-				};
-				lAppender.ActivateOptions();
-
-				root.AddAppender(lAppender);
-				// the log files from Info on: Debug only when the Log Level asks for it
-				root.Level = Level.Info;
-				root.Repository.Configured = true;
-			}
+			ConfigureLog();
 
 			// the files of System → Log Files beside log4net's own appenders, without the secrets
 			LogSecrets.Set("nickserv", new[] { Settings.Default.IrcPasswort });
@@ -188,6 +141,9 @@ namespace XG.Application
 				LogManager.GetLogger(typeof(Programm)).Error("Main() " + levelError);
 			}
 
+			// after the log files are open: what the restore did belongs in System › Log Files too
+			LogRestore(restored);
+
 			// Don't allow running as root on Linux or Mac
 			if ((OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()) && geteuid() == 0)
 			{
@@ -213,11 +169,104 @@ namespace XG.Application
 			app.AddPlugin(new Plugin.Irc.Plugin());
 			if (Settings.Default.UseWebserver)
 			{
-				app.AddPlugin(new Plugin.Webserver.Plugin { StatsSamples = app.StatsSamples, FirstStatsSample = app.FirstStatsSample });
+				app.AddPlugin(new Plugin.Webserver.Plugin
+				{
+					StatsSamples = app.StatsSamples,
+					FirstStatsSample = app.FirstStatsSample,
+					Backups = app.Backups,
+					// after a restore: a clean stop; the container's restart policy starts XG again
+					Restart = aReason => new Thread(() =>
+					{
+						// the answer of the request first
+						Thread.Sleep(1000);
+						app.Shutdown(aReason);
+					}) { Name = "Restart" }.Start()
+				});
 			}
 
 			app.OnShutdownComplete += delegate { Environment.Exit(0); };
 			app.Start(typeof(App).ToString());
+		}
+
+		/// <summary>
+		/// The folders of the settings made and, when aSave (XG holds the lock), xg.config written.
+		/// </summary>
+		static void PrepareSettings(bool aSave)
+		{
+			if (string.IsNullOrWhiteSpace(Settings.Default.TempPath))
+			{
+				Settings.Default.TempPath = Settings.Default.GetAppDataPath() + "tmp";
+			}
+			if (!Settings.Default.TempPath.EndsWith("" + Path.DirectorySeparatorChar, StringComparison.CurrentCulture))
+			{
+				Settings.Default.TempPath += Path.DirectorySeparatorChar;
+			}
+			new DirectoryInfo(Settings.Default.TempPath).Create();
+
+			if (string.IsNullOrWhiteSpace(Settings.Default.ReadyPath))
+			{
+				Settings.Default.ReadyPath = Settings.Default.GetAppDataPath() + "dl";
+			}
+			if (!Settings.Default.ReadyPath.EndsWith("" + Path.DirectorySeparatorChar, StringComparison.CurrentCulture))
+			{
+				Settings.Default.ReadyPath += Path.DirectorySeparatorChar;
+			}
+			new DirectoryInfo(Settings.Default.ReadyPath).Create();
+
+			if (aSave)
+			{
+				try
+				{
+					Settings.Default.Save();
+				}
+				catch (Exception ex)
+				{
+					// as before: XG starts with the settings it has; the log is not set up yet
+					Console.Error.WriteLine("Can not write the settings: " + ex.Message);
+				}
+			}
+		}
+
+		/// <summary>
+		/// log4net.xml in the data folder, else XG's own console; reads no setting.
+		/// </summary>
+		static void ConfigureLog()
+		{
+			if (File.Exists(Settings.Default.GetAppDataPath() + "log4net.xml"))
+			{
+				// load settings from file
+				XmlConfigurator.Configure(new FileInfo(Settings.Default.GetAppDataPath() + "log4net.xml"));
+			}
+			else
+			{
+				// build our own, who logs only fatals to console
+				Logger root = ((Hierarchy)LogManager.GetRepository()).Root;
+
+				var lAppender = new ConsoleAppender
+				{
+					Name = "Console",
+					Layout = new PatternLayout("%date{dd-MM-yyyy HH:mm:ss,fff} %5level [%2thread] %line:%logger.%message%n"),
+#if DEBUG
+					Threshold = Level.Info
+#else
+					Threshold = Level.Fatal
+#endif
+				};
+				lAppender.ActivateOptions();
+
+				root.AddAppender(lAppender);
+				// the log files from Info on: Debug only when the Log Level asks for it
+				root.Level = Level.Info;
+				root.Repository.Configured = true;
+			}
+		}
+
+		static void LogRestore(RestoreResult aRestored)
+		{
+			foreach (string line in aRestored.Lines)
+			{
+				LogManager.GetLogger(typeof(Programm)).Warn("Main() " + line);
+			}
 		}
 
 		/// <summary>

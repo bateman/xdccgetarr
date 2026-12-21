@@ -122,6 +122,14 @@
     <Setting Name="XgVersion" Type="System.String" Scope="Application">
       <Value Profile="(Default)">3.0.0.0</Value>
     </Setting>
+    <Setting Name="BackupFolder" Provider="XgSettingsProvider" Type="System.String" Scope="User">
+      <Value Profile="(Default)">Backups</Value>
+    </Setting>
+    <Setting Name="BackupInterval" Provider="XgSettingsProvider" Type="System.Int32" Scope="User">
+      <Value Profile="(Default)">7</Value>
+    </Setting>
+    <Setting Name="BackupRetention" Provider="XgSettingsProvider" Type="System.Int32" Scope="User">
+      <Value Profile="(Default)">28</Value>
     <Setting Name="LogLevel" Provider="XgSettingsProvider" Type="System.String" Scope="User">
       <Value Profile="(Default)" />
     </Setting>

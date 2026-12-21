@@ -7,10 +7,11 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { api, query } from './client';
+import { api, apiUpload, query } from './client';
 import { rangeBounds, StatsRange } from 'System/Stats/statsData';
 import {
   ApiKey,
+  Backup,
   AuthState,
   Bot,
   Channel,
@@ -493,6 +494,47 @@ export function useBots(channelGuid: string, isOpen: boolean) {
     queryFn: () => api<Bot[]>('GET', `/bots${query({ channel: channelGuid })}`),
     enabled: isOpen,
     refetchInterval: isOpen ? 5000 : false,
+  });
+}
+
+// System → Backup
+export function useBackups() {
+  return useQuery({
+    queryKey: ['system', 'backup'],
+    queryFn: () => api<Backup[]>('GET', '/system/backup'),
+  });
+}
+
+export function useBackupNow() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: () => api<Backup>('POST', '/system/backup'),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['system', 'backup'] }),
+  });
+}
+
+export function useDeleteBackup() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: number) => api<void>('DELETE', `/system/backup/${id}`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['system', 'backup'] }),
+  });
+}
+
+interface RestoreAnswer {
+  restartRequired: boolean;
+}
+
+// a backup of the list by its id, or an uploaded zip, with the web password (a restore
+// replaces the file handlers too); XG restarts after it
+export function useRestoreBackup() {
+  return useMutation({
+    mutationFn: ({ password, ...what }: ({ id: number } | { file: Blob }) & { password: string }) =>
+      'id' in what
+        ? api<RestoreAnswer>('POST', `/system/backup/restore/${what.id}`, { password })
+        : apiUpload<RestoreAnswer>('/system/backup/restore/upload', what.file, password),
   });
 }
 

@@ -219,6 +219,10 @@ export interface XgConfig {
   bindAddress: string;
   urlBase: string;
   instanceName: string;
+  // Backups: relative to XG's data folder or absolute; days
+  backupFolder: string;
+  backupInterval: number;
+  backupRetention: number;
   // Security: in effect at once
   authenticationMethod: AuthenticationMethod;
   authenticationRequired: AuthenticationRequired;
@@ -344,4 +348,17 @@ export interface Stats {
   // the oldest sample kept, in any range; null before the first
   firstSample: string | null;
   samples: StatsSample[];
+}
+
+// A backup of System → Backup, as Sonarr's: newest first
+export type BackupType = 'manual' | 'scheduled';
+
+export interface Backup {
+  id: number;
+  name: string;
+  // the zip, below /api/v1
+  path: string;
+  type: BackupType;
+  size: number;
+  time: string;
 }

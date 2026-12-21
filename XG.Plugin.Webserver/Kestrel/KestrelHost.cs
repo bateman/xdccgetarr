@@ -27,10 +27,12 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using XG.Business.Helper;
 using XG.Plugin.Webserver.Http;
 using XG.Plugin.Webserver.Ui;
 using XG.Plugin.Webserver.V1;
@@ -245,6 +247,12 @@ namespace XG.Plugin.Webserver.Kestrel
 
 		async Task V1(HttpContext aContext)
 		{
+			if (HttpMethods.IsPost(aContext.Request.Method) &&
+				string.Equals(KestrelHttp.RawPath(aContext).TrimEnd('/'), V1Router.BasePath + BackupHandler.UploadPath, StringComparison.OrdinalIgnoreCase))
+			{
+				await Upload(aContext);
+				return;
+			}
 			HttpRequestData request;
 			try
 			{
@@ -265,6 +273,72 @@ namespace XG.Plugin.Webserver.Kestrel
 				return;
 			}
 			await KestrelHttp.Write(aContext, response);
+		}
+
+		/// <summary>
+		/// A backup to restore, up to Backups.MaxUploadBytes: the login and the web password first, then the body to a file
+		/// of its own, not into memory; the file is gone once the route has answered.
+		/// </summary>
+		async Task Upload(HttpContext aContext)
+		{
+			var request = await KestrelHttp.ToData(aContext, 0);
+			// the login and the web password before a byte of the body
+			var denied = await _router.UploadDenied(request);
+			if (denied != null)
+			{
+				await KestrelHttp.Write(aContext, denied);
+				return;
+			}
+			var limit = aContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
+			if (limit != null && !limit.IsReadOnly)
+			{
+				limit.MaxRequestBodySize = Backups.MaxUploadBytes + 1;
+			}
+			string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "xg-upload-" + Guid.NewGuid().ToString("N") + ".zip");
+			try
+			{
+				long total = 0;
+				using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+				{
+					var buffer = new byte[81920];
+					int read;
+					while ((read = await aContext.Request.Body.ReadAsync(buffer, 0, buffer.Length)) > 0)
+					{
+						total += read;
+						if (total > Backups.MaxUploadBytes)
+						{
+							break;
+						}
+						await file.WriteAsync(buffer, 0, read);
+					}
+				}
+				HttpResponseData response;
+				if (total > Backups.MaxUploadBytes)
+				{
+					response = V1Handler.Error(413, "A backup to restore may have at most " + Backups.MaxUploadBytes / (1024 * 1024) + " MB");
+				}
+				else
+				{
+					request.UploadPath = path;
+					response = await _router.Dispatch(request) ?? V1Handler.Error(HttpStatus.NotFound, "Not found");
+				}
+				await KestrelHttp.Write(aContext, response);
+			}
+			catch (Exception ex) when (ex is IOException || ex is BadHttpRequestException)
+			{
+				V1Handler.Log.Warn("Upload() " + request.RemoteAddress + ": " + ex.Message);
+				await KestrelHttp.Write(aContext, V1Handler.Error(HttpStatus.BadRequest, "The upload failed: " + ex.Message));
+			}
+			finally
+			{
+				try
+				{
+					File.Delete(path);
+				}
+				catch (IOException)
+				{
+				}
+			}
 		}
 
 		#endregion

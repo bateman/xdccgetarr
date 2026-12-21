@@ -21,6 +21,7 @@ import ApiKeysPage from 'Settings/ApiKeysPage';
 import Settings from 'Settings/Settings';
 import GeneralSettingsPage from 'Settings/GeneralSettingsPage';
 import AuthenticationRequiredModal from 'FirstRun/AuthenticationRequiredModal';
+import BackupsPage from 'System/Backup/BackupsPage';
 import EventsPage from 'System/EventsPage';
 import LogFilesPage from 'System/LogFilesPage';
 import StatsPage from 'System/StatsPage';
@@ -83,6 +84,7 @@ export function AppRoutes() {
         <Route path="/settings/apikeys" element={<ApiKeysPage />} />
         <Route path="/system/status" element={<StatusPage />} />
         <Route path="/system/events" element={<EventsPage />} />
+        <Route path="/system/backup" element={<BackupsPage />} />
         <Route path="/system/logs/files" element={<LogFilesPage />} />
         <Route path="/system/stats" element={<StatsPage />} />
         <Route path="*" element={<NotFoundPage />} />

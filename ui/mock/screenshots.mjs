@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 
 const base = process.env.BASE ?? 'http://localhost:5558';
 const out = process.env.OUT ?? 'screenshots';
-const pages = ['/networks', '/networks/s1', '/activity/queue', '/activity/history', '/settings', '/settings/general', '/settings/apikeys', '/system/status', '/system/events', '/system/logs/files', '/system/stats'];
+const pages = ['/networks', '/networks/s1', '/activity/queue', '/activity/history', '/settings', '/settings/general', '/settings/apikeys', '/system/status', '/system/backup', '/system/events', '/system/logs/files', '/system/stats'];
 // CHROMIUM=/path/to/chrome: a browser of the system instead of Playwright's own
 const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 

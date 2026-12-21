@@ -129,6 +129,15 @@ namespace XG.Plugin.Webserver.V1
 			Add("GET", "/diskspace", system.GetDiskSpace);
 			Add("GET", "/stats", system.GetStats);
 
+			var backups = new BackupHandler(aState, aDelay => Delay(aDelay));
+			_backups = backups;
+			Add("GET", "/system/backup", backups.ListBackups);
+			Add("POST", "/system/backup", backups.CreateBackup);
+			// a restore replaces the file handlers too: the web password every time, as for them
+			AddAsync("POST", BackupHandler.UploadPath, backups.RestoreUpload);
+			AddAsync("POST", "/system/backup/restore/{id}", backups.RestoreBackup);
+			Add("GET", "/system/backup/{id}/file", backups.GetBackupFile);
+			Add("DELETE", "/system/backup/{id}", backups.DeleteBackup);
 			var logs = new LogFileHandler(aState);
 			Add("GET", "/log/file", logs.ListLogFiles);
 			Add("GET", "/log/file/{filename}", logs.GetLogFile);
@@ -254,6 +263,23 @@ namespace XG.Plugin.Webserver.V1
 				V1Handler.Log.Error("api v1 request failed", ex);
 				return V1Handler.Error(HttpStatus.InternalServerError, "Internal error");
 			}
+		}
+
+		/// <summary>the answer to a request that may not reach its route (the login); null when it may</summary>
+		public HttpResponseData Denied(HttpRequestData aRequest)
+		{
+			return CheckAccess(aRequest);
+		}
+
+		BackupHandler _backups;
+
+		/// <summary>
+		/// The login, then the web password, of a backup to upload, before the host reads its body;
+		/// null when it may go on.
+		/// </summary>
+		public async Task<HttpResponseData> UploadDenied(HttpRequestData aRequest)
+		{
+			return CheckAccess(aRequest) ?? await _backups.UploadDenied(aRequest);
 		}
 
 		HttpResponseData CheckAccess(HttpRequestData aRequest)

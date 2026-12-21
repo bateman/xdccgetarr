@@ -17,9 +17,14 @@ function json(res, status, body) {
 
 function readBody(req) {
   return new Promise((resolve) => {
-    let data = '';
-    req.on('data', (chunk) => (data += chunk));
-    req.on('end', () => resolve(data ? JSON.parse(data) : undefined));
+    const chunks = [];
+    req.on('data', (chunk) => chunks.push(chunk));
+    req.on('end', () => {
+      const data = Buffer.concat(chunks);
+      // a backup to restore is the zip itself
+      if (req.headers['content-type'] === 'application/zip') return resolve({ zip: data });
+      resolve(data.length ? JSON.parse(data.toString('utf8')) : undefined);
+    });
   });
 }
 
@@ -46,6 +51,11 @@ async function api(req, res, route) {
   if (found === undefined) return json(res, 404, { message: 'not found' });
   if (found.status >= 400) return json(res, found.status, found.body ?? { message: found.message });
   if (found.status === 204) return json(res, 204);
+  if (found.bytes instanceof Uint8Array) {
+    res.writeHead(200, { 'Content-Type': found.contentType ?? 'application/octet-stream' });
+    res.end(found.bytes);
+    return;
+  }
   if (typeof found.text === 'string') {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end(found.text);

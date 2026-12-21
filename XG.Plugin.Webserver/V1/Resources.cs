@@ -443,7 +443,8 @@ namespace XG.Plugin.Webserver.V1
 				ParentName1 = aNotification.Object1 != null ? NameOf(aNotification.Object1.Parent) : null,
 				ObjectName2 = NameOf(aNotification.Object2),
 				ParentName2 = aNotification.Object2 != null ? NameOf(aNotification.Object2.Parent) : null,
-				Reason = LogSecrets.Redact(aNotification.Reason)
+				// masked before it is cut: a cut secret would no longer be found
+				Reason = global::XG.Model.Domain.Helper.Shorten(LogSecrets.Redact(aNotification.Reason), global::XG.Model.Domain.Notification.MaxReasonLength)
 			};
 		}
 

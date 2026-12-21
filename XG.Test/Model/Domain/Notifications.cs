@@ -33,6 +33,22 @@ namespace XG.Test.Model.Domain
 	public class Notifications
 	{
 		[Test]
+		public void AReasonIsKeptWithoutFormatCharactersAndBoundedTest()
+		{
+			// a bot's text can turn the line around (bidi) or hide characters (zero width)
+			var notification = new Notification(Notification.Types.BotSubmittedWrongData, null, null, "submitted \u202Ewrong\u200B data\u2066");
+			Assert.AreEqual("submitted wrong data", notification.Reason);
+			Assert.IsNull(new Notification(Notification.Types.BotSubmittedWrongData, null, null, "\u200B ").Reason);
+
+			// never between the halves of a surrogate pair
+			string emoji = "\U0001F600";
+			string reason = new Notification(Notification.Types.BotSubmittedWrongData, null, null, new string('x', 4000 - 2) + emoji + "yy").Reason;
+			Assert.AreEqual(new string('x', 4000 - 2) + "…", reason);
+			Assert.AreEqual(4000 - 1, reason.Length);
+			Assert.AreEqual(new string('x', 3998) + emoji + "…", XG.Model.Domain.Helper.Shorten(new string('x', 3998) + emoji + "yy", 4001));
+		}
+
+		[Test]
 		public void KeepsTheNewestEventsTest()
 		{
 			var notifications = new XG.Model.Domain.Notifications();

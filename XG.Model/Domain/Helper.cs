@@ -79,6 +79,24 @@ namespace XG.Model.Domain
 	public class Helper
 	{
 		/// <summary>
+		/// The text cut to at most aMax characters, the last one an ellipsis, never between
+		/// the two halves of a surrogate pair.
+		/// </summary>
+		public static string Shorten(string aText, int aMax)
+		{
+			if (aText == null || aText.Length <= aMax)
+			{
+				return aText;
+			}
+			int end = aMax - 1;
+			if (end > 0 && char.IsHighSurrogate(aText[end - 1]))
+			{
+				end--;
+			}
+			return aText.Substring(0, end) + "…";
+		}
+
+		/// <summary>
 		/// 	Returns the file name ripped of the following chars ()[]{}-_.
 		/// </summary>
 		/// <param name="aName"> </param>

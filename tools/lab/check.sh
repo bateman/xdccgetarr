@@ -22,7 +22,14 @@ export XG_COMPAT_SILENT_BOT_SECONDS=30
 export XG_CATEGORY_FOLDERS=tv
 U="http://127.0.0.1:15556"
 export NO_PROXY=127.0.0.1 no_proxy=127.0.0.1
-trap '"$LAB/stop.sh" "$STATE"' EXIT
+# on a failure, what XG and the fake network said: CI keeps nothing else of them
+dump_logs() {
+	echo "--- the end of xg.log"
+	tail -n 150 "$STATE/xg.log" 2>/dev/null || true
+	echo "--- the fake bots' events (irc.log)"
+	grep -E '"bot_' "$STATE/irc.log" 2>/dev/null | tail -n 80 || true
+}
+trap 'status=$?; [[ $status -ne 0 ]] && dump_logs; "$LAB/stop.sh" "$STATE"' EXIT
 fail() { echo "FAIL: $*"; exit 1; }
 
 ready() {

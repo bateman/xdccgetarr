@@ -51,5 +51,13 @@
     "vite": "8.3.4",
     "vite-css-modules": "1.16.0",
     "vitest": "5.1.2"
+  },
+  "overrides": {
+    "@dnd-kit/abstract": "0.5.0",
+    "@dnd-kit/collision": "0.5.0",
+    "@dnd-kit/dom": "0.5.0",
+    "@dnd-kit/geometry": "0.5.0",
+    "@dnd-kit/state": "0.5.0",
+    "@preact/signals-core": "1.14.4"
   }
 }

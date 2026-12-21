@@ -161,7 +161,12 @@ const merge = <T extends TSettings>(persistedState: unknown, currentState: T) =>
 
 // As Sonarr's: the saved columns in their saved order, with their saved visibility,
 // as long as they are still columns; the ones added since at their place in the defaults
-const mergeColumns = (savedColumns: Partial<Column>[], currentColumns: Column[]) => {
+// (each once: hand-edited or damaged data may hold a name twice, or no object)
+const mergeColumns = (saved: Partial<Column>[], currentColumns: Column[]) => {
+  const savedColumns = saved.filter(
+    (column, index) =>
+      !!column && typeof column === 'object' && saved.findIndex((other) => other?.name === column.name) === index
+  );
   const columns: Column[] = [];
 
   savedColumns.forEach((savedColumn) => {

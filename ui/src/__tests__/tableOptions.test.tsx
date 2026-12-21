@@ -48,6 +48,23 @@ describe('column order', () => {
     expect(saved.columns.map((column: Column) => column.name)).toEqual(['name', 'time', 'status', 'size', 'actions']);
   });
 
+  it('takes each saved column once, and keeps the other options of damaged columns', () => {
+    window.localStorage.setItem(
+      'xdccgetarr_damaged_test',
+      JSON.stringify({ pageSize: 25, columns: [{ name: 'name' }, { name: 'name', isVisible: false }, null, { name: 'size' }] })
+    );
+
+    const { getOptions } = createOptionsStore('damaged_test', () => ({ pageSize: 50, columns }));
+    expect(getOptions().columns.map((column) => [column.name, column.isVisible])).toEqual([
+      ['status', true],
+      ['name', true],
+      ['size', true],
+      ['time', true],
+      ['actions', true],
+    ]);
+    expect(getOptions().pageSize).toBe(25);
+  });
+
   it('moves a column but not one that is not modifiable', async () => {
     const onTableOptionChange = vi.fn();
     render(

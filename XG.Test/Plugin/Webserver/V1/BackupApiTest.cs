@@ -27,6 +27,7 @@ using NUnit.Framework;
 using XG.Business.Helper;
 using XG.DB;
 using XG.Plugin.Webserver.Http;
+using XG.Plugin.Webserver.V1;
 
 namespace XG.Test.Plugin.Webserver.V1
 {
@@ -89,6 +90,76 @@ namespace XG.Test.Plugin.Webserver.V1
 
 		// the web password of the fixture
 		const string Password = "xgisgreat";
+
+		[Test]
+		public void EveryRouteThatAsksThePasswordChecksItsHash()
+		{
+			// as XG starts on an xg.config that had it in plain text: Sonarr's hash, 220,000 iterations
+			var settings = State.Settings;
+			settings.Password = "an own pässwört";
+			settings.PasswordSalt = "";
+			string problem;
+			XG.Plugin.Webserver.Security.WebCredentials.MigratePlainText(settings);
+			State.Credentials = XG.Plugin.Webserver.Security.WebCredentials.FromSettings(settings, null, "salt", out problem);
+			Assert.AreNotEqual("an own pässwört", settings.Password);
+			State.Connect = new XG.Plugin.Webserver.Connect.ConnectService(() => new XG.Plugin.Webserver.Connect.ConnectContext { InstanceName = "Den" }, new XG.Test.Plugin.Webserver.Connect.RecordingHandler());
+			try
+			{
+				int id = (int) JObject.Parse(Send(Current("POST", "/api/v1/system/backup")).BodyText())["id"];
+				string zipName = (string) JObject.Parse(Send(Current("GET", "/api/v1/system/backup")).BodyText().TrimStart('[').TrimEnd(']'))["name"];
+				var zip = File.ReadAllBytes(Path.Combine(_dir, "Backups", "manual", zipName));
+				const string handler = "{\"fileHandlers\":[{\"regex\":\".*\",\"process\":{\"command\":\"/bin/echo\",\"arguments\":\"%PATH%\",\"next\":null}}],\"password\":";
+				const string discord = "{\"name\":\"Discord\",\"implementation\":\"Discord\",\"onGrab\":true,\"fields\":[{\"name\":\"webHookUrl\",\"value\":\"https://discord.example/api/webhooks/1/tok\"}],\"password\":";
+
+				// each route with a password: the old plain text, the default, a wrong one are refused; the right one is taken
+				var routes = new List<Tuple<string, Func<string, HttpRequestData>>>
+				{
+					Tuple.Create<string, Func<string, HttpRequestData>>("file handlers", aPassword => Current("PUT", "/api/v1/config/filehandlers", handler + Json.Serialize(aPassword) + "}")),
+					Tuple.Create<string, Func<string, HttpRequestData>>("connect", aPassword => Current("POST", "/api/v1/notification", discord + Json.Serialize(aPassword) + "}")),
+					Tuple.Create<string, Func<string, HttpRequestData>>("connect test", aPassword => Current("POST", "/api/v1/notification/test", discord.Replace("{\"name\"", "{\"id\":1,\"name\"") + Json.Serialize(aPassword) + "}")),
+					Tuple.Create<string, Func<string, HttpRequestData>>("connect delete", aPassword => Current("DELETE", "/api/v1/notification/1", "{\"password\":" + Json.Serialize(aPassword) + "}")),
+					Tuple.Create<string, Func<string, HttpRequestData>>("download", aPassword =>
+					{
+						var request = Current("GET", "/api/v1/system/backup/" + id + "/file");
+						request.Headers["X-XG-Password"] = Uri.EscapeDataString(aPassword);
+						return request;
+					}),
+					Tuple.Create<string, Func<string, HttpRequestData>>("upload", aPassword =>
+					{
+						var request = Current("POST", "/api/v1/system/backup/restore/upload");
+						request.Headers["X-XG-Password"] = Uri.EscapeDataString(aPassword);
+						request.Body = zip;
+						return request;
+					}),
+					Tuple.Create<string, Func<string, HttpRequestData>>("restore", aPassword => Current("POST", "/api/v1/system/backup/restore/" + id, "{\"password\":" + Json.Serialize(aPassword) + "}"))
+				};
+				foreach (var route in routes)
+				{
+					foreach (string wrong in new[] { "xgisgreat", "an own pässwört ", settings.Password })
+					{
+						var refused = Send(route.Item2(wrong));
+						Assert.AreEqual(HttpStatus.Unauthorized, refused.StatusCode, route.Item1 + ": " + refused.BodyText());
+						Assert.AreEqual(true, (bool) JObject.Parse(refused.BodyText())["passwordRequired"], route.Item1);
+					}
+					var taken = Send(route.Item2("an own pässwört"));
+					Assert.That(taken.StatusCode, Is.InRange(200, 299), route.Item1 + ": " + taken.BodyText());
+				}
+				Assert.IsNull(Router.UploadDenied(routes[5].Item2("an own pässwört")).Result);
+				Assert.IsNotNull(Router.UploadDenied(routes[5].Item2("xgisgreat")).Result);
+			}
+			finally
+			{
+				State.Connect.Dispose();
+			}
+		}
+
+		// a request with the cookie of the credentials XG has now
+		HttpRequestData Current(string aMethod, string aPath, string aBody = null)
+		{
+			var request = Request(aMethod, aPath, aBody);
+			request.Cookies[Auth.CookieName] = State.SessionToken;
+			return request;
+		}
 
 		static HttpRequestData Download(int? aId, string aPassword, string aQuery = "", bool aLoggedIn = true)
 		{

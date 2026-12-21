@@ -26,23 +26,16 @@ namespace XG.Test.Plugin.Webserver.V1
 	[TestFixture]
 	public class AuthTest
 	{
-		// SHA-256 of "salt" + "xgisgreat" + "salt"
-		const string Hash = "5b78064319300e59600c208a24c611db167ab35bee1fcbbe54f3a6d994f0aff8";
+		// a login cookie
+		static readonly string Hash = TestCredentials.Cookie;
 
 		[Test]
 		public void NewSaltTest()
 		{
-			// as long as the salt was before, so cookies look the same; never the same twice
+			// the key of the session tokens: never the same twice
 			string salt = Auth.NewSalt();
 			StringAssert.IsMatch("^[0-9a-f]{64}$", salt);
 			Assert.AreNotEqual(salt, Auth.NewSalt());
-		}
-
-		[Test]
-		public void HashIsTheOneOfTheOldWebInterface()
-		{
-			Assert.AreEqual(Hash, Auth.HashPassword("salt", "xgisgreat"));
-			Assert.AreNotEqual(Hash, Auth.HashPassword("salt", "xgisgreat "));
 		}
 
 		[Test]

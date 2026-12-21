@@ -20,14 +20,16 @@
 
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using XG.Config.Properties;
+using XG.Plugin.Webserver.Security;
 
 namespace XG.Plugin.Webserver.V1
 {
 	/// <summary>
-	/// A change of the web password, PUT /password: the current one and the new one.
-	/// Without the web server, to be testable.
+	/// A change of the username or the web password, PUT /password: the current password and the
+	/// new username, the new password or both. Without the web server, to be testable.
 	/// </summary>
 	public class PasswordChange
 	{
@@ -41,7 +43,10 @@ namespace XG.Plugin.Webserver.V1
 		public const string DefaultRefused = "newPassword must not be XG's default password";
 
 		public string Current { get; private set; }
+		/// <summary>null: the password stays</summary>
 		public string New { get; private set; }
+		/// <summary>null: the username stays</summary>
+		public string Username { get; private set; }
 
 		PasswordChange() {}
 
@@ -52,48 +57,72 @@ namespace XG.Plugin.Webserver.V1
 			var change = new PasswordChange
 			{
 				Current = reader.String("currentPassword", MaxLength),
-				New = reader.String("newPassword", MaxLength)
+				New = reader.String("newPassword", MaxLength),
+				Username = reader.String("username", WebCredentials.MaxUsernameLength)
 			};
 			if (aErrors.Count == 0 && change.Current == null)
 			{
 				aErrors.Add("currentPassword is required");
 			}
-			if (aErrors.Count == 0 && string.IsNullOrWhiteSpace(change.New))
+			// without a username, a new password, as before the username
+			if (aErrors.Count == 0 && (change.New != null || change.Username == null) && string.IsNullOrWhiteSpace(change.New))
 			{
 				aErrors.Add("newPassword must not be empty");
 			}
-			if (aErrors.Count == 0 && change.New == Auth.DefaultPassword)
+			if (aErrors.Count == 0 && change.New == WebCredentials.DefaultPassword)
 			{
 				aErrors.Add(DefaultRefused);
+			}
+			if (aErrors.Count == 0 && change.Username != null)
+			{
+				string error = WebCredentials.UsernameError(change.Username);
+				if (error != null)
+				{
+					aErrors.Add(error);
+				}
 			}
 			return change;
 		}
 
-		/// <param name="aSalt">the salt of this start of XG</param>
-		/// <param name="aHash">the salted hash of the password XG has now</param>
-		public bool IsCurrent(string aSalt, string aHash)
+		public Task<bool> IsCurrentAsync(WebCredentials aCredentials)
 		{
-			return Auth.FixedTimeEquals(Auth.HashPassword(aSalt, Current), aHash);
+			return aCredentials != null ? aCredentials.VerifyPasswordAsync(Current) : Task.FromResult(false);
+		}
+
+		/// <summary>whether the username changes: not when it is the one XG has, in any case</summary>
+		public bool ChangesUsername(WebCredentials aCredentials)
+		{
+			return Username != null && WebCredentials.Canonical(Username) != aCredentials.Username;
 		}
 
 		/// <summary>
-		/// Sets the new password in the settings and saves them; when the save fails the settings keep the old one.
+		/// Puts the new credentials in the settings and saves them; when the save fails the settings keep the old ones.
 		/// </summary>
-		/// <returns>the salted hash of the new password: the cookie that logs in from now on</returns>
-		public string ApplyTo(Settings aSettings, string aSalt, Action aSave)
+		/// <returns>the new credentials, whose session token is the cookie that logs in from now on</returns>
+		public WebCredentials ApplyTo(Settings aSettings, WebCredentials aCredentials, Action aSave)
 		{
-			string old = aSettings.Password;
-			aSettings.Password = New;
+			bool username = ChangesUsername(aCredentials);
+			var next = username ? aCredentials.WithUsername(Username) : aCredentials;
+			if (New != null)
+			{
+				next = next.WithPassword(New);
+			}
+			string oldUsername = aSettings.Username, oldPassword = aSettings.Password, oldSalt = aSettings.PasswordSalt;
+			int oldIterations = aSettings.PasswordIterations;
+			next.WriteTo(aSettings, username);
 			try
 			{
 				aSave();
 			}
 			catch
 			{
-				aSettings.Password = old;
+				aSettings.Username = oldUsername;
+				aSettings.Password = oldPassword;
+				aSettings.PasswordSalt = oldSalt;
+				aSettings.PasswordIterations = oldIterations;
 				throw;
 			}
-			return Auth.HashPassword(aSalt, New);
+			return next;
 		}
 	}
 }

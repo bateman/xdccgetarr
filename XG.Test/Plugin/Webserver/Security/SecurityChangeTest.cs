@@ -144,17 +144,22 @@ namespace XG.Test.Plugin.Webserver.Security
 		}
 
 		[Test]
-		public void TheBasicPasswordIsAfterTheColon()
+		public void TheBasicUsernameEndsAtTheFirstColon()
 		{
 			Func<string, string> header = aText => "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes(aText));
-			Assert.AreEqual("xgisgreat", BasicCredentials.Password(header("admin:xgisgreat")));
-			Assert.AreEqual("pa:ss", BasicCredentials.Password(header(":pa:ss")));
-			Assert.AreEqual("pässwört", BasicCredentials.Password(header("x:pässwört")));
-			Assert.AreEqual("xgisgreat", BasicCredentials.Password("basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("a:xgisgreat"))));
-			Assert.IsNull(BasicCredentials.Password(header("nocolon")));
-			Assert.IsNull(BasicCredentials.Password("Basic !!!"));
-			Assert.IsNull(BasicCredentials.Password("Bearer abc"));
-			Assert.IsNull(BasicCredentials.Password(null));
+			Func<string, string> parsed = aHeader =>
+			{
+				string username, password;
+				return BasicCredentials.TryParse(aHeader, out username, out password) ? username + "|" + password : null;
+			};
+			Assert.AreEqual("admin|xgisgreat", parsed(header("admin:xgisgreat")));
+			Assert.AreEqual("|pa:ss", parsed(header(":pa:ss")));
+			Assert.AreEqual("ü|pässwört", parsed(header("ü:pässwört")));
+			Assert.AreEqual("a|xgisgreat", parsed("basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("a:xgisgreat"))));
+			Assert.IsNull(parsed(header("nocolon")));
+			Assert.IsNull(parsed("Basic !!!"));
+			Assert.IsNull(parsed("Bearer abc"));
+			Assert.IsNull(parsed(null));
 			Assert.AreEqual("Basic realm=\"XDCCGetarr\"", BasicCredentials.Challenge);
 		}
 	}

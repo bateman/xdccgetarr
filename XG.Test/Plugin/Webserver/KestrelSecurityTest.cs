@@ -44,8 +44,8 @@ namespace XG.Test.Plugin.Webserver
 	[TestFixture]
 	public class KestrelSecurityTest
 	{
-		// SHA-256 of "salt" + "xgisgreat" + "salt", as in AuthTest
-		const string Hash = "5b78064319300e59600c208a24c611db167ab35bee1fcbbe54f3a6d994f0aff8";
+		// the login cookie of xdccgetarr and xgisgreat
+		static readonly string Hash = TestCredentials.Cookie;
 
 		string _folder;
 		readonly List<KestrelHost> _hosts = new List<KestrelHost>();
@@ -85,8 +85,7 @@ namespace XG.Test.Plugin.Webserver
 				ApiKeys = new ApiKeys(),
 				Notifications = new Notifications(),
 				Settings = new Settings(),
-				Salt = "salt",
-				PasswortHash = Hash,
+				Credentials = TestCredentials.Of(),
 				StartTime = DateTime.UtcNow,
 				Security = aPolicy
 			};
@@ -426,9 +425,10 @@ namespace XG.Test.Plugin.Webserver
 		}
 
 		[Test]
-		public void BasicAsksForThePasswordEverywhereButTheCompatApis()
+		public void BasicAsksForTheUsernameAndPasswordEverywhereButTheCompatApis()
 		{
-			string url = Start(State(Policy(AuthenticationMethod.Basic, AuthenticationRequired.Enabled)));
+			var state = State(Policy(AuthenticationMethod.Basic, AuthenticationRequired.Enabled));
+			string url = Start(state);
 			foreach (string path in new[] { "/", "/networks", "/assets/app.js", "/api/v1/auth", "/api/v1/system/status", "/signalr/messages/negotiate?negotiateVersion=1" })
 			{
 				var response = Get(url + path);
@@ -438,16 +438,29 @@ namespace XG.Test.Plugin.Webserver
 			}
 			CollectionAssert.IsEmpty(_delays);
 
-			// any user name, the web password
-			Assert.AreEqual(HttpStatusCode.OK, Get(url + "/", "Authorization", Basic("admin", "xgisgreat")).StatusCode);
-			Assert.AreEqual(HttpStatusCode.OK, Get(url + "/api/v1/system/status", "Authorization", Basic("", "xgisgreat"), "X-Requested-With", "test").StatusCode);
+			// the username, in any case, and the web password
+			Assert.AreEqual(HttpStatusCode.OK, Get(url + "/", "Authorization", Basic("xdccgetarr", "xgisgreat")).StatusCode);
+			Assert.AreEqual(HttpStatusCode.OK, Get(url + "/api/v1/system/status", "Authorization", Basic("XdccGetarr", "xgisgreat"), "X-Requested-With", "test").StatusCode);
 			// the CSRF guard stays
-			Assert.AreEqual(HttpStatusCode.Forbidden, Get(url + "/api/v1/system/status", "Authorization", Basic("", "xgisgreat")).StatusCode);
+			Assert.AreEqual(HttpStatusCode.Forbidden, Get(url + "/api/v1/system/status", "Authorization", Basic("xdccgetarr", "xgisgreat")).StatusCode);
+			CollectionAssert.IsEmpty(_delays);
 
-			var wrong = Get(url + "/", "Authorization", Basic("admin", "wrong"));
-			Assert.AreEqual(HttpStatusCode.Unauthorized, wrong.StatusCode);
-			Assert.AreEqual("Basic realm=\"XDCCGetarr\"", wrong.Headers.WwwAuthenticate.Single().ToString());
-			CollectionAssert.AreEqual(new[] { Auth.FailedLoginDelay }, _delays);
+			foreach (string header in new[] { Basic("xdccgetarr", "wrong"), Basic("admin", "xgisgreat"), Basic("", "xgisgreat"), Basic("xdccgetarr:xgisgreat", "") })
+			{
+				_delays.Clear();
+				var wrong = Get(url + "/", "Authorization", header);
+				Assert.AreEqual(HttpStatusCode.Unauthorized, wrong.StatusCode, header);
+				Assert.AreEqual("Basic realm=\"XDCCGetarr\"", wrong.Headers.WwwAuthenticate.Single().ToString());
+				CollectionAssert.AreEqual(new[] { Auth.FailedLoginDelay }, _delays, header);
+			}
+
+			// a header verified before is not taken once the password or the username changed
+			state.Credentials = TestCredentials.Of("xdccgetarr", "another one");
+			Assert.AreEqual(HttpStatusCode.Unauthorized, Get(url + "/", "Authorization", Basic("xdccgetarr", "xgisgreat")).StatusCode);
+			Assert.AreEqual(HttpStatusCode.OK, Get(url + "/", "Authorization", Basic("xdccgetarr", "another one")).StatusCode);
+			state.Credentials = state.Credentials.WithUsername("someone");
+			Assert.AreEqual(HttpStatusCode.Unauthorized, Get(url + "/", "Authorization", Basic("xdccgetarr", "another one")).StatusCode);
+			Assert.AreEqual(HttpStatusCode.OK, Get(url + "/", "Authorization", Basic("someone", "another one")).StatusCode);
 
 			// no WWW-Authenticate for the compat APIs: they answer with their own error
 			var compat = Get(url + "/newznab/api?t=search&q=x");

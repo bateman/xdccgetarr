@@ -58,7 +58,7 @@ namespace XG.Plugin.Webserver.Security
 				}
 				else if (aNext.Method == AuthenticationMethod.Basic)
 				{
-					warnings.Add("Authentication becomes Basic: the browser asks for the web password in a window of its own (any user name), and there is no logout.");
+					warnings.Add("Authentication becomes Basic: the browser asks for the username and the web password in a window of its own, and there is no logout.");
 				}
 			}
 			if (aNext.Method != AuthenticationMethod.External && aNext.Required != aCurrent.Required && aNext.Required != AuthenticationRequired.Enabled &&
@@ -121,7 +121,7 @@ namespace XG.Plugin.Webserver.Security
 	}
 
 	/// <summary>
-	/// The password of an Authorization: Basic header; XG has no user names, any is taken.
+	/// The username and password of an Authorization: Basic header (RFC 7617: the first ':' ends the username).
 	/// </summary>
 	public static class BasicCredentials
 	{
@@ -131,24 +131,31 @@ namespace XG.Plugin.Webserver.Security
 		public static readonly string Challenge = "Basic realm=\"" + Realm + "\"";
 
 		/// <summary>
-		/// The password, null without an Authorization header of the Basic scheme or for one that is broken.
+		/// False without an Authorization header of the Basic scheme or for one that is broken.
 		/// </summary>
-		public static string Password(string aAuthorization)
+		public static bool TryParse(string aAuthorization, out string aUsername, out string aPassword)
 		{
+			aUsername = aPassword = null;
 			string header = (aAuthorization ?? "").Trim();
 			if (!header.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase))
 			{
-				return null;
+				return false;
 			}
 			try
 			{
 				string decoded = Encoding.UTF8.GetString(Convert.FromBase64String(header.Substring(6).Trim()));
 				int colon = decoded.IndexOf(':');
-				return colon < 0 ? null : decoded.Substring(colon + 1);
+				if (colon < 0)
+				{
+					return false;
+				}
+				aUsername = decoded.Substring(0, colon);
+				aPassword = decoded.Substring(colon + 1);
+				return true;
 			}
 			catch (FormatException)
 			{
-				return null;
+				return false;
 			}
 		}
 	}

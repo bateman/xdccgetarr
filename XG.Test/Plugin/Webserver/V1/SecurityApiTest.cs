@@ -377,7 +377,8 @@ namespace XG.Test.Plugin.Webserver.V1
 			// an own password, as the first-start setup saves it: never again
 			var saved = Send(Request("PUT", "/api/v1/password", "{\"currentPassword\":\"xgisgreat\",\"newPassword\":\"an own one\"}"));
 			Assert.AreEqual(HttpStatus.NoContent, saved.StatusCode, saved.BodyText());
-			Assert.AreEqual(Auth.HashPassword(State.Salt, "an own one"), State.PasswortHash);
+			Assert.IsTrue(State.Credentials.VerifyAsync("xdccgetarr", "an own one").Result);
+			Assert.AreEqual(State.Credentials.SessionToken, State.SessionToken);
 			request = Request("GET", "/api/v1/auth", null, false, false);
 			request.Authenticated = true;
 			Assert.IsFalse((bool)Body(Send(request))["passwordIsDefault"]);

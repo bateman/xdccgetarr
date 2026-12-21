@@ -50,7 +50,7 @@ export function useLogin() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (password: string) => api<void>('POST', '/login', { password }),
+    mutationFn: (credentials: { username: string; password: string }) => api<void>('POST', '/login', credentials),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['auth'] }),
   });
 }
@@ -477,12 +477,18 @@ export function useDeleteSavedSearch(guid: string) {
   });
 }
 
-// Takes effect at once: XG answers with the cookie of the new password, so this
-// browser stays logged in; every other one has to log in again
+// The username, the web password or both, with the current password. Takes effect at
+// once: XG answers with the cookie of the new ones, so this browser stays logged in;
+// every other one has to log in again
 export function useChangePassword() {
+  const queryClient = useQueryClient();
+
   return useMutation({
-    mutationFn: (change: { currentPassword: string; newPassword: string }) =>
+    mutationFn: (change: { currentPassword: string; newPassword?: string; username?: string }) =>
       api<void>('PUT', '/password', change),
+    // GET /config shows the username
+    onSuccess: (_data, change) =>
+      change.username !== undefined ? queryClient.invalidateQueries({ queryKey: ['config'] }) : undefined,
   });
 }
 

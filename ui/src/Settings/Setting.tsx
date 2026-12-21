@@ -13,6 +13,7 @@ const ENVIRONMENT_VARIABLES: Record<string, string> = {
   trustedNetworks: 'XG__SERVER__TRUSTEDNETWORKS',
   allowedHosts: 'XG__SERVER__ALLOWEDHOSTS',
   logLevel: 'XG__LOG__LEVEL',
+  username: 'XG__AUTH__USERNAME',
   categoryFolders: 'XG_CATEGORY_FOLDERS',
   allCategoryFolders: 'XG_CATEGORY_FOLDERS',
   passiveDccPorts: 'XG_PASSIVE_DCC_PORTS',

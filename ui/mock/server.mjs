@@ -1,5 +1,5 @@
 // A stand-in for XG to look at the UI without IRC: serves dist/ at /
-// and a fake /api/v1 (password "test"). For CI screenshots and `npm run mock`.
+// and a fake /api/v1 (username "xdccgetarr", password "test"). For CI screenshots and `npm run mock`.
 // Never deployed: the image serves dist/ from XG itself.
 import fs from 'fs';
 import http from 'http';
@@ -37,7 +37,8 @@ async function api(req, res, route) {
   }
   if (route === '/login') {
     const body = await readBody(req);
-    if (body?.password !== 'test') return json(res, 401, { message: 'wrong password' });
+    if (typeof body?.username !== 'string' || typeof body?.password !== 'string') return json(res, 400, { message: 'username and password are required' });
+    if (body.username.toLowerCase() !== 'xdccgetarr' || body.password !== 'test') return json(res, 401, { message: 'Incorrect Username or Password' });
     res.setHeader('Set-Cookie', 'mock=1; Path=/; HttpOnly; SameSite=Strict');
     return json(res, 204);
   }

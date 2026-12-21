@@ -75,7 +75,7 @@ namespace XG.Plugin.Webserver.Http
 		/// <summary>every X-Forwarded-For header, joined by commas; null without one</summary>
 		public string ForwardedFor { get; set; }
 
-		/// <summary>whether the request needs no login: a trusted network, External, or the right Basic password (SecurityGate)</summary>
+		/// <summary>whether the request needs no login: a trusted network, External, or the right Basic username and password (SecurityGate)</summary>
 		public bool Authenticated { get; set; }
 
 		/// <summary>who sent it, as the NetworkPolicy decided for it; null when the host made no decision</summary>

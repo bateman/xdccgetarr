@@ -81,9 +81,6 @@ namespace XG.Plugin.Webserver
 			Scheduler.ListAsTask("SearchUpdater", "WebserverPlugin", "UpdateSearchIndex", "Update Search Index", true);
 			WebState.Current.Scheduler = Scheduler;
 
-			string salt = V1.Auth.NewSalt();
-			string passwortHash = V1.Auth.HashPassword(salt, Settings.Default.Password);
-
 			WebState.Current.Servers = Servers;
 			WebState.Current.Files = Files;
 			WebState.Current.Searches = Searches;
@@ -94,8 +91,6 @@ namespace XG.Plugin.Webserver
 			setKeys();
 			keys.OnAdded += (sender, e) => setKeys();
 			keys.OnRemoved += (sender, e) => setKeys();
-			WebState.Current.Salt = salt;
-			WebState.Current.PasswortHash = passwortHash;
 			WebState.Current.Notifications = Notifications;
 			WebState.Current.StartTime = DateTime.UtcNow;
 			WebState.Current.StatsSamples = StatsSamples;
@@ -105,6 +100,15 @@ namespace XG.Plugin.Webserver
 
 			// XG__AUTH__* and XG__SERVER__* of the environment over xg.config, as Sonarr's SONARR__AUTH__*
 			WebState.Current.SecurityEnvironment = Security.SecurityEnvironment.Read();
+
+			// a new session key at every start logs everybody out; the start (Programm) already hashed
+			// a password of xg.config in plain text and saved it
+			string problem;
+			WebState.Current.Credentials = Security.WebCredentials.FromSettings(Settings.Default, WebState.Current.SecurityEnvironment.Username, V1.Auth.NewSalt(), out problem);
+			if (problem != null)
+			{
+				Log.Error("StartRun() " + problem);
+			}
 
 			// the security settings of XG 4.0 and before become Sonarr's, once
 			try

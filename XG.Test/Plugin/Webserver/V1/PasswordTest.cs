@@ -23,6 +23,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using XG.Plugin.Webserver.Security;
 using XG.Plugin.Webserver.V1;
 using Settings = XG.Config.Properties.Settings;
 
@@ -31,8 +32,6 @@ namespace XG.Test.Plugin.Webserver.V1
 	[TestFixture]
 	public class PasswordTest
 	{
-		const string Salt = "salt";
-
 		static PasswordChange Parse(string aJson, List<string> aErrors)
 		{
 			return PasswordChange.Parse((JObject)Json.Parse(aJson), aErrors);
@@ -42,19 +41,22 @@ namespace XG.Test.Plugin.Webserver.V1
 		public void ChecksTheCurrentPassword()
 		{
 			var errors = new List<string>();
-			string hash = Auth.HashPassword(Salt, "xgisgreat");
-			Assert.IsTrue(Parse("{\"currentPassword\":\"xgisgreat\",\"newPassword\":\"new one\"}", errors).IsCurrent(Salt, hash));
-			Assert.IsFalse(Parse("{\"currentPassword\":\"xgisgreat \",\"newPassword\":\"new one\"}", errors).IsCurrent(Salt, hash));
-			Assert.IsFalse(Parse("{\"currentPassword\":\"\",\"newPassword\":\"new one\"}", errors).IsCurrent(Salt, hash));
+			var credentials = TestCredentials.Of();
+			Assert.IsTrue(Parse("{\"currentPassword\":\"xgisgreat\",\"newPassword\":\"new one\"}", errors).IsCurrentAsync(credentials).Result);
+			Assert.IsFalse(Parse("{\"currentPassword\":\"xgisgreat \",\"newPassword\":\"new one\"}", errors).IsCurrentAsync(credentials).Result);
+			Assert.IsFalse(Parse("{\"currentPassword\":\"\",\"newPassword\":\"new one\"}", errors).IsCurrentAsync(credentials).Result);
+			Assert.IsFalse(Parse("{\"currentPassword\":\"xgisgreat\",\"username\":\"new\"}", errors).IsCurrentAsync(null).Result);
 			CollectionAssert.IsEmpty(errors);
 		}
 
 		[Test]
-		public void TheDefaultIsTheSettingsDefault()
+		public void TheDefaultIsTheOneOfAnEmptyPassword()
 		{
-			Assert.AreEqual(Auth.DefaultPassword, new XG.Config.Properties.Settings().Properties["Password"].DefaultValue);
-			Assert.IsTrue(Auth.IsDefaultPassword(Salt, Auth.HashPassword(Salt, "xgisgreat")));
-			Assert.IsFalse(Auth.IsDefaultPassword(Salt, Auth.HashPassword(Salt, "xgisgreat ")));
+			// empty in xg.config: the default, which the first start setup asks to change
+			Assert.AreEqual("", new Settings().Properties["Password"].DefaultValue);
+			Assert.AreEqual(WebCredentials.DefaultUsername, new Settings().Properties["Username"].DefaultValue);
+			Assert.IsTrue(TestCredentials.Of().IsDefaultPassword);
+			Assert.IsFalse(TestCredentials.Of(WebCredentials.DefaultUsername, "xgisgreat ").IsDefaultPassword);
 		}
 
 		[Test]
@@ -64,6 +66,7 @@ namespace XG.Test.Plugin.Webserver.V1
 			{
 				"{}",
 				"{\"newPassword\":\"new\"}",
+				"{\"username\":\"new\"}",
 				"{\"currentPassword\":\"xgisgreat\"}",
 				"{\"currentPassword\":\"xgisgreat\",\"newPassword\":\"\"}",
 				"{\"currentPassword\":\"xgisgreat\",\"newPassword\":\"   \"}",
@@ -71,47 +74,89 @@ namespace XG.Test.Plugin.Webserver.V1
 				"{\"currentPassword\":\"xgisgreat\",\"newPassword\":\"new\\r\\nline\"}",
 				// the default again: the first-start setup would never end
 				"{\"currentPassword\":\"xgisgreat\",\"newPassword\":\"xgisgreat\"}",
-				"{\"currentPassword\":\"xgisgreat\",\"newPassword\":\"" + new string('a', PasswordChange.MaxLength + 1) + "\"}"
+				"{\"currentPassword\":\"xgisgreat\",\"newPassword\":\"" + new string('a', PasswordChange.MaxLength + 1) + "\"}",
+				"{\"currentPassword\":\"xgisgreat\",\"username\":\"\"}",
+				"{\"currentPassword\":\"xgisgreat\",\"username\":\"  \"}",
+				"{\"currentPassword\":\"xgisgreat\",\"username\":\"a:b\"}",
+				"{\"currentPassword\":\"xgisgreat\",\"username\":\"a\\tb\"}",
+				"{\"currentPassword\":\"xgisgreat\",\"username\":\"" + new string('a', WebCredentials.MaxUsernameLength + 1) + "\"}",
+				"{\"currentPassword\":\"xgisgreat\",\"username\":\"new\",\"newPassword\":\"\"}",
+				// longer than 256 once in NFC, as XG keeps it
+				"{\"currentPassword\":\"xgisgreat\",\"username\":\"" + new string('\u0958', 200) + "\"}"
 			})
 			{
 				var errors = new List<string>();
 				Parse(body, errors);
 				Assert.IsNotEmpty(errors, body);
 			}
+			var colon = new List<string>();
+			Parse("{\"currentPassword\":\"xgisgreat\",\"username\":\"a:b\",\"newPassword\":\"new one\"}", colon);
+			CollectionAssert.AreEqual(new[] { "username must not contain ':'" }, colon);
 		}
 
 		[Test]
-		public void SetsTheNewPasswordAndAnswersItsHash()
+		public void SetsTheNewPasswordAsItsHashAndAnswersTheNewCookie()
 		{
 			var settings = new Settings();
-			settings.Password = "xgisgreat";
+			settings.Password = "";
+			var credentials = TestCredentials.Of();
 			var errors = new List<string>();
 			var change = Parse("{\"currentPassword\":\"xgisgreat\",\"newPassword\":\"a new one\"}", errors);
 			int saved = 0;
 
-			string hash = change.ApplyTo(settings, Salt, () => saved++);
-			Assert.AreEqual("a new one", settings.Password);
+			var next = change.ApplyTo(settings, credentials, () => saved++);
 			Assert.AreEqual(1, saved);
+			// Sonarr's hash, never the password
+			Assert.AreEqual(next.PasswordHash, settings.Password);
+			Assert.AreEqual(next.Salt, settings.PasswordSalt);
+			Assert.AreEqual(WebCredentials.Iterations, settings.PasswordIterations);
+			Assert.AreEqual(WebCredentials.DefaultUsername, settings.Username);
+			Assert.IsTrue(next.VerifyAsync("xdccgetarr", "a new one").Result);
+			Assert.IsFalse(next.VerifyPasswordAsync("xgisgreat").Result);
 			// the cookie of the new password; the old one logs in no more
-			Assert.AreEqual(Auth.HashPassword(Salt, "a new one"), hash);
+			string hash = next.SessionToken;
 			Assert.AreEqual(Access.Allowed, Auth.Decide("GET", "/servers", hash, hash, "XMLHttpRequest"));
-			Assert.AreEqual(Access.NotLoggedIn, Auth.Decide("GET", "/servers", Auth.HashPassword(Salt, "xgisgreat"), hash, "XMLHttpRequest"));
+			Assert.AreEqual(Access.NotLoggedIn, Auth.Decide("GET", "/servers", credentials.SessionToken, hash, "XMLHttpRequest"));
 		}
 
 		[Test]
-		public void AFailedSaveKeepsTheOldPassword()
+		public void SetsTheNewUsernameInLowerCaseWithThePasswordItHas()
 		{
 			var settings = new Settings();
-			settings.Password = "xgisgreat";
-			var change = Parse("{\"currentPassword\":\"xgisgreat\",\"newPassword\":\"a new one\"}", new List<string>());
-			Assert.Throws<InvalidOperationException>(() => change.ApplyTo(settings, Salt, () => { throw new InvalidOperationException(); }));
-			Assert.AreEqual("xgisgreat", settings.Password);
+			var credentials = TestCredentials.Of("xdccgetarr", "an own one");
+			var change = Parse("{\"currentPassword\":\"an own one\",\"username\":\"Someone\"}", new List<string>());
+			Assert.IsTrue(change.ChangesUsername(credentials));
+			Assert.IsFalse(Parse("{\"currentPassword\":\"x\",\"username\":\"XdccGetarr\"}", new List<string>()).ChangesUsername(credentials));
+
+			var next = change.ApplyTo(settings, credentials, () => {});
+			Assert.AreEqual("someone", settings.Username);
+			Assert.AreEqual("someone", next.Username);
+			Assert.AreEqual(credentials.PasswordHash, settings.Password);
+			Assert.IsTrue(next.VerifyAsync("someone", "an own one").Result);
+			Assert.IsFalse(next.VerifyAsync("xdccgetarr", "an own one").Result);
+			Assert.AreNotEqual(credentials.SessionToken, next.SessionToken);
+		}
+
+		[Test]
+		public void AFailedSaveKeepsTheOldCredentials()
+		{
+			var settings = new Settings();
+			settings.Username = "old";
+			settings.Password = "";
+			settings.PasswordSalt = "";
+			settings.PasswordIterations = 0;
+			var change = Parse("{\"currentPassword\":\"xgisgreat\",\"newPassword\":\"a new one\",\"username\":\"new\"}", new List<string>());
+			Assert.Throws<InvalidOperationException>(() => change.ApplyTo(settings, TestCredentials.Of("old"), () => { throw new InvalidOperationException(); }));
+			Assert.AreEqual("old", settings.Username);
+			Assert.AreEqual("", settings.Password);
+			Assert.AreEqual("", settings.PasswordSalt);
+			Assert.AreEqual(0, settings.PasswordIterations);
 		}
 
 		[Test]
 		public void PasswordAndFileHandlersNeedTheLoginAndTheHeader()
 		{
-			string hash = Auth.HashPassword(Salt, "xgisgreat");
+			string hash = TestCredentials.Cookie;
 			foreach (string path in new[] { "/password", "/config/filehandlers" })
 			{
 				Assert.AreEqual(Access.NotLoggedIn, Auth.Decide("PUT", path, null, hash, "XMLHttpRequest"), path);

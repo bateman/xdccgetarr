@@ -220,6 +220,13 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${out}/${scheme}-menu.png` });
   }
+  // a new XG: the first-start Authentication Required modal, over the status page
+  await context.addCookies([{ name: 'mockDefault', value: '1', url: base }]);
+  await page.goto(`${base}/system/status`);
+  await page.getByRole('dialog').getByLabel('Password Confirmation').waitFor();
+  await shot('authentication-required');
+  await context.clearCookies({ name: 'mockDefault' });
+
   await context.close();
 }
 

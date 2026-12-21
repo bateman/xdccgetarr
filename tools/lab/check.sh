@@ -119,7 +119,7 @@ set_cookie=$(json_post -o /dev/null -D - -H 'X-Forwarded-Proto: https' -d '{"pas
 echo "ok   v1 login: 401 with a wrong password, an HttpOnly SameSite=Strict cookie with the right one"
 
 [[ $(curl -sS "$V/auth") == '{"loggedIn":false,"authenticationMethod":"forms","loginRequired":true}' ]] || fail "v1 auth without cookie: $(curl -sS "$V/auth")"
-[[ $(curl -sS -b "xg.password=$cookie" -H "X-Requested-With: lab" "$V/auth") == '{"loggedIn":true,"authenticationMethod":"forms","loginRequired":true}' ]] || fail "v1 auth with cookie"
+[[ $(curl -sS -b "xg.password=$cookie" -H "X-Requested-With: lab" "$V/auth") == '{"loggedIn":true,"authenticationMethod":"forms","loginRequired":true,"passwordIsDefault":true}' ]] || fail "v1 auth with cookie (the lab keeps the default password)"
 code=$(curl -sS -o /dev/null -w '%{http_code}' "$V/servers")
 [[ $code == 401 ]] || fail "v1 servers without login answers HTTP $code"
 answer=$(curl -sS -b "xg.password=$cookie" -H "X-Requested-With: lab" -w '\n%{http_code} %{content_type}' "$V/servers")
@@ -425,7 +425,7 @@ answer=$(config_put -b "xg.password=$cookie" -d '{"authenticationRequired":"disa
 [[ $(tail -1 <<<"$answer") == 200 ]] || fail "no login for local addresses, confirmed: $answer"
 [[ $(code_of -H "X-Requested-With: lab" "$V/system/status") == 200 ]] || fail "v1 status from a local address needs the cookie"
 [[ $(code_of "$V/system/status") == 403 ]] || fail "v1 status from a local address without X-Requested-With is no 403"
-[[ $(curl -sS "$V/auth") == '{"loggedIn":true,"authenticationMethod":"forms","loginRequired":false}' ]] || fail "v1 auth from a local address: $(curl -sS "$V/auth")"
+[[ $(curl -sS "$V/auth") == '{"loggedIn":true,"authenticationMethod":"forms","loginRequired":false,"passwordIsDefault":true}' ]] || fail "v1 auth from a local address: $(curl -sS "$V/auth")"
 [[ $(code_of -X POST "$U/signalr/messages/negotiate?negotiateVersion=1") == 200 ]] || fail "the hub from a local address needs the cookie"
 answer=$(curl -sS "$U/sabnzbd/api?mode=queue&output=json")
 [[ $answer == *'"status":false'* && $answer == *'API Key Required'* ]] || fail "SABnzbd from a local address without apikey: $answer"

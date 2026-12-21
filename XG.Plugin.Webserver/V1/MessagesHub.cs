@@ -50,8 +50,13 @@ namespace XG.Plugin.Webserver.V1
 		/// <summary>the login of each connection, by its id</summary>
 		public static readonly ConcurrentDictionary<string, HubLogin> Logins = new ConcurrentDictionary<string, HubLogin>();
 
+		/// <summary>each connection, by its id: to close one whose login ended</summary>
+		public static readonly ConcurrentDictionary<string, HubCallerContext> Connections = new ConcurrentDictionary<string, HubCallerContext>();
+
 		public override Task OnConnectedAsync()
 		{
+			// the connection first: a check that finds its login ended in between can close it
+			Connections[Context.ConnectionId] = Context;
 			Logins[Context.ConnectionId] = HubLogin.Of(Context.GetHttpContext());
 			return base.OnConnectedAsync();
 		}
@@ -60,6 +65,8 @@ namespace XG.Plugin.Webserver.V1
 		{
 			HubLogin login;
 			Logins.TryRemove(Context.ConnectionId, out login);
+			HubCallerContext context;
+			Connections.TryRemove(Context.ConnectionId, out context);
 			return base.OnDisconnectedAsync(aException);
 		}
 	}
@@ -96,13 +103,22 @@ namespace XG.Plugin.Webserver.V1
 
 		#region SENDING
 
+		/// <summary>how often the connections whose login ended are closed, without a message to send</summary>
+		public static readonly TimeSpan CloseInterval = TimeSpan.FromMinutes(1);
+
 		protected override void StartRun()
 		{
+			var closed = DateTime.UtcNow;
 			while (AllowRunning)
 			{
 				_wake.WaitOne(200);
 				try
 				{
+					if (DateTime.UtcNow - closed >= CloseInterval)
+					{
+						closed = DateTime.UtcNow;
+						Audience();
+					}
 					Message message;
 					while (_queue.TryDequeue(out message))
 					{
@@ -140,7 +156,7 @@ namespace XG.Plugin.Webserver.V1
 					{ "body", new JObject { { "action", aMessage.Action }, { "resource", resource } } }
 				};
 				// the connections of the password XG has now, none of an old one, and none the security settings no longer let in
-				var connections = HubAudience.Current(MessagesHub.Logins, SessionToken, Policy);
+				var connections = Audience();
 				if (connections.Count > 0)
 				{
 					Deliver(connections, aMessage.Name, message);
@@ -152,10 +168,41 @@ namespace XG.Plugin.Webserver.V1
 			}
 		}
 
-		/// <summary>the login cookie of the username and password XG has now (WebState.SessionToken)</summary>
-		protected virtual string SessionToken
+		/// <summary>
+		/// The connections XG lets in now; the others (an expired ticket or one of an old password, a logout,
+		/// security settings that no longer let them in) are closed: the page connects again, or logs in.
+		/// </summary>
+		protected List<string> Audience()
 		{
-			get { return WebState.Current.SessionToken; }
+			var logins = MessagesHub.Logins.ToList();
+			var connections = HubAudience.Current(logins, IsLoggedIn, Policy);
+			var ended = logins.Select(l => l.Key).Except(connections).ToList();
+			if (ended.Count > 0)
+			{
+				Close(ended);
+			}
+			return connections;
+		}
+
+		protected virtual void Close(IList<string> aConnectionIds)
+		{
+			foreach (string id in aConnectionIds)
+			{
+				HubCallerContext context;
+				if (MessagesHub.Connections.TryGetValue(id, out context))
+				{
+					context.Abort();
+				}
+				// gone from the audience at once; OnDisconnectedAsync follows
+				HubLogin login;
+				MessagesHub.Logins.TryRemove(id, out login);
+			}
+		}
+
+		/// <summary>whether a cookie is a valid ticket of the username and password XG has now</summary>
+		protected virtual bool IsLoggedIn(string aCookie)
+		{
+			return WebState.Current.IsLoggedIn(aCookie);
 		}
 
 		/// <summary>the security settings XG has now</summary>

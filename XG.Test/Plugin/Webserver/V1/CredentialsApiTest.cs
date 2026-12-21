@@ -40,16 +40,9 @@ namespace XG.Test.Plugin.Webserver.V1
 
 		HttpResponseData LoginAs(string aUsername, string aPassword)
 		{
-			return Send(Request("POST", "/api/v1/login", Login(aUsername, aPassword), false, false));
+			return Send(Request("POST", "/api/v1/login", Login(aUsername, aPassword), false));
 		}
 
-		// a request with the cookie of the credentials XG has now
-		HttpRequestData Current(string aMethod, string aPath, string aBody = null)
-		{
-			var request = Request(aMethod, aPath, aBody);
-			request.Cookies[Auth.CookieName] = State.SessionToken;
-			return request;
-		}
 
 		[Test]
 		public void TheUsernameChangesWithTheCurrentPasswordOnly()
@@ -72,8 +65,8 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.AreEqual(HttpStatus.NoContent, saved.StatusCode, saved.BodyText());
 			Assert.AreEqual("someone", State.Credentials.Username);
 			Assert.AreEqual("someone", State.Settings.Username);
-			StringAssert.StartsWith("xg.password=" + State.SessionToken + ";", saved.SetCookies.Single());
-			Assert.AreNotEqual(Hash, State.SessionToken, "every other browser logs in again");
+			Assert.IsTrue(State.IsLoggedIn(TicketOf(saved)));
+			Assert.IsFalse(State.IsLoggedIn(Hash), "every other browser logs in again");
 			// the password stays the one it was, now as a hash in xg.config
 			Assert.IsTrue(State.Credentials.IsDefaultPassword);
 			Assert.AreEqual(State.Credentials.PasswordHash, State.Settings.Password);
@@ -97,7 +90,7 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.AreEqual(HttpStatus.Unauthorized, LoginAs("xdccgetarr", "an own one").StatusCode);
 			var login = LoginAs("someone", "an own one");
 			Assert.AreEqual(HttpStatus.NoContent, login.StatusCode);
-			StringAssert.StartsWith("xg.password=" + State.SessionToken + ";", login.SetCookies.Single());
+			Assert.IsTrue(State.IsLoggedIn(TicketOf(login)));
 
 			// the new password is the current one now
 			AssertError(Send(Current("PUT", "/api/v1/password", "{\"currentPassword\":\"xgisgreat\",\"newPassword\":\"third\"}")), HttpStatus.BadRequest, PasswordChange.WrongCurrent);
@@ -129,12 +122,12 @@ namespace XG.Test.Plugin.Webserver.V1
 		{
 			// lost: Password emptied in xg.config, XG restarted
 			var settings = State.Settings;
-			WebCredentials.Create("someone", "forgotten", "salt").WriteTo(settings, true);
+			WebCredentials.Create("someone", "forgotten", TestCredentials.Key("salt")).WriteTo(settings, true);
 			settings.Password = "";
 			// as XG's start
 			Assert.IsTrue(WebCredentials.MigratePlainText(settings));
 			string problem;
-			State.Credentials = WebCredentials.FromSettings(settings, null, "salt", out problem);
+			State.Credentials = WebCredentials.FromSettings(settings, null, TestCredentials.Key("salt"), out problem);
 			Assert.IsNull(problem);
 
 			var login = LoginAs("someone", "xgisgreat");
@@ -158,9 +151,9 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.AreEqual(WebCredentials.Iterations, State.Credentials.HashIterations);
 			Assert.AreEqual(WebCredentials.Iterations, State.Settings.PasswordIterations);
 			Assert.AreEqual(State.Credentials.PasswordHash, State.Settings.Password);
-			// nobody is logged out by it
-			Assert.AreEqual(Hash, State.SessionToken);
-			StringAssert.StartsWith("xg.password=" + Hash + ";", login.SetCookies.Single());
+			// the cookies sign the hash: the other logins end, this one goes on with its new ticket
+			Assert.IsFalse(State.IsLoggedIn(Hash));
+			Assert.IsTrue(State.IsLoggedIn(TicketOf(login)));
 			Assert.AreEqual(HttpStatus.NoContent, LoginAs("xdccgetarr", "xgisgreat").StatusCode);
 			Assert.AreEqual(WebCredentials.Iterations, State.Credentials.HashIterations);
 		}

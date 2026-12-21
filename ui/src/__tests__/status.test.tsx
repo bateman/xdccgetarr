@@ -81,6 +81,23 @@ describe('StatusPage', () => {
     expect(badge.className).toContain('danger');
   });
 
+  it('shows a notice as information, with a badge of its kind', async () => {
+    const message = 'A password reset token is configured. Remove the XG__AUTH__RESETTOKEN environment variable once you no longer need it';
+    mockApi({
+      '/auth': { loggedIn: true },
+      '/system/status': status,
+      '/health': [{ source: 'PasswordResetTokenCheck', type: 'notice', message }],
+      '/diskspace': [],
+    });
+    renderAt('/system/status');
+
+    const row = (await screen.findByText(message)).closest('tr')!;
+    const icon = within(row).getByTitle('Notice').querySelector('svg')!;
+    expect(icon.getAttribute('class')).toContain('info');
+    const badge = within(nav()).getByLabelText('1 health issue');
+    expect(badge.className).toContain('info');
+  });
+
   it('says so when nothing is wrong, and shows no badge', async () => {
     mockApi({ '/auth': { loggedIn: true }, '/system/status': status, '/health': [], '/diskspace': [] });
     renderAt('/system/status');

@@ -454,6 +454,8 @@ namespace XG.Test.Plugin.Webserver
 				CollectionAssert.AreEqual(new[] { Auth.FailedLoginDelay }, _delays, header);
 			}
 
+			// four wrong ones so far: the lockout is LockoutTest's
+			state.Lockout.RecordSuccess("127.0.0.1");
 			// a header verified before is not taken once the password or the username changed
 			state.Credentials = TestCredentials.Of("xdccgetarr", "another one");
 			Assert.AreEqual(HttpStatusCode.Unauthorized, Get(url + "/", "Authorization", Basic("xdccgetarr", "xgisgreat")).StatusCode);
@@ -467,6 +469,45 @@ namespace XG.Test.Plugin.Webserver
 			Assert.AreEqual(HttpStatusCode.OK, compat.StatusCode);
 			Assert.IsFalse(compat.Headers.WwwAuthenticate.Any());
 			StringAssert.Contains("code=\"100\"", Text(compat));
+		}
+
+		[Test]
+		public void WrongBasicLoginsLockTheAddressOut()
+		{
+			var state = State(Policy(AuthenticationMethod.Basic, AuthenticationRequired.Enabled));
+			string url = Start(state);
+			for (int i = 0; i < 5; i++)
+			{
+				Assert.AreEqual(HttpStatusCode.Unauthorized, Get(url + "/", "Authorization", Basic("xdccgetarr", "wrong " + i)).StatusCode);
+			}
+			Assert.IsNotNull(state.Lockout.LockedUntil("127.0.0.1"));
+			// the right one too, refused without a check, and as slowly
+			_delays.Clear();
+			var refused = Get(url + "/", "Authorization", Basic("xdccgetarr", "xgisgreat"));
+			Assert.AreEqual(HttpStatusCode.Unauthorized, refused.StatusCode);
+			Assert.AreEqual("Basic realm=\"XDCCGetarr\"", refused.Headers.WwwAuthenticate.Single().ToString());
+			CollectionAssert.AreEqual(new[] { Auth.FailedLoginDelay }, _delays);
+			// over once the lockout ends
+			state.Clock = () => DateTime.UtcNow.AddMinutes(5);
+			Assert.AreEqual(HttpStatusCode.OK, Get(url + "/", "Authorization", Basic("xdccgetarr", "xgisgreat")).StatusCode);
+			Assert.IsNull(state.Lockout.LockedUntil("127.0.0.1"), "a success clears it");
+		}
+
+		[Test]
+		public void ARememberedBasicHeaderClearsNoFailures()
+		{
+			var state = State(Policy(AuthenticationMethod.Basic, AuthenticationRequired.Enabled));
+			string url = Start(state);
+			// a browser of the address logged in before: its header is remembered
+			Assert.AreEqual(HttpStatusCode.OK, Get(url + "/", "Authorization", Basic("xdccgetarr", "xgisgreat")).StatusCode);
+			// another client of it guesses, while the browser goes on with its header
+			for (int i = 0; i < 4; i++)
+			{
+				Assert.AreEqual(HttpStatusCode.Unauthorized, Get(url + "/", "Authorization", Basic("xdccgetarr", "wrong " + i)).StatusCode);
+				Assert.AreEqual(HttpStatusCode.OK, Get(url + "/", "Authorization", Basic("xdccgetarr", "xgisgreat")).StatusCode);
+			}
+			Assert.AreEqual(HttpStatusCode.Unauthorized, Get(url + "/", "Authorization", Basic("xdccgetarr", "wrong 4")).StatusCode);
+			Assert.IsNotNull(state.Lockout.LockedUntil("127.0.0.1"), "the guesses add up: the remembered header cleared none of them");
 		}
 
 		[Test]

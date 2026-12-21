@@ -26,104 +26,99 @@ namespace XG.Test.Plugin.Webserver.V1
 	[TestFixture]
 	public class AuthTest
 	{
-		// a login cookie
-		static readonly string Hash = TestCredentials.Cookie;
-
-		[Test]
-		public void NewSaltTest()
-		{
-			// the key of the session tokens: never the same twice
-			string salt = Auth.NewSalt();
-			StringAssert.IsMatch("^[0-9a-f]{64}$", salt);
-			Assert.AreNotEqual(salt, Auth.NewSalt());
-		}
+		// whether the cookie is a valid ticket (WebState.IsLoggedIn, WebCredentialsTest)
+		const bool In = true, Out = false;
 
 		[Test]
 		public void LoginAndAuthNeedNoCookie()
 		{
-			Assert.AreEqual(Access.Allowed, Auth.Decide("POST", "/login", null, Hash, null));
-			Assert.AreEqual(Access.Allowed, Auth.Decide("GET", "/auth", null, Hash, null));
-			Assert.AreEqual(Access.Allowed, Auth.Decide("get", "/auth/", null, Hash, null));
+			Assert.AreEqual(Access.Allowed, Auth.Decide("POST", "/login", Out, "XMLHttpRequest"));
+			Assert.AreEqual(Access.Allowed, Auth.Decide("GET", "/auth", Out, null));
+			Assert.AreEqual(Access.Allowed, Auth.Decide("get", "/auth/", Out, null));
 		}
 
 		[Test]
 		public void EverythingElseNeedsTheCookie()
 		{
-			Assert.AreEqual(Access.NotLoggedIn, Auth.Decide("GET", "/servers", null, Hash, null));
-			Assert.AreEqual(Access.NotLoggedIn, Auth.Decide("GET", "/servers", "", Hash, null));
-			Assert.AreEqual(Access.NotLoggedIn, Auth.Decide("GET", "/servers", Hash.ToUpperInvariant(), Hash, null));
-			Assert.AreEqual(Access.NotLoggedIn, Auth.Decide("GET", "/config", Hash.Substring(1), Hash, null));
-			Assert.AreEqual(Access.NotLoggedIn, Auth.Decide("PUT", "/servers/1", null, Hash, "XMLHttpRequest"));
+			Assert.AreEqual(Access.NotLoggedIn, Auth.Decide("GET", "/servers", Out, null));
+			Assert.AreEqual(Access.NotLoggedIn, Auth.Decide("PUT", "/servers/1", Out, "XMLHttpRequest"));
 			// only a POST logs in, only a GET asks
-			Assert.AreEqual(Access.NotLoggedIn, Auth.Decide("GET", "/login", null, Hash, null));
-			Assert.AreEqual(Access.NotLoggedIn, Auth.Decide("POST", "/auth", null, Hash, "XMLHttpRequest"));
-			// before the webserver set its hash nobody is logged in
-			Assert.AreEqual(Access.NotLoggedIn, Auth.Decide("GET", "/servers", null, null, null));
-			Assert.AreEqual(Access.NotLoggedIn, Auth.Decide("GET", "/servers", "", "", null));
+			Assert.AreEqual(Access.NotLoggedIn, Auth.Decide("GET", "/login", Out, null));
+			Assert.AreEqual(Access.NotLoggedIn, Auth.Decide("POST", "/auth", Out, "XMLHttpRequest"));
+			Assert.AreEqual(Access.NotLoggedIn, Auth.Decide("GET", "/reset-password", Out, "XMLHttpRequest"));
+			// the security settings let it in
+			Assert.AreEqual(Access.Allowed, Auth.Decide("GET", "/servers", Out, "XMLHttpRequest", true));
 
-			Assert.AreEqual(Access.Allowed, Auth.Decide("GET", "/servers", Hash, Hash, "XMLHttpRequest"));
-			Assert.AreEqual(Access.Allowed, Auth.Decide("GET", "/packets", Hash, Hash, "XMLHttpRequest"));
+			Assert.AreEqual(Access.Allowed, Auth.Decide("GET", "/servers", In, "XMLHttpRequest"));
+			Assert.AreEqual(Access.Allowed, Auth.Decide("GET", "/packets", In, "XMLHttpRequest"));
 		}
 
 		[Test]
-		public void EveryRouteButLoginNeedsTheRequestedWithHeader()
+		public void EveryRouteButAuthNeedsTheRequestedWithHeader()
 		{
 			// reads too: the release search starts IRC and xdcc.eu traffic, and the old web
 			// interface's cookie has no SameSite, so an <img> on another site may carry it
 			foreach (string method in new[] { "GET", "HEAD", "POST", "PUT", "DELETE", "PATCH" })
 			{
-				Assert.AreEqual(Access.NoCsrfHeader, Auth.Decide(method, "/servers", Hash, Hash, null), method);
-				Assert.AreEqual(Access.NoCsrfHeader, Auth.Decide(method, "/servers", Hash, Hash, " "), method);
-				Assert.AreEqual(Access.Allowed, Auth.Decide(method, "/servers", Hash, Hash, "XMLHttpRequest"), method);
+				Assert.AreEqual(Access.NoCsrfHeader, Auth.Decide(method, "/servers", In, null), method);
+				Assert.AreEqual(Access.NoCsrfHeader, Auth.Decide(method, "/servers", In, " "), method);
+				Assert.AreEqual(Access.Allowed, Auth.Decide(method, "/servers", In, "XMLHttpRequest"), method);
 			}
-			Assert.AreEqual(Access.NoCsrfHeader, Auth.Decide("GET", "/release", Hash, Hash, null));
+			Assert.AreEqual(Access.NoCsrfHeader, Auth.Decide("GET", "/release", In, null));
 			// clearing the events, as every other change
-			Assert.AreEqual(Access.NoCsrfHeader, Auth.Decide("DELETE", "/notifications", Hash, Hash, null));
-			Assert.AreEqual(Access.NotLoggedIn, Auth.Decide("DELETE", "/notifications", null, Hash, "XMLHttpRequest"));
-			Assert.AreEqual(Access.Allowed, Auth.Decide("DELETE", "/notifications", Hash, Hash, "XMLHttpRequest"));
+			Assert.AreEqual(Access.NoCsrfHeader, Auth.Decide("DELETE", "/notifications", In, null));
+			Assert.AreEqual(Access.NotLoggedIn, Auth.Decide("DELETE", "/notifications", Out, "XMLHttpRequest"));
+			Assert.AreEqual(Access.Allowed, Auth.Decide("DELETE", "/notifications", In, "XMLHttpRequest"));
 			// the health and disk space of the status page, as every other read
 			foreach (string path in new[] { "/health", "/diskspace" })
 			{
-				Assert.AreEqual(Access.NotLoggedIn, Auth.Decide("GET", path, null, Hash, "XMLHttpRequest"), path);
-				Assert.AreEqual(Access.NoCsrfHeader, Auth.Decide("GET", path, Hash, Hash, null), path);
-				Assert.AreEqual(Access.Allowed, Auth.Decide("GET", path, Hash, Hash, "XMLHttpRequest"), path);
+				Assert.AreEqual(Access.NotLoggedIn, Auth.Decide("GET", path, Out, "XMLHttpRequest"), path);
+				Assert.AreEqual(Access.NoCsrfHeader, Auth.Decide("GET", path, In, null), path);
+				Assert.AreEqual(Access.Allowed, Auth.Decide("GET", path, In, "XMLHttpRequest"), path);
 			}
-			// the login and /auth are the only routes without it
-			Assert.AreEqual(Access.Allowed, Auth.Decide("POST", "/login", null, Hash, null));
-			Assert.AreEqual(Access.Allowed, Auth.Decide("GET", "/auth", Hash, Hash, null));
-			// the logout needs no valid cookie, but the header
-			Assert.AreEqual(Access.NoCsrfHeader, Auth.Decide("POST", "/logout", null, Hash, null));
-			Assert.AreEqual(Access.Allowed, Auth.Decide("POST", "/logout", null, Hash, "1"));
+			// /auth is the only route without it
+			Assert.AreEqual(Access.Allowed, Auth.Decide("GET", "/auth", In, null));
+			Assert.AreEqual(Access.Allowed, Auth.Decide("GET", "/auth", Out, null));
+			// the login, the logout and the reset need no valid cookie, but the header: another
+			// site's form could otherwise post wrong passwords and lock the browser's address out
+			foreach (string path in new[] { "/login", "/logout", "/reset-password", "/reset-password/request" })
+			{
+				Assert.AreEqual(Access.NoCsrfHeader, Auth.Decide("POST", path, Out, null), path);
+				Assert.AreEqual(Access.Allowed, Auth.Decide("POST", path, Out, "1"), path);
+			}
 		}
 
 		[Test]
 		public void FixedTimeEquals()
 		{
-			Assert.IsTrue(Auth.FixedTimeEquals(Hash, string.Copy(Hash)));
-			Assert.IsFalse(Auth.FixedTimeEquals(Hash, Hash.Substring(0, 63) + "0"));
-			Assert.IsFalse(Auth.FixedTimeEquals(Hash, Hash + "0"));
-			Assert.IsFalse(Auth.FixedTimeEquals(Hash, null));
-			Assert.IsFalse(Auth.FixedTimeEquals(null, Hash));
-			Assert.IsTrue(Auth.IsLoggedIn(Hash, Hash));
-			Assert.IsFalse(Auth.IsLoggedIn("", ""));
+			string hash = "5b78064319300e59600c208a24c611db167ab35bee1fcbbe54f3a6d994f0aff8";
+			Assert.IsTrue(Auth.FixedTimeEquals(hash, new string(hash.ToCharArray())));
+			Assert.IsFalse(Auth.FixedTimeEquals(hash, hash.Substring(0, 63) + "0"));
+			Assert.IsFalse(Auth.FixedTimeEquals(hash, hash + "0"));
+			Assert.IsFalse(Auth.FixedTimeEquals(hash, null));
+			Assert.IsFalse(Auth.FixedTimeEquals(null, hash));
 		}
 
 		[Test]
 		public void LoginCookie()
 		{
-			string cookie = Auth.LoginCookie(Hash, null);
-			StringAssert.StartsWith("xg.password=" + Hash + ";", cookie);
+			const string ticket = "1.2.3.1.abc";
+			string cookie = Auth.LoginCookie(ticket, true, null);
+			StringAssert.StartsWith("xg.password=" + ticket + ";", cookie);
 			StringAssert.Contains("; Path=/;", cookie);
 			StringAssert.Contains("; HttpOnly;", cookie);
-			StringAssert.Contains("; SameSite=Strict;", cookie);
-			StringAssert.Contains("; Max-Age=1814400", cookie);
+			StringAssert.Contains("; SameSite=Strict", cookie);
+			// Remember Me: the ticket's 7 days
+			StringAssert.EndsWith("; Max-Age=604800", cookie);
 			Assert.IsFalse(cookie.Contains("Secure"), cookie);
-			Assert.IsFalse(Auth.LoginCookie(Hash, "http").Contains("Secure"));
+			Assert.IsFalse(Auth.LoginCookie(ticket, true, "http").Contains("Secure"));
+			// without it, one of the browser's session
+			Assert.AreEqual("xg.password=" + ticket + "; Path=/; HttpOnly; SameSite=Strict", Auth.LoginCookie(ticket, false, null));
 
 			// Secure only when the browser talked TLS to the proxy in front of XG
-			StringAssert.EndsWith("; Secure", Auth.LoginCookie(Hash, "https"));
-			StringAssert.EndsWith("; Secure", Auth.LoginCookie(Hash, "HTTPS, http"));
-			Assert.IsFalse(Auth.LoginCookie(Hash, "http, https").Contains("Secure"));
+			StringAssert.EndsWith("; Secure", Auth.LoginCookie(ticket, true, "https"));
+			StringAssert.EndsWith("; Secure", Auth.LoginCookie(ticket, false, "HTTPS, http"));
+			Assert.IsFalse(Auth.LoginCookie(ticket, true, "http, https").Contains("Secure"));
 		}
 
 		[Test]

@@ -5,7 +5,7 @@ import {
   QueryClientProvider,
 } from '@tanstack/react-query';
 import React from 'react';
-import { createBrowserRouter, Route, RouteObject, RouterProvider, Routes } from 'react-router-dom';
+import { createBrowserRouter, Navigate, Route, RouteObject, RouterProvider, Routes, useSearchParams } from 'react-router-dom';
 import { ApiError } from 'Api/client';
 import { useAuth } from 'Api/hooks';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
@@ -67,12 +67,14 @@ export function createQueryClient() {
 
 function LoggedInRoutes() {
   const { data, isLoading } = useAuth();
+  const [searchParams] = useSearchParams();
 
   if (isLoading) {
     return <LoadingIndicator />;
   }
 
-  if (!data?.loggedIn) {
+  // Sonarr's /login?resetPassword=true: the reset panels also where no login is needed
+  if (!data?.loggedIn || searchParams.get('resetPassword') === 'true') {
     return <LoginPage />;
   }
 
@@ -80,6 +82,7 @@ function LoggedInRoutes() {
     <Page>
       <Routes>
         <Route path="/" element={<SearchPage />} />
+        <Route path="/login" element={<Navigate to="/" replace={true} />} />
         <Route path="/networks" element={<NetworksPage />} />
         <Route path="/networks/:serverGuid" element={<ChannelsPage />} />
         <Route path="/activity/queue" element={<QueuePage />} />

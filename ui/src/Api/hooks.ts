@@ -50,8 +50,24 @@ export function useLogin() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (credentials: { username: string; password: string }) => api<void>('POST', '/login', credentials),
+    mutationFn: (credentials: { username: string; password: string; rememberMe: boolean }) =>
+      api<void>('POST', '/login', credentials),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['auth'] }),
+  });
+}
+
+// Sonarr's "Write a reset token to the log": XG never answers the token, only whether it wrote one
+export function useRequestPasswordReset() {
+  return useMutation({
+    mutationFn: () => api<{ tokenUnavailable: boolean }>('POST', '/reset-password/request'),
+  });
+}
+
+// The token of the log, a username and a new password: every login ends, this browser signs in again
+export function useResetPassword() {
+  return useMutation({
+    mutationFn: (reset: { token: string; username: string; password: string; passwordConfirmation: string }) =>
+      api<void>('POST', '/reset-password', reset),
   });
 }
 

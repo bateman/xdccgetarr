@@ -101,14 +101,27 @@ namespace XG.Plugin.Webserver
 			// XG__AUTH__* and XG__SERVER__* of the environment over xg.config, as Sonarr's SONARR__AUTH__*
 			WebState.Current.SecurityEnvironment = Security.SecurityEnvironment.Read();
 
-			// a new session key at every start logs everybody out; the start (Programm) already hashed
-			// a password of xg.config in plain text and saved it
+			// the key the login cookies are signed with, kept over restarts; the start (Programm) already
+			// hashed a password of xg.config in plain text and saved it
 			string problem;
-			WebState.Current.Credentials = Security.WebCredentials.FromSettings(Settings.Default, WebState.Current.SecurityEnvironment.Username, V1.Auth.NewSalt(), out problem);
+			byte[] sessionKey = Security.SessionKeyFile.Load(Settings.Default.GetAppDataPath(), out problem);
+			if (problem != null)
+			{
+				Log.Warn("StartRun() " + problem);
+			}
+			WebState.Current.Credentials = Security.WebCredentials.FromSettings(Settings.Default, WebState.Current.SecurityEnvironment.Username, sessionKey, out problem);
 			if (problem != null)
 			{
 				Log.Error("StartRun() " + problem);
 			}
+
+			// Sonarr's SONARR__AUTH__RESETTOKEN, read once: never in the log files
+			string resetToken = Environment.GetEnvironmentVariable(Security.PasswordReset.TokenVariable);
+			if (!string.IsNullOrEmpty(resetToken))
+			{
+				LogSecrets.Set("resettoken", new[] { resetToken });
+			}
+			WebState.Current.Reset = new Security.PasswordReset(resetToken, () => WebState.Current.Clock());
 
 			// the security settings of XG 4.0 and before become Sonarr's, once
 			try
@@ -318,10 +331,7 @@ namespace XG.Plugin.Webserver
 					new KeyValuePair<string, string>("Temporary Folder", Settings.Default.TempPath),
 					new KeyValuePair<string, string>("Download Folder", Settings.Default.ReadyPath)
 				};
-				var problems = V1.Health.Check(Servers.All, ApiKeys.All, folders, WebState.Current.Security);
-				// one per check, as Sonarr's: its type and message
-				connect.Health(problems.GroupBy(p => p.Source).Select(g => new KeyValuePair<string, Tuple<string, string>>(g.Key,
-					Tuple.Create(g.Any(p => p.Type == V1.Health.Error) ? Connect.HealthLevels.Error : Connect.HealthLevels.Warning, string.Join(" ", g.Select(p => p.Message))))));
+				connect.Health(V1.Health.ForConnect(V1.Health.Check(Servers.All, ApiKeys.All, folders, WebState.Current.Security, WebState.Current.Reset.ConfiguredToken)));
 			}
 			catch (Exception ex)
 			{

@@ -62,7 +62,8 @@ function Health() {
         <Table columns={columns}>
           <TableBody>
             {data.map((item) => {
-              const kind: IconKind = item.type === 'error' ? kinds.DANGER : kinds.WARNING;
+              // as Sonarr's: a notice is information
+              const kind: IconKind = item.type === 'error' ? kinds.DANGER : item.type === 'notice' ? kinds.INFO : kinds.WARNING;
 
               return (
                 <TableRow key={`health${item.message}`}>
@@ -70,7 +71,7 @@ function Health() {
                     <Icon
                       name={icons.DANGER}
                       kind={kind}
-                      title={item.type === 'error' ? 'Error' : 'Warning'}
+                      title={item.type === 'error' ? 'Error' : item.type === 'notice' ? 'Notice' : 'Warning'}
                     />
                   </TableRowCell>
 

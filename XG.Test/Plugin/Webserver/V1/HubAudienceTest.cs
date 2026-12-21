@@ -37,11 +37,23 @@ namespace XG.Test.Plugin.Webserver.V1
 		class Recorder : MessageForwarder
 		{
 			public readonly List<string> Sent = new List<string>();
+			public readonly List<string> Closed = new List<string>();
 			public string Hash;
 
-			protected override string SessionToken
+			public List<string> Check()
 			{
-				get { return Hash; }
+				return Audience();
+			}
+
+			protected override void Close(IList<string> aConnectionIds)
+			{
+				Closed.AddRange(aConnectionIds);
+				base.Close(aConnectionIds);
+			}
+
+			protected override bool IsLoggedIn(string aCookie)
+			{
+				return aCookie != null && aCookie == Hash;
 			}
 
 			public void SendApiKey()
@@ -83,6 +95,33 @@ namespace XG.Test.Plugin.Webserver.V1
 			}
 		}
 
+		[Test]
+		public void AConnectionWhoseTicketEndedIsClosed()
+		{
+			// a ticket expired, logged out or of an old password: the connection is closed, and the
+			// client connects again, with the cookie it has now
+			var forwarder = new Recorder { Hash = "ticket" };
+			MessagesHub.Logins["going-on"] = new HubLogin("ticket", null);
+			MessagesHub.Logins["ended"] = new HubLogin("expired", null);
+			try
+			{
+				CollectionAssert.AreEqual(new[] { "going-on" }, forwarder.Check());
+				CollectionAssert.AreEqual(new[] { "ended" }, forwarder.Closed);
+				Assert.IsFalse(MessagesHub.Logins.ContainsKey("ended"), "closed once");
+				Assert.IsTrue(MessagesHub.Logins.ContainsKey("going-on"));
+				forwarder.Check();
+				CollectionAssert.AreEqual(new[] { "ended" }, forwarder.Closed);
+			}
+			finally
+			{
+				HubLogin login;
+				foreach (string id in new[] { "going-on", "ended" })
+				{
+					MessagesHub.Logins.TryRemove(id, out login);
+				}
+			}
+		}
+
 		static KeyValuePair<string, HubLogin> Connection(string aId, string aCookie, string aPeer, string aForwardedFor = null)
 		{
 			return new KeyValuePair<string, HubLogin>(aId, new HubLogin(aCookie, IPAddress.Parse(aPeer), aForwardedFor));
@@ -94,9 +133,9 @@ namespace XG.Test.Plugin.Webserver.V1
 			// connected through the proxy while it was trusted, without a cookie
 			var connections = new[] { Connection("proxied", null, "172.18.0.2", "192.168.1.9") };
 			var trusted = new NetworkPolicy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForLocalAddresses, new[] { IpNetwork.Parse("172.18.0.0/16") });
-			CollectionAssert.AreEqual(new[] { "proxied" }, HubAudience.Current(connections, "hash", trusted));
+			CollectionAssert.AreEqual(new[] { "proxied" }, HubAudience.Current(connections, aCookie => aCookie == "hash", trusted));
 			var untrusted = new NetworkPolicy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForLocalAddresses, null);
-			CollectionAssert.IsEmpty(HubAudience.Current(connections, "hash", untrusted));
+			CollectionAssert.IsEmpty(HubAudience.Current(connections, aCookie => aCookie == "hash", untrusted));
 		}
 
 		[Test]
@@ -110,15 +149,15 @@ namespace XG.Test.Plugin.Webserver.V1
 				Connection("remote-none", null, "203.0.113.6")
 			};
 			var required = new NetworkPolicy(AuthenticationMethod.Forms, AuthenticationRequired.Enabled, null);
-			CollectionAssert.AreEqual(new[] { "lan-cookie", "remote-cookie" }, HubAudience.Current(connections, "hash", required));
+			CollectionAssert.AreEqual(new[] { "lan-cookie", "remote-cookie" }, HubAudience.Current(connections, aCookie => aCookie == "hash", required));
 
 			// no login from local addresses: their connections without a cookie too
 			var bypass = new NetworkPolicy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForLocalAddresses, null);
-			CollectionAssert.AreEqual(new[] { "lan-cookie", "lan-bypass", "remote-cookie" }, HubAudience.Current(connections, "hash", bypass));
+			CollectionAssert.AreEqual(new[] { "lan-cookie", "lan-bypass", "remote-cookie" }, HubAudience.Current(connections, aCookie => aCookie == "hash", bypass));
 
 			// External: everyone allowed
 			var external = new NetworkPolicy(AuthenticationMethod.External, AuthenticationRequired.Enabled, null);
-			Assert.AreEqual(4, HubAudience.Current(connections, "other", external).Count);
+			Assert.AreEqual(4, HubAudience.Current(connections, aCookie => aCookie == "other", external).Count);
 		}
 	}
 }

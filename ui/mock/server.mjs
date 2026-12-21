@@ -42,6 +42,15 @@ async function api(req, res, route) {
     res.setHeader('Set-Cookie', 'mock=1; Path=/; HttpOnly; SameSite=Strict');
     return json(res, 204);
   }
+  // the reset of a lost password, without the login: the mock's token is in no log, it is "mock-reset-token-0001"
+  if (route === '/reset-password/request') return json(res, 200, { tokenUnavailable: false });
+  if (route === '/reset-password') {
+    const body = await readBody(req);
+    if (!body?.username?.trim() || !body?.password?.trim() || body.password !== body.passwordConfirmation) {
+      return json(res, 400, { message: 'Username and password are required, and the passwords must match', resetInvalid: true });
+    }
+    return body.token === 'mock-reset-token-0001' ? json(res, 204) : json(res, 401, { message: 'Invalid or expired reset token', resetFailed: true });
+  }
   if (!loggedIn) return json(res, 401, { message: 'not logged in' });
   if (!req.headers['x-requested-with']) return json(res, 403, { message: 'missing X-Requested-With' });
   if (route === '/logout') {

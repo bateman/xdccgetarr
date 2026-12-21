@@ -80,9 +80,10 @@ describe('AppRoutes', () => {
     fireEvent.change(username, { target: { value: 'xdccgetarr' } });
     fireEvent.click(screen.getByText('Login'));
     expect(await screen.findByLabelText('Search term')).toBeTruthy();
+    // Sonarr's Remember Me, checked by default
     expect(sent).toEqual([
-      { username: 'admin', password: 'test' },
-      { username: 'xdccgetarr', password: 'test' },
+      { username: 'admin', password: 'test', rememberMe: true },
+      { username: 'xdccgetarr', password: 'test', rememberMe: true },
     ]);
   });
 

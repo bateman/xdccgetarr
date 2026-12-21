@@ -37,9 +37,10 @@ export interface LogFile {
 
 // A problem of GET /health, as Sonarr's health checks
 export interface HealthItem {
-  // the check that found it: ServerCheck, ChannelCheck, ApiKeyCheck, FolderCheck
+  // the check that found it: ServerCheck, ChannelCheck, ApiKeyCheck, FolderCheck, PasswordResetTokenCheck
   source: string;
-  type: 'warning' | 'error';
+  // a notice says something worth knowing, as Sonarr's
+  type: 'notice' | 'warning' | 'error';
   message: string;
 }
 

@@ -123,6 +123,9 @@ namespace XG.Plugin.Webserver.V1
 			AddAsync("POST", "/login", auth.Login);
 			Add("POST", "/logout", auth.Logout);
 			Add("GET", "/auth", auth.LoggedIn);
+			// Sonarr's reset of a lost password, for who can not log in: the X-Requested-With header, no login
+			Add("POST", "/reset-password/request", auth.RequestReset);
+			AddAsync("POST", "/reset-password", auth.ResetPassword);
 
 			Add("GET", "/system/status", system.GetStatus);
 			Add("GET", "/health", system.GetHealth);
@@ -273,7 +276,7 @@ namespace XG.Plugin.Webserver.V1
 			}
 			try
 			{
-				return await aRoute.Handler(aRequest);
+				return Renew(aRequest, await aRoute.Handler(aRequest));
 			}
 			catch (Exception ex)
 			{
@@ -299,6 +302,24 @@ namespace XG.Plugin.Webserver.V1
 			return CheckAccess(aRequest) ?? await _backups.UploadDenied(aRequest);
 		}
 
+		// Sonarr's sliding expiration: a login past half of its 7 days gets a new ticket of 7 days, of the same id, kept
+		// by the browser as the old one was; not over a cookie the route set itself (login, logout, change)
+		HttpResponseData Renew(HttpRequestData aRequest, HttpResponseData aResponse)
+		{
+			if (aResponse == null || aResponse.SetCookies.Any(c => c.StartsWith(Auth.CookieName + "=", StringComparison.Ordinal)))
+			{
+				return aResponse;
+			}
+			var credentials = _state.Credentials;
+			var now = _state.Clock();
+			var ticket = _state.ReadTicket(aRequest.Cookie(Auth.CookieName));
+			if (credentials != null && ticket != null && ticket.NeedsRenewal(now))
+			{
+				aResponse.SetCookies.Add(Auth.LoginCookie(credentials.IssueTicket(now, ticket.Persistent, ticket.Id), ticket.Persistent, aRequest.Header("X-Forwarded-Proto")));
+			}
+			return aResponse;
+		}
+
 		HttpResponseData CheckAccess(HttpRequestData aRequest)
 		{
 			string path = aRequest.Path ?? "";
@@ -306,7 +327,7 @@ namespace XG.Plugin.Webserver.V1
 			{
 				path = path.Substring(BasePath.Length);
 			}
-			var access = Auth.Decide(aRequest.Method, path, aRequest.Cookie(Auth.CookieName), _state.SessionToken, aRequest.Header("X-Requested-With"), aRequest.Authenticated);
+			var access = Auth.Decide(aRequest.Method, path, _state.IsLoggedIn(aRequest.Cookie(Auth.CookieName)), aRequest.Header("X-Requested-With"), aRequest.Authenticated);
 			switch (access)
 			{
 				case Access.NotLoggedIn:

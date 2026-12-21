@@ -378,7 +378,8 @@ namespace XG.Test.Plugin.Webserver.V1
 			var saved = Send(Request("PUT", "/api/v1/password", "{\"currentPassword\":\"xgisgreat\",\"newPassword\":\"an own one\"}"));
 			Assert.AreEqual(HttpStatus.NoContent, saved.StatusCode, saved.BodyText());
 			Assert.IsTrue(State.Credentials.VerifyAsync("xdccgetarr", "an own one").Result);
-			Assert.AreEqual(State.Credentials.SessionToken, State.SessionToken);
+			Assert.IsTrue(State.IsLoggedIn(TicketOf(saved)));
+			Assert.IsFalse(State.IsLoggedIn(Hash), "every other browser logs in again");
 			request = Request("GET", "/api/v1/auth", null, false, false);
 			request.Authenticated = true;
 			Assert.IsFalse((bool)Body(Send(request))["passwordIsDefault"]);

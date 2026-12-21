@@ -46,7 +46,7 @@ namespace XG.Plugin.Webserver.Kestrel
 		/// <summary>the Security.Caller of the request</summary>
 		public const string CallerItem = "xg.caller";
 
-		/// <summary>the session token of the Basic credentials the request was let in with: the hub keeps it as a cookie</summary>
+		/// <summary>a ticket of the Basic credentials the request was let in with: the hub keeps it as a cookie</summary>
 		public const string CredentialItem = "xg.credential";
 
 		readonly WebState _state;
@@ -143,19 +143,34 @@ namespace XG.Plugin.Webserver.Kestrel
 			}
 			// the credentials the header is checked with give the hub its cookie too: a change in between is no mix
 			var credentials = _state.Credentials;
-			if (verdict == Verdict.Challenge && credentials != null)
+			string authorization = request.Headers.Authorization.ToString();
+			string client = LoginLockout.ClientOf(caller) ?? "unknown";
+			if (verdict == Verdict.Challenge && credentials != null && BasicCredentials.TryParse(authorization, out _, out _))
 			{
-				bool? right = await credentials.VerifyBasicAsync(request.Headers.Authorization.ToString());
-				if (right.HasValue)
+				// counted as a wrong login, and refused without a check while the address is locked out
+				if (_state.Lockout.IsLockedOut(client) != null)
 				{
-					verdict = policy.Decide(kind, caller, right.Value);
+					verdict = Verdict.WrongPassword;
+				}
+				else
+				{
+					var check = await credentials.CheckBasicAsync(authorization, client);
+					verdict = policy.Decide(kind, caller, check.Value.IsRight());
+					// a header remembered from before clears nothing: another client of the address may be guessing
+					if (check == PasswordCheck.Right)
+					{
+						_state.Lockout.RecordSuccess(client);
+					}
+					else if (check == PasswordCheck.Wrong)
+					{
+						_state.Lockout.RecordFailure(client);
+					}
 				}
 			}
 			switch (verdict)
 			{
 				case Verdict.WrongPassword:
-					// as a wrong login: logged, and slow
-					Log.Warn("Check() wrong Basic username or password from " + caller);
+					// as a wrong login (Auth-Failure or Auth-Lockout logged above), and slow
 					await Delay(Auth.FailedLoginDelay);
 					await Challenge(aContext);
 					return;
@@ -166,7 +181,8 @@ namespace XG.Plugin.Webserver.Kestrel
 					aContext.Items[AuthenticatedItem] = true;
 					if (policy.Method == AuthenticationMethod.Basic && !policy.LoginBypassed(caller))
 					{
-						aContext.Items[CredentialItem] = credentials != null ? credentials.SessionToken : null;
+						// a ticket of the browser's session: the hub's connection ends with a change of the password
+						aContext.Items[CredentialItem] = credentials != null ? credentials.IssueTicket(_state.Clock(), false) : null;
 					}
 					break;
 			}

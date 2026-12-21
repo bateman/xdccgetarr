@@ -151,6 +151,19 @@ namespace XG.Test.Plugin.Webserver.V1
 		}
 
 		[Test]
+		public void ANoticeIsNotToldToAConnection()
+		{
+			// a reset token set in the environment: a notice of the status page, no issue of a connection
+			_servers[0].Enabled = false;
+			var problems = Health.Check(_servers, _apiKeys, _folders, null, XG.Plugin.Webserver.Security.PasswordReset.Configured.Set);
+			Assert.IsTrue(problems.Any(p => p.Type == Health.Notice));
+			var told = Health.ForConnect(problems);
+			Assert.AreEqual(1, told.Count);
+			Assert.AreEqual(Health.ServerCheck, told[0].Key);
+			Assert.AreEqual("warning", told[0].Value.Item1);
+		}
+
+		[Test]
 		public void Folders()
 		{
 			string missing = Path.Combine(Path.GetTempPath(), "xg-health-test-missing");

@@ -232,5 +232,70 @@ namespace XG.Test.SmartIrc4net
 			Assert.IsInstanceOf<CouldNotConnectException>(failed);
 			Assert.IsFalse(connection.IsConnected);
 		}
+	
+		static TcpClient ConnectToOneOf(IrcConnection aConnection, IPAddress[] aAddresses, int aPort)
+		{
+			var method = typeof(IrcConnection).GetMethod("ConnectToOneOf", BindingFlags.NonPublic | BindingFlags.Instance);
+			try
+			{
+				return (TcpClient) method.Invoke(aConnection, new object[] { aAddresses, aPort });
+			}
+			catch (TargetInvocationException ex)
+			{
+				throw ex.InnerException;
+			}
+		}
+
+		[Test, HangTimeout(30000)]
+		public void AnAddressThatDoesNotAnswerIsLeftForTheNextOne()
+		{
+			var before = IrcConnection.AddressConnectTimeout;
+			IrcConnection.AddressConnectTimeout = TimeSpan.FromSeconds(1);
+			// 127.0.0.2, the same port: a server whose queue of connections is full never answers a connect
+			var full = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+			var queued = new System.Collections.Generic.List<TcpClient>();
+			try
+			{
+				full.Bind(new IPEndPoint(IPAddress.Parse("127.0.0.2"), _port));
+				full.Listen(0);
+				for (int a = 0; a < 4; a++)
+				{
+					var waiting = new TcpClient();
+					waiting.ConnectAsync(IPAddress.Parse("127.0.0.2"), _port);
+					queued.Add(waiting);
+				}
+				Thread.Sleep(200);
+
+				var connection = new IrcConnection();
+				var stopwatch = Stopwatch.StartNew();
+				using (TcpClient client = ConnectToOneOf(connection, new[] { IPAddress.Parse("127.0.0.2"), IPAddress.Loopback }, _port))
+				using (TcpClient peer = _server.AcceptTcpClient())
+				{
+					Assert.IsTrue(client.Connected);
+					Assert.GreaterOrEqual(stopwatch.Elapsed, TimeSpan.FromSeconds(0.9), "the first address was waited for");
+					Assert.Less(stopwatch.Elapsed, TimeSpan.FromSeconds(10), "not the system's TCP timeout");
+				}
+			}
+			finally
+			{
+				queued.ForEach(c => c.Close());
+				full.Close();
+				IrcConnection.AddressConnectTimeout = before;
+			}
+		}
+
+		[Test, HangTimeout(30000)]
+		public void AnAddressOfAnotherFamilyOrRefusedIsLeftForTheNextOne()
+		{
+			var connection = new IrcConnection();
+			// ::1 is refused, or of a family this host can't use: either way the next one
+			using (TcpClient client = ConnectToOneOf(connection, new[] { IPAddress.IPv6Loopback, IPAddress.Loopback }, _port))
+			using (TcpClient peer = _server.AcceptTcpClient())
+			{
+				Assert.IsTrue(client.Connected);
+			}
+			_server.Stop();
+			Assert.Throws<SocketException>(() => ConnectToOneOf(connection, new[] { IPAddress.Loopback }, _port));
+		}
 	}
 }

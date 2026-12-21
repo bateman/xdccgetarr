@@ -246,7 +246,7 @@ namespace XG.Test.Business.Helper
 			// XG stops, and starts again
 			_store.Dispose();
 			File.WriteAllText(_dir + Backups.ConfigFile, Config.Replace("<value>xg</value>", "<value>changed</value>"));
-			var done = Backups.ApplyPendingRestore(_dir);
+			var done = Backups.ApplyPendingRestore(_dir).Lines;
 			Assert.AreEqual(3, done.Count, string.Join("\n", done));
 			Assert.IsEmpty(Directory.GetFiles(_dir, "*.restore"));
 			StringAssert.Contains("<value>xg</value>", File.ReadAllText(_dir + Backups.ConfigFile));
@@ -256,7 +256,7 @@ namespace XG.Test.Business.Helper
 			CollectionAssert.AreEqual(new[] { "from the backup" }, _store.ApiKeys.All.Select(k => k.Name).ToArray());
 
 			// nothing pending: nothing happens
-			Assert.IsEmpty(Backups.ApplyPendingRestore(_dir));
+			Assert.IsEmpty(Backups.ApplyPendingRestore(_dir).Lines);
 		}
 
 		[Test]
@@ -273,7 +273,7 @@ namespace XG.Test.Business.Helper
 			var contents = before.ToDictionary(n => n, n => File.ReadAllBytes(_dir + n));
 
 			// the move of xg.config.restore into place fails
-			var done = Backups.ApplyPendingRestore(_dir, (aFrom, aTo) =>
+			var result = Backups.ApplyPendingRestore(_dir, (aFrom, aTo) =>
 			{
 				if (aFrom.EndsWith(Backups.ConfigFile + Backups.RestoreSuffix))
 				{
@@ -281,6 +281,8 @@ namespace XG.Test.Business.Helper
 				}
 				File.Move(aFrom, aTo);
 			});
+			Assert.IsFalse(result.Fatal);
+			var done = result.Lines;
 
 			StringAssert.Contains("can not restore the backup", done[0]);
 			StringAssert.Contains("disk full", done[0]);
@@ -292,13 +294,70 @@ namespace XG.Test.Business.Helper
 			}
 
 			// the next start tries again, and keeps only this restore's files
-			done = Backups.ApplyPendingRestore(_dir);
+			done = Backups.ApplyPendingRestore(_dir).Lines;
 			Assert.AreEqual(3, done.Count, string.Join("\n", done));
 			Assert.AreEqual("old wal", File.ReadAllText(_dir + Backups.DatabaseFile + Backups.PreRestoreSuffix + "-wal"));
 			Assert.IsFalse(File.Exists(_dir + Backups.DatabaseFile + "-wal"));
 			StringAssert.Contains("<value>xg</value>", File.ReadAllText(_dir + Backups.ConfigFile + Backups.PreRestoreSuffix));
 			_store = new SqliteStore(_dir + Backups.DatabaseFile, "4.0.0.0", TimeSpan.FromHours(1));
 			CollectionAssert.AreEqual(new[] { "from the backup" }, _store.ApiKeys.All.Select(k => k.Name).ToArray());
+		}
+	
+		[Test]
+		public void AFileThatCanNotGoBackStopsXg()
+		{
+			_backups.PrepareRestore(_backups.Create(BackupType.Manual).Path);
+			_store.Dispose();
+			bool undoing = false;
+			var result = Backups.ApplyPendingRestore(_dir, (aFrom, aTo) =>
+			{
+				// xg.config can not be put in place, and the store, set aside, can not go back
+				if (aFrom.EndsWith(Backups.ConfigFile + Backups.RestoreSuffix))
+				{
+					undoing = true;
+					throw new IOException("disk full");
+				}
+				if (undoing && aFrom.EndsWith(Backups.DatabaseFile + ".restoring"))
+				{
+					throw new IOException("read-only");
+				}
+				File.Move(aFrom, aTo);
+			});
+			Assert.IsTrue(result.Fatal, string.Join("\n", result.Lines));
+			StringAssert.Contains("can not move back", result.Lines.Last());
+			StringAssert.Contains("read-only", result.Lines.Last());
+			Assert.IsTrue(File.Exists(_dir + Backups.DatabaseFile + ".restoring"));
+
+			// the next start puts it back, as the real one is missing, and then restores
+			result = Backups.ApplyPendingRestore(_dir);
+			Assert.IsFalse(result.Fatal, string.Join("\n", result.Lines));
+			StringAssert.StartsWith("put back xgobjects.sqlite", result.Lines[0]);
+			Assert.IsFalse(File.Exists(_dir + Backups.DatabaseFile + ".restoring"));
+			Assert.IsTrue(File.Exists(_dir + Backups.DatabaseFile + Backups.PreRestoreSuffix));
+			Assert.IsEmpty(Directory.GetFiles(_dir, "*.restore"));
+		}
+
+		[Test]
+		public void LeftoversOfAnEarlierApplyDoNotBlockTheNext()
+		{
+			_backups.PrepareRestore(_backups.Create(BackupType.Manual).Path);
+			_store.Dispose();
+			// beside the real file: the one an earlier restore replaced, its *.pre-restore step failed
+			File.WriteAllText(_dir + Backups.ConfigFile + ".restoring", "replaced earlier");
+			File.WriteAllText(_dir + Backups.ConfigFile + Backups.PreRestoreSuffix, "older");
+			// without the real file: XG stopped in the middle
+			File.WriteAllText(_dir + Backups.JobsFile + ".restoring", "[1]");
+			File.Delete(_dir + Backups.JobsFile);
+
+			var result = Backups.ApplyPendingRestore(_dir);
+			Assert.IsFalse(result.Fatal, string.Join("\n", result.Lines));
+			CollectionAssert.Contains(result.Lines, "kept xg.config.restoring of an earlier restore as xg.config.pre-restore");
+			CollectionAssert.Contains(result.Lines, "put back arr-jobs.json, which a restore had set aside");
+			Assert.IsEmpty(Directory.GetFiles(_dir, "*.restoring"));
+			Assert.IsEmpty(Directory.GetFiles(_dir, "*.restore"));
+			// the restore ran after them: what it replaced is the *.pre-restore now
+			Assert.AreEqual("[1]", File.ReadAllText(_dir + Backups.JobsFile + Backups.PreRestoreSuffix));
+			StringAssert.Contains("<value>xg</value>", File.ReadAllText(_dir + Backups.ConfigFile));
 		}
 	}
 }

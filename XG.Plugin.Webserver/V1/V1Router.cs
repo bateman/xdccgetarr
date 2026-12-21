@@ -129,11 +129,13 @@ namespace XG.Plugin.Webserver.V1
 			Add("GET", "/diskspace", system.GetDiskSpace);
 			Add("GET", "/stats", system.GetStats);
 
-			var backups = new BackupHandler(aState);
+			var backups = new BackupHandler(aState, aDelay => Delay(aDelay));
+			_backups = backups;
 			Add("GET", "/system/backup", backups.ListBackups);
 			Add("POST", "/system/backup", backups.CreateBackup);
-			Add("POST", BackupHandler.UploadPath, backups.RestoreUpload);
-			Add("POST", "/system/backup/restore/{id}", backups.RestoreBackup);
+			// a restore replaces the file handlers too: the web password every time, as for them
+			AddAsync("POST", BackupHandler.UploadPath, backups.RestoreUpload);
+			AddAsync("POST", "/system/backup/restore/{id}", backups.RestoreBackup);
 			Add("GET", "/system/backup/{id}/file", backups.GetBackupFile);
 			Add("DELETE", "/system/backup/{id}", backups.DeleteBackup);
 
@@ -263,6 +265,17 @@ namespace XG.Plugin.Webserver.V1
 		public HttpResponseData Denied(HttpRequestData aRequest)
 		{
 			return CheckAccess(aRequest);
+		}
+
+		BackupHandler _backups;
+
+		/// <summary>
+		/// The login, then the web password, of a backup to upload, before the host reads its body;
+		/// null when it may go on.
+		/// </summary>
+		public async Task<HttpResponseData> UploadDenied(HttpRequestData aRequest)
+		{
+			return CheckAccess(aRequest) ?? await _backups.UploadDenied(aRequest);
 		}
 
 		HttpResponseData CheckAccess(HttpRequestData aRequest)

@@ -27,3 +27,7 @@
   flex-grow: 1;
   color: var(--helpTextColor, var(--inkMuted));
 }
+
+.password {
+  margin-top: 20px;
+}

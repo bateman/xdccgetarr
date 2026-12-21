@@ -471,7 +471,8 @@ export function fixtures(method, route, body) {
     return body?.zip?.length ? { status: 400, message: 'It is no XG backup: it holds neither xgobjects.sqlite nor xg.config' } : { status: 400, message: 'The body must be the zip of a backup' };
   }
   if (method === 'POST' && /^\/system\/backup\/restore\/\d+$/.test(path)) {
-    return { restartRequired: true };
+    // the web password of the mock, as XG asks for its own
+    return body?.password === 'test' ? { restartRequired: true } : { status: 401, body: { message: 'The password is wrong', passwordRequired: true } };
   }
   if (method === 'GET' && path === '/notifications') {
     const sortDirection = choice(params, 'sortDirection', 'descending', ['ascending', 'descending']);

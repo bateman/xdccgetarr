@@ -24,6 +24,8 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
 using XG.Business.Helper;
 using XG.Plugin.Webserver.Http;
 
@@ -31,13 +33,72 @@ namespace XG.Plugin.Webserver.V1
 {
 	/// <summary>
 	/// System → Backup, as Sonarr's BackupController: the backups, Backup Now, a backup's zip,
-	/// Delete, and Restore from one of them or from an upload, after which XG restarts.
+	/// Delete, and Restore from one of them or from an upload, after which XG restarts. A restore
+	/// replaces xg.config, its file handlers too, which run command lines: it asks for the web
+	/// password every time, as changing the file handlers does, also of a logged in browser and of
+	/// a client the login is skipped for.
 	/// </summary>
 	public class BackupHandler : V1Handler
 	{
-		public BackupHandler(WebState aState) : base(aState) {}
+		readonly Func<TimeSpan, Task> _delay;
+
+		public BackupHandler(WebState aState, Func<TimeSpan, Task> aDelay = null) : base(aState)
+		{
+			_delay = aDelay ?? (d => Task.CompletedTask);
+		}
 
 		public const string UploadPath = "/system/backup/restore/upload";
+
+		/// <summary>the web password of an upload, whose body is the zip: percent-encoded (a header is Latin-1), never in the query, which proxies log</summary>
+		public const string PasswordHeader = "X-XG-Password";
+
+		public const string RestorePasswordNeeded = "The web password is needed to restore a backup";
+		public const string RestorePasswordWrong = "The password is wrong";
+
+		/// <summary>
+		/// null when aPassword is XG's web password; else the 401 with passwordRequired, after the
+		/// delay of a wrong login, and one WARN without the password.
+		/// </summary>
+		async Task<HttpResponseData> PasswordDenied(HttpRequestData aRequest, string aPassword)
+		{
+			if (!string.IsNullOrEmpty(aPassword) && Auth.FixedTimeEquals(Auth.HashPassword(State.Salt, aPassword), State.PasswortHash))
+			{
+				return null;
+			}
+			Log.Warn("Restore() " + (string.IsNullOrEmpty(aPassword) ? "no" : "a wrong") + " password from " + aRequest.RemoteAddress + ": nothing is restored");
+			// slow, as a wrong login; passwordRequired: the browser stays logged in
+			await _delay(Auth.FailedLoginDelay);
+			return Ok(new JObject
+			{
+				{ "message", string.IsNullOrEmpty(aPassword) ? RestorePasswordNeeded : RestorePasswordWrong },
+				{ "passwordRequired", true }
+			}, HttpStatus.Unauthorized);
+		}
+
+		static string HeaderPassword(HttpRequestData aRequest)
+		{
+			string value = aRequest.Header(PasswordHeader);
+			if (string.IsNullOrEmpty(value) || value.Length > 3 * PasswordChange.MaxLength)
+			{
+				return null;
+			}
+			try
+			{
+				return Uri.UnescapeDataString(value);
+			}
+			catch (UriFormatException)
+			{
+				return null;
+			}
+		}
+
+		/// <summary>
+		/// The password check of an upload, before the host reads its body: null when it may go on.
+		/// </summary>
+		public Task<HttpResponseData> UploadDenied(HttpRequestData aRequest)
+		{
+			return PasswordDenied(aRequest, HeaderPassword(aRequest));
+		}
 
 		Backups Backups
 		{
@@ -120,8 +181,33 @@ namespace XG.Plugin.Webserver.V1
 			return response;
 		}
 
-		public HttpResponseData RestoreBackup(HttpRequestData aRequest)
+		/// <summary>the body is {password}</summary>
+		public async Task<HttpResponseData> RestoreBackup(HttpRequestData aRequest)
 		{
+			var errors = new List<string>();
+			var body = ReadBody(aRequest, errors);
+			string password = null;
+			JToken token;
+			if (body != null && body.TryGetValue("password", out token))
+			{
+				if (token.Type == JTokenType.String && ((string) token).Length <= PasswordChange.MaxLength)
+				{
+					password = (string) token;
+				}
+				else
+				{
+					errors.Add("password must be a string of at most " + PasswordChange.MaxLength + " characters");
+				}
+			}
+			if (errors.Count > 0)
+			{
+				return Invalid(errors);
+			}
+			var denied = await PasswordDenied(aRequest, password);
+			if (denied != null)
+			{
+				return denied;
+			}
 			var file = Find(aRequest);
 			if (file == null)
 			{
@@ -130,9 +216,14 @@ namespace XG.Plugin.Webserver.V1
 			return Restore(aRequest, file.Path, file.Name);
 		}
 
-		/// <summary>the zip as the body: the host writes a large one to UploadPath</summary>
-		public HttpResponseData RestoreUpload(HttpRequestData aRequest)
+		/// <summary>the zip as the body, the password in PasswordHeader: the host checks it before it writes the body to UploadPath</summary>
+		public async Task<HttpResponseData> RestoreUpload(HttpRequestData aRequest)
 		{
+			var denied = await UploadDenied(aRequest);
+			if (denied != null)
+			{
+				return denied;
+			}
 			if (Backups == null)
 			{
 				return Error(HttpStatus.InternalServerError, "XG has no store to restore");
@@ -184,7 +275,7 @@ namespace XG.Plugin.Webserver.V1
 		public string Name { get; set; }
 		/// <summary>the zip, below /api/v1</summary>
 		public string Path { get; set; }
-		/// <summary>manual, scheduled or update</summary>
+		/// <summary>manual or scheduled</summary>
 		public string Type { get; set; }
 		public long Size { get; set; }
 		public DateTime Time { get; set; }

@@ -101,7 +101,7 @@ namespace XG.Application
 
 			// a restore of System → Backup: its files in place before any of them is read, by the
 			// XG that holds the lock only; logged once the log is set up
-			IList<string> restored = new List<string>();
+			var restored = new RestoreResult();
 			if (instanceLock != null)
 			{
 				restored = Backups.ApplyPendingRestore(Settings.Default.GetAppDataPath());
@@ -166,9 +166,15 @@ namespace XG.Application
 				root.Repository.Configured = true;
 			}
 
-			foreach (string line in restored)
+			foreach (string line in restored.Lines)
 			{
 				LogManager.GetLogger(typeof(Programm)).Warn("Main() " + line);
+			}
+			if (restored.Fatal)
+			{
+				// a file of XG's data is not where it belongs: started, XG would make an empty store
+				LogManager.GetLogger(typeof(Programm)).Fatal("Main() a restore left XG's data folder half done: move the *.restoring files back by hand, see the lines above");
+				WaitAndExit();
 			}
 
 			// Don't allow running as root on Linux or Mac

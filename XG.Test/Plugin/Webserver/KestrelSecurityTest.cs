@@ -26,6 +26,7 @@ using System.Net.Http;
 using System.Text;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using XG.Business.Helper;
 using XG.Model.Domain;
 using XG.Plugin.Webserver;
 using XG.Plugin.Webserver.Kestrel;
@@ -170,6 +171,48 @@ namespace XG.Test.Plugin.Webserver
 			// in effect at once
 			state.Security = Policy(AuthenticationMethod.Forms, AuthenticationRequired.Enabled, "127.0.0.0/8", "10.0.0.0/8, 127.0.0.1");
 			Assert.AreEqual(HttpStatusCode.OK, Get(url + "/").StatusCode);
+		}
+
+		[Test]
+		public void ARestoreUploadAsksForTheWebPasswordAlsoWhereTheLoginIsSkipped()
+		{
+			string data = Path.Combine(_folder, "data") + Path.DirectorySeparatorChar;
+			Directory.CreateDirectory(data);
+			System.IO.File.WriteAllText(data + Backups.ConfigFile, "<configuration><userSettings><XG.Config.Properties.Settings /></userSettings></configuration>");
+			var restarts = new List<string>();
+			using (var store = new XG.DB.SqliteStore(data + Backups.DatabaseFile, "4.0.0.0", TimeSpan.FromHours(1)))
+			{
+				var state = State(Policy(AuthenticationMethod.Forms, AuthenticationRequired.DisabledForTrustedNetworks, "127.0.0.0/8"));
+				state.Backups = new Backups(data, () => "Backups", "4.0.0.0", store, () => {});
+				state.Restart = restarts.Add;
+				string url = Start(state);
+				var zip = System.IO.File.ReadAllBytes(state.Backups.Create(BackupType.Manual).Path);
+
+				Func<string, HttpResponseMessage> upload = aPassword =>
+				{
+					var request = new HttpRequestMessage(HttpMethod.Post, url + "/api/v1/system/backup/restore/upload") { Content = new ByteArrayContent(zip) };
+					request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/zip");
+					request.Headers.TryAddWithoutValidation("X-Requested-With", "test");
+					if (aPassword != null)
+					{
+						request.Headers.TryAddWithoutValidation("X-XG-Password", Uri.EscapeDataString(aPassword));
+					}
+					return _client.SendAsync(request).GetAwaiter().GetResult();
+				};
+
+				// no login asked of this address, but the password is
+				var refused = upload(null);
+				Assert.AreEqual(HttpStatusCode.Unauthorized, refused.StatusCode);
+				StringAssert.Contains("\"passwordRequired\":true", Text(refused));
+				Assert.IsEmpty(Directory.GetFiles(data, "*.restore"));
+				Assert.IsEmpty(restarts);
+
+				var restored = upload("xgisgreat");
+				Assert.AreEqual(HttpStatusCode.OK, restored.StatusCode, Text(restored));
+				StringAssert.Contains("\"restartRequired\":true", Text(restored));
+				CollectionAssert.AreEqual(new[] { "the restore of a backup" }, restarts);
+				Assert.IsTrue(System.IO.File.Exists(data + Backups.DatabaseFile + Backups.RestoreSuffix));
+			}
 		}
 
 		[Test]

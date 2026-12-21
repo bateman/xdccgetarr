@@ -276,13 +276,14 @@ namespace XG.Plugin.Webserver.Kestrel
 		}
 
 		/// <summary>
-		/// A backup to restore, up to Backups.MaxUploadBytes: the login first, then the body to a file
+		/// A backup to restore, up to Backups.MaxUploadBytes: the login and the web password first, then the body to a file
 		/// of its own, not into memory; the file is gone once the route has answered.
 		/// </summary>
 		async Task Upload(HttpContext aContext)
 		{
 			var request = await KestrelHttp.ToData(aContext, 0);
-			var denied = _router.Denied(request);
+			// the login and the web password before a byte of the body
+			var denied = await _router.UploadDenied(request);
 			if (denied != null)
 			{
 				await KestrelHttp.Write(aContext, denied);

@@ -48,6 +48,13 @@ describe('System Backup', () => {
       }
       if (path === '/system/backup/11/file') return new Response('zip');
       if (path.startsWith('/system/backup/restore/')) {
+        const password =
+          path.endsWith('/upload')
+            ? decodeURIComponent((init?.headers as Record<string, string>)['X-XG-Password'] ?? '')
+            : (JSON.parse(String(init?.body ?? '{}')) as { password?: string }).password;
+        if (password !== 'xgisgreat') {
+          return new Response(JSON.stringify({ message: 'The password is wrong', passwordRequired: true }), { status: 401 });
+        }
         if (restoreError) return new Response(JSON.stringify({ message: restoreError }), { status: 400 });
         // XG restarts with a new start time
         startTime = '2026-12-21T08:01:00Z';
@@ -67,6 +74,9 @@ describe('System Backup', () => {
       </QueryClientProvider>
     );
   }
+
+  const typePassword = (dialog: HTMLElement, password = 'xgisgreat') =>
+    fireEvent.change(within(dialog).getByLabelText('Password'), { target: { value: password } });
 
   const calls = (fetchMock: ReturnType<typeof mockApi>, method: string, path: string) =>
     fetchMock.mock.calls.filter(([url, init]) => String(url).endsWith(path) && (init?.method ?? 'GET') === method);
@@ -111,6 +121,10 @@ describe('System Backup', () => {
     fireEvent.click(await screen.findByRole('button', { name: `Restore backup ${scheduled.name}` }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(`Would you like to restore the backup '${scheduled.name}'?`)).toBeTruthy();
+    // the web password every time
+    expect(within(dialog).getByRole('button', { name: 'Restore' }).hasAttribute('disabled')).toBe(true);
+    expect(within(dialog).getByLabelText('Password').getAttribute('autocomplete')).toBe('current-password');
+    typePassword(dialog);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Restore' }));
 
     await waitFor(() => expect(calls(fetchMock, 'POST', '/system/backup/restore/11')).toHaveLength(1));
@@ -124,7 +138,9 @@ describe('System Backup', () => {
     renderAt('/system/backup');
 
     fireEvent.click(await screen.findByRole('button', { name: `Restore backup ${scheduled.name}` }));
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Restore' }));
+    const dialog = await screen.findByRole('dialog');
+    typePassword(dialog);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Restore' }));
 
     await waitFor(() => expect(calls(fetchMock, 'POST', '/system/backup/restore/11')).toHaveLength(1));
     await waitFor(() => expect(reload).toHaveBeenCalled(), { timeout: 5000 });
@@ -138,6 +154,7 @@ describe('System Backup', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: `Restore backup ${scheduled.name}` }));
     const dialog = await screen.findByRole('dialog');
+    typePassword(dialog);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Restore' }));
 
     expect(await within(dialog).findByText(/XG did not answer, nothing was restored/)).toBeTruthy();
@@ -156,11 +173,21 @@ describe('System Backup', () => {
 
     const zip = new File(['not a zip'], 'backup.zip', { type: 'application/zip' });
     fireEvent.change(within(dialog).getByLabelText('Backup to restore'), { target: { files: [zip] } });
+    typePassword(dialog, 'pass wörd');
     fireEvent.click(restoreButton);
 
-    expect(await within(dialog).findByText(/It is no zip file/)).toBeTruthy();
+    // a wrong password: said in the modal, the browser stays logged in
+    expect(await within(dialog).findByText('The password is wrong')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Backup' })).toBeTruthy();
     const [, init] = calls(fetchMock, 'POST', '/system/backup/restore/upload')[0];
     expect((init?.headers as Record<string, string>)['Content-Type']).toBe('application/zip');
+    // percent-encoded, never in the query
+    expect((init?.headers as Record<string, string>)['X-XG-Password']).toBe('pass%20w%C3%B6rd');
+    expect(calls(fetchMock, 'POST', '/system/backup/restore/upload')[0][0]).not.toContain('?');
     expect(init?.body).toBe(zip);
+
+    typePassword(dialog);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Restore' }));
+    expect(await within(dialog).findByText(/It is no zip file/)).toBeTruthy();
   });
 });

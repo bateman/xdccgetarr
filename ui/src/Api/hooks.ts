@@ -525,12 +525,13 @@ interface RestoreAnswer {
   restartRequired: boolean;
 }
 
-// a backup of the list by its id, or an uploaded zip; XG restarts after it
+// a backup of the list by its id, or an uploaded zip, with the web password (a restore
+// replaces the file handlers too); XG restarts after it
 export function useRestoreBackup() {
   return useMutation({
-    mutationFn: (what: { id: number } | { file: Blob }) =>
+    mutationFn: ({ password, ...what }: ({ id: number } | { file: Blob }) & { password: string }) =>
       'id' in what
-        ? api<RestoreAnswer>('POST', `/system/backup/restore/${what.id}`)
-        : apiUpload<RestoreAnswer>('/system/backup/restore/upload', what.file),
+        ? api<RestoreAnswer>('POST', `/system/backup/restore/${what.id}`, { password })
+        : apiUpload<RestoreAnswer>('/system/backup/restore/upload', what.file, password),
   });
 }

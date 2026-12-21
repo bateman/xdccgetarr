@@ -33,7 +33,8 @@ export function createQueryClient() {
   // A 401 from any read or change means the cookie expired: back to the login
   // page (a wrong password is a 401 too, on the login page already)
   const onError = (error: Error) => {
-    if (error instanceof ApiError && error.status === 401) {
+    // but the web password asked again (file handlers): the browser is still logged in
+    if (error instanceof ApiError && error.status === 401 && !error.body?.passwordRequired) {
       queryClient.setQueryData(['auth'], { loggedIn: false });
     }
   };

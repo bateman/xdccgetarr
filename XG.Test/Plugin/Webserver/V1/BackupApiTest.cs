@@ -87,11 +87,77 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.AreEqual(HttpStatus.NotFound, Send(Request("GET", "/api/v1/system/backup/x/file")).StatusCode);
 		}
 
+		// the web password of the fixture
+		const string Password = "xgisgreat";
+
+		void AssertPasswordRequired(HttpResponseData aAnswer, string aMessage)
+		{
+			Assert.AreEqual(HttpStatus.Unauthorized, aAnswer.StatusCode);
+			var body = JObject.Parse(aAnswer.BodyText());
+			Assert.AreEqual(true, (bool) body["passwordRequired"]);
+			Assert.AreEqual(aMessage, (string) body["message"]);
+			Assert.IsEmpty(_restarts);
+			Assert.IsEmpty(Directory.GetFiles(_dir, "*.restore"), "nothing is staged");
+		}
+
+		[Test]
+		public void ARestoreAsksForTheWebPassword()
+		{
+			int id = (int) JObject.Parse(Send(Request("POST", "/api/v1/system/backup")).BodyText())["id"];
+			string path = "/api/v1/system/backup/restore/" + id;
+
+			// the login cookie alone is not enough
+			AssertPasswordRequired(Send(Request("POST", path)), "The web password is needed to restore a backup");
+			AssertPasswordRequired(Send(Request("POST", path, "{\"password\":\"\"}")), "The web password is needed to restore a backup");
+			AssertPasswordRequired(Send(Request("POST", path, "{\"password\":\"wrong\"}")), "The password is wrong");
+			Assert.AreEqual(3, Delays.Count, "each refusal waits as a wrong login");
+			Assert.AreEqual(HttpStatus.BadRequest, Send(Request("POST", path, "{\"password\":5}")).StatusCode);
+
+			// and no password without the login
+			Assert.AreEqual(HttpStatus.Unauthorized, Send(Request("POST", path, "{\"password\":\"" + Password + "\"}", aLoggedIn: false)).StatusCode);
+			Assert.IsEmpty(_restarts);
+
+			Assert.AreEqual(HttpStatus.OK, Send(Request("POST", path, "{\"password\":\"" + Password + "\"}")).StatusCode);
+			CollectionAssert.AreEqual(new[] { "the restore of a backup" }, _restarts);
+		}
+
+		HttpRequestData Upload(string aPassword, byte[] aBody, bool aLoggedIn = true)
+		{
+			var request = Request("POST", "/api/v1/system/backup/restore/upload", aLoggedIn: aLoggedIn);
+			if (aPassword != null)
+			{
+				request.Headers["X-XG-Password"] = Uri.EscapeDataString(aPassword);
+			}
+			request.Body = aBody;
+			return request;
+		}
+
+		[Test]
+		public void AnUploadAsksForTheWebPasswordBeforeItsBody()
+		{
+			string name = (string) JObject.Parse(Send(Request("POST", "/api/v1/system/backup")).BodyText())["name"];
+			var zip = File.ReadAllBytes(Path.Combine(_dir, "Backups", "manual", name));
+
+			AssertPasswordRequired(Send(Upload(null, zip)), "The web password is needed to restore a backup");
+			AssertPasswordRequired(Send(Upload("wrong", zip)), "The password is wrong");
+			// what the host asks before it reads the body
+			Assert.AreEqual(HttpStatus.Unauthorized, Router.UploadDenied(Upload(null, null, aLoggedIn: false)).Result.StatusCode);
+			Assert.AreEqual(true, (bool) JObject.Parse(Router.UploadDenied(Upload("wrong", null)).Result.BodyText())["passwordRequired"]);
+			Assert.IsNull(Router.UploadDenied(Upload(Password, null)).Result);
+			// a password in the query is not read
+			var query = Request("POST", "/api/v1/system/backup/restore/upload?password=" + Password);
+			query.Body = zip;
+			AssertPasswordRequired(Send(query), "The web password is needed to restore a backup");
+
+			Assert.AreEqual(HttpStatus.OK, Send(Upload(Password, zip)).StatusCode);
+			CollectionAssert.AreEqual(new[] { "the restore of a backup" }, _restarts);
+		}
+
 		[Test]
 		public void ARestoreRestartsXg()
 		{
 			int id = (int) JObject.Parse(Send(Request("POST", "/api/v1/system/backup")).BodyText())["id"];
-			var restore = Send(Request("POST", "/api/v1/system/backup/restore/" + id));
+			var restore = Send(Request("POST", "/api/v1/system/backup/restore/" + id, "{\"password\":\"" + Password + "\"}"));
 			Assert.AreEqual(HttpStatus.OK, restore.StatusCode);
 			Assert.AreEqual(true, (bool) JObject.Parse(restore.BodyText())["restartRequired"]);
 			CollectionAssert.AreEqual(new[] { "the restore of a backup" }, _restarts);
@@ -101,9 +167,7 @@ namespace XG.Test.Plugin.Webserver.V1
 		[Test]
 		public void AnUploadThatIsNoBackupIsRefused()
 		{
-			var request = Request("POST", "/api/v1/system/backup/restore/upload");
-			request.Body = Encoding.ASCII.GetBytes("no zip");
-			var answer = Send(request);
+			var answer = Send(Upload(Password, Encoding.ASCII.GetBytes("no zip")));
 			Assert.AreEqual(HttpStatus.BadRequest, answer.StatusCode);
 			StringAssert.Contains("It is no zip file", answer.BodyText());
 			Assert.IsEmpty(_restarts);
@@ -141,8 +205,7 @@ namespace XG.Test.Plugin.Webserver.V1
 			}
 			// a write without the header of the interface
 			Assert.AreEqual(HttpStatus.Forbidden, Send(Request("POST", "/api/v1/system/backup/restore/upload", aRequestedWith: false)).StatusCode);
-			Assert.IsNotNull(Router.Denied(Request("POST", "/api/v1/system/backup/restore/upload", aLoggedIn: false)));
-			Assert.IsNull(Router.Denied(Request("POST", "/api/v1/system/backup/restore/upload")));
+			Assert.AreEqual(HttpStatus.Forbidden, Router.UploadDenied(Request("POST", "/api/v1/system/backup/restore/upload", aRequestedWith: false)).Result.StatusCode);
 		}
 	}
 }

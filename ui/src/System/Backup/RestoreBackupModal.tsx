@@ -8,6 +8,10 @@ import { api, ApiError } from 'Api/client';
 import { useRestoreBackup } from 'Api/hooks';
 import { SystemStatus } from 'Api/types';
 import Alert from 'Components/Alert';
+import FormInputHelpText from 'Components/Form/FormInputHelpText';
+import FormLabel from 'Components/Form/FormLabel';
+import FormRow from 'Components/Form/FormRow';
+import TextInput from 'Components/Form/TextInput';
 import Icon, { IconProps } from 'Components/Icon';
 import Button from 'Components/Link/Button';
 import SpinnerButton from 'Components/Link/SpinnerButton';
@@ -47,6 +51,7 @@ interface RestoreBackupModalProps {
 function RestoreBackupModalContent({ id, name, onModalClose }: Omit<RestoreBackupModalProps, 'isOpen'>) {
   const restore = useRestoreBackup();
   const [file, setFile] = useState<File | null>(null);
+  const [password, setPassword] = useState('');
   const [step, setStep] = useState<Step>('idle');
   const [statusError, setStatusError] = useState<string | null>(null);
   const startTime = useRef<string | undefined>(undefined);
@@ -61,7 +66,7 @@ function RestoreBackupModalContent({ id, name, onModalClose }: Omit<RestoreBacku
       return;
     }
     setStep('restoring');
-    restore.mutate(id !== undefined ? { id } : { file: file! }, {
+    restore.mutate(id !== undefined ? { id, password } : { file: file!, password }, {
       onSuccess: () => setStep('restarting'),
       onError: () => setStep('idle'),
     });
@@ -95,7 +100,7 @@ function RestoreBackupModalContent({ id, name, onModalClose }: Omit<RestoreBacku
   }, [step]);
 
   const isBusy = step !== 'idle';
-  const isRestoreDisabled = (id === undefined && !file) || isBusy;
+  const isRestoreDisabled = (id === undefined && !file) || !password || isBusy;
 
   return (
     <ModalContent onModalClose={onModalClose}>
@@ -115,6 +120,26 @@ function RestoreBackupModalContent({ id, name, onModalClose }: Omit<RestoreBacku
             onChange={(event) => setFile(event.target.files?.[0] ?? null)}
           />
         )}
+
+        <div className={styles.password}>
+          <FormRow>
+            <FormLabel name="restorePassword">Password</FormLabel>
+            <FormInputHelpText text="XG's web password: a restore replaces the file handlers too, so it asks for it every time, also where the login is skipped" />
+            <TextInput
+              id="restorePassword"
+              name="restorePassword"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={({ value }) => {
+                if (restore.isError) {
+                  restore.reset();
+                }
+                setPassword(value);
+              }}
+            />
+          </FormRow>
+        </div>
 
         {statusError ? (
           <Alert className={styles.error} kind={kinds.DANGER}>

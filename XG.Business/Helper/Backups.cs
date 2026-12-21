@@ -50,6 +50,18 @@ namespace XG.Business.Helper
 		public DateTime Time { get; set; }
 	}
 
+	/// <summary>what a restore at start did, to be logged once the log is set up</summary>
+	public sealed class RestoreResult
+	{
+		public IList<string> Lines { get; } = new List<string>();
+
+		/// <summary>
+		/// a file could not be moved back after a failure: XG must not start, it would make an
+		/// empty store in place of the one it had
+		/// </summary>
+		public bool Fatal { get; set; }
+	}
+
 	/// <summary>a backup that can not be made or restored; the message says why, for the page</summary>
 	public sealed class BackupException : Exception
 	{
@@ -151,6 +163,11 @@ namespace XG.Business.Helper
 				{
 					_saveSettings();
 					_store.BackupTo(database);
+					long size = new FileInfo(database).Length;
+					if (size > MaxUnpackedBytes)
+					{
+						Log.Warn("Create() the store has " + size + " bytes, more than a restore takes (" + MaxUnpackedBytes + "): this backup can not be restored by XG");
+					}
 					using (var zip = ZipFile.Open(temporary, ZipArchiveMode.Create))
 					{
 						zip.CreateEntryFromFile(database, DatabaseFile, CompressionLevel.Optimal);
@@ -290,7 +307,14 @@ namespace XG.Business.Helper
 					var files = Extract(aZip, folder);
 					Validate(files);
 					// a restore is all of one zip: what an earlier one left goes first
-					DeletePending(_appData);
+					try
+					{
+						DeletePending(_appData);
+					}
+					catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+					{
+						throw new BackupException("What an earlier restore left can not be deleted: " + ex.Message);
+					}
 					var staged = new List<string>();
 					try
 					{
@@ -469,25 +493,14 @@ namespace XG.Business.Helper
 			}
 		}
 
-		/// <summary>
-		/// Puts the files a restore left as *.restore in place, before XG reads any of them, all or
-		/// none: on any failure every file is moved back and XG starts on what it had. The files
-		/// replaced are kept as *.pre-restore (the store's WAL files with it), the last restore's only.
-		/// Returns what it did, to be logged once the log is set up.
-		/// </summary>
-		/// <param name="aMove">File.Move; the tests make it fail</param>
-		public static IList<string> ApplyPendingRestore(string aAppData, Action<string, string> aMove = null)
-		{
-			var move = aMove ?? ((aFrom, aTo) => File.Move(aFrom, aTo));
-			var names = Entries.Keys.Where(n => File.Exists(System.IO.Path.Combine(aAppData, n + RestoreSuffix))).ToList();
-			if (names.Count == 0)
-			{
-				return new List<string>();
-			}
+		const string Aside = ".restoring";
 
-			// the files a restore replaces: the store with its WAL, which would be applied to the new one
+		// the files a restore replaces, for the names of a backup: the store with its WAL, which
+		// would be applied to the new one
+		static List<string> Replaced(string aAppData, IEnumerable<string> aNames)
+		{
 			var replaced = new List<string>();
-			foreach (string name in names)
+			foreach (string name in aNames)
 			{
 				string path = System.IO.Path.Combine(aAppData, name);
 				replaced.Add(path);
@@ -497,6 +510,104 @@ namespace XG.Business.Helper
 					replaced.Add(path + "-shm");
 				}
 			}
+			return replaced;
+		}
+
+		static string PreRestoreOf(string aPath)
+		{
+			foreach (string wal in new[] { "-wal", "-shm" })
+			{
+				if (aPath.EndsWith(wal, StringComparison.Ordinal))
+				{
+					return aPath.Substring(0, aPath.Length - wal.Length) + PreRestoreSuffix + wal;
+				}
+			}
+			return aPath + PreRestoreSuffix;
+		}
+
+		// the file set aside becomes the *.pre-restore one, the older one goes
+		static void Keep(string aPath, Action<string, string> aMove)
+		{
+			string kept = PreRestoreOf(aPath);
+			if (File.Exists(kept))
+			{
+				File.Delete(kept);
+			}
+			aMove(aPath + Aside, kept);
+		}
+
+		/// <summary>
+		/// What an apply left set aside (*.restoring: XG stopped in the middle, or keeping a file as
+		/// *.pre-restore failed): without the real file it is the real one and goes back; beside it,
+		/// it is the one replaced and becomes the *.pre-restore one.
+		/// </summary>
+		static void Leftovers(string aAppData, Action<string, string> aMove, RestoreResult aResult)
+		{
+			foreach (string path in Replaced(aAppData, Entries.Keys))
+			{
+				if (!File.Exists(path + Aside))
+				{
+					continue;
+				}
+				try
+				{
+					if (!File.Exists(path))
+					{
+						aMove(path + Aside, path);
+						aResult.Lines.Add("put back " + System.IO.Path.GetFileName(path) + ", which a restore had set aside");
+					}
+					else
+					{
+						Keep(path, aMove);
+						aResult.Lines.Add("kept " + System.IO.Path.GetFileName(path + Aside) + " of an earlier restore as " + System.IO.Path.GetFileName(PreRestoreOf(path)));
+					}
+				}
+				catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+				{
+					if (!File.Exists(path))
+					{
+						aResult.Fatal = true;
+						aResult.Lines.Add("can not put back " + System.IO.Path.GetFileName(path) + " from " + System.IO.Path.GetFileName(path + Aside) + ": " + ex.Message);
+						return;
+					}
+					// the real file is there: the stale one goes
+					try
+					{
+						File.Delete(path + Aside);
+						aResult.Lines.Add("deleted " + System.IO.Path.GetFileName(path + Aside) + " of an earlier restore: " + ex.Message);
+					}
+					catch (Exception again) when (again is IOException || again is UnauthorizedAccessException)
+					{
+						aResult.Fatal = true;
+						aResult.Lines.Add("can not move or delete " + System.IO.Path.GetFileName(path + Aside) + ": " + again.Message);
+						return;
+					}
+				}
+			}
+		}
+
+		/// <summary>
+		/// Puts the files a restore left as *.restore in place, before XG reads any of them, all or
+		/// none: on any failure every file is moved back and XG starts on what it had. The files
+		/// replaced are kept as *.pre-restore (the store's WAL files with it), the last restore's only.
+		/// When a file can not be moved back, the result is Fatal: XG must not start.
+		/// </summary>
+		/// <param name="aMove">File.Move; the tests make it fail</param>
+		public static RestoreResult ApplyPendingRestore(string aAppData, Action<string, string> aMove = null)
+		{
+			var move = aMove ?? ((aFrom, aTo) => File.Move(aFrom, aTo));
+			var result = new RestoreResult();
+			Leftovers(aAppData, move, result);
+			if (result.Fatal)
+			{
+				return result;
+			}
+			var names = Entries.Keys.Where(n => File.Exists(System.IO.Path.Combine(aAppData, n + RestoreSuffix))).ToList();
+			if (names.Count == 0)
+			{
+				return result;
+			}
+			var replaced = Replaced(aAppData, names);
 
 			// every move done, to be undone in reverse on a failure
 			var done = new List<KeyValuePair<string, string>>();
@@ -505,12 +616,11 @@ namespace XG.Business.Helper
 				move(aFrom, aTo);
 				done.Add(new KeyValuePair<string, string>(aFrom, aTo));
 			};
-			const string aside = ".restoring";
 			try
 			{
 				foreach (string path in replaced.Where(File.Exists))
 				{
-					step(path, path + aside);
+					step(path, path + Aside);
 				}
 				foreach (string name in names)
 				{
@@ -525,46 +635,38 @@ namespace XG.Business.Helper
 				{
 					try
 					{
-						File.Move(done[i].Value, done[i].Key);
+						move(done[i].Value, done[i].Key);
 					}
 					catch (Exception undo) when (undo is IOException || undo is UnauthorizedAccessException)
 					{
 						failed.Add(done[i].Value + " (" + undo.Message + ")");
 					}
 				}
-				var lines = new List<string> { "can not restore the backup, XG starts on the files it had, the restore waits for the next start: " + ex.Message };
+				result.Lines.Add("can not restore the backup, XG starts on the files it had, the restore waits for the next start: " + ex.Message);
 				if (failed.Count > 0)
 				{
-					lines.Add("can not move back " + string.Join(", ", failed));
+					result.Fatal = true;
+					result.Lines.Add("can not move back " + string.Join(", ", failed));
 				}
-				return lines;
+				return result;
 			}
 
-			// all in place: the files set aside become the *.pre-restore ones, the older ones go
-			var result = new List<string>();
-			foreach (string path in replaced)
+			foreach (string name in names)
 			{
-				string kept = path.Substring(0, path.Length - (path.EndsWith("-wal") || path.EndsWith("-shm") ? 4 : 0)) + PreRestoreSuffix +
-					(path.EndsWith("-wal") ? "-wal" : path.EndsWith("-shm") ? "-shm" : "");
+				result.Lines.Add("restored " + name + " from a backup, the one it replaced is " + name + PreRestoreSuffix);
+			}
+			// all in place: the files set aside become the *.pre-restore ones; one that fails stays
+			// set aside and is kept at the next start (Leftovers)
+			foreach (string path in replaced.Where(p => File.Exists(p + Aside)))
+			{
 				try
 				{
-					if (File.Exists(kept))
-					{
-						File.Delete(kept);
-					}
-					if (File.Exists(path + aside))
-					{
-						File.Move(path + aside, kept);
-					}
+					Keep(path, move);
 				}
 				catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
 				{
-					result.Add("can not keep " + path + " as " + kept + ": " + ex.Message);
+					result.Lines.Add("can not keep " + System.IO.Path.GetFileName(path + Aside) + " as " + System.IO.Path.GetFileName(PreRestoreOf(path)) + ": " + ex.Message);
 				}
-			}
-			foreach (string name in names)
-			{
-				result.Insert(0, "restored " + name + " from a backup, the one it replaced is " + name + PreRestoreSuffix);
 			}
 			return result;
 		}

@@ -158,7 +158,7 @@ const config = {
   ircNick: 'xg-example', ircPasswordSet: true, ircRegisterEmail: 'xg@example.org',
   maxDownloadSpeedInKB: 0, readyPath: '/downloads/', tempPath: '/config/temp/',
   useWebserver: true, webserverPort: 5556, maxDownloads: 3,
-  bindAddress: '*', urlBase: '', instanceName: 'XDCCGetarr', logLevel: 'info', logSizeLimit: 1,
+  bindAddress: '*', urlBase: '', instanceName: 'XDCCGetarr', applicationUrl: '', logLevel: 'info', logSizeLimit: 1,
   backupFolder: 'Backups', backupInterval: 7, backupRetention: 28,
   // Settings › UI: XG's defaults
   shortDateFormat: 'MMM D YYYY', longDateFormat: 'dddd, MMMM D YYYY', timeFormat: 'HH:mm', showRelativeDates: true,

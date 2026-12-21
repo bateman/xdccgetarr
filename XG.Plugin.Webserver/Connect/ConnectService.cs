@@ -47,7 +47,7 @@ namespace XG.Plugin.Webserver.Connect
 		static readonly TimeSpan SameFailure = TimeSpan.FromMinutes(10);
 
 		readonly HttpClient _http;
-		readonly Func<string> _instanceName;
+		readonly Func<ConnectContext> _context;
 		readonly BlockingCollection<Tuple<Connection, ConnectEvent>> _queue = new BlockingCollection<Tuple<Connection, ConnectEvent>>(MaxQueued);
 		readonly Thread _worker;
 		readonly object _lock = new object();
@@ -55,10 +55,11 @@ namespace XG.Plugin.Webserver.Connect
 		Dictionary<string, Tuple<string, string>> _health;
 		volatile List<Connection> _connections = new List<Connection>();
 
+		/// <param name="aContext">the instance name and Application URL, read for each message: a change is in effect at once</param>
 		/// <param name="aHandler">the HTTP handler: a fake one in the tests</param>
-		public ConnectService(Func<string> aInstanceName, HttpMessageHandler aHandler = null)
+		public ConnectService(Func<ConnectContext> aContext, HttpMessageHandler aHandler = null)
 		{
-			_instanceName = aInstanceName;
+			_context = aContext;
 			// no redirects: a webhook answers where it is told to
 			var handler = aHandler ?? new SocketsHttpHandler { AllowAutoRedirect = false };
 			_http = new HttpClient(handler) { Timeout = Timeout };
@@ -172,7 +173,7 @@ namespace XG.Plugin.Webserver.Connect
 			}
 			try
 			{
-				using (var request = provider.Build(aConnection, aEvent, _instanceName()))
+				using (var request = provider.Build(aConnection, aEvent, _context()))
 				using (var timeout = new CancellationTokenSource(Timeout))
 				// the status is all it needs: the body of the answer is never read
 				using (var response = _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).GetAwaiter().GetResult())

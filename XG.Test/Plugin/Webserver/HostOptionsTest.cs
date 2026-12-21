@@ -58,6 +58,22 @@ namespace XG.Test.Plugin.Webserver
 		}
 
 		[Test]
+		public void TheApplicationUrlIsAnHttpUrlOrEmpty()
+		{
+			string error;
+			Assert.AreEqual("", HostOptions.NormalizeApplicationUrl(null, out error));
+			Assert.AreEqual("", HostOptions.NormalizeApplicationUrl("  ", out error));
+			Assert.AreEqual("https://xg.example.com:5556/xg", HostOptions.NormalizeApplicationUrl(" https://xg.example.com:5556/xg ", out error));
+			Assert.AreEqual("http://192.168.1.5:5556/", HostOptions.NormalizeApplicationUrl("http://192.168.1.5:5556/", out error));
+			Assert.IsNull(error);
+			foreach (string bad in new[] { "xg.example.com", "/xg", "ftp://xg.example.com", "file:///etc/passwd", "https://user:secret@xg.example.com", "https://", "javascript:alert(1)", "https://" + new string('x', 1020) + ".com" })
+			{
+				Assert.IsNull(HostOptions.NormalizeApplicationUrl(bad, out error), bad);
+				StringAssert.Contains("is not a URL like https://xg.example.com:5556/xg", error, bad);
+			}
+		}
+
+		[Test]
 		public void WhatXgConfigHasThatIsNoValueStaysAtItsDefault()
 		{
 			var settings = new XG.Config.Properties.Settings { BindAddress = "nowhere", UrlBase = "/a b", InstanceName = "", WebserverPort = 5557 };

@@ -54,6 +54,8 @@ namespace XG.Plugin.Webserver.V1
 		public string BindAddress { get; set; }
 		public string UrlBase { get; set; }
 		public string InstanceName { get; set; }
+		/// <summary>Sonarr's Application URL: in effect at once, Connect links to it</summary>
+		public string ApplicationUrl { get; set; }
 
 		// Backups (System › Backup): relative to the data folder or absolute; days
 		public string BackupFolder { get; set; }
@@ -150,6 +152,7 @@ namespace XG.Plugin.Webserver.V1
 				BindAddress = aSettings.BindAddress,
 				UrlBase = aSettings.UrlBase,
 				InstanceName = aSettings.InstanceName,
+				ApplicationUrl = aSettings.ApplicationUrl ?? "",
 				BackupFolder = aSettings.BackupFolder,
 				BackupInterval = aSettings.BackupInterval,
 				BackupRetention = aSettings.BackupRetention,
@@ -194,6 +197,7 @@ namespace XG.Plugin.Webserver.V1
 		public string BindAddress { get; private set; }
 		public string UrlBase { get; private set; }
 		public string InstanceName { get; private set; }
+		public string ApplicationUrl { get; private set; }
 
 		public string BackupFolder { get; private set; }
 		public int? BackupInterval { get; private set; }
@@ -273,6 +277,12 @@ namespace XG.Plugin.Webserver.V1
 			{
 				update.InstanceName = HostOptions.NormalizeInstanceName(text, out error);
 				AddError(aErrors, "instanceName", error);
+			}
+			text = reader.String("applicationUrl", 2048);
+			if (text != null)
+			{
+				update.ApplicationUrl = HostOptions.NormalizeApplicationUrl(text, out error);
+				AddError(aErrors, "applicationUrl", error);
 			}
 
 			text = reader.String("backupFolder", 1024);
@@ -434,6 +444,7 @@ namespace XG.Plugin.Webserver.V1
 			if (BindAddress != null) aSettings.BindAddress = BindAddress;
 			if (UrlBase != null) aSettings.UrlBase = UrlBase;
 			if (InstanceName != null) aSettings.InstanceName = InstanceName;
+			if (ApplicationUrl != null) aSettings.ApplicationUrl = ApplicationUrl;
 			if (BackupFolder != null) aSettings.BackupFolder = BackupFolder;
 			if (BackupInterval.HasValue) aSettings.BackupInterval = BackupInterval.Value;
 			if (BackupRetention.HasValue) aSettings.BackupRetention = BackupRetention.Value;

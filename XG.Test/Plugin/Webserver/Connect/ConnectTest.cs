@@ -74,7 +74,7 @@ namespace XG.Test.Plugin.Webserver.Connect
 		public void SetUp()
 		{
 			_handler = new RecordingHandler();
-			_service = new ConnectService(() => "Den", _handler);
+			_service = new ConnectService(() => new ConnectContext { InstanceName = "Den" }, _handler);
 		}
 
 		[TearDown]
@@ -152,6 +152,73 @@ namespace XG.Test.Plugin.Webserver.Connect
 			Assert.AreEqual("/dl/tv/Good.Show.S01E01.mkv", (string) body["file"]["path"]);
 			Assert.AreEqual("LAB-GOOD", (string) body["release"]["bot"]);
 			Assert.AreEqual(3145728, (long) body["release"]["size"]);
+		}
+
+		[Test]
+		public void TheWebhookHasTheApplicationUrlButOnHealth()
+		{
+			var empty = new ConnectContext { InstanceName = "Den" };
+			var set = new ConnectContext { InstanceName = "Den", ApplicationUrl = "https://xg.example.com/xg/" };
+			var test = WebhookProvider.Payload(new ConnectEvent { Type = ConnectEventType.Test, Title = "Test" }, empty);
+			Assert.AreEqual("", (string) test["applicationUrl"]);
+			// right after instanceName, as Sonarr's
+			CollectionAssert.AreEqual(new[] { "eventType", "instanceName", "applicationUrl" }, test.Properties().Take(3).Select(p => p.Name));
+			foreach (var type in new[] { ConnectEventType.Test, ConnectEventType.Grab, ConnectEventType.Download, ConnectEventType.Failure })
+			{
+				Assert.AreEqual("https://xg.example.com/xg/", (string) WebhookProvider.Payload(new ConnectEvent { Type = type, Title = "x" }, set)["applicationUrl"], type.ToString());
+			}
+			foreach (var type in new[] { ConnectEventType.Health, ConnectEventType.HealthRestored })
+			{
+				Assert.IsNull(WebhookProvider.Payload(new ConnectEvent { Type = type, Title = "ServerCheck", Level = HealthLevels.Error, Message = "m" }, set)["applicationUrl"], type.ToString());
+			}
+		}
+
+		[Test]
+		public void DiscordLinksToThePageOfXgOnlyWithAnApplicationUrl()
+		{
+			var empty = new ConnectContext { InstanceName = "Den" };
+			var set = new ConnectContext { InstanceName = "Den", ApplicationUrl = "https://xg.example.com:5556/xg/" };
+			Func<ConnectEventType, ConnectContext, JToken> embed = (t, c) =>
+			{
+				using (var request = new DiscordProvider().Build(Discord(), new ConnectEvent { Type = t, Title = "x", Level = HealthLevels.Error, Message = "m" }, c))
+				{
+					return JObject.Parse(request.Content.ReadAsStringAsync().Result)["embeds"][0];
+				}
+			};
+			Assert.IsNull(embed(ConnectEventType.Grab, empty)["url"]);
+			Assert.AreEqual("https://xg.example.com:5556/xg/activity/queue", (string) embed(ConnectEventType.Grab, set)["url"]);
+			Assert.AreEqual("https://xg.example.com:5556/xg/activity/history", (string) embed(ConnectEventType.Download, set)["url"]);
+			Assert.AreEqual("https://xg.example.com:5556/xg/activity/history", (string) embed(ConnectEventType.Failure, set)["url"]);
+			Assert.AreEqual("https://xg.example.com:5556/xg/system/status", (string) embed(ConnectEventType.Health, set)["url"]);
+			Assert.AreEqual("https://xg.example.com:5556/xg/system/status", (string) embed(ConnectEventType.HealthRestored, set)["url"]);
+			Assert.AreEqual("https://xg.example.com:5556/xg/", (string) embed(ConnectEventType.Test, set)["url"]);
+			Assert.AreEqual("https://xg.example.com/", (string) embed(ConnectEventType.Test, new ConnectContext { InstanceName = "Den", ApplicationUrl = "https://xg.example.com" })["url"]);
+		}
+
+		[Test]
+		public void TheApplicationUrlIsReadForEachMessage()
+		{
+			string url = "";
+			_service.Dispose();
+			_service = new ConnectService(() => new ConnectContext { InstanceName = "Den", ApplicationUrl = url }, _handler);
+			_service.SetConnections(new[] { Webhook() });
+			_service.Publish(Download());
+			Assert.IsTrue(_service.WaitIdle(TimeSpan.FromSeconds(10)));
+			url = "https://xg.example.com";
+			_service.Publish(Download());
+			Assert.IsTrue(_service.WaitIdle(TimeSpan.FromSeconds(10)));
+			Assert.AreEqual("", (string) _handler.Body(0)["applicationUrl"]);
+			Assert.AreEqual("https://xg.example.com", (string) _handler.Body(1)["applicationUrl"]);
+		}
+
+		[Test]
+		public void AnApplicationUrlOfXgConfigThatIsNoneCountsAsEmpty()
+		{
+			var settings = new XG.Config.Properties.Settings { InstanceName = "Den", ApplicationUrl = "xg.example.com" };
+			Assert.AreEqual("", ConnectContext.From(settings).ApplicationUrl);
+			settings.ApplicationUrl = " https://xg.example.com ";
+			Assert.AreEqual("https://xg.example.com", ConnectContext.From(settings).ApplicationUrl);
+			Assert.AreEqual("Den", ConnectContext.From(settings).InstanceName);
 		}
 
 		[Test]
@@ -285,7 +352,7 @@ namespace XG.Test.Plugin.Webserver.Connect
 			_service.Dispose();
 			Assert.DoesNotThrow(() => _service.Publish(Download()));
 			// TearDown disposes again: harmless
-			_service = new ConnectService(() => "Den", _handler);
+			_service = new ConnectService(() => new ConnectContext { InstanceName = "Den" }, _handler);
 		}
 
 		[Test]

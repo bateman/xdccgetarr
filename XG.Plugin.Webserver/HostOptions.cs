@@ -29,7 +29,8 @@ namespace XG.Plugin.Webserver
 	/// <summary>
 	/// Where the web server listens and what it calls itself, as Sonarr's Host settings: the bind
 	/// address, the port, the URL base (for a reverse proxy that serves XG below a path) and the
-	/// instance name. Read when the web server starts: a change waits for the next start.
+	/// instance name. Read when the web server starts: a change waits for the next start. The
+	/// Application URL is checked here too, but Connect reads it when it sends.
 	/// </summary>
 	public sealed class HostOptions
 	{
@@ -150,6 +151,31 @@ namespace XG.Plugin.Webserver
 			if (text.Length == 0 || text.Length > MaxInstanceNameLength || text.Any(char.IsControl))
 			{
 				aError = "the instance name must have 1 to " + MaxInstanceNameLength + " characters, without control characters";
+				return null;
+			}
+			return text;
+		}
+
+		public const int MaxApplicationUrlLength = 1024;
+
+		/// <summary>
+		/// Sonarr's Application URL, the address XG is reached at from outside (Connect links to it).
+		/// Empty, or an absolute http or https URL with a host and no user name or password; Sonarr
+		/// takes any text. Not read at the start: Connect reads it when it sends.
+		/// </summary>
+		public static string NormalizeApplicationUrl(string aText, out string aError)
+		{
+			aError = null;
+			string text = (aText ?? "").Trim();
+			if (text.Length == 0)
+			{
+				return "";
+			}
+			Uri uri;
+			if (text.Length > MaxApplicationUrlLength || text.Any(char.IsControl) || !Uri.TryCreate(text, UriKind.Absolute, out uri)
+				|| (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) || uri.Host.Length == 0 || uri.UserInfo.Length > 0)
+			{
+				aError = "'" + Clip(text) + "' is not a URL like https://xg.example.com:5556/xg: http(s)://, a host, an optional port and URL base, without a user name or password";
 				return null;
 			}
 			return text;

@@ -69,6 +69,9 @@ namespace XG.Business.Helper
 		static int _sizeLimit = 1;
 		static int _rotate = 50;
 
+		/// <summary>the level XG__LOG__LEVEL sets, which the settings page can not change; null without it</summary>
+		public static string EnvironmentLevel { get; set; }
+
 		/// <summary>the folder of the files; null before Start</summary>
 		public static string Folder { get; private set; }
 

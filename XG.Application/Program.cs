@@ -179,6 +179,10 @@ namespace XG.Application
 			{
 				LogManager.GetLogger(typeof(Programm)).Error("Main() can not write the log files", ex);
 			}
+			if (levelError == null && Environment.GetEnvironmentVariable(FileLogging.LevelVariable) != null)
+			{
+				FileLogging.EnvironmentLevel = level;
+			}
 			if (levelError != null)
 			{
 				LogManager.GetLogger(typeof(Programm)).Error("Main() " + levelError);

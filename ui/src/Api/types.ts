@@ -224,6 +224,9 @@ export interface XgConfig {
   // the hosts XG answers under, in effect at once; empty or *: any host
   allowedHosts: string[];
   // the security fields set by XG__AUTH__* or XG__SERVER__* in the environment: read-only here
+  // Logging, in effect at once: the level of the log files, and the MB a file grows to before it rolls
+  logLevel: 'info' | 'debug' | 'trace';
+  logSizeLimit: number;
   fromEnvironment?: string[];
   // this browser as XG sees it, and the trusted proxy that named it
   clientAddress?: string | null;

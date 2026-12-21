@@ -20,6 +20,7 @@
 
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using log4net;
 using Newtonsoft.Json.Linq;
@@ -91,6 +92,49 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.AreEqual(HttpStatus.Unauthorized, Send(Request("GET", "/api/v1/log/file", aLoggedIn: false)).StatusCode);
 			Assert.AreEqual(HttpStatus.Unauthorized, Send(Request("GET", "/api/v1/log/file/xg.txt", aLoggedIn: false)).StatusCode);
 			Assert.AreEqual(HttpStatus.Unauthorized, Send(Request("DELETE", "/api/v1/log/file", aLoggedIn: false)).StatusCode);
+		}
+
+		[Test]
+		public void TheLogLevelIsASettingInEffectAtOnce()
+		{
+			var config = JObject.Parse(Send(Request("GET", "/api/v1/config")).BodyText());
+			Assert.AreEqual("info", (string) config["logLevel"]);
+			Assert.AreEqual(1, (int) config["logSizeLimit"]);
+
+			var saved = Send(Request("PUT", "/api/v1/config", "{\"logLevel\":\"Debug\",\"logSizeLimit\":3}"));
+			Assert.AreEqual(HttpStatus.OK, saved.StatusCode, saved.BodyText());
+			Assert.AreEqual("debug", State.Settings.LogLevel);
+			Assert.AreEqual(3, State.Settings.LogSizeLimit);
+			Assert.AreEqual("debug", FileLogging.CurrentLevel);
+			Assert.AreEqual("debug", (string) JObject.Parse(Send(Request("GET", "/api/v1/config")).BodyText())["logLevel"]);
+
+			var wrong = Send(Request("PUT", "/api/v1/config", "{\"logLevel\":\"verbose\",\"logSizeLimit\":11}"));
+			Assert.AreEqual(HttpStatus.BadRequest, wrong.StatusCode);
+			StringAssert.Contains("logLevel must be one of info, debug, trace", wrong.BodyText());
+			StringAssert.Contains("logSizeLimit", wrong.BodyText());
+		}
+
+		[Test]
+		public void TheEnvironmentsLevelIsReadOnly()
+		{
+			FileLogging.EnvironmentLevel = "trace";
+			try
+			{
+				var config = JObject.Parse(Send(Request("GET", "/api/v1/config")).BodyText());
+				Assert.AreEqual("trace", (string) config["logLevel"]);
+				CollectionAssert.Contains(config["fromEnvironment"].Select(t => (string) t).ToList(), "logLevel");
+
+				var refused = Send(Request("PUT", "/api/v1/config", "{\"logLevel\":\"info\"}"));
+				Assert.AreEqual(HttpStatus.BadRequest, refused.StatusCode);
+				StringAssert.Contains("XG__LOG__LEVEL", refused.BodyText());
+				// the same value, as the page sends back what it got, is fine
+				Assert.AreEqual(HttpStatus.OK, Send(Request("PUT", "/api/v1/config", "{\"logLevel\":\"trace\"}")).StatusCode);
+				Assert.AreEqual("", State.Settings.LogLevel ?? "");
+			}
+			finally
+			{
+				FileLogging.EnvironmentLevel = null;
+			}
 		}
 
 		[Test]

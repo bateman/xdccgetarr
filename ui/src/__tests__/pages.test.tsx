@@ -926,7 +926,7 @@ const config = {
   ircNick: 'xg-example', ircPasswordSet: true, ircRegisterEmail: '',
   maxDownloadSpeedInKB: 0, readyPath: '/downloads/', tempPath: '/config/temp/',
   useWebserver: true, webserverPort: 5556, maxDownloads: 3,
-  bindAddress: '*', urlBase: '', instanceName: 'XDCCGetarr',
+  bindAddress: '*', urlBase: '', instanceName: 'XDCCGetarr', logLevel: 'info', logSizeLimit: 1,
   authenticationMethod: 'forms', authenticationRequired: 'enabled',
   trustedNetworks: ['172.18.0.0/16'],
   allowedHosts: [] as string[], fromEnvironment: [] as string[],
@@ -1273,6 +1273,28 @@ describe('GeneralSettingsPage', () => {
     await vi.waitFor(() =>
       expect(bodies(fetchMock, '/config', 'PUT')).toEqual([{ bindAddress: '192.168.1.5', urlBase: '/xg', instanceName: 'Den' }])
     );
+  });
+
+  it('saves the log level, in effect at once, and warns about Trace', async () => {
+    const fetchMock = mockApi(configApi);
+    renderAt('/settings/general');
+    await screen.findByLabelText('Nick');
+    fireEvent.change(screen.getByLabelText('Log Level'), { target: { value: 'trace' } });
+    expect(screen.getByText('Trace logging should only be enabled temporarily')).toBeTruthy();
+    fireEvent.click(save());
+    await vi.waitFor(() => expect(bodies(fetchMock, '/config', 'PUT')).toEqual([{ logLevel: 'trace' }]));
+  });
+
+  it('shows the log level of XG__LOG__LEVEL read-only', async () => {
+    mockApi((method, path) =>
+      method === 'GET' && path === '/config'
+        ? { ...config, logLevel: 'debug', fromEnvironment: ['logLevel'] }
+        : configApi(method, path)
+    );
+    renderAt('/settings/general');
+    await screen.findByLabelText('Nick');
+    expect((screen.getByLabelText('Log Level') as HTMLSelectElement).disabled).toBe(true);
+    expect(screen.getByText('Set by XG__LOG__LEVEL in the environment')).toBeTruthy();
   });
 
   it('adds, edits and deletes file handlers, saved at once', async () => {

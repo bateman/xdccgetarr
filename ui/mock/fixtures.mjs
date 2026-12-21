@@ -325,6 +325,31 @@ const logFiles = [
   },
 ];
 
+const discordFields = [
+  { name: 'webHookUrl', label: 'Webhook URL', helpText: 'Discord channel webhook url', type: 'url', privacy: 'apiKey', required: true, value: '' },
+  { name: 'username', label: 'Username', helpText: 'The username to post as, defaults to Discord webhook default', type: 'textbox', privacy: 'userName', required: false, value: '' },
+  { name: 'avatar', label: 'Avatar', helpText: 'Change the avatar that is used for messages from this integration', type: 'url', privacy: 'normal', required: false, value: '' },
+  { name: 'author', label: 'Author', helpText: 'Override the embed author that shows for this notification. Blank is instance name', type: 'textbox', privacy: 'normal', required: false, value: '' },
+];
+const webhookFields = [
+  { name: 'url', label: 'Webhook URL', helpText: null, type: 'url', privacy: 'normal', required: true, value: '' },
+  { name: 'method', label: 'Method', helpText: 'Which HTTP method to use submit to the Webservice', type: 'select', privacy: 'normal', required: false, value: 'POST', selectOptions: ['POST', 'PUT'] },
+  { name: 'username', label: 'Username', helpText: null, type: 'textbox', privacy: 'userName', required: false, value: '' },
+  { name: 'password', label: 'Password', helpText: null, type: 'password', privacy: 'password', required: false, value: '' },
+];
+const noTriggers = { onGrab: false, onDownload: false, onFailure: false, onHealthIssue: false, onHealthRestored: false, includeHealthWarnings: false };
+const connectSchema = [
+  { id: 0, name: 'Discord', implementation: 'Discord', implementationName: 'Discord', ...noTriggers, fields: discordFields },
+  { id: 0, name: 'Webhook', implementation: 'Webhook', implementationName: 'Webhook', ...noTriggers, fields: webhookFields },
+];
+const connections = [
+  {
+    id: 1, name: 'Homelab alerts', implementation: 'Discord', implementationName: 'Discord',
+    ...noTriggers, onDownload: true, onFailure: true, onHealthIssue: true, onHealthRestored: true,
+    fields: discordFields.map((f) => (f.name === 'webHookUrl' ? { ...f, value: 'https://discord.com/********' } : f.name === 'username' ? { ...f, value: 'XG' } : f)),
+  },
+];
+
 export function fixtures(method, route, body) {
   const [path, search = ''] = route.split('?');
   const params = new URLSearchParams(search);
@@ -566,6 +591,47 @@ export function fixtures(method, route, body) {
     if (found < 0) return undefined;
     searches.splice(found, 1);
     return { status: 204 };
+  }
+  // Settings › Connect: a Discord connection; the token never answered whole, as XG
+  if (method === 'GET' && path === '/notification/schema') return connectSchema;
+  if (method === 'GET' && path === '/notification') return connections;
+  // the web password for every change and for the Test of a saved one, as the file handlers (mock: 'test')
+  const connectDenied = () =>
+    body?.password !== 'test'
+      ? { status: 401, body: { message: body?.password ? 'The password is wrong' : 'The web password is needed to change the connections', passwordRequired: true } }
+      : null;
+  if (method === 'POST' && path === '/notification/test') {
+    if (body?.id) {
+      const denied = connectDenied();
+      if (denied) return denied;
+    }
+    return body?.fields?.some((f) => f.value?.includes('fail')) ? { status: 400, message: 'The server answered 404 Not Found' } : {};
+  }
+  if (method === 'POST' && path === '/notification') {
+    const denied = connectDenied();
+    if (denied) return denied;
+    const added = { ...body, id: Math.max(0, ...connections.map((c) => c.id)) + 1 };
+    const { password: _p, ...kept } = added;
+    connections.push(kept);
+    return kept;
+  }
+  const connection = path.match(/^\/notification\/(\d+)$/);
+  if (connection) {
+    const index = connections.findIndex((c) => c.id === Number(connection[1]));
+    if (index < 0) return { status: 404, message: 'Unknown connection' };
+    if (method === 'PUT' || method === 'DELETE') {
+      const denied = connectDenied();
+      if (denied) return denied;
+    }
+    if (method === 'PUT') {
+      const { password: _p, ...kept } = body;
+      connections[index] = { ...kept, id: connections[index].id };
+      return connections[index];
+    }
+    if (method === 'DELETE') {
+      connections.splice(index, 1);
+      return { status: 204 };
+    }
   }
   if (method === 'GET' && path === '/apikeys') return [...apiKeys].sort((a, b) => a.name.localeCompare(b.name));
   if (method === 'POST' && path === '/apikeys') {

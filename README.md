@@ -19,6 +19,7 @@ It reports itself as **XG 4.0.0.0**.
 - **3.5.0.0** no longer has db4o: it starts on `xgobjects.sqlite` only. 3.3's `xgobjects.db4o` is imported by 3.4.0.0, the bridge release: a data folder with only `xgobjects.db4o` stops XG with a FATAL that says to start 3.4 first ([Upgrading from 3.3](#upgrading-from-33-db4o)). The `XG_DB_IMPORT` variable is gone with the import
 - **3.4.0.0** keeps its objects (servers, channels, bots, packets, files, saved searches, API keys) in **SQLite**, `xgobjects.sqlite`, instead of db4o. Its first start imports `xgobjects.db4o` once and never writes it again, so the previous image still starts on it
 - **Security and Host settings** as in Sonarr (Settings › General, [Security settings](#security-settings)): the login page (Forms; Basic and External from `xg.config` or the environment); no login from local addresses or the host itself if wanted; Trusted Networks for the reverse proxies whose `X-Forwarded-For` is believed; Allowed Hosts, under which only XG answers (400); `XG__AUTH__*` and `XG__SERVER__*` in the environment over `xg.config`; the bind address, a URL base for a reverse proxy at a path, and an instance name. The defaults change nothing
+- **Settings › Connect** as in Sonarr ([Connect](#connect)): Discord and webhooks, On Grab, On Download, On Failure, On Health Issue and On Health Restored
 - **Log files** as in Sonarr (System › Log Files, [Log files](#log-files)): `logs/xg.txt` beside `xg.config`, rolling at the Log Size Limit (1 MB), the level in Settings › General › Logging, to open, download or clear in the interface; the NickServ password and the API keys never reach them
 - **Backups** as in Sonarr (System › Backup, [Backups](#backups)): a zip of the store, the settings and the SABnzbd jobs, now or every 7 days, kept 28 days; restored from the list or an upload after a check, at the next start
 - A second XG on the same data folder stops at start, before it writes anything there (`xg.config` included), instead of writing over the first one's changes
@@ -497,6 +498,9 @@ A JSON API below `/api/v1` for the web interface, next to the Newznab and SABnzb
 | `GET /apikeys`, `POST /apikeys` `{name}`, `PUT /apikeys/{id}` `{enabled}`, `DELETE /apikeys/{id}` | `{id, name, key, enabled, successCount, errorCount}`; `key` is what Prowlarr, Sonarr and Radarr need; `id` names it in URLs without giving it away (a URL ends up in the access log of a proxy), and the hub announces a deleted key by `id`. A new key starts disabled |
 | `GET /networks` | the loaded [network definitions](#network-definitions-and-search): `{id, file, name, host, port, tls, channels, xdccEu, search, hasNickServPassword}`; `hasNickServPassword` says whether the settings have one, the same for every network |
 | `GET /notifications?page=&pageSize=&sortDirection=descending&level=all`, `DELETE /notifications` | a page, by time (newest first by default), of `{guid, type, level, time, objectName1, parentName1, objectName2, parentName2}`, from the newest 1,000 events XG keeps; `level` is `info`, `warning`, `error` or `debug` (a channel parted, listed only with `level=all`), and the `level` parameter `all`, `info`, `warning` or `error`. `DELETE` removes every event (204) |
+| `GET /notification`, `GET /notification/schema` | the connections of Settings › Connect, and a template per provider: `[{id, name, implementation, implementationName, onGrab, onDownload, onFailure, onHealthIssue, onHealthRestored, includeHealthWarnings, fields: [{name, label, helpText, type, privacy, required, value, selectOptions}]}]`; a password comes as `********`, a Discord webhook URL as its host and `/********`, a URL's query as `?********` |
+| `POST /notification`, `PUT /notification/{id}`, `DELETE /notification/{id}` | add, change, delete one ([Connect](#connect)), with `password`, the web password, always asked ([Security settings](#security-settings)): without it, or wrong, 401 `{message, passwordRequired: true}` after a second, and nothing changes (`DELETE` takes `{password}` as its body); a masked value sent back keeps the saved one, only while every URL keeps its scheme and host; `name` unique, at most 50. Logged, with the address it came from |
+| `POST /notification/test` | sends a test message with the connection as sent: 200, or 400 `{message}` with why it failed. With `id` it takes the saved values of masked fields, and then needs `password` as a change does; without `id` no password |
 | `GET /log/file` | the log files, newest first: `[{filename, lastWriteTime, size}]` ([Log files](#log-files)) |
 | `GET /log/file/{filename}` | a log file as `text/plain`; 404 for a name that is not one of them |
 | `DELETE /log/file` | deletes every log file; the open ones start again empty |
@@ -522,6 +526,33 @@ A page is `{page, pageSize, sortKey, sortDirection, totalRecords, records}`, `pa
 
 **Real time.** The ASP.NET Core SignalR hub at `/signalr/messages` (every request below `/signalr` needs the cookie, or no login by the security settings, else 401: negotiate, the WebSocket, every poll; a connection gets nothing once the security settings no longer let it in) calls `receiveMessage(message)` on every client, with `message = {name, body: {action, resource}}`: `name` is `server`, `channel`, `bot`, `file`, `search`, `apikey`, `notification` or `packet`, `action` `added`, `updated` or `deleted`, `resource` the object as the routes above answer it (only `{guid}` when deleted). An object is updated at most once a second, the last state always comes. Packets are only sent while they are downloaded, or when their download is asked for or cancelled; a new or removed packet updates its bot's `packetCount`.
 
+## Connect
+
+Settings › Connect, as in Sonarr: where XG tells what happened. A connection is a **Discord** channel (its webhook URL; Username, Avatar and Author as in Sonarr) or a **Webhook** of your own (URL, POST or PUT, an optional user name and password sent as Basic), and the events it is sent for:
+
+| Event | When |
+| --- | --- |
+| On Grab | XG asks a bot for a packet: from Sonarr, Radarr or the interface |
+| On Download | a file is finished and in the download folder |
+| On Failure | a download failed for good: the bot refused XG three times or sent wrong data, the file could not be moved, or a SABnzbd job failed. XG's own: Sonarr has none. A failure of the same packet within 10 minutes is sent once |
+| On Health Issue | a problem of System › Status appears or changes (errors only, warnings too with Include Health Warnings) |
+| On Health Restored | that problem is gone |
+
+Test sends a test message with what the form holds, saved or not. Save, Delete and the Test of a saved connection ask for the web password every time ([Security settings](#security-settings)). A message is sent once, never retried, from its own thread (neither IRC nor a download waits), with a 10-second timeout and no redirects; a failure is a WARN in the log with the connection's name. Only `http` and `https` URLs are taken. The connections are kept in `xg.config` (`Connections`); a password, a Discord webhook's token (its path) and a URL's query are never answered whole by the API, and never written to the log files.
+
+A Discord message is Sonarr's embed: the file in the title, the size, bot, network, channel and folder as fields, Sonarr's colours. A webhook gets Sonarr's JSON, with `eventType` (`Test`, `Grab`, `Download`, `Failure`, `Health`, `HealthRestored`) and `instanceName`:
+
+```json
+{
+  "eventType": "Download",
+  "instanceName": "XDCCGetarr",
+  "release": { "name": "Some.Show.S01E01.720p.mkv", "size": 734003200, "bot": "[XDCC]Bot", "channel": "#channel", "network": "irc.example.net" },
+  "file": { "name": "Some.Show.S01E01.720p.mkv", "path": "/downloads/tv/Some.Show.S01E01.720p.mkv", "size": 734003200 }
+}
+```
+
+A Grab or Failure has `release` (a Failure also `message`, why); Health and HealthRestored have `level` (`warning` or `error`), `message` and `type` (the check, e.g. `FolderCheck`).
+
 ## Log files
 
 As in Sonarr, XG writes its log to files in `logs/` beside `xg.config` (`/config/.config/XG/logs/` in the image), besides the console or whatever a `log4net.xml` in the config folder sets up:
@@ -545,6 +576,8 @@ Settings › General › Security and Host, as in Sonarr; in `xg.config` the set
 **A new XG asks for a password of your own first, as Sonarr.** While the web password is still `xgisgreat`, the one every XG starts with, the interface shows Sonarr's Authentication Required window over every page, also where the login is skipped for local addresses: Authentication Required, Password and Password Confirmation, and Allowed Hosts. It can not be closed; once saved (the new password can not be the default) it never shows again. An XG whose password was changed never sees it.
 
 **One deliberate difference from Sonarr: the file handlers ask for the web password every time.** A file handler runs a command line with arguments after every download, so adding, changing or deleting one needs XG's web password in the request, also from a browser that is logged in and from a client the login is skipped for (a local address, External). A missing or wrong password answers 401 with `passwordRequired` after a second's delay, and one WARN in the log, without the password. Sonarr's Custom Script takes only a path, without arguments; Disabled for Local Addresses would otherwise let any local client (another container on the same network) make XG run commands.
+
+**A second one: so do the connections of Settings › Connect.** Adding, changing or deleting a connection, and testing a saved one (with its saved webhook URL and password), needs the web password the same way, with the same 401, delay and WARN. A connection sends XG's events, file names and paths with them, to any URL: without the password a local client the login is skipped for could send them to a server of its own, or test a saved one against it. Sonarr asks nothing more than the login. Testing a new connection, with only what you typed, needs no password.
 
 | Setting | Default | What it does |
 | --- | --- | --- |

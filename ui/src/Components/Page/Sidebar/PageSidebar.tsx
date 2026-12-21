@@ -67,6 +67,7 @@ export const GROUPS: SidebarGroup[] = [
         title: 'Settings',
         to: '/settings',
         children: [
+          { title: 'Connect', to: '/settings/connect' },
           { title: 'General', to: '/settings/general' },
           { title: 'API Keys', to: '/settings/apikeys' },
         ],

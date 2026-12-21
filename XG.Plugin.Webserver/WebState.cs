@@ -51,6 +51,9 @@ namespace XG.Plugin.Webserver
 		public Notifications Notifications { get; set; }
 		public Settings Settings { get; set; }
 
+		/// <summary>the connections of Settings › Connect and their sending</summary>
+		public Connect.ConnectService Connect { get; set; }
+
 		/// <summary>the salt of this start of XG</summary>
 		public string Salt { get; set; }
 

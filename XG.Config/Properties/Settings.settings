@@ -131,6 +131,9 @@
     <Setting Name="LogRotate" Provider="XgSettingsProvider" Type="System.Int32" Scope="User">
       <Value Profile="(Default)">50</Value>
     </Setting>
+    <Setting Name="Connections" Provider="XgSettingsProvider" Type="System.String" Scope="User">
+      <Value Profile="(Default)">[]</Value>
+    </Setting>
     <Setting Name="MaxDownloadSpeedInKB" Type="System.Int32" Scope="User">
       <Value Profile="(Default)">0</Value>
     </Setting>

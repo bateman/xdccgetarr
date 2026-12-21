@@ -169,6 +169,14 @@ namespace XG.Plugin.Webserver.V1
 			Add("GET", "/notifications", system.ListNotifications);
 			Add("DELETE", "/notifications", system.ClearNotifications);
 
+			var notifications = new NotificationHandler(aState);
+			Add("GET", "/notification", notifications.ListNotifications);
+			Add("GET", "/notification/schema", notifications.GetSchema);
+			Add("POST", "/notification", notifications.AddNotification);
+			Add("POST", "/notification/test", notifications.TestNotification);
+			Add("PUT", "/notification/{id}", notifications.UpdateNotification);
+			Add("DELETE", "/notification/{id}", notifications.DeleteNotification);
+
 			Add("GET", "/config", config.GetConfig);
 			Add("PUT", "/config", config.UpdateConfig);
 			// commands XG runs: behind the login and the CSRF header, and the web password every time

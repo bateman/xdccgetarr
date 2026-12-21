@@ -15,6 +15,7 @@ import { SelectStateInputProps } from 'typings/props';
 import formatTimeSpan from 'Utilities/Date/formatTimeSpan';
 import formatBytes from 'Utilities/Number/formatBytes';
 import { formatSpeed, percent } from 'Utilities/Number/format';
+import breakableName from 'Utilities/String/breakableName';
 import styles from './QueueRow.module.css';
 
 interface QueueRowProps {
@@ -67,7 +68,7 @@ function QueueRow({
           case 'name':
             return (
               <TableRowCell key={column.name} className={styles.name}>
-                {name}
+                {breakableName(name)}
               </TableRowCell>
             );
           case 'category':

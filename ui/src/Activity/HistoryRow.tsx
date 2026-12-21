@@ -9,6 +9,7 @@ import Column from 'Components/Table/Column';
 import TableRow from 'Components/Table/TableRow';
 import { icons } from 'Helpers/Props';
 import formatBytes from 'Utilities/Number/formatBytes';
+import breakableName from 'Utilities/String/breakableName';
 import HistoryDetailsModal from './HistoryDetailsModal';
 import HistoryEventTypeCell from './HistoryEventTypeCell';
 import styles from './HistoryRow.module.css';
@@ -46,7 +47,7 @@ function HistoryRow({ item, columns }: HistoryRowProps) {
           case 'name':
             return (
               <TableRowCell key={name} className={styles.name}>
-                {item.name}
+                {breakableName(item.name)}
               </TableRowCell>
             );
           case 'category':

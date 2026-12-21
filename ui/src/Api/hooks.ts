@@ -15,6 +15,7 @@ import {
   AuthState,
   Bot,
   Channel,
+  Command,
   ConfigUpdate,
   DiskSpace,
   FileHandler,
@@ -29,6 +30,7 @@ import {
   Server,
   Stats,
   SystemStatus,
+  Task,
   XgConfig,
   XgFile,
   XgNotification,
@@ -498,6 +500,49 @@ export function useBots(channelGuid: string, isOpen: boolean) {
 }
 
 // System → Backup
+// System › Tasks, as Sonarr's: the scheduled tasks, and the queue of their runs (its commands).
+// XG pushes no command updates: the queue is asked every second while a run is going.
+export const isCommandExecuting = (command?: Command) =>
+  !!command && (command.status === 'queued' || command.status === 'started');
+
+export function useTasks() {
+  return useQuery({
+    queryKey: ['system', 'task'],
+    queryFn: () => api<Task[]>('GET', '/system/task'),
+    refetchInterval: 30 * 1000,
+  });
+}
+
+export function useCommands() {
+  return useQuery({
+    queryKey: ['command'],
+    queryFn: () => api<Command[]>('GET', '/command'),
+    refetchInterval: (query) => (query.state.data?.some(isCommandExecuting) ? 1000 : 10 * 1000),
+  });
+}
+
+// The run of a task the row shows, as Sonarr's useCommand: the one going, else the newest
+export function useCommand(taskName: string) {
+  const { data } = useCommands();
+  const commands = (data ?? []).filter((command) => command.name === taskName);
+
+  return commands.find(isCommandExecuting) ?? commands.sort((a, b) => b.id - a.id)[0];
+}
+
+export function useExecuteCommand() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (name: string) => api<Command>('POST', '/command', { name }),
+    onSuccess: (command) => {
+      queryClient.setQueryData<Command[]>(['command'], (commands = []) => [
+        command,
+        ...commands.filter((other) => other.id !== command.id),
+      ]);
+    },
+  });
+}
+
 export function useBackups() {
   return useQuery({
     queryKey: ['system', 'backup'],

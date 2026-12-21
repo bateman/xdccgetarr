@@ -236,6 +236,75 @@ const backups = [
   { id: 772041893, name: 'xg_backup_v4.0.0.0_2026.12.14_07.25.12.zip', type: 'manual', size: 1_401_977, time: '2026-12-14T06:25:12Z' },
 ].map((b) => ({ ...b, path: `/system/backup/${b.id}/file` }));
 
+// System → Tasks: XG's recurring jobs with their default intervals, times relative to now;
+// the queue holds the scheduled runs of the last 10 minutes (those every minute or less
+// often) and what POST /command started, which ends 2 seconds later
+const taskList = [
+  { id: 1, name: 'Remove Offline Bots', taskName: 'RemoveOfflineBots', interval: 20, last: -8 * 60, duration: 0.004, canRunNow: true },
+  { id: 2, name: 'Stats Sample', taskName: 'StatsSample', interval: 5, last: -3 * 60, duration: 0.012, canRunNow: false },
+  { id: 3, name: 'Backup', taskName: 'Backup', interval: 7 * 24 * 60, last: -14 * 3600, duration: 0.84, canRunNow: true },
+  { id: 4, name: 'Process IRC Queues', taskName: 'ProcessIrcQueues', interval: 5 / 60, last: -2, duration: 0.001, canRunNow: false },
+  { id: 5, name: 'Update Search Index', taskName: 'UpdateSearchIndex', interval: 1, last: -35, duration: 0.18, canRunNow: true },
+  { id: 6, name: 'Check Silent Bots', taskName: 'CheckSilentBots', interval: 1, last: -20, duration: 0.002, canRunNow: true },
+];
+const taskRuns = [];
+let lastCommandId = 0;
+const iso = (ms) => new Date(ms).toISOString();
+{
+  const now = Date.now();
+  const runs = [];
+  for (const task of taskList) {
+    for (let at = now + task.last * 1000; at > now - 10 * 60_000 && task.interval >= 1; at -= task.interval * 60_000) {
+      runs.push({ task, at });
+    }
+  }
+  runs.sort((a, b) => a.at - b.at);
+  for (const { task, at } of runs) {
+    taskRuns.push({ id: ++lastCommandId, task, trigger: 'scheduled', queued: at, started: at, ended: at + task.duration * 1000 });
+  }
+}
+
+const loaded = Date.now();
+
+function taskResource(task, now) {
+  const intervalMs = task.interval * 60_000;
+  // its schedule goes on from when the mock started; a run now moves it, as in XG
+  const manual = taskRuns.filter((r) => r.task === task && r.trigger === 'manual' && r.ended <= now).at(-1);
+  const base = manual ? manual.ended : loaded + task.last * 1000;
+  const started = base + Math.max(0, Math.floor((now - base) / intervalMs)) * intervalMs;
+  const fromRun = manual && started === base;
+  const ended = fromRun ? manual.ended : started + task.duration * 1000;
+  return {
+    id: task.id,
+    name: task.name,
+    taskName: task.taskName,
+    interval: task.interval,
+    lastExecution: iso(ended),
+    lastStartTime: iso(fromRun ? manual.started : started),
+    lastDuration: fromRun ? Math.round(manual.ended - manual.started) / 1000 : task.duration,
+    nextExecution: iso(started + intervalMs),
+    canRunNow: task.canRunNow,
+    isRunning: taskRuns.some((r) => r.task === task && r.ended > now),
+  };
+}
+
+function commandResource(run, now) {
+  const ended = run.ended <= now;
+  return {
+    id: run.id,
+    name: run.task.taskName,
+    commandName: run.task.name,
+    message: ended ? 'Completed' : null,
+    body: {},
+    status: ended ? 'completed' : 'started',
+    trigger: run.trigger,
+    queued: iso(run.queued),
+    started: iso(run.started),
+    ended: ended ? iso(run.ended) : null,
+    duration: ended ? Math.round(run.ended - run.started) / 1000 : null,
+  };
+}
+
 // an empty zip: the end of central directory record only
 const emptyZip = new Uint8Array([0x50, 0x4b, 0x05, 0x06, ...new Array(18).fill(0)]);
 
@@ -456,6 +525,34 @@ export function fixtures(method, route, body) {
     const values = { completed: (j) => j.completed, name: (j) => j.name, size: (j) => j.size };
     const jobs = history.filter((j) => filter.value === 'all' || j.status === filter.value);
     return paged(sortBy(jobs, values[sortKey.value], sortDirection.value === 'descending'), params, sortKey.value, sortDirection.value);
+  }
+  if (method === 'GET' && path === '/system/task') {
+    const now = Date.now();
+    return taskList.map((task) => taskResource(task, now)).sort((a, b) => a.name.localeCompare(b.name));
+  }
+  const taskMatch = path.match(/^\/system\/task\/(\d+)$/);
+  if (method === 'GET' && taskMatch) {
+    const task = taskList.find((t) => String(t.id) === taskMatch[1]);
+    return task ? taskResource(task, Date.now()) : { status: 404, message: 'Unknown task' };
+  }
+  if (method === 'GET' && path === '/command') {
+    const now = Date.now();
+    // as XG: the runs going first, then newest first; the last 50
+    return taskRuns
+      .slice(-50)
+      .map((run) => commandResource(run, now))
+      .sort((a, b) => (a.status === 'started') === (b.status === 'started') ? b.id - a.id : a.status === 'started' ? -1 : 1);
+  }
+  if (method === 'POST' && path === '/command') {
+    const now = Date.now();
+    const task = taskList.find((t) => t.taskName.toLowerCase() === String(body?.name ?? '').toLowerCase());
+    if (!task) return { status: 404, message: 'Unknown task' };
+    if (!task.canRunNow) return { status: 400, message: 'This task can not be run on demand' };
+    const going = taskRuns.find((r) => r.task === task && r.ended > now);
+    if (going) return commandResource(going, now);
+    const run = { id: ++lastCommandId, task, trigger: 'manual', queued: now, started: now, ended: now + 2000 };
+    taskRuns.push(run);
+    return commandResource(run, now);
   }
   if (method === 'GET' && path === '/system/backup') {
     return backups;

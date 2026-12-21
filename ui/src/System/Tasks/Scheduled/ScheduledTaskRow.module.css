@@ -1,0 +1,31 @@
+/* as Sonarr's System/Tasks/Scheduled/ScheduledTaskRow.module.css */
+.interval {
+  composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
+
+  width: 150px;
+}
+
+.lastExecution,
+.lastDuration,
+.nextExecution {
+  composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
+
+  width: 180px;
+}
+
+.actions {
+  composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
+
+  width: 20px;
+}
+
+/* XG's phone cards: a cell is as wide as its value */
+@media (--breakpointSmall) {
+  .interval,
+  .lastExecution,
+  .lastDuration,
+  .nextExecution,
+  .actions {
+    width: auto;
+  }
+}

@@ -615,6 +615,25 @@ namespace XG.Business.Helper
 		}
 
 		/// <summary>
+		/// The first step of a start: a pending restore put in place (by the XG that holds the lock
+		/// only, aLocked), then the settings read and written (aSettings), in this order. When the
+		/// restore is Fatal, aStop runs instead, which does not return in XG: nothing reads or writes
+		/// the settings or the store then, or a default xg.config would take the real one's place.
+		/// </summary>
+		public static RestoreResult RestoreAtStart(string aAppData, bool aLocked, Action<RestoreResult> aStop, Action aSettings,
+			Action<string, string> aMove = null)
+		{
+			var result = aLocked ? ApplyPendingRestore(aAppData, aMove) : new RestoreResult();
+			if (result.Fatal)
+			{
+				aStop(result);
+				return result;
+			}
+			aSettings();
+			return result;
+		}
+
+		/// <summary>
 		/// Puts the files a restore left as *.restore in place, before XG reads any of them, all or
 		/// none: on any failure every file is moved back and XG starts on what it had. The files
 		/// replaced are kept as *.pre-restore (the store's WAL files with it), the last restore's only.
@@ -658,7 +677,10 @@ namespace XG.Business.Helper
 			}
 			catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
 			{
-				var failed = new List<string>();
+				result.Lines.Add("can not restore the backup, XG starts on the files it had, the restore waits for the next start: " + ex.Message);
+				// in reverse, up to the first move that fails: what is left set aside then is in a
+				// state Leftovers sorts out at the next start, as after a crash at that point (going
+				// on could put an old WAL back beside the restored store)
 				for (int i = done.Count - 1; i >= 0; i--)
 				{
 					try
@@ -667,14 +689,10 @@ namespace XG.Business.Helper
 					}
 					catch (Exception undo) when (undo is IOException || undo is UnauthorizedAccessException)
 					{
-						failed.Add(done[i].Value + " (" + undo.Message + ")");
+						result.Fatal = true;
+						result.Lines.Add("can not move back " + System.IO.Path.GetFileName(done[i].Value) + " (" + undo.Message + "): the next start sorts out what is set aside");
+						break;
 					}
-				}
-				result.Lines.Add("can not restore the backup, XG starts on the files it had, the restore waits for the next start: " + ex.Message);
-				if (failed.Count > 0)
-				{
-					result.Fatal = true;
-					result.Lines.Add("can not move back " + string.Join(", ", failed));
 				}
 				return result;
 			}

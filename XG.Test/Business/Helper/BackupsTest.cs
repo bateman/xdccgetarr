@@ -19,6 +19,7 @@
 //
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -388,7 +389,9 @@ namespace XG.Test.Business.Helper
 
 			result = Backups.ApplyPendingRestore(_dir);
 			Assert.IsFalse(result.Fatal, string.Join("\n", result.Lines));
-			StringAssert.StartsWith("put back xg.config", result.Lines[0]);
+			// the undo stopped at xg.config: the store, set aside before it, goes back too
+			Assert.IsTrue(result.Lines.Any(l => l.StartsWith("put back xg.config,")), string.Join("\n", result.Lines));
+			Assert.IsTrue(result.Lines.Any(l => l.StartsWith("put back xgobjects.sqlite,")), string.Join("\n", result.Lines));
 			Assert.AreEqual(config, File.ReadAllText(_dir + Backups.ConfigFile + Backups.PreRestoreSuffix));
 			Assert.IsTrue(File.Exists(_dir + Backups.ConfigFile));
 		}
@@ -441,6 +444,102 @@ namespace XG.Test.Business.Helper
 			// then the restore set both aside again, as the ones it replaced
 			Assert.AreEqual("its WAL", File.ReadAllText(_dir + Backups.DatabaseFile + Backups.PreRestoreSuffix + "-wal"));
 			Assert.IsEmpty(Directory.GetFiles(_dir, "*.restoring"));
+		}
+	
+		[Test]
+		public void AnUndoThatFailsStopsAndLeavesTheRestToTheNextStart()
+		{
+			_store.ApiKeys.Add(new ApiKey { Name = "from the backup", Enabled = true });
+			_backups.PrepareRestore(_backups.Create(BackupType.Manual).Path);
+			_store.ApiKeys.Add(new ApiKey { Name = "after the backup", Enabled = true });
+			_store.Dispose();
+			File.WriteAllText(_dir + Backups.DatabaseFile + "-wal", "the old store's WAL");
+
+			// xg.config can not go in, and then the restored store can not go back to *.restore:
+			// the undo must stop there, not put the old WAL back beside the restored store
+			bool undoing = false;
+			var moves = new List<string>();
+			var result = Backups.ApplyPendingRestore(_dir, (aFrom, aTo) =>
+			{
+				if (aFrom.EndsWith(Backups.ConfigFile + Backups.RestoreSuffix))
+				{
+					undoing = true;
+					throw new IOException("disk full");
+				}
+				if (undoing)
+				{
+					moves.Add(Path.GetFileName(aFrom));
+					if (aTo.EndsWith(Backups.DatabaseFile + Backups.RestoreSuffix))
+					{
+						throw new IOException("read-only");
+					}
+				}
+				File.Move(aFrom, aTo);
+			});
+
+			Assert.IsTrue(result.Fatal, string.Join("\n", result.Lines));
+			CollectionAssert.AreEqual(new[] { "xgobjects.sqlite" }, moves, "the undo stops at its first failure");
+			Assert.IsFalse(File.Exists(_dir + Backups.DatabaseFile + "-wal"));
+			Assert.IsTrue(File.Exists(_dir + Backups.DatabaseFile + "-wal.restoring"));
+
+			// the next start: the restored store stays, the old one and its WAL are kept together
+			result = Backups.ApplyPendingRestore(_dir);
+			Assert.IsFalse(result.Fatal, string.Join("\n", result.Lines));
+			Assert.IsFalse(File.Exists(_dir + Backups.DatabaseFile + "-wal"));
+			Assert.AreEqual("the old store's WAL", File.ReadAllText(_dir + Backups.DatabaseFile + Backups.PreRestoreSuffix + "-wal"));
+			Assert.IsTrue(File.Exists(_dir + Backups.DatabaseFile + Backups.PreRestoreSuffix));
+			Assert.IsEmpty(Directory.GetFiles(_dir, "*.restoring"));
+			Assert.IsEmpty(Directory.GetFiles(_dir, "*.restore"));
+			_store = new SqliteStore(_dir + Backups.DatabaseFile, "4.0.0.0", TimeSpan.FromHours(1));
+			CollectionAssert.AreEqual(new[] { "from the backup" }, _store.ApiKeys.All.Select(k => k.Name).ToArray());
+		}
+
+		[Test]
+		public void AtStartTheSettingsComeAfterTheRestoreAndNeverAfterAFatalOne()
+		{
+			_backups.PrepareRestore(_backups.Create(BackupType.Manual).Path);
+			_store.Dispose();
+			string config = File.ReadAllText(_dir + Backups.ConfigFile);
+			File.WriteAllText(_dir + Backups.ConfigFile, "<configuration>changed since the backup</configuration>");
+			bool undoing = false;
+			Action<string, string> failing = (aFrom, aTo) =>
+			{
+				if (aFrom.EndsWith(Backups.JobsFile + Backups.RestoreSuffix))
+				{
+					undoing = true;
+					throw new IOException("disk full");
+				}
+				if (undoing && aFrom.EndsWith(Backups.ConfigFile + ".restoring"))
+				{
+					throw new IOException("read-only");
+				}
+				File.Move(aFrom, aTo);
+			};
+			RestoreResult stopped = null;
+			int settings = 0;
+
+			// Fatal: XG stops, the settings are neither read nor written
+			var result = Backups.RestoreAtStart(_dir, true, aFatal => stopped = aFatal, () => settings++, failing);
+			Assert.IsTrue(result.Fatal);
+			Assert.AreSame(result, stopped);
+			Assert.AreEqual(0, settings);
+			Assert.IsFalse(File.Exists(_dir + Backups.ConfigFile));
+
+			// the next start: the restore first, then the settings, which find the restored xg.config
+			stopped = null;
+			string seen = null;
+			result = Backups.RestoreAtStart(_dir, true, aFatal => stopped = aFatal, () => seen = File.ReadAllText(_dir + Backups.ConfigFile));
+			Assert.IsFalse(result.Fatal, string.Join("\n", result.Lines));
+			Assert.IsNull(stopped);
+			Assert.AreEqual(config, seen);
+
+			// without the lock no restore is applied, the settings come all the same
+			File.WriteAllText(_dir + Backups.ConfigFile + Backups.RestoreSuffix, "pending");
+			settings = 0;
+			result = Backups.RestoreAtStart(_dir, false, aFatal => stopped = aFatal, () => settings++);
+			Assert.AreEqual(1, settings);
+			Assert.IsEmpty(result.Lines);
+			Assert.IsTrue(File.Exists(_dir + Backups.ConfigFile + Backups.RestoreSuffix));
 		}
 	}
 }

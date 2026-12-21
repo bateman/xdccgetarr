@@ -100,54 +100,16 @@ namespace XG.Application
 			}
 
 			// a restore of System → Backup: its files in place before any of them is read, by the
-			// XG that holds the lock only; logged once the log is set up
-			var restored = new RestoreResult();
-			if (instanceLock != null)
+			// XG that holds the lock only; then the settings. A restore that leaves the data folder
+			// half done stops XG before anything reads or writes the settings or the store, or a
+			// default xg.config, an empty store, would take its place
+			var restored = Backups.RestoreAtStart(Settings.Default.GetAppDataPath(), instanceLock != null, aFatal =>
 			{
-				restored = Backups.ApplyPendingRestore(Settings.Default.GetAppDataPath());
-			}
-			if (restored.Fatal)
-			{
-				// a file of XG's data is not where it belongs: nothing may read or write the settings
-				// or the store now, or a default xg.config, an empty store, would take its place
 				ConfigureLog();
-				LogRestore(restored);
+				LogRestore(aFatal);
 				LogManager.GetLogger(typeof(Programm)).Fatal("Main() a restore left XG's data folder half done: move the *.restoring files back by hand, see the lines above");
 				WaitAndExit();
-			}
-
-			if (string.IsNullOrWhiteSpace(Settings.Default.TempPath))
-			{
-				Settings.Default.TempPath = Settings.Default.GetAppDataPath() + "tmp";
-			}
-			if (!Settings.Default.TempPath.EndsWith("" + Path.DirectorySeparatorChar, StringComparison.CurrentCulture))
-			{
-				Settings.Default.TempPath += Path.DirectorySeparatorChar;
-			}
-			new DirectoryInfo(Settings.Default.TempPath).Create();
-
-			if (string.IsNullOrWhiteSpace(Settings.Default.ReadyPath))
-			{
-				Settings.Default.ReadyPath = Settings.Default.GetAppDataPath() + "dl";
-			}
-			if (!Settings.Default.ReadyPath.EndsWith("" + Path.DirectorySeparatorChar, StringComparison.CurrentCulture))
-			{
-				Settings.Default.ReadyPath += Path.DirectorySeparatorChar;
-			}
-			new DirectoryInfo(Settings.Default.ReadyPath).Create();
-
-			if (lockFailure == null)
-			{
-				try
-				{
-					Settings.Default.Save();
-				}
-				catch (Exception ex)
-				{
-					// as before: XG starts with the settings it has; the log is not set up yet
-					Console.Error.WriteLine("Can not write the settings: " + ex.Message);
-				}
-			}
+			}, () => PrepareSettings(lockFailure == null));
 
 			ConfigureLog();
 
@@ -195,6 +157,45 @@ namespace XG.Application
 
 			app.OnShutdownComplete += delegate { Environment.Exit(0); };
 			app.Start(typeof(App).ToString());
+		}
+
+		/// <summary>
+		/// The folders of the settings made and, when aSave (XG holds the lock), xg.config written.
+		/// </summary>
+		static void PrepareSettings(bool aSave)
+		{
+			if (string.IsNullOrWhiteSpace(Settings.Default.TempPath))
+			{
+				Settings.Default.TempPath = Settings.Default.GetAppDataPath() + "tmp";
+			}
+			if (!Settings.Default.TempPath.EndsWith("" + Path.DirectorySeparatorChar, StringComparison.CurrentCulture))
+			{
+				Settings.Default.TempPath += Path.DirectorySeparatorChar;
+			}
+			new DirectoryInfo(Settings.Default.TempPath).Create();
+
+			if (string.IsNullOrWhiteSpace(Settings.Default.ReadyPath))
+			{
+				Settings.Default.ReadyPath = Settings.Default.GetAppDataPath() + "dl";
+			}
+			if (!Settings.Default.ReadyPath.EndsWith("" + Path.DirectorySeparatorChar, StringComparison.CurrentCulture))
+			{
+				Settings.Default.ReadyPath += Path.DirectorySeparatorChar;
+			}
+			new DirectoryInfo(Settings.Default.ReadyPath).Create();
+
+			if (aSave)
+			{
+				try
+				{
+					Settings.Default.Save();
+				}
+				catch (Exception ex)
+				{
+					// as before: XG starts with the settings it has; the log is not set up yet
+					Console.Error.WriteLine("Can not write the settings: " + ex.Message);
+				}
+			}
 		}
 
 		/// <summary>

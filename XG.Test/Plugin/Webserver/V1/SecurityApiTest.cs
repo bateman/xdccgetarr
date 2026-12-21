@@ -227,6 +227,64 @@ namespace XG.Test.Plugin.Webserver.V1
 			CollectionAssert.IsEmpty(State.Servers.All);
 		}
 
+		// XG__AUTH__REQUIRED and XG__AUTH__TRUSTEDHOSTNAMES set, over the defaults of xg.config
+		void FromEnvironment()
+		{
+			var variables = new System.Collections.Generic.Dictionary<string, string>
+			{
+				{ "XG__AUTH__REQUIRED", "DisabledForTrustedNetworks" },
+				{ "XG__AUTH__TRUSTEDHOSTNAMES", "xg.home.lan" }
+			};
+			State.SecurityEnvironment = SecurityEnvironment.Read(aName => variables.TryGetValue(aName, out string value) ? value : null);
+			State.Security = SecuritySettings.PolicyFrom(State.Settings, State.SecurityEnvironment);
+		}
+
+		[Test]
+		public void TheConfigNamesWhatTheEnvironmentSets()
+		{
+			CollectionAssert.IsEmpty(Body(Send(From("GET", "/api/v1/config", null, "10.0.0.1")))["fromEnvironment"]);
+			FromEnvironment();
+			var config = Body(Send(From("GET", "/api/v1/config", null, "10.0.0.1")));
+			CollectionAssert.AreEqual(new[] { "authenticationRequired", "trustedHostNames" }, config["fromEnvironment"].Select(t => (string)t));
+			Assert.AreEqual("disabledForTrustedNetworks", (string)config["authenticationRequired"]);
+			CollectionAssert.AreEqual(new[] { "xg.home.lan" }, config["trustedHostNames"].Select(t => (string)t));
+		}
+
+		[Test]
+		public void AChangeOfWhatTheEnvironmentSetsIsRefused()
+		{
+			FromEnvironment();
+			var policy = State.Security;
+			AssertError(Send(From("PUT", "/api/v1/config", "{\"authenticationRequired\":\"enabled\",\"maxDownloads\":7,\"confirm\":true}", "10.0.0.1")),
+				HttpStatus.BadRequest, "authenticationRequired is set from the environment (XG__AUTH__REQUIRED): change it there");
+			AssertError(Send(From("PUT", "/api/v1/config", "{\"trustedHostNames\":[]}", "10.0.0.1")),
+				HttpStatus.BadRequest, "trustedHostNames is set from the environment (XG__AUTH__TRUSTEDHOSTNAMES): change it there");
+			Assert.AreSame(policy, State.Security);
+			Assert.AreNotEqual(7, State.Settings.MaxDownloads);
+
+			// what GET gave sent back, with other changes: saved, and xg.config keeps its own values
+			var response = Send(From("PUT", "/api/v1/config", "{\"authenticationRequired\":\"disabledForTrustedNetworks\",\"trustedHostNames\":[\"XG.home.lan\"]," +
+				"\"trustedNetworks\":[\"10.0.0.0/8\"],\"maxDownloads\":7}", "10.0.0.1"));
+			Assert.AreEqual(HttpStatus.OK, response.StatusCode, response.BodyText());
+			Assert.AreEqual(7, State.Settings.MaxDownloads);
+			Assert.AreEqual("10.0.0.0/8", State.Settings.TrustedNetworks);
+			Assert.AreEqual("Enabled", State.Settings.AuthenticationRequired);
+			Assert.AreEqual("", State.Settings.TrustedHostNames);
+			Assert.AreEqual(AuthenticationRequired.DisabledForTrustedNetworks, State.Security.Required);
+			CollectionAssert.AreEqual(new[] { "xg.home.lan" }, State.Security.TrustedHostNames);
+			CollectionAssert.AreEqual(new[] { "10.0.0.0/8" }, State.Security.TrustedNetworks.Select(n => n.ToString()));
+		}
+
+		[Test]
+		public void TheConfirmationSeesWhatTheEnvironmentSets()
+		{
+			FromEnvironment();
+			// the login is skipped from the trusted networks already: a network more is confirmed
+			var response = Send(From("PUT", "/api/v1/config", "{\"trustedNetworks\":[\"10.0.0.0/8\",\"203.0.113.0/24\"]}", "10.0.0.1"));
+			Assert.AreEqual(HttpStatus.BadRequest, response.StatusCode);
+			StringAssert.Contains("These networks get in without a password too: 203.0.113.0/24", (string)Body(response)["changes"].Single());
+		}
+
 		[Test]
 		public void AuthTellsHowTheBrowserLogsIn()
 		{

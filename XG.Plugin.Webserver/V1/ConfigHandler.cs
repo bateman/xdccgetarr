@@ -38,7 +38,7 @@ namespace XG.Plugin.Webserver.V1
 			var policy = State.Security;
 			// who asks, as the policy in effect sees it: the host's decision, or the same one made here
 			var caller = aRequest.Caller ?? (aRequest.RemoteIp != null ? policy.Resolve(aRequest.RemoteIp, aRequest.ForwardedFor) : null);
-			return ConfigResource.From(State.Settings, policy, caller);
+			return ConfigResource.From(State.Settings, policy, caller, State.SecurityEnvironment);
 		}
 
 		public HttpResponseData GetConfig(HttpRequestData aRequest)
@@ -55,11 +55,16 @@ namespace XG.Plugin.Webserver.V1
 				return Invalid(errors);
 			}
 			var update = ConfigUpdate.Parse(body, errors);
+			var current = State.Security;
+			var environment = State.SecurityEnvironment;
+			if (errors.Count == 0)
+			{
+				update.CheckEnvironment(current, environment, errors);
+			}
 			if (errors.Count > 0)
 			{
 				return Invalid(errors);
 			}
-			var current = State.Security;
 			var next = update.SecurityOf(current);
 			if (next != null)
 			{
@@ -80,7 +85,7 @@ namespace XG.Plugin.Webserver.V1
 			update.ApplyTo(settings);
 			if (next != null)
 			{
-				SecuritySettings.ApplyTo(next, settings);
+				SecuritySettings.ApplyTo(next, settings, environment);
 			}
 			settings.SaveOrUndo();
 			if (next != null)

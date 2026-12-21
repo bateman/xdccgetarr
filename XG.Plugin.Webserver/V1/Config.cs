@@ -62,6 +62,9 @@ namespace XG.Plugin.Webserver.V1
 		/// <summary>empty: every network</summary>
 		public IEnumerable<string> AllowedNetworks { get; set; }
 
+		/// <summary>the security fields the environment sets (XG__AUTH__*), as authenticationRequired: PUT keeps them</summary>
+		public IEnumerable<string> FromEnvironment { get; set; }
+
 		/// <summary>the client the request is decided for, as XG sees it; null when the host does not know it</summary>
 		public string ClientAddress { get; set; }
 
@@ -75,7 +78,7 @@ namespace XG.Plugin.Webserver.V1
 
 		/// <param name="aPolicy">the security settings in effect</param>
 		/// <param name="aCaller">who asks, null when the host does not know</param>
-		public static ConfigResource From(Settings aSettings, NetworkPolicy aPolicy, Caller aCaller)
+		public static ConfigResource From(Settings aSettings, NetworkPolicy aPolicy, Caller aCaller, SecurityEnvironment aEnvironment = null)
 		{
 			var resource = FromSettings(aSettings);
 			resource.AuthenticationMethod = aPolicy.Method;
@@ -83,6 +86,7 @@ namespace XG.Plugin.Webserver.V1
 			resource.TrustedNetworks = aPolicy.TrustedNetworks.Select(n => n.ToString()).ToList();
 			resource.AllowedNetworks = aPolicy.AllowedNetworks.Select(n => n.ToString()).ToList();
 			resource.TrustedHostNames = aPolicy.TrustedHostNames.ToList();
+			resource.FromEnvironment = (aEnvironment ?? SecurityEnvironment.None).Fields;
 			if (aCaller != null)
 			{
 				resource.ClientAddress = aCaller.Client != null ? aCaller.Client.ToString() : (aCaller.Peer != null ? aCaller.ClientText : null);
@@ -276,6 +280,32 @@ namespace XG.Plugin.Webserver.V1
 				aErrors.Add(aName + ": " + entry);
 			}
 			return names;
+		}
+
+		/// <summary>
+		/// What the update changes of a setting the environment sets: such a change is refused, the
+		/// same value is taken as sent back.
+		/// </summary>
+		public void CheckEnvironment(NetworkPolicy aCurrent, SecurityEnvironment aEnvironment, List<string> aErrors)
+		{
+			Refuse(aErrors, aEnvironment, "authenticationMethod", AuthenticationMethod.HasValue && AuthenticationMethod.Value != aCurrent.Method);
+			Refuse(aErrors, aEnvironment, "authenticationRequired", AuthenticationRequired.HasValue && AuthenticationRequired.Value != aCurrent.Required);
+			Refuse(aErrors, aEnvironment, "trustedNetworks", TrustedNetworks != null && !SameItems(TrustedNetworks, aCurrent.TrustedNetworks));
+			Refuse(aErrors, aEnvironment, "allowedNetworks", AllowedNetworks != null && !SameItems(AllowedNetworks, aCurrent.AllowedNetworks));
+			Refuse(aErrors, aEnvironment, "trustedHostNames", TrustedHostNames != null && !SameItems(TrustedHostNames, aCurrent.TrustedHostNames));
+		}
+
+		static void Refuse(List<string> aErrors, SecurityEnvironment aEnvironment, string aField, bool aChanged)
+		{
+			if (aChanged && aEnvironment.Sets(aField))
+			{
+				aErrors.Add(aField + " is set from the environment (" + SecurityEnvironment.VariableOf(aField) + "): change it there");
+			}
+		}
+
+		static bool SameItems<T>(ICollection<T> aOne, ICollection<T> aOther)
+		{
+			return aOne.Count == aOther.Count && aOne.All(aOther.Contains);
 		}
 
 		/// <summary>

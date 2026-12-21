@@ -138,6 +138,10 @@ namespace XG.Plugin.Webserver.V1
 			AddAsync("POST", "/system/backup/restore/{id}", backups.RestoreBackup);
 			Add("GET", "/system/backup/{id}/file", backups.GetBackupFile);
 			Add("DELETE", "/system/backup/{id}", backups.DeleteBackup);
+			var logs = new LogFileHandler(aState);
+			Add("GET", "/log/file", logs.ListLogFiles);
+			Add("GET", "/log/file/{filename}", logs.GetLogFile);
+			Add("DELETE", "/log/file", logs.ClearLogFiles);
 
 			Add("GET", "/servers", servers.ListServers);
 			Add("POST", "/servers", servers.AddServer);

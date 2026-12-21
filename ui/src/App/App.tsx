@@ -22,6 +22,7 @@ import Settings from 'Settings/Settings';
 import GeneralSettingsPage from 'Settings/GeneralSettingsPage';
 import BackupsPage from 'System/Backup/BackupsPage';
 import EventsPage from 'System/EventsPage';
+import LogFilesPage from 'System/LogFilesPage';
 import StatsPage from 'System/StatsPage';
 import StatusPage from 'System/StatusPage';
 import { URL_BASE } from 'Utilities/instance';
@@ -83,6 +84,7 @@ export function AppRoutes() {
         <Route path="/system/status" element={<StatusPage />} />
         <Route path="/system/events" element={<EventsPage />} />
         <Route path="/system/backup" element={<BackupsPage />} />
+        <Route path="/system/logs/files" element={<LogFilesPage />} />
         <Route path="/system/stats" element={<StatsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>

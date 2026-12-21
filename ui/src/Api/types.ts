@@ -13,6 +13,15 @@ export interface SystemStatus {
   startTime: string;
   uptimeSeconds: number;
   runtime?: string;
+  // XG's folder: xg.config, the store, logs/
+  appData?: string;
+}
+
+// A file of System → Log Files, newest first
+export interface LogFile {
+  filename: string;
+  lastWriteTime: string;
+  size: number;
 }
 
 // A problem of GET /health, as Sonarr's health checks
@@ -218,7 +227,10 @@ export interface XgConfig {
   trustedNetworks: string[];
   // the hosts XG answers under, in effect at once; empty or *: any host
   allowedHosts: string[];
-  // the security fields set by XG__AUTH__* or XG__SERVER__* in the environment: read-only here
+  // Logging, in effect at once: the level of the log files, and the MB a file grows to before it rolls
+  logLevel: 'info' | 'debug' | 'trace';
+  logSizeLimit: number;
+  // the fields set by XG__AUTH__*, XG__SERVER__* or XG__LOG__LEVEL in the environment: read-only here
   fromEnvironment?: string[];
   // this browser as XG sees it, and the trusted proxy that named it
   clientAddress?: string | null;

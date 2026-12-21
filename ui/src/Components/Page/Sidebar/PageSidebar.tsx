@@ -77,8 +77,10 @@ export const GROUPS: SidebarGroup[] = [
         to: '/system/status',
         children: [
           { title: 'Status', to: '/system/status', statusComponent: HealthStatus },
-          { title: 'Events', to: '/system/events' },
+          // Sonarr's order, then XG's Stats
           { title: 'Backup', to: '/system/backup' },
+          { title: 'Events', to: '/system/events' },
+          { title: 'Log Files', to: '/system/logs/files' },
           { title: 'Stats', to: '/system/stats' },
         ],
       },

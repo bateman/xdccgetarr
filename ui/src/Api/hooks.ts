@@ -20,6 +20,7 @@ import {
   FileHandler,
   HealthItem,
   HistoryItem,
+  LogFile,
   NetworkDefinition,
   Packet,
   Paged,
@@ -534,5 +535,22 @@ export function useRestoreBackup() {
       'id' in what
         ? api<RestoreAnswer>('POST', `/system/backup/restore/${what.id}`, { password })
         : apiUpload<RestoreAnswer>('/system/backup/restore/upload', what.file, password),
+  });
+}
+
+// System → Log Files: the files of XG's logs folder, and Clear
+export function useLogFiles() {
+  return useQuery({
+    queryKey: ['log', 'files'],
+    queryFn: () => api<LogFile[]>('GET', '/log/file'),
+  });
+}
+
+export function useClearLogFiles() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: () => api<void>('DELETE', '/log/file'),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['log', 'files'] }),
   });
 }

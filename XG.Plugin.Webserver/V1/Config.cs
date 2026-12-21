@@ -27,6 +27,7 @@ using log4net;
 using Newtonsoft.Json.Linq;
 using XG.Config.Properties;
 using XG.Plugin.Webserver.Security;
+using XG.Business.Helper;
 
 namespace XG.Plugin.Webserver.V1
 {
@@ -68,7 +69,13 @@ namespace XG.Plugin.Webserver.V1
 		/// <summary>the hosts XG answers under; empty or *: any host. In effect at once, as the security settings</summary>
 		public IEnumerable<string> AllowedHosts { get; set; }
 
-		/// <summary>the security fields the environment sets (XG__AUTH__*, XG__SERVER__*), as authenticationRequired: PUT keeps them</summary>
+		// Logging: in effect at once
+		/// <summary>info, debug or trace: the level the log files are written at</summary>
+		public string LogLevel { get; set; }
+		/// <summary>the MB a log file grows to before it rolls, 1 to 10</summary>
+		public int LogSizeLimit { get; set; }
+
+		/// <summary>the fields the environment sets (XG__AUTH__*, XG__SERVER__*, XG__LOG__LEVEL), as authenticationRequired: PUT keeps them</summary>
 		public IEnumerable<string> FromEnvironment { get; set; }
 
 		/// <summary>the client the request is decided for, as XG sees it; null when the host does not know it</summary>
@@ -91,7 +98,12 @@ namespace XG.Plugin.Webserver.V1
 			resource.AuthenticationRequired = aPolicy.Required;
 			resource.TrustedNetworks = aPolicy.TrustedNetworks.Select(n => n.ToString()).ToList();
 			resource.AllowedHosts = aPolicy.AllowedHosts.ToList();
-			resource.FromEnvironment = (aEnvironment ?? SecurityEnvironment.None).Fields;
+			var fields = (aEnvironment ?? SecurityEnvironment.None).Fields.ToList();
+			if (FileLogging.EnvironmentLevel != null)
+			{
+				fields.Add("logLevel");
+			}
+			resource.FromEnvironment = fields;
 			if (aCaller != null)
 			{
 				resource.ClientAddress = aCaller.Client != null ? aCaller.Client.ToString() : (aCaller.Peer != null ? aCaller.ClientText : null);
@@ -129,8 +141,17 @@ namespace XG.Plugin.Webserver.V1
 				InstanceName = aSettings.InstanceName,
 				BackupFolder = aSettings.BackupFolder,
 				BackupInterval = aSettings.BackupInterval,
-				BackupRetention = aSettings.BackupRetention
+				BackupRetention = aSettings.BackupRetention,
+				LogLevel = FileLogging.EnvironmentLevel ?? SavedLogLevel(aSettings) ?? FileLogging.CurrentLevel ?? "info",
+				LogSizeLimit = aSettings.LogSizeLimit
 			};
+		}
+
+		/// <summary>the Log Level of xg.config, null when it has none (log4net's own level stays)</summary>
+		public static string SavedLogLevel(Settings aSettings)
+		{
+			string level = (aSettings.LogLevel ?? "").Trim().ToLowerInvariant();
+			return FileLogging.Levels.Contains(level) ? level : null;
 		}
 	}
 
@@ -159,6 +180,13 @@ namespace XG.Plugin.Webserver.V1
 		public string BackupFolder { get; private set; }
 		public int? BackupInterval { get; private set; }
 		public int? BackupRetention { get; private set; }
+		public string LogLevel { get; private set; }
+		public int? LogSizeLimit { get; private set; }
+
+		public bool ChangesLogging
+		{
+			get { return LogLevel != null || LogSizeLimit.HasValue; }
+		}
 
 		public AuthenticationMethod? AuthenticationMethod { get; private set; }
 		public AuthenticationRequired? AuthenticationRequired { get; private set; }
@@ -268,6 +296,24 @@ namespace XG.Plugin.Webserver.V1
 				update.AllowedHosts = Security.AllowedHosts.ParseList(hosts, invalid);
 				aErrors.AddRange(invalid.Select(e => "allowedHosts: " + e));
 			}
+			text = reader.String("logLevel", 16);
+			if (text != null)
+			{
+				string level = text.Trim().ToLowerInvariant();
+				if (!FileLogging.Levels.Contains(level))
+				{
+					aErrors.Add("logLevel must be one of " + string.Join(", ", FileLogging.Levels));
+				}
+				else if (FileLogging.EnvironmentLevel != null && level != FileLogging.EnvironmentLevel)
+				{
+					aErrors.Add("logLevel is set by " + FileLogging.LevelVariable + " in the environment");
+				}
+				else if (FileLogging.EnvironmentLevel == null)
+				{
+					update.LogLevel = level;
+				}
+			}
+			update.LogSizeLimit = reader.Int("logSizeLimit", 1, 10);
 			update.Confirm = reader.Bool("confirm") ?? false;
 			return update;
 		}
@@ -358,6 +404,8 @@ namespace XG.Plugin.Webserver.V1
 			if (BackupFolder != null) aSettings.BackupFolder = BackupFolder;
 			if (BackupInterval.HasValue) aSettings.BackupInterval = BackupInterval.Value;
 			if (BackupRetention.HasValue) aSettings.BackupRetention = BackupRetention.Value;
+			if (LogLevel != null) aSettings.LogLevel = LogLevel;
+			if (LogSizeLimit.HasValue) aSettings.LogSizeLimit = LogSizeLimit.Value;
 		}
 
 		static readonly ILog Log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);

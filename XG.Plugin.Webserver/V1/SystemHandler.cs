@@ -21,6 +21,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using XG.Business.Helper;
+using XG.Config.Properties;
 using XG.Model.Domain;
 using XG.Plugin.Webserver.Http;
 
@@ -41,7 +42,8 @@ namespace XG.Plugin.Webserver.V1
 				Version = State.Settings.XgVersion,
 				StartTime = start,
 				UptimeSeconds = (Int64)Math.Max(0, (DateTime.UtcNow - start).TotalSeconds),
-				Runtime = RuntimeName()
+				Runtime = RuntimeName(),
+				AppData = State.Settings.GetAppDataPath()
 			});
 		}
 

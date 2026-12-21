@@ -24,6 +24,7 @@ using Newtonsoft.Json.Linq;
 using XG.Config.Properties;
 using XG.Plugin.Webserver.Security;
 using XG.Plugin.Webserver.Http;
+using XG.Business.Helper;
 
 namespace XG.Plugin.Webserver.V1
 {
@@ -98,6 +99,11 @@ namespace XG.Plugin.Webserver.V1
 				SecuritySettings.ApplyTo(next, settings, environment);
 			}
 			settings.SaveOrUndo();
+			if (update.ChangesLogging)
+			{
+				// at once, as Sonarr's
+				FileLogging.Apply(FileLogging.EnvironmentLevel ?? ConfigResource.SavedLogLevel(settings), settings.LogSizeLimit, settings.LogRotate);
+			}
 			if (next != null)
 			{
 				// in effect from the next request on

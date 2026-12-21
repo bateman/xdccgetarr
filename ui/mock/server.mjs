@@ -52,6 +52,11 @@ async function api(req, res, route) {
     res.end(found.bytes);
     return;
   }
+  if (typeof found.text === 'string') {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end(found.text);
+    return;
+  }
   return json(res, 200, found);
 }
 

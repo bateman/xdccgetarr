@@ -75,14 +75,14 @@ namespace XG.Plugin.Webserver.V1
 			var now = State.Clock();
 			if (State.Lockout.IsLockedOut(client))
 			{
-				return await LoginRefused(State.Lockout.LockedUntil(client), now);
+				return await LoginRefused(State.Lockout.LockedUntil(client));
 			}
 			var credentials = State.Credentials;
 			var check = credentials != null ? await credentials.CheckAsync(username, password, client) : PasswordCheck.Wrong;
 			if (check != PasswordCheck.Right)
 			{
 				// Busy: the others' guesses, not this address's
-				return await LoginRefused(check == PasswordCheck.Wrong ? State.Lockout.RecordFailure(client) : null, now);
+				return await LoginRefused(check == PasswordCheck.Wrong ? State.Lockout.RecordFailure(client) : null);
 			}
 			State.Lockout.RecordSuccess(client);
 			LoginLockout.Log.Debug("Auth-Success ip " + client + " username '" + credentials.Username + "'");
@@ -98,14 +98,15 @@ namespace XG.Plugin.Webserver.V1
 		}
 
 		// slow, as a wrong login; with the end of a lockout, the 5th failure already
-		async Task<HttpResponseData> LoginRefused(DateTime? aLockedUntil, DateTime aNow)
+		async Task<HttpResponseData> LoginRefused(DateTime? aLockedUntil)
 		{
-			await _delay(Auth.FailedLoginDelay);
-			var answer = new JObject { { "message", aLockedUntil != null ? LoginLockout.LockoutMessage(aLockedUntil.Value, aNow) : LoginFailed } };
+			// the time left as it is now, before the delay
+			var answer = new JObject { { "message", aLockedUntil != null ? LoginLockout.LockoutMessage(aLockedUntil.Value, State.Clock()) : LoginFailed } };
 			if (aLockedUntil != null)
 			{
 				answer["lockoutUntil"] = LoginLockout.UnixMilliseconds(aLockedUntil.Value);
 			}
+			await _delay(Auth.FailedLoginDelay);
 			return Ok(answer, HttpStatus.Unauthorized);
 		}
 
@@ -209,7 +210,6 @@ namespace XG.Plugin.Webserver.V1
 			}
 			// a 400, not a 401: the browser is still logged in. Slow, as a wrong login; counted as one
 			string client = ClientOf(aRequest);
-			var now = State.Clock();
 			DateTime? locked = State.Lockout.IsLockedOut(client) ? State.Lockout.LockedUntil(client) : null;
 			var check = locked == null ? await change.CheckCurrentAsync(credentials, client) : PasswordCheck.Wrong;
 			if (check != PasswordCheck.Right)
@@ -219,12 +219,12 @@ namespace XG.Plugin.Webserver.V1
 					locked = State.Lockout.RecordFailure(client);
 				}
 				Log.Warn("ChangePassword() wrong current password from " + aRequest.RemoteAddress);
-				await _delay(Auth.FailedLoginDelay);
-				var answer = new JObject { { "message", locked != null ? LoginLockout.LockoutMessage(locked.Value, now) : PasswordChange.WrongCurrent } };
+				var answer = new JObject { { "message", locked != null ? LoginLockout.LockoutMessage(locked.Value, State.Clock()) : PasswordChange.WrongCurrent } };
 				if (locked != null)
 				{
 					answer["lockoutUntil"] = LoginLockout.UnixMilliseconds(locked.Value);
 				}
+				await _delay(Auth.FailedLoginDelay);
 				return Ok(answer, HttpStatus.BadRequest);
 			}
 			State.Lockout.RecordSuccess(client);
@@ -242,6 +242,7 @@ namespace XG.Plugin.Webserver.V1
 			Log.Warn("ChangePassword() " + aRequest.RemoteAddress + " changed " + what);
 
 			// as long as this browser's login was to last, a new one with Remember Me
+			var now = State.Clock();
 			var ticket = credentials.ReadTicket(aRequest.Cookie(Auth.CookieName), now);
 			bool persistent = ticket == null || ticket.Persistent;
 			var response = new HttpResponseData(HttpStatus.NoContent);
@@ -294,7 +295,6 @@ namespace XG.Plugin.Webserver.V1
 			}
 
 			string client = ClientOf(aRequest);
-			var now = State.Clock();
 			DateTime? locked = null;
 			bool done = false;
 			if (!IsForms || State.Lockout.IsLockedOut(client))
@@ -324,12 +324,12 @@ namespace XG.Plugin.Webserver.V1
 				}
 				locked = State.Lockout.RecordFailure(client);
 			}
-			await _delay(Auth.FailedLoginDelay);
-			var answer = new JObject { { "message", locked != null ? LoginLockout.LockoutMessage(locked.Value, now) : ResetFailed }, { "resetFailed", true } };
+			var answer = new JObject { { "message", locked != null ? LoginLockout.LockoutMessage(locked.Value, State.Clock()) : ResetFailed }, { "resetFailed", true } };
 			if (locked != null)
 			{
 				answer["lockoutUntil"] = LoginLockout.UnixMilliseconds(locked.Value);
 			}
+			await _delay(Auth.FailedLoginDelay);
 			return Ok(answer, HttpStatus.Unauthorized);
 		}
 	}

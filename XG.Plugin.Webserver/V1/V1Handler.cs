@@ -218,7 +218,6 @@ namespace XG.Plugin.Webserver.V1
 			string aWhat, string aNeeded, string aUnchanged)
 		{
 			string client = ClientOf(aRequest);
-			var now = State.Clock();
 			DateTime? locked = State.Lockout.IsLockedOut(client) ? State.Lockout.LockedUntil(client) : null;
 			var check = PasswordCheck.Wrong;
 			if (locked == null)
@@ -241,17 +240,17 @@ namespace XG.Plugin.Webserver.V1
 			}
 			Log.Warn(aWhat + "() " + (check == PasswordCheck.Busy ? "no time to check the" : string.IsNullOrEmpty(aPassword) ? "no" : "a wrong") +
 				" password from " + aRequest.RemoteAddress + ": " + aUnchanged);
-			// slow, as a wrong login
-			await aDelay(Auth.FailedLoginDelay);
 			var answer = new JObject
 			{
-				{ "message", locked != null ? LoginLockout.LockoutMessage(locked.Value, now) : string.IsNullOrEmpty(aPassword) ? aNeeded : PasswordWrong },
+				{ "message", locked != null ? LoginLockout.LockoutMessage(locked.Value, State.Clock()) : string.IsNullOrEmpty(aPassword) ? aNeeded : PasswordWrong },
 				{ "passwordRequired", true }
 			};
 			if (locked != null)
 			{
 				answer["lockoutUntil"] = LoginLockout.UnixMilliseconds(locked.Value);
 			}
+			// slow, as a wrong login
+			await aDelay(Auth.FailedLoginDelay);
 			return Ok(answer, HttpStatus.Unauthorized);
 		}
 

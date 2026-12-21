@@ -1,8 +1,14 @@
-/* modified for XDCCGetarr on 2026-12-20: no drag handle and no move up/down (no @dnd-kit): a column is shown or hidden, never moved. */
+// Based on Sonarr's Components/Table/TableOptions/TableOptionsColumn.tsx (GPL-3.0-or-later),
+// modified for XDCCGetarr on 2026-12-21: as Sonarr's again, with the drag handle and move up/down.
+import { useSortable } from '@dnd-kit/react/sortable';
 import classNames from 'classnames';
 import React from 'react';
 import CheckInput from 'Components/Form/CheckInput';
+import SortableHandle, {
+  SortableHandleOption,
+} from 'Components/Sortable/SortableHandle';
 import { CheckInputChanged } from 'typings/inputs';
+import translate from 'Utilities/String/translate';
 import Column, { IsModifiable } from '../Column';
 import styles from './TableOptionsColumn.module.css';
 
@@ -11,21 +17,54 @@ interface TableOptionsColumnProps {
   label: Column['label'];
   isVisible: boolean;
   isModifiable: IsModifiable;
+  index: number;
+  isFirst: boolean;
+  isLast: boolean;
   onVisibleChange: (change: CheckInputChanged) => void;
+  onMove: (name: string, offset: number) => void;
 }
 
 function TableOptionsColumn({
   name,
   label,
+  index,
   isVisible,
   isModifiable,
+  isFirst,
+  isLast,
   onVisibleChange,
+  onMove,
 }: TableOptionsColumnProps) {
+  const { ref, handleRef, isDragging } = useSortable({
+    id: name,
+    index,
+    disabled: isModifiable === 'disabled',
+  });
+
   const resolvedLabel = typeof label === 'function' ? label() : label;
+  const itemLabel = typeof resolvedLabel === 'string' ? resolvedLabel : name;
+  const moveOptions: SortableHandleOption[] = [
+    {
+      isDisabled: isFirst,
+      label: translate('MoveItemUp', { item: itemLabel }),
+      onPress: () => onMove(name, -1),
+    },
+    {
+      isDisabled: isLast,
+      label: translate('MoveItemDown', { item: itemLabel }),
+      onPress: () => onMove(name, 1),
+    },
+  ];
 
   return (
-    <div className={styles.columnContainer}>
-      <div className={classNames(styles.column, !isVisible && styles.hidden)}>
+    <div ref={ref} className={styles.columnContainer}>
+      <div
+        className={classNames(
+          styles.column,
+          isDragging && styles.isDragging,
+          !isVisible && styles.hidden
+        )}
+      >
         <label className={styles.label}>
           <CheckInput
             containerClassName={styles.checkContainer}
@@ -36,6 +75,15 @@ function TableOptionsColumn({
           />
           {resolvedLabel}
         </label>
+
+        {isModifiable === 'disabled' ? null : (
+          <SortableHandle
+            className={styles.dragHandle}
+            handleRef={handleRef}
+            label={itemLabel}
+            options={moveOptions}
+          />
+        )}
       </div>
     </div>
   );

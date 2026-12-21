@@ -3,6 +3,7 @@ import { ChartData, ChartOptions, TooltipItem } from 'chart.js';
 import React from 'react';
 import { Line } from 'react-chartjs-2';
 import { StatsSample } from 'Api/types';
+import { useUiSettings } from 'Settings/UI/uiSettings';
 import './chartSetup';
 import ChartContainer from './ChartContainer';
 import { baseOptions, timeScale, useGapsPlugin, valueScale } from './chartOptions';
@@ -23,7 +24,8 @@ interface CatalogueChartProps {
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 
 function CatalogueChart({ title, bounds, samples, intervalSeconds, value, gaps, colors, offKey }: CatalogueChartProps) {
-  const plugins = useGapsPlugin(gaps, colors.off, bounds);
+  const formats = useUiSettings();
+  const plugins = useGapsPlugin(gaps, colors.off, bounds, formats);
 
   const data: ChartData<'line', Point[]> = {
     datasets: [
@@ -43,11 +45,11 @@ function CatalogueChart({ title, bounds, samples, intervalSeconds, value, gaps, 
   const options: ChartOptions<'line'> = {
     ...baseOptions,
     interaction: { mode: 'nearest', axis: 'x', intersect: false },
-    scales: { x: timeScale(bounds, colors), y: valueScale(colors, (v) => compact.format(v), false) },
+    scales: { x: timeScale(bounds, colors, formats), y: valueScale(colors, (v) => compact.format(v), false) },
     plugins: {
       tooltip: {
         callbacks: {
-          title: (items: TooltipItem<'line'>[]) => (items[0] ? formatMoment(bounds, items[0].parsed.x ?? 0) : ''),
+          title: (items: TooltipItem<'line'>[]) => (items[0] ? formatMoment(bounds, items[0].parsed.x ?? 0, formats) : ''),
           label: (item: TooltipItem<'line'>) => `${title}: ${(item.parsed.y ?? 0).toLocaleString('en')}`,
         },
       },

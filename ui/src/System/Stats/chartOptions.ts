@@ -3,10 +3,11 @@
 import { Plugin, Scale } from 'chart.js';
 import { useMemo, useRef } from 'react';
 import gapsPlugin, { Gaps, Range } from './gapsPlugin';
+import { DateFormats } from 'Utilities/Date/dateFormats';
 import { Bounds, formatMoment, formatTick, timeTicks } from './statsData';
 import { ChartColors } from './useChartColors';
 
-export function timeScale(bounds: Bounds, colors: ChartColors) {
+export function timeScale(bounds: Bounds, colors: ChartColors, formats: DateFormats) {
   const ticks = timeTicks(bounds);
 
   return {
@@ -19,7 +20,7 @@ export function timeScale(bounds: Bounds, colors: ChartColors) {
       color: colors.text,
       autoSkip: true,
       maxRotation: 0,
-      callback: (value: number | string) => formatTick(bounds, Number(value)),
+      callback: (value: number | string) => formatTick(bounds, Number(value), formats),
     },
     afterBuildTicks: (scale: Scale) => {
       scale.ticks = ticks.map((value) => ({ value }));
@@ -49,13 +50,18 @@ export const baseOptions = {
   animation: false as const,
 };
 
-export function gapLabel(bounds: Bounds, [start, end]: Range) {
-  return `XG off: ${formatMoment(bounds, start)} – ${formatMoment(bounds, end)}`;
+export function gapLabel(bounds: Bounds, [start, end]: Range, formats: DateFormats) {
+  return `XG off: ${formatMoment(bounds, start, formats)} – ${formatMoment(bounds, end, formats)}`;
 }
 
 // The plugin of one chart, drawing the gaps of its latest render
-export function useGapsPlugin(ranges: Range[], color: string, bounds: Bounds): Plugin[] {
-  const label = (range: Range) => gapLabel(bounds, range);
+export function useGapsPlugin(
+  ranges: Range[],
+  color: string,
+  bounds: Bounds,
+  formats: DateFormats
+): Plugin[] {
+  const label = (range: Range) => gapLabel(bounds, range, formats);
   const gaps = useRef<Gaps>({ ranges, color, label });
   gaps.current = { ranges, color, label };
 

@@ -75,6 +75,17 @@ namespace XG.Plugin.Webserver.V1
 		/// <summary>the MB a log file grows to before it rolls, 1 to 10</summary>
 		public int LogSizeLimit { get; set; }
 
+		// UI (Settings › UI), as Sonarr's config/ui: the same for every browser. Formats are moment's, as Sonarr's
+		public string ShortDateFormat { get; set; }
+		public string LongDateFormat { get; set; }
+		public string TimeFormat { get; set; }
+		public bool ShowRelativeDates { get; set; }
+		/// <summary>auto (the system's), light or dark</summary>
+		public string Theme { get; set; }
+		/// <summary>fullColor or gradient</summary>
+		public string HeaderColor { get; set; }
+		public bool EnableColorImpairedMode { get; set; }
+
 		/// <summary>the fields the environment sets (XG__AUTH__*, XG__SERVER__*, XG__LOG__LEVEL), as authenticationRequired: PUT keeps them</summary>
 		public IEnumerable<string> FromEnvironment { get; set; }
 
@@ -143,7 +154,14 @@ namespace XG.Plugin.Webserver.V1
 				BackupInterval = aSettings.BackupInterval,
 				BackupRetention = aSettings.BackupRetention,
 				LogLevel = FileLogging.EnvironmentLevel ?? SavedLogLevel(aSettings) ?? FileLogging.CurrentLevel ?? "info",
-				LogSizeLimit = aSettings.LogSizeLimit
+				LogSizeLimit = aSettings.LogSizeLimit,
+				ShortDateFormat = UiOptions.ShortDateFormats.Valid(aSettings.ShortDateFormat),
+				LongDateFormat = UiOptions.LongDateFormats.Valid(aSettings.LongDateFormat),
+				TimeFormat = UiOptions.TimeFormats.Valid(aSettings.TimeFormat),
+				ShowRelativeDates = aSettings.ShowRelativeDates,
+				Theme = UiOptions.Themes.Valid(aSettings.Theme),
+				HeaderColor = UiOptions.HeaderColors.Valid(aSettings.HeaderColor),
+				EnableColorImpairedMode = aSettings.EnableColorImpairedMode
 			};
 		}
 
@@ -182,6 +200,14 @@ namespace XG.Plugin.Webserver.V1
 		public int? BackupRetention { get; private set; }
 		public string LogLevel { get; private set; }
 		public int? LogSizeLimit { get; private set; }
+
+		public string ShortDateFormat { get; private set; }
+		public string LongDateFormat { get; private set; }
+		public string TimeFormat { get; private set; }
+		public bool? ShowRelativeDates { get; private set; }
+		public string Theme { get; private set; }
+		public string HeaderColor { get; private set; }
+		public bool? EnableColorImpairedMode { get; private set; }
 
 		public bool ChangesLogging
 		{
@@ -314,6 +340,13 @@ namespace XG.Plugin.Webserver.V1
 				}
 			}
 			update.LogSizeLimit = reader.Int("logSizeLimit", 1, 10);
+			update.ShortDateFormat = UiOptions.ShortDateFormats.Read(reader, aErrors);
+			update.LongDateFormat = UiOptions.LongDateFormats.Read(reader, aErrors);
+			update.TimeFormat = UiOptions.TimeFormats.Read(reader, aErrors);
+			update.ShowRelativeDates = reader.Bool("showRelativeDates");
+			update.Theme = UiOptions.Themes.Read(reader, aErrors);
+			update.HeaderColor = UiOptions.HeaderColors.Read(reader, aErrors);
+			update.EnableColorImpairedMode = reader.Bool("enableColorImpairedMode");
 			update.Confirm = reader.Bool("confirm") ?? false;
 			return update;
 		}
@@ -406,6 +439,13 @@ namespace XG.Plugin.Webserver.V1
 			if (BackupRetention.HasValue) aSettings.BackupRetention = BackupRetention.Value;
 			if (LogLevel != null) aSettings.LogLevel = LogLevel;
 			if (LogSizeLimit.HasValue) aSettings.LogSizeLimit = LogSizeLimit.Value;
+			if (ShortDateFormat != null) aSettings.ShortDateFormat = ShortDateFormat;
+			if (LongDateFormat != null) aSettings.LongDateFormat = LongDateFormat;
+			if (TimeFormat != null) aSettings.TimeFormat = TimeFormat;
+			if (ShowRelativeDates.HasValue) aSettings.ShowRelativeDates = ShowRelativeDates.Value;
+			if (Theme != null) aSettings.Theme = Theme;
+			if (HeaderColor != null) aSettings.HeaderColor = HeaderColor;
+			if (EnableColorImpairedMode.HasValue) aSettings.EnableColorImpairedMode = EnableColorImpairedMode.Value;
 		}
 
 		static readonly ILog Log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
@@ -431,6 +471,52 @@ namespace XG.Plugin.Webserver.V1
 				Log.Error("ApplyTo() cant create " + aFolder, ex);
 			}
 			return aFolder;
+		}
+	}
+
+	/// <summary>
+	/// The choices of Settings › UI, Sonarr's: a field takes one of them, as written. The first is
+	/// XG's default, also for a value of xg.config that is none of them; Sonarr's default time is
+	/// h(:mm)a, XG keeps the 24 hours it always showed.
+	/// </summary>
+	public class UiOptions
+	{
+		public static readonly UiOptions ShortDateFormats = new UiOptions("shortDateFormat", "MMM D YYYY", "DD MMM YYYY", "MM/D/YYYY", "MM/DD/YYYY", "DD/MM/YYYY", "YYYY-MM-DD");
+		public static readonly UiOptions LongDateFormats = new UiOptions("longDateFormat", "dddd, MMMM D YYYY", "dddd, D MMMM YYYY");
+		public static readonly UiOptions TimeFormats = new UiOptions("timeFormat", "HH:mm", "h(:mm)a");
+		public static readonly UiOptions Themes = new UiOptions("theme", "auto", "light", "dark");
+		public static readonly UiOptions HeaderColors = new UiOptions("headerColor", "fullColor", "gradient");
+
+		public string Name { get; private set; }
+		public IList<string> Values { get; private set; }
+
+		UiOptions(string aName, params string[] aValues)
+		{
+			Name = aName;
+			Values = aValues;
+		}
+
+		public string Default
+		{
+			get { return Values[0]; }
+		}
+
+		/// <summary>the value, or the default when it is none of the choices</summary>
+		public string Valid(string aValue)
+		{
+			return aValue != null && Values.Contains(aValue) ? aValue : Default;
+		}
+
+		/// <summary>the field of the body, null when it is missing or wrong (then in aErrors)</summary>
+		public string Read(BodyReader aReader, List<string> aErrors)
+		{
+			string value = aReader.String(Name, 32);
+			if (value == null || Values.Contains(value))
+			{
+				return value;
+			}
+			aErrors.Add(Name + " must be one of " + string.Join(", ", Values));
+			return null;
 		}
 	}
 

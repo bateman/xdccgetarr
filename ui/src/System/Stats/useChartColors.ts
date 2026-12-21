@@ -1,6 +1,6 @@
 // The colours of the charts, from the theme's CSS variables: a canvas has no CSS, so
-// they are read from the page and drawn again when the theme changes (index.html
-// sets data-theme on <html> when the system switches between light and dark).
+// they are read from the page and drawn again when the theme changes (UiSettingsProvider
+// sets data-theme and data-color-impaired on <html>, Settings › UI and the system).
 import { useMemo, useSyncExternalStore } from 'react';
 
 function subscribe(onChange: () => void) {

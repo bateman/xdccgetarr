@@ -19,6 +19,7 @@ import {
   FileHandler,
   HealthItem,
   HistoryItem,
+  LogFile,
   NetworkDefinition,
   Packet,
   Paged,
@@ -492,5 +493,22 @@ export function useBots(channelGuid: string, isOpen: boolean) {
     queryFn: () => api<Bot[]>('GET', `/bots${query({ channel: channelGuid })}`),
     enabled: isOpen,
     refetchInterval: isOpen ? 5000 : false,
+  });
+}
+
+// System → Log Files: the files of XG's logs folder, and Clear
+export function useLogFiles() {
+  return useQuery({
+    queryKey: ['log', 'files'],
+    queryFn: () => api<LogFile[]>('GET', '/log/file'),
+  });
+}
+
+export function useClearLogFiles() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: () => api<void>('DELETE', '/log/file'),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['log', 'files'] }),
   });
 }

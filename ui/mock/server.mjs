@@ -46,6 +46,11 @@ async function api(req, res, route) {
   if (found === undefined) return json(res, 404, { message: 'not found' });
   if (found.status >= 400) return json(res, found.status, found.body ?? { message: found.message });
   if (found.status === 204) return json(res, 204);
+  if (typeof found.text === 'string') {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end(found.text);
+    return;
+  }
   return json(res, 200, found);
 }
 

@@ -33,9 +33,10 @@ const NUMBER_FIELDS = {
   maxDownloadSpeedInKB: [0, 2147483647],
   maxDownloads: [0, 2147483647],
   webserverPort: [1, 65535],
+  logSizeLimit: [1, 10],
 } as const;
 const CHECK_FIELDS = ['autoRegisterNickserv'] as const;
-const SELECT_FIELDS = ['authenticationMethod', 'authenticationRequired'] as const;
+const SELECT_FIELDS = ['authenticationMethod', 'authenticationRequired', 'logLevel'] as const;
 // a list of networks, typed as one line
 const LIST_FIELDS = ['trustedNetworks'] as const;
 // names XG is opened under, typed as one line too
@@ -47,6 +48,7 @@ const ENVIRONMENT_VARIABLES: Record<string, string> = {
   authenticationRequired: 'XG__AUTH__REQUIRED',
   trustedNetworks: 'XG__SERVER__TRUSTEDNETWORKS',
   allowedHosts: 'XG__SERVER__ALLOWEDHOSTS',
+  logLevel: 'XG__LOG__LEVEL',
 };
 
 // the variable that sets a field, undefined when xg.config does
@@ -62,6 +64,13 @@ type ListField = (typeof LIST_FIELDS)[number];
 
 type Draft = Record<TextField | NumberField | SelectField | ListField | typeof ALLOWED_HOSTS_FIELD, string> &
   Record<CheckField, boolean> & { ircPassword: string };
+
+// as Sonarr's LoggingSettings
+const LOG_LEVELS: SelectInputOption[] = [
+  { key: 'info', value: 'Info' },
+  { key: 'debug', value: 'Debug' },
+  { key: 'trace', value: 'Trace' },
+];
 
 function draftOf(config: XgConfig): Draft {
   const draft = { ircPassword: '' } as Draft;
@@ -118,6 +127,10 @@ function changesOf(config: XgConfig, draft: Draft) {
 
   if (!fromEnvironment('authenticationRequired') && draft.authenticationRequired !== (config.authenticationRequired ?? '')) {
     update.authenticationRequired = draft.authenticationRequired as XgConfig['authenticationRequired'];
+  }
+
+  if (!fromEnvironment('logLevel') && draft.logLevel !== (config.logLevel ?? '')) {
+    update.logLevel = draft.logLevel as XgConfig['logLevel'];
   }
 
   LIST_FIELDS.forEach((name) => {
@@ -500,6 +513,27 @@ function GeneralSettingsPage() {
                   environment={env('trustedNetworks')}
                 >
                   {text('trustedNetworks')}
+                </Setting>
+              </FieldSet>
+
+              <FieldSet legend="Logging" caption="Configure the logging level and log retention">
+                <Setting
+                  name="logLevel"
+                  label="Log Level"
+                  help="The log files of System › Log Files: xg.txt always, xg.debug.txt and xg.trace.txt at these levels. In effect at once"
+                  warning={draft?.logLevel === 'trace' ? 'Trace logging should only be enabled temporarily' : undefined}
+                  environment={env('logLevel')}
+                >
+                  {select('logLevel', LOG_LEVELS)}
+                </Setting>
+                <Setting
+                  name="logSizeLimit"
+                  label="Log Size Limit"
+                  help="Maximum log file size in MB before archiving. Default is 1MB."
+                  isAdvanced={true}
+                  error={errors.logSizeLimit}
+                >
+                  {text('logSizeLimit', 'number')}
                 </Setting>
               </FieldSet>
 

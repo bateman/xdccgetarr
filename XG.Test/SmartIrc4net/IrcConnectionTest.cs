@@ -197,5 +197,40 @@ namespace XG.Test.SmartIrc4net
 				Assert.IsFalse(thread.IsAlive, thread.Name + " is still running");
 			}
 		}
+	
+		[Test, HangTimeout(30000)]
+		public void ConnectSaysWhatItWaitsForTest()
+		{
+			var connection = new IrcConnection { UseSsl = true, ValidateServerCertificate = false };
+			Exception failed = null;
+			var connect = new Thread(() =>
+			{
+				try
+				{
+					connection.Connect("127.0.0.1", _port);
+				}
+				catch (Exception ex)
+				{
+					failed = ex;
+				}
+			});
+			connect.Start();
+
+			// the server takes the connection and never answers the TLS handshake
+			using (TcpClient peer = _server.AcceptTcpClient())
+			{
+				var stopwatch = Stopwatch.StartNew();
+				while (!connection.ConnectPhase.StartsWith("TLS", StringComparison.Ordinal) && stopwatch.ElapsedMilliseconds < 5000)
+				{
+					Thread.Sleep(20);
+				}
+				Assert.AreEqual("TLS handshake with 127.0.0.1:" + _port, connection.ConnectPhase);
+				Assert.AreEqual("127.0.0.1:" + _port, connection.RemoteEndPoint);
+			}
+
+			Assert.IsTrue(connect.Join(10000), "Connect() returns once the server hangs up");
+			Assert.IsInstanceOf<CouldNotConnectException>(failed);
+			Assert.IsFalse(connection.IsConnected);
+		}
 	}
 }

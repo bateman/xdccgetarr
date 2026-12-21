@@ -885,7 +885,7 @@ describe('EventsPage', () => {
               {
                 guid: 'n1', type: 'botConnectFailed', level: 'error', time: '2026-12-19T20:00:00Z',
                 objectName1: 'Example.2026.mkv', parentName1: 'EX|Film|01',
-                reason: 'attempt 3 of 3 failed (203.0.113.9:4000 Connection refused), disabling packet',
+                reason: 'attempt 3 of 3 failed (Connection refused 203.0.113.9:4000), disabling packet',
               },
               { guid: 'n2', type: 'channelJoined', level: 'info', time: '2026-12-19T19:00:00Z', objectName1: '#example', parentName1: 'irc.example.org', reason: null },
             ],
@@ -901,7 +901,7 @@ describe('EventsPage', () => {
     expect(within(dialog).getByText('Packet could not be downloaded: Example.2026.mkv (EX|Film|01)')).toBeTruthy();
     expect(within(dialog).getByText('Reason')).toBeTruthy();
     expect(
-      within(dialog).getByText('attempt 3 of 3 failed (203.0.113.9:4000 Connection refused), disabling packet')
+      within(dialog).getByText('attempt 3 of 3 failed (Connection refused 203.0.113.9:4000), disabling packet')
     ).toBeTruthy();
     // the button of the footer, not the cross of the header
     fireEvent.click(within(dialog).getByText('Close'));

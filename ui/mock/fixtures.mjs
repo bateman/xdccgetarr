@@ -134,7 +134,7 @@ const levelOf = (type) => Object.keys(levels).find((level) => levels[level].incl
 // what XG logged for the failures, as the events answer it
 const reasons = {
   serverConnectFailed: 'Could not connect to: irc.example-net.it:6697 Connection refused',
-  botConnectFailed: 'attempt 3 of 3 failed (203.0.113.9:4021 Connection refused), disabling packet',
+  botConnectFailed: 'attempt 3 of 3 failed (Connection refused 203.0.113.9:4021), disabling packet',
   packetFileMismatch: 'rollback check failed: the 102400 bytes sent from 734003200 on differ from the part already downloaded',
   fileFinishFailed: "cant move the file to /downloads/Example.Movie.1999.iTALiAN.720p.BluRay.x264-EX.mkv: Access to the path '/downloads/Example.Movie.1999.iTALiAN.720p.BluRay.x264-EX.mkv' is denied.",
 };

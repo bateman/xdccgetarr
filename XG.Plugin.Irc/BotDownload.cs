@@ -217,7 +217,7 @@ namespace XG.Plugin.Irc
 				catch (SocketException ex)
 				{
 					client.Close();
-					ConnectError = IP + ":" + Port + " " + ex.Message;
+					ConnectError = ex.Message;
 					_log.Warn("ConnectToBot() " + IP + ":" + Port + " attempt " + attempt + " failed: " + ex.Message);
 					if (ex.SocketErrorCode != SocketError.ConnectionRefused)
 					{
@@ -228,7 +228,7 @@ namespace XG.Plugin.Irc
 				catch (Exception ex)
 				{
 					client.Close();
-					ConnectError = IP + ":" + Port + " " + ex.Message;
+					ConnectError = ex.Message;
 					_log.Error("ConnectToBot() " + IP + ":" + Port, ex);
 					break;
 				}

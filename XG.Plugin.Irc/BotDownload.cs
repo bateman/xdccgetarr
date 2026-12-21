@@ -268,7 +268,10 @@ namespace XG.Plugin.Irc
 			}
 			catch (Exception ex)
 			{
-				_log.Error("AcceptFromBot() port " + Passive.ListenPort, ex);
+				// the listener failed, not the forwarding
+				ConnectError = "listening on port " + Passive.ListenPort + " failed: " + ex.Message;
+				_log.Error("AcceptFromBot() " + ConnectError, ex);
+				return null;
 			}
 			ConnectError = "the bot did not connect to port " + Passive.ListenPort + " (is the port forwarded to XG?)";
 			_log.Error("AcceptFromBot() " + ConnectError);

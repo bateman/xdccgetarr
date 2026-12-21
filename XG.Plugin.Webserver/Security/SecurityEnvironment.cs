@@ -29,8 +29,9 @@ namespace XG.Plugin.Webserver.Security
 	/// SONARR__SERVER__*: they take precedence
 	/// over xg.config and are never written to it, so removing a variable brings xg.config's value back.
 	/// A variable that is not set changes nothing; one that is wrong in any part changes nothing
-	/// either and is logged, so a typo never opens more than xg.config does. An empty list is a list:
-	/// no trusted network, no trusted host name, every network or every host allowed.
+	/// either and is logged, so a typo never opens more than xg.config does. An empty value of the
+	/// trusted lists means none (it can only narrow); the allowed lists open everything only with an
+	/// explicit `*`, as an empty value is also what an unset ${VARIABLE} of a compose file gives.
 	/// </summary>
 	public sealed class SecurityEnvironment
 	{
@@ -132,8 +133,8 @@ namespace XG.Plugin.Webserver.Security
 					Rejected(RequiredVariable, "'" + text + "' is not Enabled or DisabledForTrustedNetworks");
 				}
 			}
-			env.TrustedNetworks = Networks(get, TrustedNetworksVariable);
-			env.AllowedNetworks = Networks(get, AllowedNetworksVariable);
+			env.TrustedNetworks = Networks(get, TrustedNetworksVariable, false);
+			env.AllowedNetworks = Networks(get, AllowedNetworksVariable, true);
 
 			text = get(TrustedHostNamesVariable);
 			if (text != null)
@@ -156,7 +157,15 @@ namespace XG.Plugin.Webserver.Security
 			}
 
 			text = get(AllowedHostsVariable);
-			if (text != null)
+			if (text != null && IsAll(text))
+			{
+				env.AllowedHosts = new List<string>();
+			}
+			else if (text != null && IsEmpty(text))
+			{
+				Rejected(AllowedHostsVariable, "it is empty: write * to allow any host");
+			}
+			else if (text != null)
 			{
 				var invalid = new List<string>();
 				var entries = IpNetwork.Split(text).ToList();
@@ -175,6 +184,10 @@ namespace XG.Plugin.Webserver.Security
 				}
 			}
 
+			if (aGet == null)
+			{
+				WarnMisspelled();
+			}
 			if (env.Fields.Count > 0)
 			{
 				Log.Info("Read() security settings from the environment: " + env.Describe());
@@ -182,14 +195,50 @@ namespace XG.Plugin.Webserver.Security
 			return env;
 		}
 
+		static bool IsAll(string aText)
+		{
+			return aText.Trim() == "*";
+		}
+
+		static bool IsEmpty(string aText)
+		{
+			return !IpNetwork.Split(aText).Any();
+		}
+
+		// the names are case-sensitive on Linux: xg__auth__required is not read, which is never wider
+		// than xg.config but would leave the owner wondering
+		static void WarnMisspelled()
+		{
+			foreach (string name in Environment.GetEnvironmentVariables().Keys.Cast<object>().Select(k => k.ToString()))
+			{
+				var variable = Variables.Select(v => v.Value).FirstOrDefault(v => string.Equals(v, name, StringComparison.OrdinalIgnoreCase));
+				if (variable != null && variable != name)
+				{
+					Log.Warn("Read() " + name + " is not read: the name is " + variable);
+				}
+			}
+		}
+
 		// a list that is wrong in a single entry is not taken at all: dropping the entry could leave
 		// Allowed Networks without the owner's own network
-		static List<IpNetwork> Networks(Func<string, string> aGet, string aVariable)
+		static List<IpNetwork> Networks(Func<string, string> aGet, string aVariable, bool aStarIsAll)
 		{
 			string text = aGet(aVariable);
 			if (text == null)
 			{
 				return null;
+			}
+			if (aStarIsAll)
+			{
+				if (IsAll(text))
+				{
+					return new List<IpNetwork>();
+				}
+				if (IsEmpty(text))
+				{
+					Rejected(aVariable, "it is empty: write * to allow every network");
+					return null;
+				}
 			}
 			var invalid = new List<string>();
 			var entries = IpNetwork.Split(text).ToList();

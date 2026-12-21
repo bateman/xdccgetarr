@@ -196,7 +196,8 @@ namespace XG.Plugin.Webserver.Kestrel
 			{
 				host = host.Substring(0, 100) + "...";
 			}
-			if (Once("host " + host))
+			// by the caller, not the Host it chose: one client can not fill the log with many names
+			if (Once("host " + aPeer))
 			{
 				Log.Warn("Check() refused the host '" + host + "' of " + aPeer + ": not in the Allowed Hosts");
 			}

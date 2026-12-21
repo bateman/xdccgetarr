@@ -155,23 +155,38 @@ namespace XG.Test.Plugin.Webserver.Security
 		}
 
 		[Test]
-		public void AnEmptyListIsAList()
+		public void AnEmptyTrustedListIsNoneAndAllNeedsAStar()
 		{
-			var env = Read("XG__AUTH__TRUSTEDNETWORKS", "", "XG__AUTH__TRUSTEDHOSTNAMES", " ", "XG__AUTH__ALLOWEDNETWORKS", "");
+			// the trusted lists can only narrow: empty is none
+			var env = Read("XG__AUTH__TRUSTEDNETWORKS", "", "XG__AUTH__TRUSTEDHOSTNAMES", " ", "XG__AUTH__ALLOWEDNETWORKS", "*");
 			CollectionAssert.AreEqual(new[] { "trustedNetworks", "trustedHostNames", "allowedNetworks" }, env.Fields);
 			var policy = SecuritySettings.PolicyFrom(Config(), env);
-			// no network trusted, no name, every network allowed
 			CollectionAssert.IsEmpty(policy.TrustedNetworks);
 			CollectionAssert.IsEmpty(policy.TrustedHostNames);
+			// * is every network
 			CollectionAssert.IsEmpty(policy.AllowedNetworks);
 			CollectionAssert.IsEmpty(Logged(Level.Error));
+		}
+
+		[Test]
+		public void AnEmptyAllowedListKeepsXgConfig()
+		{
+			// an empty value is also what an unset ${VARIABLE} of a compose file gives: it must not open everything
+			foreach (string empty in new[] { "", "   ", ",", " ; " })
+			{
+				_log.Clear();
+				var env = Read("XG__AUTH__ALLOWEDNETWORKS", empty);
+				CollectionAssert.IsEmpty(env.Fields, "'" + empty + "'");
+				CollectionAssert.AreEqual(new[] { "10.0.0.0/8", "127.0.0.0/8" }, SecuritySettings.PolicyFrom(Config(), env).AllowedNetworks.Select(n => n.ToString()));
+				StringAssert.Contains("XG__AUTH__ALLOWEDNETWORKS is ignored, xg.config's value stays: it is empty: write * to allow every network", Logged(Level.Error).Single());
+			}
 		}
 
 		[Test]
 		public void XgConfigKeepsItsOwnValues()
 		{
 			var settings = Config();
-			var env = Read("XG__AUTH__REQUIRED", "DisabledForTrustedNetworks", "XG__AUTH__ALLOWEDNETWORKS", "");
+			var env = Read("XG__AUTH__REQUIRED", "DisabledForTrustedNetworks", "XG__AUTH__ALLOWEDNETWORKS", "*");
 			var policy = SecuritySettings.PolicyFrom(settings, env);
 			// a change of the other settings is written, the environment's are not
 			var next = new NetworkPolicy(AuthenticationMethod.Forms, policy.Required, policy.TrustedNetworks, policy.AllowedNetworks, new[] { "xg.home.lan" });

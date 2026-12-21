@@ -98,9 +98,16 @@ namespace XG.Test.Plugin.Webserver.Security
 			SecuritySettings.ApplyTo(SecuritySettings.PolicyFrom(settings, env), settings, env);
 			Assert.AreEqual("xg", settings.AllowedHosts);
 
-			// an empty one is any host, a wrong one keeps xg.config's
-			variables["XG__SERVER__ALLOWEDHOSTS"] = "";
+			// * is any host; an empty one (an unset ${VARIABLE} of a compose file) and a wrong one keep xg.config's
+			variables["XG__SERVER__ALLOWEDHOSTS"] = " * ";
 			CollectionAssert.IsEmpty(SecuritySettings.PolicyFrom(settings, SecurityEnvironment.Read(aName => variables.TryGetValue(aName, out string value) ? value : null)).AllowedHosts);
+			foreach (string empty in new[] { "", "  ", ",", " , " })
+			{
+				variables["XG__SERVER__ALLOWEDHOSTS"] = empty;
+				env = SecurityEnvironment.Read(aName => variables.TryGetValue(aName, out string value) ? value : null);
+				CollectionAssert.IsEmpty(env.Fields, "'" + empty + "'");
+				CollectionAssert.AreEqual(new[] { "xg" }, SecuritySettings.PolicyFrom(settings, env).AllowedHosts);
+			}
 			variables["XG__SERVER__ALLOWEDHOSTS"] = "localhost,xg:5556";
 			env = SecurityEnvironment.Read(aName => variables.TryGetValue(aName, out string value) ? value : null);
 			CollectionAssert.IsEmpty(env.Fields);

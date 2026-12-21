@@ -19,17 +19,20 @@ export function gapAt(ranges: Range[], value: number): Range | undefined {
 
 const TILE = 8;
 
-// thin diagonal lines in the colour, repeated
+// thin diagonal lines in the colour, repeated; the tile in device pixels, as the chart's
+// context is scaled by the pixel ratio and would blur a tile of CSS pixels
 function hatch(chart: Chart, color: string): CanvasPattern | string {
+  const ratio = chart.currentDevicePixelRatio || 1;
   const tile = document.createElement('canvas');
-  tile.width = TILE;
-  tile.height = TILE;
+  tile.width = Math.round(TILE * ratio);
+  tile.height = Math.round(TILE * ratio);
   const context = tile.getContext('2d');
 
   if (!context) {
     return color;
   }
 
+  context.scale(ratio, ratio);
   context.strokeStyle = color;
   context.lineWidth = 1;
   context.beginPath();
@@ -44,10 +47,30 @@ function hatch(chart: Chart, color: string): CanvasPattern | string {
   });
   context.stroke();
 
-  return chart.ctx.createPattern(tile, 'repeat') ?? color;
+  const pattern = chart.ctx.createPattern(tile, 'repeat');
+
+  if (!pattern) {
+    return color;
+  }
+
+  pattern.setTransform(new DOMMatrix().scale(1 / ratio));
+
+  return pattern;
 }
 
 export default function gapsPlugin(gaps: MutableRefObject<Gaps>): Plugin {
+  // a hover redraws the chart: the pattern is made again only for another colour or ratio
+  let cached: { key: string; fill: CanvasPattern | string } | undefined;
+  const fillFor = (chart: Chart, color: string) => {
+    const key = `${color} ${chart.currentDevicePixelRatio}`;
+
+    if (cached?.key !== key) {
+      cached = { key, fill: hatch(chart, color) };
+    }
+
+    return cached.fill;
+  };
+
   return {
     id: 'xgOffBands',
     beforeDatasetsDraw(chart) {
@@ -62,7 +85,7 @@ export default function gapsPlugin(gaps: MutableRefObject<Gaps>): Plugin {
       const context = chart.ctx;
 
       context.save();
-      context.fillStyle = hatch(chart, color);
+      context.fillStyle = fillFor(chart, color);
 
       ranges.forEach(([start, end]) => {
         const from = Math.max(left, x.getPixelForValue(start));

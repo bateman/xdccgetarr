@@ -236,9 +236,9 @@ describe('StatsPage', () => {
   });
 
   it('draws no XG off before the first sample ever', async () => {
-    mockStats(() => new Response(JSON.stringify({ ...answer, firstSample: null })));
+    mockStats(() => new Response(JSON.stringify(stats([]))));
     renderAt('/system/stats');
-    await screen.findByText('900 MB');
+    await screen.findByText(/No samples in this range/);
     expect(screen.queryByText('XG off')).toBeNull();
   });
 

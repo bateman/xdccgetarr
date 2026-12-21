@@ -208,6 +208,21 @@ namespace XG.Plugin.Webserver.V1
 		public string Runtime { get; set; }
 		/// <summary>XG's folder of xg.config, the store and the logs, as Sonarr's appData</summary>
 		public string AppData { get; set; }
+		public bool IsNetCore { get; set; }
+		/// <summary>like "10.0.1"</summary>
+		public string RuntimeVersion { get; set; }
+		public string RuntimeName { get; set; }
+		public bool IsDocker { get; set; }
+		/// <summary>Docker, Podman or a .NET image, as Sonarr tells it</summary>
+		public bool IsContainerized { get; set; }
+		/// <summary>"sqLite", as Sonarr writes its DatabaseType</summary>
+		public string DatabaseType { get; set; }
+		/// <summary>the native SQLite's, like "3.54.0"</summary>
+		public string DatabaseVersion { get; set; }
+		/// <summary>the store's schema version</summary>
+		public int MigrationVersion { get; set; }
+		/// <summary>the folder of XG's binaries</summary>
+		public string StartupPath { get; set; }
 	}
 
 	public class HealthResource

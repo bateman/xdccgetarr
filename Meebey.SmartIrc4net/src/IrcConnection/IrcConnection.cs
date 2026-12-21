@@ -245,7 +245,8 @@ namespace Meebey.SmartIrc4net
                 } catch (OperationCanceledException) {
                     client.Close();
                     last = new SocketException((int) SocketError.TimedOut);
-                } catch (SocketException ex) {
+                } catch (Exception ex) {
+                    // also an address of a family this host can't use (IPv6 without IPv6): the next one
                     client.Close();
                     last = ex;
                 }

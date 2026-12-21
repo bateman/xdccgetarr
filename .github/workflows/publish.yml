@@ -1,15 +1,15 @@
 name: Publish image
 
-# Builds mono-2026 for amd64 and arm64 and publishes it as
+# Builds main for amd64 and arm64 and publishes it as
 # ghcr.io/bateman/xdccgetarr:latest and :<version>-<commit>. Runs on every
-# push to mono-2026; a version already published is not built again. Pull requests
+# push to main; a version already published is not built again. Pull requests
 # build the image without publishing it. Since the hard fork (2026-12-19) no
 # upstream release is merged: CaptainEpix's last one, v3.3.3.2-mono2026, is
-# part of mono-2026.
+# part of main (named mono-2026 until 2026-12-21).
 
 on:
   push:
-    branches: [mono-2026]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 

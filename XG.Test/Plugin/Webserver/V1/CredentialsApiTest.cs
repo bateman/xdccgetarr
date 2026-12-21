@@ -166,6 +166,31 @@ namespace XG.Test.Plugin.Webserver.V1
 		}
 
 		[Test]
+		public void AReHashNeverUndoesAChangeOfThePassword()
+		{
+			// a login verified the fixture's hash, of other iterations; before it hashes again, the password changes
+			var verified = State.Credentials;
+			Assert.IsTrue(verified.NeedsRehash);
+			Assert.IsTrue(verified.VerifyAsync("xdccgetarr", "xgisgreat").Result);
+			var changed = Send("PUT", "/api/v1/password", "{\"currentPassword\":\"xgisgreat\",\"newPassword\":\"an own one\"}");
+			Assert.AreEqual(HttpStatus.NoContent, changed.StatusCode, changed.BodyText());
+			var current = State.Credentials;
+			string saved = State.Settings.Password;
+
+			var auth = new AuthHandler(State, aDelay => System.Threading.Tasks.Task.CompletedTask);
+			Assert.IsFalse(auth.Rehash(verified, "xgisgreat"));
+			Assert.AreSame(current, State.Credentials);
+			Assert.AreEqual(saved, State.Settings.Password);
+			Assert.IsTrue(State.Credentials.VerifyAsync("xdccgetarr", "an own one").Result);
+			Assert.IsFalse(State.Credentials.VerifyAsync("xdccgetarr", "xgisgreat").Result);
+
+			// with the credentials XG has, it does hash again
+			State.Credentials = verified;
+			Assert.IsTrue(auth.Rehash(verified, "xgisgreat"));
+			Assert.AreEqual(WebCredentials.Iterations, State.Credentials.HashIterations);
+		}
+
+		[Test]
 		public void NoAnswerHoldsTheHash()
 		{
 			var credentials = State.Credentials;

@@ -177,8 +177,16 @@ namespace XG.Plugin.Webserver.Security
 			return migrated;
 		}
 
-		/// <summary>what is wrong with a username, null when nothing is</summary>
+		/// <summary>
+		/// What is wrong with a username as typed and as it is kept (Canonical: NFC can make it longer),
+		/// null when nothing is.
+		/// </summary>
 		public static string UsernameError(string aUsername)
+		{
+			return Error(aUsername) ?? Error(Canonical(aUsername));
+		}
+
+		static string Error(string aUsername)
 		{
 			if (string.IsNullOrWhiteSpace(aUsername))
 			{

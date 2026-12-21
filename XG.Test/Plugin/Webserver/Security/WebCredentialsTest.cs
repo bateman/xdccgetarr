@@ -237,6 +237,16 @@ namespace XG.Test.Plugin.Webserver.Security
 		}
 
 		[Test]
+		public void AUsernameIsMeasuredAsItIsKept()
+		{
+			// U+0958 is two characters in NFC: 200 of them are 400 as XG keeps them
+			string longer = new string('\u0958', 200);
+			Assert.AreEqual(400, WebCredentials.Canonical(longer).Length);
+			Assert.AreEqual("username must be at most 256 characters", WebCredentials.UsernameError(longer));
+			Assert.IsNull(WebCredentials.UsernameError(new string('\u0958', 128)));
+		}
+
+		[Test]
 		public void AUsernameIsValidText()
 		{
 			// a lone half of a surrogate pair, as JSON can send it (an attribute could not hold it)

@@ -62,6 +62,9 @@ namespace XG.Plugin.Webserver
 		}
 		volatile WebCredentials _credentials;
 
+		/// <summary>held while the credentials are saved and replaced: a change and a re-hash of the login never cross</summary>
+		public readonly object CredentialsLock = new object();
+
 		/// <summary>the value of the login cookie, null when nobody can log in</summary>
 		public string SessionToken
 		{

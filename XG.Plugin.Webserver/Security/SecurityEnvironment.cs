@@ -182,7 +182,7 @@ namespace XG.Plugin.Webserver.Security
 				string error = WebCredentials.UsernameError(text);
 				if (error == null)
 				{
-					env.Username = text.ToLowerInvariant();
+					env.Username = WebCredentials.Canonical(text);
 				}
 				else
 				{

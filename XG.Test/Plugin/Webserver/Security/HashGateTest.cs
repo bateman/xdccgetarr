@@ -76,9 +76,14 @@ namespace XG.Test.Plugin.Webserver.Security
 			var gate = HashGate.Default;
 			var timeout = gate.Timeout;
 			var release = new ManualResetEventSlim();
+			var held = new CountdownEvent(2);
 			// both slots taken, as by a flood of guesses
-			var busy = Enumerable.Range(0, 2).Select(i => Task.Run(() => gate.Run(() => release.Wait(TimeSpan.FromSeconds(10))))).ToArray();
-			Thread.Sleep(100);
+			var busy = Enumerable.Range(0, 2).Select(i => Task.Run(() => gate.Run(() =>
+			{
+				held.Signal();
+				return release.Wait(TimeSpan.FromSeconds(10));
+			}))).ToArray();
+			Assert.IsTrue(held.Wait(TimeSpan.FromSeconds(10)), "both slots taken");
 			try
 			{
 				gate.Timeout = TimeSpan.FromMilliseconds(100);

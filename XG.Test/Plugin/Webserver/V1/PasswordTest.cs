@@ -80,7 +80,9 @@ namespace XG.Test.Plugin.Webserver.V1
 				"{\"currentPassword\":\"xgisgreat\",\"username\":\"a:b\"}",
 				"{\"currentPassword\":\"xgisgreat\",\"username\":\"a\\tb\"}",
 				"{\"currentPassword\":\"xgisgreat\",\"username\":\"" + new string('a', WebCredentials.MaxUsernameLength + 1) + "\"}",
-				"{\"currentPassword\":\"xgisgreat\",\"username\":\"new\",\"newPassword\":\"\"}"
+				"{\"currentPassword\":\"xgisgreat\",\"username\":\"new\",\"newPassword\":\"\"}",
+				// longer than 256 once in NFC, as XG keeps it
+				"{\"currentPassword\":\"xgisgreat\",\"username\":\"" + new string('\u0958', 200) + "\"}"
 			})
 			{
 				var errors = new List<string>();

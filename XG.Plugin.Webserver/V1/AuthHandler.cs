@@ -76,28 +76,42 @@ namespace XG.Plugin.Webserver.V1
 			return response;
 		}
 
-		// a hash of other iterations (typed into xg.config) becomes Sonarr's, as Sonarr's login does
-		void Rehash(WebCredentials aCredentials, string aPassword)
+		/// <summary>
+		/// A hash of other iterations (typed into xg.config) becomes Sonarr's, as Sonarr's login does:
+		/// only while aVerified, the credentials the login was checked with, are still XG's, so a change
+		/// of the password in between is never undone. True when it saved.
+		/// </summary>
+		public bool Rehash(WebCredentials aVerified, string aPassword)
 		{
-			var settings = State.Settings;
-			var next = aCredentials.Rehashed(aPassword);
-			string oldPassword = settings.Password, oldSalt = settings.PasswordSalt;
-			int oldIterations = settings.PasswordIterations;
-			next.WriteTo(settings, false);
-			try
+			// hashed outside the lock, which a change of the password waits for
+			var next = aVerified.Rehashed(aPassword);
+			lock (State.CredentialsLock)
 			{
-				settings.Save();
+				if (!ReferenceEquals(State.Credentials, aVerified))
+				{
+					return false;
+				}
+				var settings = State.Settings;
+				string oldPassword = settings.Password, oldSalt = settings.PasswordSalt;
+				int oldIterations = settings.PasswordIterations;
+				next.WriteTo(settings, false);
+				try
+				{
+					settings.Save();
+				}
+				catch (Exception ex)
+				{
+					// the login itself worked; the next one tries again
+					settings.Password = oldPassword;
+					settings.PasswordSalt = oldSalt;
+					settings.PasswordIterations = oldIterations;
+					Log.Warn("Login() can not save the web password hashed again", ex);
+					return false;
+				}
 				State.Credentials = next;
-				Log.Info("Login() hashed the web password again with " + WebCredentials.Iterations + " iterations, it had " + aCredentials.HashIterations);
 			}
-			catch (Exception ex)
-			{
-				// the login itself worked; the next one tries again
-				settings.Password = oldPassword;
-				settings.PasswordSalt = oldSalt;
-				settings.PasswordIterations = oldIterations;
-				Log.Warn("Login() can not save the web password hashed again", ex);
-			}
+			Log.Info("Login() hashed the web password again with " + WebCredentials.Iterations + " iterations, it had " + aVerified.HashIterations);
+			return true;
 		}
 
 		public HttpResponseData Logout(HttpRequestData aRequest)
@@ -164,8 +178,13 @@ namespace XG.Plugin.Webserver.V1
 
 			var settings = State.Settings;
 			bool username = change.ChangesUsername(credentials);
-			var next = change.ApplyTo(settings, credentials, settings.Save);
-			State.Credentials = next;
+			WebCredentials next;
+			// with a re-hash of a login (Rehash): one after the other
+			lock (State.CredentialsLock)
+			{
+				next = change.ApplyTo(settings, credentials, settings.Save);
+				State.Credentials = next;
+			}
 			string what = username && change.New != null ? "the username and the web password" : username ? "the username" : change.New != null ? "the web password" : "nothing";
 			Log.Warn("ChangePassword() " + aRequest.RemoteAddress + " changed " + what);
 

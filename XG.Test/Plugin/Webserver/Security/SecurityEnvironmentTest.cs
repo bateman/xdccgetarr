@@ -126,7 +126,11 @@ namespace XG.Test.Plugin.Webserver.Security
 			var env = Read("XG__AUTH__USERNAME", "Admin");
 			CollectionAssert.AreEqual(new[] { "username" }, env.Fields);
 			Assert.AreEqual("admin", env.Username);
-			StringAssert.Contains("XG__AUTH__USERNAME=admin", Logged(Level.Info).Single());
+			// kept as XG compares it: NFC
+			Assert.AreEqual("ren\u00e9", Read("XG__AUTH__USERNAME", "Rene\u0301").Username);
+			// and measured so
+			Assert.IsNull(Read("XG__AUTH__USERNAME", new string('\u0958', 200)).Username);
+			StringAssert.Contains("XG__AUTH__USERNAME=admin", Logged(Level.Info).First());
 			Assert.AreEqual("XG__AUTH__USERNAME", SecurityEnvironment.VariableOf("username"));
 			Assert.IsNull(Read().Username);
 		}

@@ -217,7 +217,7 @@ namespace XG.Plugin.Webserver.V1
 		public bool IsContainerized { get; set; }
 		/// <summary>"sqLite", as Sonarr writes its DatabaseType</summary>
 		public string DatabaseType { get; set; }
-		/// <summary>the native SQLite's, like "3.50.4"</summary>
+		/// <summary>the native SQLite's, like "3.54.0"</summary>
 		public string DatabaseVersion { get; set; }
 		/// <summary>the store's schema version</summary>
 		public int MigrationVersion { get; set; }

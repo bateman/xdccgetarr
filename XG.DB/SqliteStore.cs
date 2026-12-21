@@ -46,7 +46,7 @@ namespace XG.DB
 
 		public const int SchemaVersion = 1;
 
-		/// <summary>The version of the native SQLite, like "3.50.4"</summary>
+		/// <summary>The version of the native SQLite, like "3.54.0"</summary>
 		public static string SqliteVersion { get { return sqliteVersion.Value; } }
 
 		static readonly Lazy<string> sqliteVersion = new Lazy<string>(() =>

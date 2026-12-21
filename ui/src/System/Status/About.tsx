@@ -1,8 +1,11 @@
-// Based on Sonarr's System/Status/About/About.tsx (GPL-3.0-or-later),
-// modified for XDCCGetarr on 2026-12-21: no Package Version (XG's image has no package
-// info) and no Mode (XG always runs as a console process); Docker always shown, Yes or
-// No, as the owner asked; the database migration is XG's store schema version; the
-// uptime counts on from XG's report, and the load error is an alert.
+// Based on Sonarr's System/Status/About/About.tsx (GPL-3.0-or-later), modified for
+// XDCCGetarr on 2026-12-20: what XG reports (version, runtime, uptime) instead of
+// Sonarr's package, database and folders, and its load error as an alert.
+// Modified on 2026-12-21: Sonarr's rows back in its order (.NET, Docker, Database,
+// Database Migration, AppData and Startup Directory); no Package Version (XG's image
+// has no package info) and no Mode (XG always runs as a console process); Docker
+// always shown, Yes or No, as the owner asked; the database migration is XG's store
+// schema version.
 import React from 'react';
 import { useSystemStatus } from 'Api/hooks';
 import Alert from 'Components/Alert';

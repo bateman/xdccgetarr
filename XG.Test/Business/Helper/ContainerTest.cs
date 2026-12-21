@@ -46,6 +46,8 @@ namespace XG.Test.Business.Helper
 			Assert.IsTrue(Docker(new Dictionary<string, string> { { "/.dockerenv", "" } }));
 			Assert.IsTrue(Docker(new Dictionary<string, string> { { "/proc/1/cgroup", "12:pids:/docker/0123abcd\n" } }));
 			Assert.IsFalse(Docker(new Dictionary<string, string> { { "/proc/1/cgroup", "0::/init.scope\n" } }));
+			// a cgroup that can not be read is no Docker, and throws nothing
+			Assert.IsFalse(Container.Docker(f => f == "/proc/1/cgroup", f => throw new System.UnauthorizedAccessException()));
 			Assert.IsFalse(Docker(None));
 		}
 

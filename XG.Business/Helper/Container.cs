@@ -38,7 +38,19 @@ namespace XG.Business.Helper
 
 		public static bool Docker(Func<string, bool> aExists, Func<string, string> aRead)
 		{
-			return aExists("/.dockerenv") || (aExists("/proc/1/cgroup") && aRead("/proc/1/cgroup").Contains("/docker/"));
+			if (aExists("/.dockerenv"))
+			{
+				return true;
+			}
+			try
+			{
+				return aExists("/proc/1/cgroup") && aRead("/proc/1/cgroup").Contains("/docker/");
+			}
+			catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+			{
+				// a cgroup that can not be read (AppArmor, SELinux) is no Docker, not a broken status
+				return false;
+			}
 		}
 
 		public static bool Podman(Func<string, bool> aExists, Func<string, string> aVariable)

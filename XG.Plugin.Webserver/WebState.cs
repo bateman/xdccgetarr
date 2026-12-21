@@ -93,6 +93,9 @@ namespace XG.Plugin.Webserver
 		/// <summary>System → Backup; null without the store</summary>
 		public global::XG.Business.Helper.Backups Backups { get; set; }
 
+		/// <summary>System → Tasks: the scheduler's listed jobs and their runs (APlugin.Scheduler)</summary>
+		public Scheduler Scheduler { get; set; }
+
 		/// <summary>stops XG for the container to start it again; null in the tests</summary>
 		public Action<string> Restart { get; set; }
 		/// <summary>the time of the oldest sample, null without any; null without the store</summary>

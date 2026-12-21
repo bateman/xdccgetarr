@@ -144,6 +144,31 @@ namespace XG.Test.Business.Helper
 			Assert.IsTrue(File.Exists(manual.Path));
 		}
 
+		[Test]
+		public void TheBackupTaskOfSystemTasks()
+		{
+			// none yet: due at the next check
+			Assert.IsNull(BackupJob.DueUtc(_backups, 7));
+			Assert.IsNull(BackupJob.DueUtc(null, 7));
+
+			// on schedule a run that made none is no execution of the task
+			var job = new BackupJob { Backups = _backups };
+			Assert.IsTrue(BackupJob.Run(_backups, DateTime.UtcNow, 7, 28));
+			var scheduled = _backups.List().Single();
+			job.Execute();
+			Assert.IsFalse(job.Executed);
+			Assert.AreEqual(scheduled.Time + TimeSpan.FromDays(7), BackupJob.DueUtc(_backups, 7));
+			// as the setting is clamped
+			Assert.AreEqual(scheduled.Time + TimeSpan.FromDays(7), BackupJob.DueUtc(_backups, 30));
+			Assert.AreEqual(TimeSpan.FromDays(1), BackupJob.Interval(0));
+
+			// a run from System → Tasks makes a manual backup, as Sonarr's, and the schedule stays
+			job.ExecuteOnDemand();
+			Assert.IsTrue(job.Executed);
+			Assert.AreEqual(1, _backups.List().Count(f => f.Type == BackupType.Manual));
+			Assert.AreEqual(scheduled.Time + TimeSpan.FromDays(7), BackupJob.DueUtc(_backups, 7));
+		}
+
 		string Zip(params (string Name, byte[] Content)[] aEntries)
 		{
 			string path = _dir + "upload-" + Guid.NewGuid().ToString("N") + ".zip";

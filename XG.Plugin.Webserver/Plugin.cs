@@ -42,7 +42,6 @@ namespace XG.Plugin.Webserver
 		Kestrel.KestrelHost _server;
 		V1.MessageForwarder _messageForwarder;
 		CompatJobTracker _compatJobTracker;
-		System.Threading.Timer _silentBotTimer;
 
 		static readonly log4net.ILog Log = log4net.LogManager.GetLogger(typeof(Plugin));
 
@@ -77,6 +76,8 @@ namespace XG.Plugin.Webserver
 
 			AddRepeatingJob(typeof(Job.SearchUpdater), "SearchUpdater", "WebserverPlugin", Settings.Default.TakeSnapshotTimeInMinutes * 60,
 				new JobItem("Searches", Searches));
+			Scheduler.ListAsTask("SearchUpdater", "WebserverPlugin", "UpdateSearchIndex", "Update Search Index", true);
+			WebState.Current.Scheduler = Scheduler;
 
 			string salt = V1.Auth.NewSalt();
 			string passwortHash = V1.Auth.HashPassword(salt, Settings.Default.Password);
@@ -175,7 +176,9 @@ namespace XG.Plugin.Webserver
 			_compatJobTracker.Start();
 
 			var interval = TimeSpan.FromSeconds(Math.Max(5, Math.Min(60, _compatJobTracker.SilentBotTimeout.TotalSeconds / 4)));
-			_silentBotTimer = new System.Threading.Timer(CheckSilentBots, null, interval, interval);
+			AddRepeatingJob(typeof(Job.SilentBotCheck), "SilentBots", "WebserverPlugin", interval, interval,
+				new JobItem("Tracker", _compatJobTracker));
+			Scheduler.ListAsTask("SilentBots", "WebserverPlugin", "CheckSilentBots", "Check Silent Bots", true);
 
 			WebState.Current.Sabnzbd = new SabnzbdHandler(_compatJobTracker, CompatApiKeys.IsValid, () => Settings.Default.ReadyPath);
 		}
@@ -184,26 +187,10 @@ namespace XG.Plugin.Webserver
 		{
 			WebState.Current.Sabnzbd = null;
 			WebState.Current.CompatJobTracker = null;
-			if (_silentBotTimer != null)
-			{
-				_silentBotTimer.Dispose();
-				_silentBotTimer = null;
-			}
+			// the silent bots' job goes with the plugin's other jobs (AWorker.Stop)
 			FileActions.OnFileFinishing -= FileFinishing;
 			FileActions.OnFileFinished -= FileFinished;
 			FileActions.ReadyFolderResolver = null;
-		}
-
-		void CheckSilentBots(object aState)
-		{
-			try
-			{
-				_compatJobTracker.CheckSilentBots(DateTime.UtcNow);
-			}
-			catch (Exception ex)
-			{
-				Log.Error("CheckSilentBots()", ex);
-			}
 		}
 
 		void FileFinishing(object aSender, EventArgs<File, Packet[]> aEventArgs)

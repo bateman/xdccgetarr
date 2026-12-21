@@ -129,6 +129,14 @@ namespace XG.Plugin.Webserver.V1
 			Add("GET", "/diskspace", system.GetDiskSpace);
 			Add("GET", "/stats", system.GetStats);
 
+			// System → Tasks, as Sonarr's: a run now is a command with the task's name
+			var tasks = new TaskHandler(aState);
+			Add("GET", "/system/task", tasks.ListTasks);
+			Add("GET", "/system/task/{id}", tasks.GetTask);
+			Add("GET", "/command", tasks.ListCommands);
+			Add("GET", "/command/{id}", tasks.GetCommand);
+			Add("POST", "/command", tasks.RunCommand);
+
 			var backups = new BackupHandler(aState, aDelay => Delay(aDelay));
 			_backups = backups;
 			Add("GET", "/system/backup", backups.ListBackups);

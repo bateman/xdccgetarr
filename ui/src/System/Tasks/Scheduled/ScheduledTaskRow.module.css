@@ -18,14 +18,3 @@
 
   width: 20px;
 }
-
-/* XG's phone cards: a cell is as wide as its value */
-@media (--breakpointSmall) {
-  .interval,
-  .lastExecution,
-  .lastDuration,
-  .nextExecution,
-  .actions {
-    width: auto;
-  }
-}

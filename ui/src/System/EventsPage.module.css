@@ -20,16 +20,3 @@
 .error {
   color: var(--dangerColor);
 }
-
-/* packet and file names have no spaces */
-.objects {
-  composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
-
-  overflow-wrap: anywhere;
-}
-
-@media (--breakpointSmall) {
-  .objects:empty {
-    display: none;
-  }
-}

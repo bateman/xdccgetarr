@@ -84,7 +84,7 @@ function BotRow({ bot }: { bot: Bot }) {
       <TableRowCell className={styles.status}>
         <Icon name={status.name} kind={status.kind} title={status.text} />
       </TableRowCell>
-      <TableRowCell data-cell="name">
+      <TableRowCell>
         {bot.name}
         {bot.offersPassiveDccOnly ? (
           <Label className={styles.passive} kind={kinds.WARNING} title="XG cannot receive its passive DCC transfers">
@@ -97,12 +97,12 @@ function BotRow({ bot }: { bot: Bot }) {
           </div>
         ) : null}
       </TableRowCell>
-      <TableRowCell data-label="Status">{status.text}</TableRowCell>
-      <TableRowCell data-label="Packets">{bot.packetCount}</TableRowCell>
-      <TableRowCell data-label="Slots">{ofTotal(bot.infoSlotCurrent, bot.infoSlotTotal, ' free')}</TableRowCell>
-      <TableRowCell data-label="Queue">{ofTotal(bot.infoQueueCurrent, bot.infoQueueTotal)}</TableRowCell>
-      <TableRowCell data-label="Bot Speed">{botSpeed(bot)}</TableRowCell>
-      <RelativeDateCell data-label="Last Contact" date={bot.lastContact} />
+      <TableRowCell>{status.text}</TableRowCell>
+      <TableRowCell>{bot.packetCount}</TableRowCell>
+      <TableRowCell>{ofTotal(bot.infoSlotCurrent, bot.infoSlotTotal, ' free')}</TableRowCell>
+      <TableRowCell>{ofTotal(bot.infoQueueCurrent, bot.infoQueueTotal)}</TableRowCell>
+      <TableRowCell>{botSpeed(bot)}</TableRowCell>
+      <RelativeDateCell date={bot.lastContact} />
     </TableRow>
   );
 }

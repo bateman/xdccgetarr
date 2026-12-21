@@ -108,14 +108,14 @@ function NetworkDefinitions() {
         <TableBody>
           {data.map((definition) => (
             <TableRow key={definition.id}>
-              <TableRowCell data-cell="name">{definition.name}</TableRowCell>
-              <TableRowCell data-label="Server">
+              <TableRowCell>{definition.name}</TableRowCell>
+              <TableRowCell>
                 {definition.host}:{definition.port}
                 {definition.tls ? ' (TLS)' : ''}
               </TableRowCell>
-              <TableRowCell data-label="Channels">{definition.channels.join(' ')}</TableRowCell>
-              <TableRowCell data-label="Search">{searchOf(definition)}</TableRowCell>
-              <TableRowCell data-label="File">{definition.file}</TableRowCell>
+              <TableRowCell>{definition.channels.join(' ')}</TableRowCell>
+              <TableRowCell>{searchOf(definition)}</TableRowCell>
+              <TableRowCell>{definition.file}</TableRowCell>
             </TableRow>
           ))}
         </TableBody>

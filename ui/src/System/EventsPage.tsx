@@ -24,7 +24,6 @@ import usePage from 'Helpers/Hooks/usePage';
 import { align, icons, kinds } from 'Helpers/Props';
 import { SortDirection } from 'Helpers/Props/sortDirections';
 import { TableOptionsChangePayload } from 'typings/Table';
-import breakableName from 'Utilities/String/breakableName';
 import {
   setEventOption,
   setEventOptions,
@@ -237,17 +236,17 @@ function EventsPage() {
                               </TableRowCell>
                             );
                           case 'time':
-                            return <RelativeDateCell key={name} date={notification.time} data-label="Time" />;
+                            return <RelativeDateCell key={name} date={notification.time} />;
                           case 'type':
                             return (
-                              <TableRowCell key={name} data-cell="name">
+                              <TableRowCell key={name}>
                                 {eventText(notification.type)}
                               </TableRowCell>
                             );
                           case 'objects':
                             return (
-                              <TableRowCell key={name} className={styles.objects} data-cell="wide">
-                                {breakableName(objectNames(notification))}
+                              <TableRowCell key={name}>
+                                {objectNames(notification)}
                               </TableRowCell>
                             );
                           default:

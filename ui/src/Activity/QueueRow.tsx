@@ -15,7 +15,6 @@ import { SelectStateInputProps } from 'typings/props';
 import formatTimeSpan from 'Utilities/Date/formatTimeSpan';
 import formatBytes from 'Utilities/Number/formatBytes';
 import { formatSpeed, percent } from 'Utilities/Number/format';
-import breakableName from 'Utilities/String/breakableName';
 import styles from './QueueRow.module.css';
 
 interface QueueRowProps {
@@ -67,31 +66,31 @@ function QueueRow({
             );
           case 'name':
             return (
-              <TableRowCell key={column.name} data-cell="name">
-                <span className={styles.name}>{breakableName(name)}</span>
+              <TableRowCell key={column.name}>
+                {name}
               </TableRowCell>
             );
           case 'category':
             return (
-              <TableRowCell key={column.name} data-label="For">
+              <TableRowCell key={column.name}>
                 {file.arrJob ? file.arrJob.category : 'manual'}
               </TableRowCell>
             );
           case 'botName':
             return (
-              <TableRowCell key={column.name} data-label="Bot">
+              <TableRowCell key={column.name}>
                 {file.botName}
               </TableRowCell>
             );
           case 'size':
             return (
-              <TableRowCell key={column.name} data-label="Size">
+              <TableRowCell key={column.name}>
                 {formatBytes(size)}
               </TableRowCell>
             );
           case 'speed':
             return (
-              <TableRowCell key={column.name} data-label="Speed">
+              <TableRowCell key={column.name}>
                 {formatSpeed(file.speed)}
               </TableRowCell>
             );
@@ -100,19 +99,18 @@ function QueueRow({
               <TableRowCell
                 key={column.name}
                 className={styles.timeLeft}
-                data-label="Time Left"
                 title={`${formatBytes(size - currentSize)} / ${formatBytes(size)}`}
               >
                 {timeLeft}
               </TableRowCell>
             ) : (
-              <TableRowCell key={column.name} className={styles.timeLeft} data-label="Time Left">
+              <TableRowCell key={column.name} className={styles.timeLeft}>
                 -
               </TableRowCell>
             );
           case 'progress':
             return (
-              <TableRowCell key={column.name} className={styles.progress} data-cell="wide">
+              <TableRowCell key={column.name} className={styles.progress}>
                 {progress ? (
                   <ProgressBar
                     ariaLabel={`Download progress for ${name}`}
@@ -124,7 +122,7 @@ function QueueRow({
             );
           case 'actions':
             return (
-              <TableRowCell key={column.name} className={styles.actions} data-cell="actions">
+              <TableRowCell key={column.name} className={styles.actions}>
                 <SpinnerIconButton
                   name={icons.REMOVE}
                   title={removeFromQueueLabel}

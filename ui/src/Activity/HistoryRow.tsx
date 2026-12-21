@@ -9,7 +9,6 @@ import Column from 'Components/Table/Column';
 import TableRow from 'Components/Table/TableRow';
 import { icons } from 'Helpers/Props';
 import formatBytes from 'Utilities/Number/formatBytes';
-import breakableName from 'Utilities/String/breakableName';
 import HistoryDetailsModal from './HistoryDetailsModal';
 import HistoryEventTypeCell from './HistoryEventTypeCell';
 import styles from './HistoryRow.module.css';
@@ -46,33 +45,33 @@ function HistoryRow({ item, columns }: HistoryRowProps) {
             return <HistoryEventTypeCell key={name} status={item.status} />;
           case 'name':
             return (
-              <TableRowCell key={name} data-cell="name">
-                <span className={styles.name}>{breakableName(item.name)}</span>
+              <TableRowCell key={name}>
+                {item.name}
               </TableRowCell>
             );
           case 'category':
             return (
-              <TableRowCell key={name} data-label="Category">
+              <TableRowCell key={name}>
                 {item.category}
               </TableRowCell>
             );
           case 'client':
             return (
-              <TableRowCell key={name} data-label="Client">
+              <TableRowCell key={name}>
                 {item.client}
               </TableRowCell>
             );
           case 'size':
             return (
-              <TableRowCell key={name} data-label="Size">
+              <TableRowCell key={name}>
                 {formatBytes(item.size)}
               </TableRowCell>
             );
           case 'completed':
-            return <RelativeDateCell key={name} date={item.completed} data-label="Date" />;
+            return <RelativeDateCell key={name} date={item.completed} />;
           case 'details':
             return (
-              <TableRowCell key={name} className={styles.details} data-cell="actions">
+              <TableRowCell key={name} className={styles.details}>
                 <IconButton
                   name={icons.INFO}
                   title={detailsLabel}

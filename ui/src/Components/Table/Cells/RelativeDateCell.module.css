@@ -1,12 +1,5 @@
-/* modified for XDCCGetarr on 2026-12-20: no fixed width on phones, where rows are cards. */
 .cell {
   composes: cell from './TableRowCell.module.css';
 
   width: 180px;
-}
-
-@media (--breakpointSmall) {
-  .cell {
-    width: auto;
-  }
 }

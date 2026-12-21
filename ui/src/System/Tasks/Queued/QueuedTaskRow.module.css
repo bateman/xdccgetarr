@@ -37,15 +37,3 @@
   display: inline-block;
   min-width: 220px;
 }
-
-/* XG's phone cards: a cell is as wide as its value */
-@media (--breakpointSmall) {
-  .trigger,
-  .queued,
-  .started,
-  .ended,
-  .duration,
-  .actions {
-    width: auto;
-  }
-}

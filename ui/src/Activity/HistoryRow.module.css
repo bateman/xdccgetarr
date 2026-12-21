@@ -1,8 +1,4 @@
 /* the details cell as Sonarr's HistoryRow.module.css */
-.name {
-  overflow-wrap: anywhere;
-}
-
 .details {
   composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
 

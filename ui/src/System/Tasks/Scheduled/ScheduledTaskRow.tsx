@@ -2,7 +2,7 @@
 // modified for XDCCGetarr on 2026-12-21: Date instead of moment, XG's API hooks, the
 // duration in seconds; a task that has not run since XG started shows "-"; no run
 // button for a task XG does not run on demand (the stats sample, the IRC queues); an
-// interval under a minute in seconds; XG's phone cards (data-cell, data-label);
+// interval under a minute in seconds;
 // spinning while the task runs, also for a run the queue does not hold.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { isCommandExecuting, useCommand, useExecuteCommand } from 'Api/hooks';
@@ -68,50 +68,48 @@ function ScheduledTaskRow({
 
   return (
     <TableRow>
-      <TableRowCell data-cell="name">{name}</TableRowCell>
-      <TableRowCell className={styles.interval} data-label={translate('Interval')}>
+      <TableRowCell>{name}</TableRowCell>
+      <TableRowCell className={styles.interval}>
         {isDisabled ? 'disabled' : duration}
       </TableRowCell>
 
       <TableRowCell
         className={styles.lastExecution}
-        data-label={translate('LastExecution')}
         title={formatDateTime(lastExecution, longDateFormat, timeFormat)}
       >
         {lastExecutionTime}
       </TableRowCell>
 
       {hasLastStartTime && lastDuration != null ? (
-        <TableRowCell className={styles.lastDuration} data-label={translate('LastDuration')} title={`${lastDuration} s`}>
+        <TableRowCell className={styles.lastDuration} title={`${lastDuration} s`}>
           {formatTimeSpan(lastDuration) || '00:00:00'}
         </TableRowCell>
       ) : (
-        <TableRowCell className={styles.lastDuration} data-label={translate('LastDuration')}>-</TableRowCell>
+        <TableRowCell className={styles.lastDuration}>-</TableRowCell>
       )}
 
       {isDisabled ? (
-        <TableRowCell className={styles.nextExecution} data-label={translate('NextExecution')}>-</TableRowCell>
+        <TableRowCell className={styles.nextExecution}>-</TableRowCell>
       ) : null}
 
       {executeNow && isQueued ? (
-        <TableRowCell className={styles.nextExecution} data-label={translate('NextExecution')}>queued</TableRowCell>
+        <TableRowCell className={styles.nextExecution}>queued</TableRowCell>
       ) : null}
 
       {executeNow && !isQueued ? (
-        <TableRowCell className={styles.nextExecution} data-label={translate('NextExecution')}>now</TableRowCell>
+        <TableRowCell className={styles.nextExecution}>now</TableRowCell>
       ) : null}
 
       {hasNextExecutionTime ? (
         <TableRowCell
           className={styles.nextExecution}
-          data-label={translate('NextExecution')}
           title={formatDateTime(nextExecution, longDateFormat, timeFormat, { includeSeconds: true })}
         >
           {nextExecutionTime}
         </TableRowCell>
       ) : null}
 
-      <TableRowCell className={styles.actions} data-cell="actions">
+      <TableRowCell className={styles.actions}>
         {canRunNow ? (
           <SpinnerIconButton
             name={icons.REFRESH}

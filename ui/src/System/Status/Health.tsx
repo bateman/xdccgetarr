@@ -1,4 +1,4 @@
-/* modified for XDCCGetarr on 2026-12-20: XG's checks from GET /health; no wiki links, test buttons or info box (XG has no wiki and no log files page); the load error as an alert; the message is a card's name on phones. */
+/* modified for XDCCGetarr on 2026-12-20: XG's checks from GET /health; no wiki links, test buttons or info box (XG has no wiki and no log files page); the load error as an alert. */
 import React from 'react';
 import { useHealth } from 'Api/hooks';
 import Alert from 'Components/Alert';
@@ -75,9 +75,9 @@ function Health() {
                     />
                   </TableRowCell>
 
-                  <TableRowCell data-cell="name">{item.message}</TableRowCell>
+                  <TableRowCell>{item.message}</TableRowCell>
 
-                  <TableRowCell data-cell="actions">
+                  <TableRowCell>
                     <HealthItemLink source={item.source} />
                   </TableRowCell>
                 </TableRow>

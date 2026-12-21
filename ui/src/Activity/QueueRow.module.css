@@ -5,10 +5,6 @@
   width: 30px;
 }
 
-.name {
-  overflow-wrap: anywhere;
-}
-
 .timeLeft {
   composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
 
@@ -27,17 +23,4 @@
   width: 70px;
   text-align: right;
   white-space: nowrap;
-}
-
-@media (--breakpointSmall) {
-  /* a card has room: no fixed width, or "Time Left" wraps over two lines */
-  .timeLeft,
-  .progress {
-    width: auto;
-  }
-
-  /* a download not started has no bar: no empty line on its card */
-  .progress:empty {
-    display: none;
-  }
 }

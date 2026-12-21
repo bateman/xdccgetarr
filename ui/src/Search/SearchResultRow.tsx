@@ -41,7 +41,7 @@ function SearchResultRow({
 
   return (
     <TableRow>
-      <TableRowCell className={styles.release} data-cell="name">
+      <TableRowCell className={styles.release}>
         <div className={styles.title}>{breakableName(title)}</div>
 
         <div className={styles.details}>
@@ -53,15 +53,15 @@ function SearchResultRow({
         </div>
       </TableRowCell>
 
-      <TableRowCell className={styles.age} title={published} data-label="Age">
+      <TableRowCell className={styles.age} title={published}>
         {formatAge(age)}
       </TableRowCell>
 
-      <TableRowCell className={styles.size} data-label="Size">
+      <TableRowCell className={styles.size}>
         {formatBytes(size)}
       </TableRowCell>
 
-      <TableRowCell className={styles.actions} data-cell="actions">
+      <TableRowCell className={styles.actions}>
         {actions}
       </TableRowCell>
     </TableRow>

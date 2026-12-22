@@ -23,6 +23,7 @@ It reports itself as **XG 4.0.0.0**.
 - **Settings › Downloads** ([Downloads settings](#downloads-settings)): the Download and Temporary Folders (moved from Settings › General), **Category Folders** in a table as Sonarr's Remote Path Mappings (Category → a folder below the Download Folder, which XG creates) with Folder for Every Category, and **Passive DCC** (Ports, Public Address with the one detected; Ports File and Address Service as advanced settings). Saved in `xg.config` and in effect at once; `XG_CATEGORY_FOLDERS` and `XG_PASSIVE_DCC_*` still work and win over it, their fields read-only. A wrong variable is ignored and logged instead of turning passive DCC off, and the SABnzbd API lists the configured categories before any job used them
 - **Minimum Free Space** as Sonarr's (Settings › Downloads, [Minimum Free Space](#minimum-free-space)): 100 MB by default and at least that. As in Sonarr, an offer is taken only if it fits with the minimum left free; one that does not holds its packet, not asked for again, until there is space for it, while the others go on. While the Temporary Folder, or the Download Folder on another disk, has less free, XG pauses its downloads: it asks no bot for a packet and starts no download, a transfer already running finishes, and an offer that still fits is taken. It goes on by itself within about 5 seconds once there is space. A finished file whose Download Folder on another disk lacks space waits in the Temporary Folder instead of failing. A health warning (also to Connect), *Downloads paused* and *Downloads resumed* in System › Events, and the SABnzbd queue reports *Paused*, whose 15-minute silent-bot limit stops meanwhile
 - **Lidarr** (music) as Sonarr and Radarr ([Lidarr](#6-lidarr-music)): XG's Newznab API has the Audio category (3000) and Lidarr's music search (`t=music` with the artist and the album), through Prowlarr or directly; the SABnzbd API the category `music`. Searches go by the kind of file: no videos for music, no songs for TV or movies (an archive may be either). A music download goes into a folder of its own, as SABnzbd's job folders, which Lidarr imports; XG does not unpack the archives of albums, [Unpackerr](https://github.com/Unpackerr/unpackerr) does. `XG_JOB_FOLDER_CATEGORIES` sets which categories get such folders
+- **Showcases** ([Showcases](#showcases)): the releases a network's bot lists in its channel are in the RSS feed Sonarr and Radarr poll, and XG looks for the pack when one is grabbed. The feed has only episodes for Sonarr and only films for Radarr now, by the name of each release, packets included. A `t=get` of a release that is gone answers HTTP 404 instead of an error in a 200, which Prowlarr took for a broken indexer
 - **Settings › Connect** as in Sonarr ([Connect](#connect)): Discord and webhooks, On Grab, On Download, On Failure, On Health Issue and On Health Restored
 - **Settings › UI** as in Sonarr: the short and long date formats, the time format (24 hours by default), the time zone (System default, the browser's, or one of Sonarr's zones), relative dates, the theme (Auto, Light, Dark), the header colour and the color-impaired mode, saved in `xg.config` for every browser and applied at once to every date of the interface, the days and 3-hour marks of System › Stats too (on the zone's midnight, also on a day of a DST change). Unlike Sonarr, XG refuses a zone outside the list (400), and the dates are in the zone through the browser's `Intl.DateTimeFormat` instead of moment-timezone, which XG's interface does not use
 - **Log files** as in Sonarr (System › Log Files, [Log files](#log-files)): `logs/xg.txt` beside `xg.config`, rolling at the Log Size Limit (1 MB), the level in Settings › General › Logging, to open, download or clear in the interface; the NickServ password and the API keys never reach them
@@ -186,6 +187,7 @@ In the data folder, `/config/.config/XG/`:
 | `xgobjects.db4o` | the same objects as XG 3.3 kept them; 3.4 imports it once and leaves it as it is, 3.5 and later no longer read it: once imported, it can be deleted |
 | `xg.lock` | an empty file, locked while XG runs: a second XG started on the same folder stops before it writes anything there. The lock needs a file system that honours locks (a local disk or a Docker volume does; NFS without locking or CIFS with `nobrl` may not) |
 | `arr-jobs.json` | the jobs of the SABnzbd API |
+| `showcase.json` | what the [showcases](#showcases) listed; not in the backups, the bots list it again |
 | `xg.config` | the settings |
 | `Backups/` | the backups of System › Backup, in `manual/` and `scheduled/` ([Backups](#backups)) |
 
@@ -313,7 +315,8 @@ Only the address a bot announced may connect to a passive port; the port is clos
 The bots of many networks never announce their packs and keep their lists to themselves: they only answer `xdcc search`. For such a network, put a definition in `/config/.config/XG/networks/<name>.json`. At start XG reads every `*.json` file there and
 
 - adds the server and the channels it does not have yet (a server or channel you disabled stays disabled), and turns off asking every bot in those channels for its version; when a definition names another `server.host` than at the last start, XG removes the server of the old host first, or it would connect to the network twice with the same nick (the hosts are kept in `/config/.config/XG/networks.hosts`; a server no definition added stays);
-- answers a Prowlarr/Sonarr/Radarr search with a title by looking the title up, in one of two ways, and waits up to a minute for the answer. The packets found are then returned like announced ones. The RSS feed never searches, and neither does a further page of results.
+- answers a Prowlarr/Sonarr/Radarr search with a title by looking the title up, in one of two ways, and waits up to a minute for the answer. The packets found are then returned like announced ones. The RSS feed never searches, and neither does a further page of results;
+- reads what the network's [showcases](#showcases) list, for the RSS feed.
 
 **On xdcc.eu** (`"xdccEu": {}`), for the networks [xdcc.eu](https://www.xdcc.eu/networks.php) indexes. One web request finds the packs of every such network, with their sizes, and no bot gets a message. XG keeps the rows of the definition's server (`server.host` as xdcc.eu writes it, e.g. `irc.arabaphenix.it`) and channels whose bot is in the channel right now; xdcc.eu keeps bots that left for days. Each query is sent once in 6 hours, at least 5 seconds apart, at most 300 in 24 hours. When the words as written add no pack and one of them may join an elided article (`lesorcista`), XG asks once more with the words apart (`esorcista`). xdcc.eu shows at most 1000 rows: for a long series set `season`, so a season or episode search asks for that season only.
 
@@ -351,6 +354,7 @@ The bots of many networks never announce their packs and keep their lists to the
 | `server.host`, `server.port` | port `6667` | Port 6697 means TLS, its certificate checked as Settings › General › Security › Certificate Validation says (valid, by default); a network with a self-signed certificate needs its plain port, or a weaker Certificate Validation |
 | `channels` | | Joined at start |
 | `season` | none | How release names write a season: `{season}x` for `3x01`, `s{season:2}e` for `S03E01`. A season or episode search adds it to the title |
+| `showcases` | none | The bots that list new releases in a channel, see [Showcases](#showcases) |
 | `xdccEu` | none | Search on xdcc.eu; excludes `search` |
 | `xdccEu.url` | `https://www.xdcc.eu/search.php` | Only for the lab |
 | `botGroups[].nick` | | Regular expression for the nicks of bots that carry the same files; one of them is asked |
@@ -370,6 +374,44 @@ The bots of many networks never announce their packs and keep their lists to the
 A definition holds no credentials: XG uses the nick and NickServ password of its settings, the same on every network. A misspelled field or an invalid value keeps the file from being used, the log says why. The packets a bot names in its answer have no size (the indexer reports 0) until the bot's file offer brings it; xdcc.eu gives the sizes. Subtitles, `.nfo` files and pictures are never returned to an *Arr, they come next to the videos of a release.
 
 To see what a network's showcase posts before writing its definition, set the environment variable `XG_CHANNEL_TEXT=1` for a day: XG logs (INFO, logger `ChannelText`) the channel lines that look like a bot's, from a nick with `|` or with a release name in them (`1x05`, `S01E05`, `ITA`, `a.b.c.d`), each once a day. Leave it off otherwise.
+
+### Showcases
+
+Many networks have a bot that lists the new releases in a channel, one a line, without packs: `[21/12] Some Show 1x04 ITA WEB DLRip x264 GRP mkv`. Declared in the network's definition, these releases are in the RSS feed of Sonarr, Radarr and Lidarr:
+
+```json
+"showcases": [
+  { "channel": "#example", "nick": "^Example-List$", "skipSections": "magazines|software" },
+  { "channel": "#example-film", "nick": "^Film-List$", "categories": [ "movies" ] }
+]
+```
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `channel` | | One of the definition's `channels` |
+| `nick` | | Regular expression for the nick of the bot |
+| `line` | `^\[(?<day>\d{1,2})/(?<month>\d{1,2})\]\s+(?<name>\S.*\S)$` | A line with a release: the group `name`, and `day` and `month` (and `year`) of its date if it has one |
+| `categories` | none | What the channel carries: `tv`, `movies`, `music` or more of them |
+| `exclude` | none | Regular expression of names to leave out |
+| `skipSections` | none | Regular expression of section headers whose lines are left out, up to the next header |
+| `section` | `^\[#?\S+\s+(?<name>[^\]]+)\]$` | The header line of a section, like `[#EXAMPLE New magazines]` |
+
+XG reads only the lines of that nick in that channel, and only channel messages (`privmsg` in the log of `XG_CHANNEL_TEXT`), not notices. The nick is not checked further: who takes it while the bot is away can put names in the feed, but a grab of one still needs a real pack with that name.
+
+**What a release is** comes from its name:
+
+- an episode (`1x04`, `S01E04`, `S01 E04`) is TV, whatever the channel carries, also when the bot cut the name before its extension;
+- a video or an archive of a season (`S01`), and a video with a full date, is TV;
+- a video with a year is a film, but not in a channel with only `tv`;
+- a video with none of these is a film in a channel with `movies` and not `tv`;
+- songs, and archives, are music in a channel with `music`;
+- anything else (newspapers, books, programs) is left out.
+
+**How long.** A release is in the feed for 7 days from its date (`XG_SHOWCASE_DAYS`, 1 to 90), and until the bot has not listed it for 3 days. The dates are in the time zone of the machine (`TZ` in Docker). The same release in several channels or networks is one item. While none of its networks is connected it is not in the feed.
+
+**A grab** takes a packet XG knows with that name, from a bot that is online; else it looks for the pack as a search does (`xdccEu` or `search`, with their limits), only on the networks that listed the release, for at most 45 seconds. It asks for the name up to the episode or the year. When no bot has the pack, the answer is HTTP 404: the *Arr rejects that release and takes another. The release is then hidden for 24 hours, or, when a network did not answer, after the third time for 6 hours. On a network with neither `xdccEu` nor `search` only packets its bots announce are found.
+
+Each grab is one line of the log, `Showcase: resolved <network> <title>` (INFO) or `Showcase: not found <network> <title>` (WARN), so that `grep -c` tells how many find a pack.
 
 ## Prowlarr / Sonarr / Radarr / Lidarr integration
 
@@ -411,6 +453,7 @@ You can use one key for everything or one key per application.
 | API Path | `/api` (the default) |
 | API Key | your XG API key |
 | Categories | Movies (2000), TV (5000), Audio (3000) for Lidarr |
+| Sync Profile | *Standard*, with RSS on: the feed has the newest packets and what the [showcases](#showcases) list. A profile without RSS leaves only the searches |
 
 The Prowlarr test asks XG for its newest packets, so **at least one bot must be online** with packets when you press *Test*.
 
@@ -505,9 +548,10 @@ Lidarr names the artist and the album (`t=music`), and every word of both must b
 
 - Text queries are matched against packet file names the same way the XG search does. Dots, dashes and underscores count as word separators, and `-word` excludes a word.
 - Sonarr episode searches become `S02E05`, `2x05` or `02x05`, whichever a packet uses. Season searches match every packet whose name contains a token starting with `S02`, `2x` or `02x`. Daily shows are matched by their date.
-- XG does not know whether a packet is a movie or an episode. The category comes from the request: movie searches are returned as Movies, TV searches as TV, music searches as Audio, other searches in the requested categories or as Other (8000). A video is never returned as Audio, nor a song as Movies or TV ([Lidarr](#6-lidarr-music)).
+- XG does not know whether a packet is a movie or an episode. The category comes from the request: movie searches are returned as Movies, TV searches as TV, music searches as Audio, other searches in the requested categories or as Other (8000). The feed without a search term (RSS) has no such request, so there each release is what its name says ([Showcases](#showcases) has the rules): an episode for Sonarr, a film for Radarr, songs and archives for Lidarr, and all of them, the rest as Other, for a request without a category. A video is never returned as Audio, nor a song as Movies or TV ([Lidarr](#6-lidarr-music)).
 - The publish date is when the packet started to offer its file (when XG first saw it, or when the bot put a different file under that pack number). Bots announce their packets over and over, so the announcement time would make old packets look new. The feed without a search term (RSS) is sorted the same way.
-- Bots reuse pack numbers. If a packet offers a different file by the time it is grabbed, the grab is refused, so the wrong file is never downloaded.
+- An item of a [showcase](#showcases) has the size 0 (unknown: the *Arrs skip their size checks) unless XG knows a packet of it, and as its date when XG first heard of it, or the end of its day if XG heard of it later. Its grab can take up to 45 seconds. Text searches never return one.
+- Bots reuse pack numbers. If a packet offers a different file by the time it is grabbed, the grab is refused, so the wrong file is never downloaded. The answer is HTTP 404, as for a packet that is gone.
 - On a network with a [network definition](#network-definitions-and-search), a search with a title first looks it up on xdcc.eu or asks one of its bots, so packs nobody announced are found too.
 
 **Downloading**
@@ -528,6 +572,7 @@ Lidarr names the artist and the album (`t=music`), and every word of both must b
 | --- | --- |
 | Prowlarr/*Arr test: *Incorrect user credentials* or *API Key Incorrect* | The XG API key is still disabled. Enable it in XG (**Settings → API Keys**, click the key's card). |
 | Prowlarr test fails or finds nothing | No bot with packets is online in XG right now. Connect to a server and channel first, or add `&offline=1` to *Additional Parameters*. |
+| Sonarr or Radarr: *release not available*, and `Showcase: not found` in XG's log | No bot online has the pack of a release a [showcase](#showcases) listed. The *Arr takes another release; XG hides this one for a while. |
 | An XG result was sent to SABnzbd (or the other way round) | Set the indexer's *Download Client*, see [step 3](#3-sonarr-and-radarr-add-xg-as-download-client). |
 | Download completes in XG but the *Arr never imports it, or reports that a path does not exist | The *Arr sees the download folder under a different path. Add a [Remote Path Mapping](#4-remote-path-mapping). On unRAID, check that the share is mounted into the *Arr container at all; shares under `/mnt/remotes` (Unassigned Devices) need access mode *RW/Slave* in every container that uses them. |
 | Job failed: *The bot ... did not answer XG's requests for 15 minutes* | The bot is offline, overloaded or ignores XG. The *Arr can grab another release; change the limit with `XG_COMPAT_SILENT_BOT_SECONDS`. |
@@ -545,6 +590,7 @@ The XG log (`docker logs xdccgetarr`, or System › Log Files) shows what happen
 
 - Text search only; no IMDb/TVDB/TMDB id lookups and no anime absolute episode numbers.
 - Packets a bot named in its answer to a search have no size until the transfer starts.
+- A release of a [showcase](#showcases) has no size either, may have no pack at all, and its file can be named a little differently than the feed says.
 - Removing a *downloading* item from the *Arr queue stops the XDCC transfer, and XG always deletes the partial file, even if the *Arr was asked to keep data.
 - XG has no pause of its own or priorities: only [Minimum Free Space](#minimum-free-space) pauses the downloads, and the SABnzbd `pause` and `resume` modes are not supported. SABnzbd priorities are accepted but ignored.
 - Bots that only offer passive (reverse) DCC need forwarded ports, see [Passive DCC](#passive-dcc).
@@ -573,7 +619,7 @@ A JSON API below `/api/v1` for the web interface, next to the Newznab and SABnzb
 | `GET /history?page=&pageSize=&sortKey=completed&sortDirection=descending&filter=all` | a page of the finished SABnzbd jobs: `{nzoId, name, category, client, status, size, added, completed, failMessage, storage}`, `status` `completed` or `failed`; `sortKey` is `completed` (newest first by default), `name` or `size`, `filter` `all`, `completed` or `failed` |
 | `GET /searches`, `POST /searches` `{name, size?}`, `PUT /searches/{guid}` `{name?, size?}`, `DELETE /searches/{guid}` | the saved searches: `{guid, name, size}`, `name` the term (trimmed, at most 255 characters, no control characters), `size` the bytes a packet must be larger than (0 for any); a `POST` of a search that exists answers it with 200 instead of 201, a `PUT` into another search with the same term and size is a 400 |
 | `GET /apikeys`, `POST /apikeys` `{name}`, `PUT /apikeys/{id}` `{enabled}`, `DELETE /apikeys/{id}` | `{id, name, key, enabled, successCount, errorCount}`; `key` is what Prowlarr, Sonarr and Radarr need; `id` names it in URLs without giving it away (a URL ends up in the access log of a proxy), and the hub announces a deleted key by `id`. A new key starts disabled |
-| `GET /networks` | the loaded [network definitions](#network-definitions-and-search): `{id, file, name, host, port, tls, channels, xdccEu, search, hasNickServPassword}`; `hasNickServPassword` says whether the settings have one, the same for every network |
+| `GET /networks` | the loaded [network definitions](#network-definitions-and-search): `{id, file, name, host, port, tls, channels, xdccEu, search, showcases, hasNickServPassword}`; `showcases` has the channel and the nick pattern of each; `hasNickServPassword` says whether the settings have one, the same for every network |
 | `GET /notifications?page=&pageSize=&sortDirection=descending&level=all`, `DELETE /notifications` | a page, by time (newest first by default), of `{guid, type, level, time, objectName1, parentName1, objectName2, parentName2, reason}`, from the newest 1,000 events XG keeps; `reason` is why a failure happened, as logged (secrets masked as in the log files, without format characters, at most 2,000 characters), or null; `level` is `info`, `warning`, `error` or `debug` (a channel parted, listed only with `level=all`), and the `level` parameter `all`, `info`, `warning` or `error`. `DELETE` removes every event (204) |
 | `GET /notification`, `GET /notification/schema` | the connections of Settings › Connect, and a template per provider: `[{id, name, implementation, implementationName, onGrab, onDownload, onFailure, onHealthIssue, onHealthRestored, includeHealthWarnings, fields: [{name, label, helpText, type, privacy, required, value, selectOptions}]}]`; a password comes as `********`, a Discord webhook URL as its host and `/********`, a URL's query as `?********` |
 | `POST /notification`, `PUT /notification/{id}`, `DELETE /notification/{id}` | add, change, delete one ([Connect](#connect)), with `password`, the web password, always asked ([Security settings](#security-settings)): without it, or wrong, 401 `{message, passwordRequired: true}` after a second, and nothing changes (`DELETE` takes `{password}` as its body); a masked value sent back keeps the saved one, only while every URL keeps its scheme and host; `name` unique, at most 50. Logged, with the address it came from |

@@ -714,6 +714,10 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			{
 				return "a category's folder is at or below it";
 			}
+			if (string.IsNullOrEmpty(aJob.JobFolderRealPath))
+			{
+				return "a folder XG made before it stored where its folders really are";
+			}
 			if (!IsWhereXgMadeIt(aJob))
 			{
 				return "a symbolic link, or a folder on its way swapped for one since XG made it";

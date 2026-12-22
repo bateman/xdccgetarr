@@ -70,8 +70,10 @@ namespace XG.Business.Helper
 
 	/// <summary>
 	/// System → Backup, as Sonarr's BackupService: a zip of xgobjects.sqlite (SQLite's online backup
-	/// of the open store), xg.config, arr-jobs.json and an INFO file, named
-	/// xg_backup_v{version}_{yyyy.MM.dd_HH.mm.ss}.zip, in the backup folder's manual/ or scheduled/.
+	/// of the open store), xg.config, arr-jobs.json and an INFO file, named xg_{yyyy.MM.dd_HHmm}.zip
+	/// (Sonarr: sonarr_backup_v{version}_{yyyy.MM.dd_HH.mm.ss}.zip), in the backup folder's manual/ or
+	/// scheduled/. The version is only in INFO; the names of older XGs,
+	/// xg_backup_v{version}_{yyyy.MM.dd_HH.mm.ss}.zip, are still backups.
 	/// A restore checks a zip and leaves its files as *.restore beside the real ones; XG puts them in
 	/// place at its next start (ApplyPendingRestore), before it reads any of them.
 	/// </summary>
@@ -101,7 +103,14 @@ namespace XG.Business.Helper
 			{ InfoFile, 4 * 1024 }
 		};
 
-		public static readonly Regex FileName = new Regex(@"^xg_backup_(v[0-9.]+_)?[._0-9]+\.zip$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+		/// <summary>
+		/// a backup's name, the only check before a name becomes a path: xg_{yyyy.MM.dd_HHmm}.zip with
+		/// XG's _(n) for a second one in the same minute, or an older XG's
+		/// xg_backup_v{version}_{yyyy.MM.dd_HH.mm.ss}.zip with its _n; nothing else in the folder
+		/// </summary>
+		public static readonly Regex FileName = new Regex(
+			@"^xg_([0-9]{4}\.[0-9]{2}\.[0-9]{2}_[0-9]{4}(_\([0-9]+\))?|backup_v[0-9.]+_[0-9]{4}\.[0-9]{2}\.[0-9]{2}_[0-9]{2}\.[0-9]{2}\.[0-9]{2}(_[0-9]+)?)\.zip\z",
+			RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
 		readonly string _appData;
 		readonly Func<string> _folderSetting;
@@ -149,14 +158,9 @@ namespace XG.Business.Helper
 				string folder = FolderOf(aType);
 				Directory.CreateDirectory(folder);
 				var now = DateTime.Now;
-				string stem = "xg_backup_v" + _version + "_" + now.ToString("yyyy.MM.dd_HH.mm.ss", CultureInfo.InvariantCulture);
-				// a second backup in the same second gets a number
-				string name = stem + ".zip";
-				for (int n = 2; File.Exists(System.IO.Path.Combine(folder, name)); n++)
-				{
-					name = stem + "_" + n + ".zip";
-				}
-				string path = System.IO.Path.Combine(folder, name);
+				// a second backup in the same minute gets _(1), _(2), … as a finished download
+				string path = FileSystem.FreeFileName(System.IO.Path.Combine(folder, "xg_" + now.ToString("yyyy.MM.dd_HHmm", CultureInfo.InvariantCulture) + ".zip"));
+				string name = System.IO.Path.GetFileName(path);
 				string database = System.IO.Path.Combine(folder, "." + name + ".sqlite");
 				string temporary = path + ".tmp";
 				try

@@ -13,7 +13,7 @@ describe('System Backup', () => {
 
   const scheduled = {
     id: 11,
-    name: 'xg_backup_v4.0.0.0_2026.12.21_07.25.30.zip',
+    name: 'xg_2026.12.21_0725.zip',
     path: '/system/backup/11/file',
     type: 'scheduled',
     size: 1_482_311,
@@ -38,7 +38,7 @@ describe('System Backup', () => {
       }
       if (path === '/system/backup' && method === 'GET') return new Response(JSON.stringify(backups));
       if (path === '/system/backup' && method === 'POST') {
-        const backup = { ...scheduled, id: 12, name: 'xg_backup_v4.0.0.0_2026.12.21_08.00.00.zip', type: 'manual', path: '/system/backup/12/file' };
+        const backup = { ...scheduled, id: 12, name: 'xg_2026.12.21_0800.zip', type: 'manual', path: '/system/backup/12/file' };
         backups = [backup, ...backups];
         return new Response(JSON.stringify(backup), { status: 201 });
       }
@@ -96,7 +96,7 @@ describe('System Backup', () => {
     expect(screen.getByRole('link', { name: 'Backup' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Backup Now' }));
-    expect(await screen.findByText('xg_backup_v4.0.0.0_2026.12.21_08.00.00.zip')).toBeTruthy();
+    expect(await screen.findByText('xg_2026.12.21_0800.zip')).toBeTruthy();
     expect(calls(fetchMock, 'POST', '/system/backup')).toHaveLength(1);
 
     fireEvent.click(screen.getByRole('button', { name: `Delete backup ${scheduled.name}` }));

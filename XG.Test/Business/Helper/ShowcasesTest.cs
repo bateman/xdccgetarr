@@ -58,9 +58,9 @@ namespace XG.Test.Business.Helper
 			return new Showcases(_path, 7, () => _now);
 		}
 
-		bool Heard(string aTitle, int? aDaysAgo = 0, string aNetwork = "lab", string aChannel = "#lab", string aNick = "Vetrina")
+		bool Heard(string aTitle, int? aDaysAgo = 0, string aNetwork = "lab", string aChannel = "#lab", string aNick = "Vetrina", string aQuery = "Some.Show.1x04")
 		{
-			return _showcases.Heard(aTitle, "tv", "Some.Show.1x04", aDaysAgo.HasValue ? _now.ToLocalTime().Date.AddDays(-aDaysAgo.Value) : (DateTime?) null, new ShowcaseSource { Network = aNetwork, Host = "irc." + aNetwork, Channel = aChannel, Pattern = "Vetrina|Bot", Nick = aNick });
+			return _showcases.Heard(aTitle, "tv", aDaysAgo.HasValue ? _now.ToLocalTime().Date.AddDays(-aDaysAgo.Value) : (DateTime?) null, new ShowcaseSource { Network = aNetwork, Host = "irc." + aNetwork, Channel = aChannel, Pattern = "Vetrina|Bot", Nick = aNick, Query = aQuery });
 		}
 
 		[Test]
@@ -70,7 +70,7 @@ namespace XG.Test.Business.Helper
 			_now = _now.AddHours(1);
 			Assert.IsFalse(Heard("Some Show S1 E4 iTA.MKV", 3, "other", "#tv", "Bot"));
 			Assert.IsFalse(Heard(Title, 0, "other", "#tv", "Bot2"));
-			Assert.IsFalse(Heard(Title, 2, "other", "#tv", "Bot2"));
+			Assert.IsFalse(Heard(Title, 2, "other", "#tv", "Bot2", "Some.Show.S01E04"));
 
 			var item = _showcases.Offered().Single();
 			Assert.AreEqual(Title, item.Title);
@@ -78,7 +78,7 @@ namespace XG.Test.Business.Helper
 			Assert.AreEqual(_now, item.LastHeard);
 			Assert.AreEqual(_now.ToLocalTime().Date, item.Posted, "the newest day");
 			// one source a showcase, or a pattern of many nicks would make the list grow
-			CollectionAssert.AreEqual(new[] { "lab #lab Vetrina", "other #tv Bot2" }, item.Sources.Select(s => s.Network + " " + s.Channel + " " + s.Nick));
+			CollectionAssert.AreEqual(new[] { "lab #lab Vetrina Some.Show.1x04", "other #tv Bot2 Some.Show.S01E04" }, item.Sources.Select(s => s.Network + " " + s.Channel + " " + s.Nick + " " + s.Query));
 			Assert.AreEqual('5', item.Guid.ToString("D")[14], "a version 5 UUID, no packet has one");
 		}
 
@@ -200,7 +200,7 @@ namespace XG.Test.Business.Helper
 			Assert.AreEqual(before.FirstHeard, after.FirstHeard);
 			Assert.AreEqual(DateTimeKind.Utc, after.FirstHeard.Kind);
 			Assert.AreEqual(before.Posted, after.Posted);
-			Assert.AreEqual("Some.Show.1x04", after.Query);
+			Assert.AreEqual("Some.Show.1x04", after.Sources.Single().Query);
 			Assert.AreEqual("irc.lab", after.Sources.Single().Host);
 			Assert.AreEqual(1, after.Attempts);
 			Assert.IsFalse(File.Exists(_path + ".tmp"));
@@ -240,7 +240,7 @@ namespace XG.Test.Business.Helper
 				}
 			}
 			CollectionAssert.IsEmpty(Open().Offered());
-			File.WriteAllText(_path, "[ null, { \"Title\": \"Some.Show.1x04.mkv\" }, { \"Title\": \"a\", \"Label\": \"tv\", \"Query\": \"a\", \"Sources\": [] } ]");
+			File.WriteAllText(_path, "[ null, { \"Title\": \"Some.Show.1x04.mkv\" }, { \"Title\": \"a\", \"Label\": \"tv\", \"Sources\": [] } ]");
 			CollectionAssert.IsEmpty(Open().Offered());
 		}
 
@@ -248,7 +248,7 @@ namespace XG.Test.Business.Helper
 		public void BrokenItemTest()
 		{
 			// one bad item costs itself only
-			for (int a = 0; a < 9; a++)
+			for (int a = 0; a < 10; a++)
 			{
 				Heard("Show.1x04." + a + ".mkv");
 			}
@@ -264,6 +264,7 @@ namespace XG.Test.Business.Helper
 			items[6]["Attempts"] = "many";
 			items[7]["Label"] = "books";
 			items[8]["Sources"].AsArray().Add(null);
+			items[9]["Sources"][0]["Query"] = null;
 			File.WriteAllText(_path, items.ToJsonString());
 			_showcases = Open();
 			_now = _now.AddDays(2).AddHours(1);

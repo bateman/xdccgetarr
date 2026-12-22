@@ -193,12 +193,18 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 			int wanted = aRequest.Offset <= MaxFeedOffset ? aRequest.Offset + aRequest.Limit : 0;
 			var recent = Webserver.Search.Packets.GetRecent(labels, aRequest.ShowOfflineBots, !PassiveDcc.Enabled, wanted + copies.Count);
 			var packets = new Queue<Packet>(recent.Packets.Where(p => p != null && !copies.Contains(p) && !string.IsNullOrWhiteSpace(PacketTitle(p))));
-			var showcase = new Queue<ShowcaseItem>(listed);
+			// a pack that came after the item is as new as any other packet
+			var showcase = new Queue<(ShowcaseItem Item, Packet Packet, DateTime Date)>(listed.Select(i =>
+			{
+				List<Packet> same;
+				var packet = known.TryGetValue(i.Key, out same) ? ShowcaseResolver.Best(i, same) : null;
+				return (i, packet, packet != null && packet.LastUpdated.ToUniversalTime() > i.Since ? packet.LastUpdated.ToUniversalTime() : i.Since);
+			}).OrderByDescending(i => i.Item3));
 
 			var items = new List<NewznabItem>();
 			while (items.Count < wanted && packets.Count + showcase.Count > 0)
 			{
-				if (showcase.Count == 0 || (packets.Count > 0 && packets.Peek().LastUpdated.ToUniversalTime() > showcase.Peek().Since))
+				if (showcase.Count == 0 || (packets.Count > 0 && packets.Peek().LastUpdated.ToUniversalTime() > showcase.Peek().Date))
 				{
 					var packet = packets.Dequeue();
 					var item = CreateItem(packet, new[] { CategoryOf(LabelOf(packet, labels)) });
@@ -207,9 +213,7 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 				}
 				else
 				{
-					var item = showcase.Dequeue();
-					List<Packet> same;
-					var packet = known.TryGetValue(item.Key, out same) ? ShowcaseResolver.Best(item, same) : null;
+					var (item, packet, date) = showcase.Dequeue();
 					items.Add(new NewznabItem
 					{
 						Guid = item.Guid,
@@ -219,7 +223,7 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 						// 0 is an unknown size to the *Arrs, which skip their size checks then; Prowlarr drops an item without one
 						Size = packet != null ? PacketSize(packet) : 0,
 						// not the day the bot wrote: a *Arr reads no further than the first date before its last sync
-						PublishDate = item.Since,
+						PublishDate = date,
 						Categories = new[] { CategoryOf(item.Label) },
 						DownloadUrl = DownloadUrl(aApiUrl, item.Guid, Fingerprint(item), aApiKey)
 					});

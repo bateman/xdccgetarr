@@ -219,7 +219,7 @@ namespace XG.Test.Plugin.Webserver.Compat
 			{
 				foreach (string title in new[] { "Some.Show.S02E05.720p.HDTV.x264.GRP.mkv", "Missing.Show.S02E05.mkv" })
 				{
-					showcases.Heard(title, "tv", title.Substring(0, title.IndexOf("S02") + 6), DateTime.Today, new XG.Business.Helper.ShowcaseSource { Network = "lab", Host = "irc.test", Channel = "#test", Nick = "Vetrina" });
+					showcases.Heard(title, "tv", DateTime.Today, new XG.Business.Helper.ShowcaseSource { Network = "lab", Host = "irc.test", Channel = "#test", Nick = "Vetrina", Query = title.Substring(0, title.IndexOf("S02") + 6) });
 				}
 				Func<string, string> url = title => CompatTestData.ApiUrl + "?t=get&id=" + XG.Business.Helper.Showcases.GuidOf(XG.Business.Helper.ReleaseLabel.KeyOf(title)) + "&apikey=" + CompatTestData.ApiKey;
 

@@ -166,13 +166,16 @@ namespace XG.Plugin.Irc.Networks
 					aReason = "the limit of " + _settings.MaxPerDay / 3 + " searches in 24 hours for grabs of showcase items is reached";
 					return null;
 				}
-				if (_waiting.Count >= _settings.QueueLimit)
+				// grabs come by themselves and in bursts: a search neither waits behind them nor is refused for them
+				int ahead = _waiting.Count(r => aForGrab || !r.ForGrab);
+				if (ahead >= _settings.QueueLimit)
 				{
-					aReason = _waiting.Count + " searches are already waiting";
+					aReason = ahead + " searches are already waiting";
 					return null;
 				}
 				var request = new SearchRequest(aGroup, aQuery) { ForGrab = aForGrab };
-				_waiting.Add(request);
+				int grab = aForGrab ? -1 : _waiting.FindIndex(r => r.ForGrab);
+				_waiting.Insert(grab < 0 ? _waiting.Count : grab, request);
 				return request;
 			}
 		}

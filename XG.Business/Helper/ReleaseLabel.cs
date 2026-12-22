@@ -120,8 +120,8 @@ namespace XG.Business.Helper
 		static readonly Regex Date = new Regex(Start + "(?:" + FourDigitYear + "[.-](?:0[1-9]|1[0-2])[.-](?:0[1-9]|[12][0-9]|3[01])"
 			+ "|(?:0[1-9]|[12][0-9]|3[01])[.-](?:0[1-9]|1[0-2])[.-]" + FourDigitYear + ")" + End, Options);
 		static readonly Regex Year = new Regex(Start + "(?:19[2-9][0-9]|20[0-9][0-9])" + End, Options);
-		// a word that is more than the group: a number, a resolution
-		static readonly Regex Number = new Regex("^[0-9]+[pi]?$", Options);
+		// a word that is more than the group: a number, a resolution (2160p, 4K), an episode (S05E04, E04, Ep04), a part (CD1)
+		static readonly Regex Numbered = new Regex("^(?:s[0-9]+)?(?:e|ep|episodio|episode|cd|part|parte)?[0-9]+[pik]?$", Options);
 
 		// an episode of these is a comic, a book or a program; an ending of no known kind may be a cut name
 		static readonly HashSet<string> Documents = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -230,7 +230,7 @@ namespace XG.Business.Helper
 		/// </summary>
 		public static bool IsOtherRelease(string aWord)
 		{
-			return Episode.IsMatch(aWord) || Number.IsMatch(aWord);
+			return Numbered.IsMatch(aWord);
 		}
 
 		/// <summary>

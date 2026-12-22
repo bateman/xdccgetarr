@@ -56,8 +56,8 @@ namespace XG.Plugin.Irc.Parser.Types.Info
 			}
 			if (release != null && (release.Posted == null || !showcases.IsOld(release.Posted.Value)))
 			{
-				var source = new ShowcaseSource { Network = showcase.Network.Id, Host = aMessage.Channel.Parent.Name, Channel = aMessage.Channel.Name, Pattern = showcase.Definition.Nick, Nick = aMessage.Nick };
-				if (showcases.Heard(release.Title, release.Label, release.Query, release.Posted, source))
+				var source = new ShowcaseSource { Network = showcase.Network.Id, Host = aMessage.Channel.Parent.Name, Channel = aMessage.Channel.Name, Pattern = showcase.Definition.Nick, Nick = aMessage.Nick, Query = release.Query };
+				if (showcases.Heard(release.Title, release.Label, release.Posted, source))
 				{
 					// the title has no control characters any more
 					Log.Info("Showcase: heard " + source.Network + " " + release.Title + " (" + release.Label + ")");

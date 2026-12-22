@@ -98,9 +98,21 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 			{
 				var showcases = Showcases.Current;
 				bool ask = first && showcases != null && !showcases.IsHidden(aItem.Guid);
-				bool answered = ask && LiveSearch.Search(aItem.Query, null, new[] { aItem.Label }, Wait - watch.Elapsed, aItem.Sources.Select(s => s.Network).Distinct().ToList());
+				bool answered = ask;
+				Packet packet = null;
+				// each network in its own spelling, 1x04 finds no S01E04; as good as always one question
+				foreach (var question in ask ? aItem.Sources.GroupBy(s => s.Query) : Enumerable.Empty<IGrouping<string, ShowcaseSource>>())
+				{
+					var left = Wait - watch.Elapsed;
+					answered &= left > TimeSpan.Zero && LiveSearch.Search(question.Key, null, new[] { aItem.Label }, left, question.Select(s => s.Network).Distinct().ToList());
+					packet = Exact(aItem);
+					if (packet != null)
+					{
+						break;
+					}
+				}
 				// a longer name only now: a bot may have had the very one
-				var packet = Exact(aItem) ?? Longer(aItem);
+				packet = packet ?? Exact(aItem) ?? Longer(aItem);
 				if (packet == null && ask)
 				{
 					showcases.NotFound(aItem.Guid, answered);
@@ -125,7 +137,7 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 		/// </summary>
 		static Packet Longer(ShowcaseItem aItem)
 		{
-			// a name without a known extension was cut, its last word may be half of one
+			// a name without a known extension was cut, its last word may be the start of one
 			bool cut = FileKind.Of(aItem.Title) == FileKind.Other;
 			int last = aItem.Key.LastIndexOf('.');
 			if (last < 0)
@@ -134,12 +146,12 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 			}
 			string start = aItem.Key.Substring(0, last);
 			// cut inside the word of its episode (1x04v), the rest would be any episode
-			if (!start.StartsWith(ReleaseLabel.KeyOf(aItem.Query), StringComparison.Ordinal))
+			if (!start.StartsWith(ReleaseLabel.KeyOf(aItem.Sources[0].Query), StringComparison.Ordinal))
 			{
 				return null;
 			}
 			string end = aItem.Key.Substring(last);
-			var candidates = Webserver.Search.Packets.GetByKeyStart(start, false, !PassiveDcc.Enabled, MaxCandidates);
+			var candidates = Webserver.Search.Packets.GetByKeyStart(cut ? aItem.Key : start + ".", false, !PassiveDcc.Enabled, MaxCandidates);
 			var releases = candidates.Packets.Where(p => p != null).GroupBy(p => ReleaseLabel.KeyOf(NewznabHandler.PacketTitle(p)))
 				.Where(r => cut ? ReleaseLabel.Parse(NewznabHandler.PacketTitle(r.First()), new[] { aItem.Label }).Label == aItem.Label
 					: r.Key.EndsWith(end, StringComparison.Ordinal) && !r.Key.Substring(start.Length + 1).Split('.').Any(ReleaseLabel.IsOtherRelease)).ToList();

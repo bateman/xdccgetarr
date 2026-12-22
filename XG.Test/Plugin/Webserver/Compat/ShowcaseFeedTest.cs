@@ -96,7 +96,7 @@ namespace XG.Test.Plugin.Webserver.Compat
 		void Heard(string aTitle, int aDaysAgo = 0, string aHost = "irc.test", string aNetwork = "test")
 		{
 			var label = ReleaseLabel.Parse(aTitle, new string[0]);
-			Showcases.Current.Heard(ReleaseLabel.JoinEpisode(aTitle), label.Label, label.Query, _now.ToLocalTime().Date.AddDays(-aDaysAgo), new ShowcaseSource { Network = aNetwork, Host = aHost, Channel = "#test", Nick = "Vetrina" });
+			Showcases.Current.Heard(ReleaseLabel.JoinEpisode(aTitle), label.Label, _now.ToLocalTime().Date.AddDays(-aDaysAgo), new ShowcaseSource { Network = aNetwork, Host = aHost, Channel = "#test", Nick = "Vetrina", Query = label.Query });
 		}
 
 		NewznabResponse Handle(params string[] aPairs)
@@ -350,6 +350,17 @@ namespace XG.Test.Plugin.Webserver.Compat
 		[TestCase("Alien.ITA.1080p.BluRay.mkv", "Alien.Romulus.2024.ITA.1080p.BluRay.mkv")]
 		[TestCase("Big.Show.S05E03.1080p.mkv", "Big.Show.S05E03.S05E04.1080p.CAM.mkv")]
 		[TestCase("Big.Show.S05E03.mkv", "Big.Show.S05E03.S05E04.mkv")]
+		[TestCase("Some.Serial.Stagione.2.mkv", "Some.Serial.Stagione.2.E05.mkv")]
+		[TestCase("Some.Serial.Stagione.2.mkv", "Some.Serial.Stagione.2.Ep05.mkv")]
+		[TestCase("Some.Serial.S02.ITA.mkv", "Some.Serial.S02.ITA.E05.mkv")]
+		[TestCase("Some.Serial.S02.ITA.mkv", "Some.Serial.S02.ITA.S03.mkv")]
+		[TestCase("Big.Show.S05E03.mkv", "Big.Show.S05E03-E04.mkv")]
+		[TestCase("Some.Film.2025.ITA.mkv", "Some.Film.2025.ITA.4K.HDR.mkv")]
+		[TestCase("Some.Film.2025.ITA.mkv", "Some.Film.2025.ITA.CD1.mkv")]
+		// a name without an extension, whose last word is not that of the pack
+		[TestCase("Some.Serial.1x04.ITA.1080p", "Some.Serial.1x04.ITA.2160p.WEB.mkv")]
+		[TestCase("Some.Serial.1x04.ITA", "Some.Serial.1x04.SUB.ENG.CAM.mkv")]
+		[TestCase("Some.Serial.1x04.ITA.WEB.x264.UBi", "Some.Serial.1x04.ITA.WEB.x264-NovaRip.mkv")]
 		// cut inside the word of the episode, and a cut name whose only pack is no video
 		[TestCase("Some.Serial.1x04v", "Some.Serial.1x05.mkv")]
 		[TestCase("Some.Serial.1x04.ITA.U", "Some.Serial.1x04.ITA.UBi.pdf")]
@@ -357,7 +368,7 @@ namespace XG.Test.Plugin.Webserver.Compat
 		{
 			Add(aPacket);
 			var showcases = Showcases.Current;
-			showcases.Heard(aTitle, "tv", ReleaseLabel.Parse(aTitle, new string[0]).Query, null, new ShowcaseSource { Network = "test", Host = "irc.test", Channel = "#test", Nick = "Vetrina" });
+			showcases.Heard(aTitle, "tv", null, new ShowcaseSource { Network = "test", Host = "irc.test", Channel = "#test", Nick = "Vetrina", Query = ReleaseLabel.Parse(aTitle, new string[0]).Query });
 			AssertGone(Get(aTitle));
 			Assert.AreEqual(1, _provider.Asked.Count);
 		}
@@ -379,9 +390,10 @@ namespace XG.Test.Plugin.Webserver.Compat
 		{
 			// the bot cut the group and the extension; the file writes the episode as two words
 			Heard("New.Show.S01.E04.ITA.WEB.DLRip.x264.U");
-			var packet = Add("New.Show.S01.E04.ITA.WEB-DLRip.x264-NovaRip.1080p.mkv");
+			Add("New.Show.S01.E04.ITA.WEB-DLRip.x264-NovaRip.1080p.mkv");
+			var packet = Add("New.Show.S01.E04.ITA.WEB-DLRip.x264-UBi.mkv");
 			AssertPacket(packet, Get("New.Show.S01E04.ITA.WEB.DLRip.x264.U"));
-			Add("New.Show.S01.E04.ITA.WEB-DLRip.x264-UBi.mkv");
+			Add("New.Show.S01.E04.ITA.WEB-DLRip.x264-UGo.mkv");
 			AssertGone(Get("New.Show.S01E04.ITA.WEB.DLRip.x264.U"));
 		}
 
@@ -396,6 +408,37 @@ namespace XG.Test.Plugin.Webserver.Compat
 			AssertGone(Get("New.Show.5x03.ITA.mkv"));
 			AssertGone(Get("New.Show.S5E3.ITA.mkv"));
 			CollectionAssert.AreEqual(new[] { "New.Show.S005E03 [tv] test" }, _provider.Asked, "one question, as it was last written");
+		}
+
+		[Test]
+		public void EachNetworkIsAskedInItsSpellingTest()
+		{
+			Heard("New.Show.1x04.ITA.mkv");
+			Heard("New.Show.S01E04.ITA.mkv", 0, "irc.other", "other");
+			Heard("New.Show.1x04.ITA.mkv", 0, "irc.third", "third");
+			AssertGone(Get("New.Show.1x04.ITA.mkv"));
+			CollectionAssert.AreEqual(new[] { "New.Show.1x04 [tv] test,third", "New.Show.S01E04 [tv] other" }, _provider.Asked);
+
+			// nobody else is asked once a bot has it
+			_now = _now.AddHours(24);
+			Packet packet = null;
+			_provider.OnSearch = () => packet = Add("New.Show.1x04.ITA.mkv");
+			var response = Get("New.Show.1x04.ITA.mkv");
+			AssertPacket(packet, response);
+			Assert.AreEqual(3, _provider.Asked.Count);
+		}
+
+		[Test]
+		public void PackThatCameLaterIsNewTest()
+		{
+			Heard(Show);
+			_now = _now.AddDays(1);
+			Heard("Other.Show.1x01.mkv");
+			_now = _now.AddDays(1);
+			Add(Show);
+			var items = Items("t", "tvsearch");
+			Assert.AreEqual(Show, items[0].SelectSingleNode("title").InnerText);
+			Assert.AreEqual(NewznabXml.FormatDate(_now), items[0].SelectSingleNode("pubDate").InnerText);
 		}
 
 		[Test]

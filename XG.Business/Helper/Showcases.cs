@@ -45,6 +45,8 @@ namespace XG.Business.Helper
 		public string Pattern { get; set; }
 		/// <summary>the nick that spoke last</summary>
 		public string Nick { get; set; }
+		/// <summary>what the network is asked at a grab, in the spelling it was last listed with, see ReleaseLabel.Query</summary>
+		public string Query { get; set; }
 
 		/// <summary>the declared showcase it is</summary>
 		[JsonIgnore]
@@ -63,9 +65,6 @@ namespace XG.Business.Helper
 
 		/// <summary>tv, movies or music, see ReleaseLabel</summary>
 		public string Label { get; set; }
-
-		/// <summary>what the networks are asked at a grab, see ReleaseLabel.Query</summary>
-		public string Query { get; set; }
 
 		/// <summary>the newest day a bot wrote before the name, in the time zone of the machine</summary>
 		public DateTime Posted { get; set; }
@@ -231,7 +230,7 @@ namespace XG.Business.Helper
 		/// </summary>
 		/// <param name="aPosted">the day the bot named, null when it names none</param>
 		/// <returns>true for a new item</returns>
-		public bool Heard(string aTitle, string aLabel, string aQuery, DateTime? aPosted, ShowcaseSource aSource)
+		public bool Heard(string aTitle, string aLabel, DateTime? aPosted, ShowcaseSource aSource)
 		{
 			string key = ReleaseLabel.KeyOf(aTitle);
 			var guid = GuidOf(key);
@@ -248,7 +247,7 @@ namespace XG.Business.Helper
 						return false;
 					}
 					MakeRoom(now);
-					item = new ShowcaseItem { Key = key, Guid = guid, Title = aTitle, Label = aLabel, Query = aQuery, Posted = aPosted ?? Today, FirstHeard = now };
+					item = new ShowcaseItem { Key = key, Guid = guid, Title = aTitle, Label = aLabel, Posted = aPosted ?? Today, FirstHeard = now };
 					_items.Add(guid, item);
 					added = true;
 				}
@@ -262,10 +261,9 @@ namespace XG.Business.Helper
 					item.Posted = aPosted.Value;
 				}
 				item.LastHeard = now;
-				// the last spelling and not the first: one posted with the bot's nick must not decide for good how the bots are asked
-				item.Query = aQuery;
-				// one per declared showcase, or a pattern of many nicks would make the list grow
-				if (!item.Sources.Any(s => s.Id == aSource.Id && s.Nick == aSource.Nick))
+				// the last spelling and not the first: one posted with the bot's nick must not decide for good how the bots are asked.
+				// One per declared showcase, or a pattern of many nicks would make the list grow
+				if (!item.Sources.Any(s => s.Id == aSource.Id && s.Nick == aSource.Nick && s.Query == aSource.Query))
 				{
 					int known = item.Sources.FindIndex(s => s.Id == aSource.Id);
 					item.Sources = known < 0 ? item.Sources.Append(aSource).ToList() : item.Sources.Select((s, i) => i == known ? aSource : s).ToList();
@@ -440,12 +438,12 @@ namespace XG.Business.Helper
 			{
 				return null;
 			}
-			if (item == null || item.Title == null || item.Query == null || item.Sources == null
+			if (item == null || item.Title == null || item.Sources == null
 				|| (item.Label != ReleaseLabel.Tv && item.Label != ReleaseLabel.Movies && item.Label != ReleaseLabel.Music))
 			{
 				return null;
 			}
-			item.Sources = item.Sources.Where(s => s != null && s.Network != null && s.Host != null && s.Channel != null && s.Nick != null).ToList();
+			item.Sources = item.Sources.Where(s => s != null && s.Network != null && s.Host != null && s.Channel != null && s.Nick != null && s.Query != null).ToList();
 			DateTime tomorrow = _now().AddDays(1);
 			if (item.Sources.Count == 0 || item.Posted > Today.AddDays(1) || item.FirstHeard > tomorrow || item.LastHeard > tomorrow || item.HiddenUntil > tomorrow)
 			{

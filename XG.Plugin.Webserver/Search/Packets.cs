@@ -422,12 +422,12 @@ namespace XG.Plugin.Webserver.Search
 		}
 
 		/// <summary>
-		/// The packets whose key starts with these words and has more, with their total.
+		/// The packets whose key starts with this text, with their total.
 		/// </summary>
 		public static Result GetByKeyStart(string aStart, bool aShowOfflineBots, bool aHidePassiveBots, int aLimit)
 		{
 			var query = new BooleanQuery();
-			query.Add(new PrefixQuery(new Term("Key", aStart + ".")), Occur.MUST);
+			query.Add(new PrefixQuery(new Term("Key", aStart)), Occur.MUST);
 			AddFilters(query, aShowOfflineBots, aHidePassiveBots);
 			using (var reader = DirectoryReader.Open(_writer, true))
 			{

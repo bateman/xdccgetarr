@@ -238,6 +238,28 @@ namespace XG.Test.Plugin.Irc.Networks
 		}
 
 		[Test]
+		public void SearchesGoBeforeGrabsTest()
+		{
+			var settings = Settings();
+			settings.MaxPerDay = 100;
+			settings.QueueLimit = 2;
+			var queue = Queue(settings);
+			string reason;
+			var grab = queue.Request("serie", "grab", out reason, true);
+			Assert.IsNotNull(queue.Request("serie", "grab2", out reason, true));
+			Assert.IsNull(queue.Request("serie", "grab3", out reason, true), "the queue is full for grabs");
+			var one = Request(queue, "serie", "one");
+			var two = Request(queue, "serie", "two");
+			Assert.IsNotNull(two, "grabs take no place of a search");
+			Assert.IsNull(Request(queue, "serie", "three"), "two searches wait");
+			foreach (var next in new[] { one, two, grab })
+			{
+				Answer(queue, next);
+				_now = _now.AddMinutes(2);
+			}
+		}
+
+		[Test]
 		public void RetryTest()
 		{
 			var queue = Queue(Settings());

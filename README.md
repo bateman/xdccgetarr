@@ -22,6 +22,7 @@ It reports itself as **XG 4.0.0.0**.
 - **Certificate Validation** as in Sonarr (Settings › General › Security, [Security settings](#security-settings)): Enabled (default), Disabled for Local Addresses or Disabled, for every TLS connection of XG: xdcc.eu, IRC on TLS, the IP lookup of passive DCC and the webhooks of Settings › Connect
 - **Settings › Downloads** ([Downloads settings](#downloads-settings)): the Download and Temporary Folders (moved from Settings › General), **Category Folders** in a table as Sonarr's Remote Path Mappings (Category → a folder below the Download Folder, which XG creates) with Folder for Every Category, and **Passive DCC** (Ports, Public Address with the one detected; Ports File and Address Service as advanced settings). Saved in `xg.config` and in effect at once; `XG_CATEGORY_FOLDERS` and `XG_PASSIVE_DCC_*` still work and win over it, their fields read-only. A wrong variable is ignored and logged instead of turning passive DCC off, and the SABnzbd API lists the configured categories before any job used them
 - **Minimum Free Space** as Sonarr's (Settings › Downloads, [Minimum Free Space](#minimum-free-space)): 100 MB by default and at least that. As in Sonarr, an offer is taken only if it fits with the minimum left free; one that does not holds its packet, not asked for again, until there is space for it, while the others go on. While the Temporary Folder, or the Download Folder on another disk, has less free, XG pauses its downloads: it asks no bot for a packet and starts no download, a transfer already running finishes, and an offer that still fits is taken. It goes on by itself within about 5 seconds once there is space. A finished file whose Download Folder on another disk lacks space waits in the Temporary Folder instead of failing. A health warning (also to Connect), *Downloads paused* and *Downloads resumed* in System › Events, and the SABnzbd queue reports *Paused*, whose 15-minute silent-bot limit stops meanwhile
+- **Lidarr** (music) as Sonarr and Radarr ([Lidarr](#6-lidarr-music)): XG's Newznab API has the Audio category (3000) and Lidarr's music search (`t=music` with the artist and the album), through Prowlarr or directly; the SABnzbd API the category `music`. Searches go by the kind of file: no videos for music, no songs for TV or movies (an archive may be either). A music download goes into a folder of its own, as SABnzbd's job folders, which Lidarr imports; XG does not unpack the archives of albums, [Unpackerr](https://github.com/Unpackerr/unpackerr) does. `XG_JOB_FOLDER_CATEGORIES` sets which categories get such folders
 - **Settings › Connect** as in Sonarr ([Connect](#connect)): Discord and webhooks, On Grab, On Download, On Failure, On Health Issue and On Health Restored
 - **Settings › UI** as in Sonarr: the short and long date formats, the time format (24 hours by default), the time zone (System default, the browser's, or one of Sonarr's zones), relative dates, the theme (Auto, Light, Dark), the header colour and the color-impaired mode, saved in `xg.config` for every browser and applied at once to every date of the interface, the days and 3-hour marks of System › Stats too (on the zone's midnight, also on a day of a DST change). Unlike Sonarr, XG refuses a zone outside the list (400), and the dates are in the zone through the browser's `Intl.DateTimeFormat` instead of moment-timezone, which XG's interface does not use
 - **Log files** as in Sonarr (System › Log Files, [Log files](#log-files)): `logs/xg.txt` beside `xg.config`, rolling at the Log Size Limit (1 MB), the level in Settings › General › Logging, to open, download or clear in the interface; the NickServ password and the API keys never reach them
@@ -353,7 +354,7 @@ The bots of many networks never announce their packs and keep their lists to the
 | `xdccEu` | none | Search on xdcc.eu; excludes `search` |
 | `xdccEu.url` | `https://www.xdcc.eu/search.php` | Only for the lab |
 | `botGroups[].nick` | | Regular expression for the nicks of bots that carry the same files; one of them is asked |
-| `botGroups[].categories` | | `tv`, `movies` or both: a TV search only asks `tv` groups, a search without category asks all |
+| `botGroups[].categories` | | `tv`, `movies`, `music` or more of them: a TV search only asks `tv` groups, a music search `music` groups, a search without category asks all |
 | `search.command` | `xdcc search {query}` | The private message to the bot |
 | `search.separator` | space | Joins the words of the title, which goes in lower case; apostrophes are dropped, other signs separate words |
 | `search.result` | iroffer-dinoex | Regular expression of a result line, with the groups `id` and `name` |
@@ -370,20 +371,20 @@ A definition holds no credentials: XG uses the nick and NickServ password of its
 
 To see what a network's showcase posts before writing its definition, set the environment variable `XG_CHANNEL_TEXT=1` for a day: XG logs (INFO, logger `ChannelText`) the channel lines that look like a bot's, from a nick with `|` or with a release name in them (`1x05`, `S01E05`, `ITA`, `a.b.c.d`), each once a day. Leave it off otherwise.
 
-## Prowlarr / Sonarr / Radarr integration
+## Prowlarr / Sonarr / Radarr / Lidarr integration
 
-XG can act as an **indexer** for Prowlarr and as a **download client** for Sonarr, Radarr and Prowlarr. Nothing has to be patched or installed next to XG:
+XG can act as an **indexer** for Prowlarr (and Lidarr) and as a **download client** for Sonarr, Radarr, Lidarr and Prowlarr. Nothing has to be patched or installed next to XG:
 
 ```text
-Sonarr/Radarr → Prowlarr → XG Newznab API → NZB file → XG SABnzbd API → XDCC download → Sonarr/Radarr import
+Sonarr/Radarr/Lidarr → Prowlarr → XG Newznab API → NZB file → XG SABnzbd API → XDCC download → Sonarr/Radarr/Lidarr import
 ```
 
 To do that, XG offers two small compatibility APIs on its normal web port:
 
 | Endpoint | Emulates | Used by |
 | --- | --- | --- |
-| `http://XG-HOST:5556/newznab/api` | a Newznab indexer | Prowlarr (Generic Newznab) |
-| `http://XG-HOST:5556/sabnzbd/api` | a SABnzbd download client | Sonarr, Radarr, Prowlarr |
+| `http://XG-HOST:5556/newznab/api` | a Newznab indexer | Prowlarr (Generic Newznab), Lidarr (Newznab) |
+| `http://XG-HOST:5556/sabnzbd/api` | a SABnzbd download client | Sonarr, Radarr, Lidarr, Prowlarr |
 
 Please note:
 
@@ -409,11 +410,11 @@ You can use one key for everything or one key per application.
 | URL | `http://XG-HOST:5556/newznab` |
 | API Path | `/api` (the default) |
 | API Key | your XG API key |
-| Categories | Movies (2000), TV (5000) |
+| Categories | Movies (2000), TV (5000), Audio (3000) for Lidarr |
 
 The Prowlarr test asks XG for its newest packets, so **at least one bot must be online** with packets when you press *Test*.
 
-Prowlarr then syncs XG to Sonarr (TV) and Radarr (Movies) like any other indexer.
+Prowlarr then syncs XG to Sonarr (TV), Radarr (Movies) and Lidarr (Audio) like any other indexer.
 
 By default only packets of bots that are currently online are returned, because offline bots can not deliver. To include offline bots anyway, set *Additional Parameters* to `&offline=1`.
 
@@ -475,13 +476,36 @@ By default every download lands directly in XG's download folder. In **Settings 
 
 Packets you start yourself in the XG web interface have no category and stay in the download folder, so other tools (like FileBot) can tell them apart from *Arr downloads. Category names are plain names (letters, digits, space, `.`, `_`, `-`); a wrong one in `XG_CATEGORY_FOLDERS` is left out, with an ERROR in the log. An existing Remote Path Mapping for the download folder also covers the subfolders.
 
+### 6. Lidarr (music)
+
+Lidarr searches XG as Sonarr does, through Prowlarr or with XG as its own indexer, and downloads with XG as its SABnzbd client.
+
+- **Through Prowlarr**: an XG indexer added before XG had the Audio category is not synced to Lidarr, because Prowlarr only syncs an indexer that has one of the app's Sync Categories (3000 to 3060 for Lidarr). Prowlarr reads an indexer's capabilities when it is saved, and keeps them for up to 7 days until it restarts: **restart Prowlarr, then open the XG indexer and save it again**, and add Lidarr in **Settings → Apps**.
+- **Directly**: in Lidarr **Settings → Indexers → + → Newznab**, URL `http://XG-HOST:5556/newznab`, API Path `/api`, your XG API key, Categories *Audio* (3000). Lidarr keeps an indexer's capabilities for up to 7 days: if XG was added before, restart Lidarr.
+- **Download client**: **Settings → Download Clients → + → SABnzbd** as in [step 3](#3-sonarr-and-radarr-add-xg-as-download-client), with the Category `music` (Lidarr's default, which always exists in XG), and the Remote Path Mapping of [step 4](#4-remote-path-mapping) if the paths differ.
+
+Lidarr names the artist and the album (`t=music`), and every word of both must be in the packet's name; a self-titled album is asked once, and the year, label, genre or track Lidarr may add are left out, as release names write them in many ways. Without them its RSS sync gets the newest packets. Videos are never returned to Lidarr, nor songs to Sonarr or Radarr; an archive (`.zip`, `.rar`, `.7z`, `.tar`) may hold either, so it is returned to all of them. XG does not know which bot carries music: a [network definition](#network-definitions-and-search) whose bot group has the category `music` is asked by Lidarr's searches.
+
+**A folder for each download.** Lidarr imports a folder, as SABnzbd's job folders give it. A finished file of the category `music` goes into a folder of its own, named after the release without its extension, in the category's folder or else in the download folder (`dl/Some.Band-Some.Album-2021-WEB-FLAC/Some.Band-Some.Album-2021-WEB-FLAC.zip`); a release grabbed again gets another one (`_(1)`). That folder is the job's storage that Lidarr reads, and a removal of the item with its data deletes the whole folder, never the download folder or a category's folder. `XG_JOB_FOLDER_CATEGORIES` sets which categories get these folders, read at the start:
+
+| Value | Effect |
+| --- | --- |
+| *(not set)* | `music` |
+| *(empty)*, `0`, `false` | none: every file in its category's folder, as for Sonarr and Radarr |
+| `all`, `1`, `true` | every category |
+| `music,audiobooks` | the listed categories (plain names, as in `XG_CATEGORY_FOLDERS`; a wrong one is left out, with an ERROR in the log) |
+
+**Archives.** Albums on XDCC usually come as one `.zip` or `.rar`, and Lidarr imports only audio files: it does not unpack, and XG does not either. Use [Unpackerr](https://github.com/Unpackerr/unpackerr) with a `lidarr` section: its `url` and `api_key`, `protocols = "usenet,UsenetDownloadProtocol"` (XG is a Usenet client to Lidarr, and Unpackerr only handles torrents by default), and `paths` covering the folder XG's music downloads go to, as Unpackerr's container sees it. Unpackerr unpacks in the job's folder and Lidarr imports the songs. Without it Lidarr rejects an archive.
+
+**Quality.** Lidarr takes the quality from the release name: one without a codec (`FLAC`, `MP3`, `AAC`…), a bitrate (`320`, `V0`) or `WEB`, and not ending in an audio extension, is *Unknown*, which of Lidarr's default quality profiles only *Any* allows. Many XDCC album names are like that; use *Any*, or a profile of your own with *Unknown* in it.
+
 ### How it behaves
 
 **Searching**
 
 - Text queries are matched against packet file names the same way the XG search does. Dots, dashes and underscores count as word separators, and `-word` excludes a word.
 - Sonarr episode searches become `S02E05`, `2x05` or `02x05`, whichever a packet uses. Season searches match every packet whose name contains a token starting with `S02`, `2x` or `02x`. Daily shows are matched by their date.
-- XG does not know whether a packet is a movie or an episode. The category comes from the request: movie searches are returned as Movies, TV searches as TV, other searches in the requested category or as Other (8000).
+- XG does not know whether a packet is a movie or an episode. The category comes from the request: movie searches are returned as Movies, TV searches as TV, music searches as Audio, other searches in the requested categories or as Other (8000). A video is never returned as Audio, nor a song as Movies or TV ([Lidarr](#6-lidarr-music)).
 - The publish date is when the packet started to offer its file (when XG first saw it, or when the bot put a different file under that pack number). Bots announce their packets over and over, so the announcement time would make old packets look new. The feed without a search term (RSS) is sorted the same way.
 - Bots reuse pack numbers. If a packet offers a different file by the time it is grabbed, the grab is refused, so the wrong file is never downloaded.
 - On a network with a [network definition](#network-definitions-and-search), a search with a title first looks it up on xdcc.eu or asks one of its bots, so packs nobody announced are found too.
@@ -490,12 +514,12 @@ Packets you start yourself in the XG web interface have no category and stay in 
 
 - A grab enables the packet in XG, exactly like clicking it in the web interface.
 - The *Arr queue shows the job as *queued* while XG waits for the bot, and as *downloading* with progress and speed during the transfer.
-- When XG has moved the finished file into its download folder, the job moves to history as *completed*, including the file path, and the *Arr imports it.
+- When XG has moved the finished file into its download folder, the job moves to history as *completed*, including the file path (for Lidarr the [folder of the job](#6-lidarr-music)), and the *Arr imports it.
 - Some bots only accept the file transfer on part of the ports they offer. If the transfer connection fails, XG cancels the bot's offer and asks again, up to 3 times, before giving up.
 - If XG stops the download (transfer connection failed 3 times, bot offline, request denied, pack no longer valid, or disabled by you in XG), the job is marked *failed* with the reason and the last bot message. The *Arr can then search for another release or retry.
 - While the downloads are paused for [Minimum Free Space](#minimum-free-space), the queue reports *paused* and the jobs wait; a job whose offer does not fit the free space is *paused* until it does.
 - A bot that does not answer at all fails the job after 15 minutes, so the *Arr can try another release. Bots that answer, for example with a queue position, are waited for as long as it takes. `XG_COMPAT_SILENT_BOT_SECONDS` changes the limit.
-- Removing a completed item from the *Arr history only forgets the job. The downloaded file is only deleted when the *Arr explicitly asks to remove the data, and only if it is still that job's file inside XG's download folder.
+- Removing a completed item from the *Arr history only forgets the job. The downloaded file is only deleted when the *Arr explicitly asks to remove the data, and only if it is still that job's file inside XG's download folder; a job's own folder with what is in it.
 - Jobs are stored in `/config/.config/XG/arr-jobs.json` and survive restarts.
 
 ### Troubleshooting

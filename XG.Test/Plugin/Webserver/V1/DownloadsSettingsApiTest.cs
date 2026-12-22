@@ -339,5 +339,20 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.AreEqual("50000", State.Settings.PassiveDccPorts, "the variable's value is not written into xg.config");
 			Assert.AreEqual(IPAddress.Parse("198.51.100.2"), PassiveDcc.PublicAddress);
 		}
+
+		[Test]
+		public void TheStartSaysWhichFoldersXgConfigSets()
+		{
+			Assert.AreEqual("no category folders: downloads go into the Download Folder", CategoryFolders.None.Describe());
+			var folders = new CategoryFolders(false, new[]
+			{
+				new CategoryFolder { Category = "tv", Folder = "tv" },
+				new CategoryFolder { Category = "movies", Folder = "Movies/XDCC" }
+			});
+			Assert.AreEqual("downloads of tv into /tv, movies into /Movies/XDCC", folders.Describe());
+			Assert.AreEqual("downloads of tv into /tv, every other category into a folder named after it",
+				new CategoryFolders(true, new[] { new CategoryFolder { Category = "tv", Folder = "tv" } }).Describe());
+			Assert.AreEqual("downloads of every category go into a folder named after it", new CategoryFolders(true, new CategoryFolder[0]).Describe());
+		}
 	}
 }

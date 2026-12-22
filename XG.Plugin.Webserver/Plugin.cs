@@ -362,6 +362,10 @@ namespace XG.Plugin.Webserver
 			// Settings › Downloads, under XG_CATEGORY_FOLDERS ("all" or a list of categories), read once
 			CategoryFolders.Environment = CategoryFolders.FromVariable(Environment.GetEnvironmentVariable(CategoryFolders.Variable));
 			_compatJobTracker.Folders = CategoryFolders.Effective(Settings.Default);
+			if (CategoryFolders.Environment == null)
+			{
+				CategoryFolders.LogFromSettings(_compatJobTracker.Folders);
+			}
 			FileActions.ReadyFolderResolver = _compatJobTracker.ReadyFolder;
 			WebState.Current.CompatJobTracker = _compatJobTracker;
 

@@ -97,6 +97,41 @@ namespace XG.Plugin.Webserver.Search
 			return dot >= 0 && SideFiles.Contains(aName.Substring(dot).Trim());
 		}
 
+		// what a packet offers, by the extension of its name, so that a music search gets no videos and
+		// an episode or movie search no music; a packet of either kind may be in an archive
+		public const string KindAudio = "audio";
+		public const string KindVideo = "video";
+		public const string KindArchive = "archive";
+		public const string KindOther = "other";
+
+		static readonly Dictionary<string, string> Kinds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+		static Packets()
+		{
+			foreach (string extension in new[] { ".mp2", ".mp3", ".m4a", ".m4b", ".m4p", ".ogg", ".oga", ".opus", ".wma", ".wav", ".wv", ".flac", ".ape", ".aif", ".aiff", ".aifc" })
+			{
+				Kinds[extension] = KindAudio;
+			}
+			foreach (string extension in new[] { ".mkv", ".avi", ".mp4", ".m4v", ".mov", ".wmv", ".mpg", ".mpeg", ".ts", ".m2ts", ".webm", ".flv", ".divx", ".ogm", ".iso" })
+			{
+				Kinds[extension] = KindVideo;
+			}
+			foreach (string extension in new[] { ".zip", ".rar", ".7z", ".tar" })
+			{
+				Kinds[extension] = KindArchive;
+			}
+		}
+
+		/// <summary>
+		/// audio, video, archive or other, by the last extension of a name.
+		/// </summary>
+		public static string KindOf(string aName)
+		{
+			int dot = (aName ?? "").LastIndexOf('.');
+			string kind;
+			return dot >= 0 && Kinds.TryGetValue(aName.Substring(dot).Trim(), out kind) ? kind : KindOther;
+		}
+
 		const string SIZE_STRING = "000000000000";
 
 		static bool _saveNeeded;
@@ -292,9 +327,9 @@ namespace XG.Plugin.Webserver.Search
 		/// any-of group must match, a group token ending in * matches every token starting with it;
 		/// no excluded token may match. Without any required token or group all packets match.
 		/// Packets of bots which only offer passive DCC transfers can be left out, XG can not download them.
-		/// Subtitles, info files and pictures are always left out (see IsSideFile).
+		/// Subtitles, info files and pictures are always left out (see IsSideFile), and so are the packets of aExcludedKinds (see KindOf).
 		/// </summary>
-		public static Result GetResults(IEnumerable<string> aRequired, IEnumerable<string> aExcluded, IEnumerable<string[]> aAnyOf, bool aShowOfflineBots, bool aHidePassiveBots, int aStart, int aLimit, string aSort, bool aReverse)
+		public static Result GetResults(IEnumerable<string> aRequired, IEnumerable<string> aExcluded, IEnumerable<string[]> aAnyOf, IEnumerable<string> aExcludedKinds, bool aShowOfflineBots, bool aHidePassiveBots, int aStart, int aLimit, string aSort, bool aReverse)
 		{
 			var query = new BooleanQuery();
 			bool positive = false;
@@ -338,6 +373,10 @@ namespace XG.Plugin.Webserver.Search
 			}
 			// left out here and not after the search, so that a page is full and the *Arr asks for the next one
 			query.Add(new TermQuery(new Term("SideFile", "1")), Occur.MUST_NOT);
+			foreach (string kind in aExcludedKinds)
+			{
+				query.Add(new TermQuery(new Term("Kind", kind)), Occur.MUST_NOT);
+			}
 
 			using (var reader = DirectoryReader.Open(_writer, true))
 			{
@@ -632,6 +671,7 @@ namespace XG.Plugin.Webserver.Search
 			doc.Add(new StringField("Online", aPacket.Parent.Connected ? "1" : "0", Field.Store.YES));
 			doc.Add(new StringField("PassiveOnly", aPacket.Parent.OffersPassiveDccOnly ? "1" : "0", Field.Store.YES));
 			doc.Add(new StringField("SideFile", IsSideFile(name) ? "1" : "0", Field.Store.NO));
+			doc.Add(new StringField("Kind", KindOf(name), Field.Store.NO));
 			doc.Add(new StringField("Enabled", aPacket.Enabled ? "1" : "0", Field.Store.YES));
 			doc.Add(new StringField("Connected", aPacket.Connected ? "1" : "0", Field.Store.YES));
 			return doc;

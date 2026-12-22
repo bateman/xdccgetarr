@@ -72,6 +72,18 @@ namespace XG.Test.Plugin.Irc.Networks
 		}
 
 		[Test]
+		public void MusicBotGroupTest()
+		{
+			// Lidarr's searches ask the music groups
+			var definition = Valid();
+			definition.BotGroups[0].Categories[0] = "music";
+			CollectionAssert.IsEmpty(definition.Validate());
+			definition.BotGroups[0].Categories.Add("tv");
+			definition.BotGroups[0].Categories.Add("movies");
+			CollectionAssert.IsEmpty(definition.Validate());
+		}
+
+		[Test]
 		public void ResultPatternMatchesIrofferTest()
 		{
 			var result = NetworkDefinition.CompilePattern(new SearchDefinition().Result);
@@ -123,7 +135,7 @@ namespace XG.Test.Plugin.Irc.Networks
 			AssertInvalid(definition, "not a valid regular expression");
 
 			definition = Valid();
-			definition.BotGroups[0].Categories[0] = "music";
+			definition.BotGroups[0].Categories[0] = "books";
 			AssertInvalid(definition, "categories");
 
 			definition = Valid();
@@ -202,7 +214,7 @@ namespace XG.Test.Plugin.Irc.Networks
 				System.IO.File.WriteAllText(Path.Combine(folder, "b-broken.json"), "{ \"id\": ");
 				System.IO.File.WriteAllText(Path.Combine(folder, "c-disabled.json"), Arabaphenix.Replace("\"arabaphenix\"", "\"other\"").Replace("irc.arabaphenix.it", "irc.other.net").Replace("\"name\": \"ArabaPhenix\"", "\"name\": \"Other\", \"enabled\": false"));
 				System.IO.File.WriteAllText(Path.Combine(folder, "d-same-host.json"), Arabaphenix.Replace("\"arabaphenix\"", "\"copy\""));
-				System.IO.File.WriteAllText(Path.Combine(folder, "e-invalid.json"), Arabaphenix.Replace("\"arabaphenix\"", "\"invalid\"").Replace("irc.arabaphenix.it", "irc.invalid.net").Replace("[ \"tv\" ]", "[ \"music\" ]"));
+				System.IO.File.WriteAllText(Path.Combine(folder, "e-invalid.json"), Arabaphenix.Replace("\"arabaphenix\"", "\"invalid\"").Replace("irc.arabaphenix.it", "irc.invalid.net").Replace("[ \"tv\" ]", "[ \"books\" ]"));
 				System.IO.File.WriteAllText(Path.Combine(folder, "notes.txt"), "not a definition");
 
 				var definitions = NetworkDefinitions.Load(folder);

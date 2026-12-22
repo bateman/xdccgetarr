@@ -43,7 +43,7 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 	}
 
 	/// <summary>
-	/// The Newznab indexer facade: caps, search, tvsearch, movie and get.
+	/// The Newznab indexer facade: caps, search, tvsearch, movie, music and get.
 	/// </summary>
 	public class NewznabHandler
 	{
@@ -93,6 +93,7 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 					case "search":
 					case "tvsearch":
 					case "movie":
+					case "music":
 						return Search(NewznabRequest.Parse(aParameters), aApiUrl, apiKey);
 
 					case "get":
@@ -126,7 +127,7 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 			{
 				LiveSearch.Search(string.Join(" ", aRequest.Title), aRequest.Season, LiveSearchCategories(aRequest.Categories), LiveSearchWait);
 			}
-			return Webserver.Search.Packets.GetResults(aRequest.Required, aRequest.Excluded, aRequest.AnyOf, aRequest.ShowOfflineBots, !PassiveDcc.Enabled, aRequest.Offset, aRequest.Limit, sort, true);
+			return Webserver.Search.Packets.GetResults(aRequest.Required, aRequest.Excluded, aRequest.AnyOf, aRequest.ExcludedKinds, aRequest.ShowOfflineBots, !PassiveDcc.Enabled, aRequest.Offset, aRequest.Limit, sort, true);
 		}
 
 		NewznabResponse Search(NewznabRequest aRequest, string aApiUrl, string aApiKey)
@@ -166,6 +167,10 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 			if (aCategories.Contains(NewznabRequest.CategoryMovies))
 			{
 				categories.Add("movies");
+			}
+			if (aCategories.Contains(NewznabRequest.CategoryAudio))
+			{
+				categories.Add("music");
 			}
 			return categories;
 		}
@@ -213,7 +218,7 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 				Description = PacketDescription(aPacket),
 				Size = PacketSize(aPacket),
 				PublishDate = PublishDate(aPacket),
-				Categories = aCategories
+				Categories = NewznabRequest.ItemCategories(Webserver.Search.Packets.KindOf(PacketTitle(aPacket)), aCategories)
 			};
 		}
 

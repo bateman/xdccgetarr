@@ -32,6 +32,7 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 	public class NewznabRequest
 	{
 		public const int CategoryMovies = 2000;
+		public const int CategoryAudio = 3000;
 		public const int CategoryTv = 5000;
 		public const int CategoryOther = 8000;
 
@@ -61,6 +62,12 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 
 		public int[] Categories { get; private set; }
 
+		/// <summary>
+		/// The kinds of packets (Search.Packets.KindOf) none of the categories can be: no videos for
+		/// a music search, no music for a tv or movie search; nothing for Other (8000).
+		/// </summary>
+		public List<string> ExcludedKinds { get; private set; }
+
 		public int Offset { get; private set; }
 		public int Limit { get; private set; }
 
@@ -84,7 +91,7 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 		}
 
 		/// <summary>
-		/// Parses t=search, t=tvsearch and t=movie requests.
+		/// Parses t=search, t=tvsearch, t=movie and t=music requests.
 		/// </summary>
 		/// <exception cref="NewznabException">for invalid parameters</exception>
 		public static NewznabRequest Parse(IDictionary<string, string> aParameters)
@@ -113,8 +120,13 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 			{
 				request.AddEpisodeTerms(Get(aParameters, "season"), Get(aParameters, "ep"));
 			}
+			if (request.Function == "music")
+			{
+				request.AddMusicTerms(Get(aParameters, "artist"), Get(aParameters, "album"));
+			}
 
 			request.Categories = ResolveCategories(request.Function, ParseCategories(Get(aParameters, "cat")));
+			request.ExcludedKinds = ExcludedKindsOf(request.Categories);
 
 			request.Offset = ParseInt(Get(aParameters, "offset"), 0, "offset");
 			if (request.Offset < 0)
@@ -174,6 +186,34 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 			Required.AddRange(joined);
 		}
 
+		/// <summary>
+		/// Lidarr names the artist and the album, both of which a release name has, so every word is
+		/// required; an album of words asked already (a self-titled album) is not asked twice. The
+		/// year, label, genre and track are left out: release names write them in many ways, or not at all.
+		/// </summary>
+		void AddMusicTerms(string aArtist, string aAlbum)
+		{
+			foreach (string text in new[] { aArtist, aAlbum })
+			{
+				var asked = new HashSet<string>(Title.SelectMany(Search.Packets.AnalyzeName));
+				string[] tokens = Search.Packets.AnalyzeName(text);
+				if (tokens.Length > 0 && tokens.All(asked.Contains))
+				{
+					continue;
+				}
+				foreach (string word in Words(text))
+				{
+					AddWord(word);
+					Title.Add(word);
+				}
+			}
+		}
+
+		static string[] Words(string aText)
+		{
+			return string.IsNullOrWhiteSpace(aText) ? new string[0] : aText.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+		}
+
 		void AddEpisodeTerms(string aSeason, string aEpisode)
 		{
 			if (string.IsNullOrWhiteSpace(aSeason))
@@ -230,22 +270,56 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 			{
 				return new[] { CategoryTv };
 			}
+			if (aFunction == "music")
+			{
+				return new[] { CategoryAudio };
+			}
 
-			bool movies = aRequested.Any(c => c >= 2000 && c < 3000);
-			bool tv = aRequested.Any(c => c >= 5000 && c < 6000);
-			if (movies && tv)
+			var categories = new List<int>();
+			if (aRequested.Any(c => c >= 2000 && c < 3000))
 			{
-				return new[] { CategoryMovies, CategoryTv };
+				categories.Add(CategoryMovies);
 			}
-			if (movies)
+			if (aRequested.Any(c => c >= 3000 && c < 4000))
 			{
-				return new[] { CategoryMovies };
+				categories.Add(CategoryAudio);
 			}
-			if (tv)
+			if (aRequested.Any(c => c >= 5000 && c < 6000))
 			{
-				return new[] { CategoryTv };
+				categories.Add(CategoryTv);
 			}
-			return new[] { CategoryOther };
+			return categories.Count > 0 ? categories.ToArray() : new[] { CategoryOther };
+		}
+
+		static List<string> ExcludedKindsOf(int[] aCategories)
+		{
+			var kinds = new List<string>();
+			if (aCategories.Contains(CategoryOther))
+			{
+				return kinds;
+			}
+			if (!aCategories.Contains(CategoryMovies) && !aCategories.Contains(CategoryTv))
+			{
+				kinds.Add(Search.Packets.KindVideo);
+			}
+			if (!aCategories.Contains(CategoryAudio))
+			{
+				kinds.Add(Search.Packets.KindAudio);
+			}
+			return kinds;
+		}
+
+		/// <summary>
+		/// The categories of a result: a video is a movie or an episode, a song is audio; an archive
+		/// or anything else may be either, so it gets every category of the request.
+		/// </summary>
+		public static int[] ItemCategories(string aKind, int[] aCategories)
+		{
+			int[] categories = aKind == Search.Packets.KindVideo ? aCategories.Where(c => c == CategoryMovies || c == CategoryTv).ToArray()
+				: aKind == Search.Packets.KindAudio ? aCategories.Where(c => c == CategoryAudio).ToArray()
+				: aCategories;
+			// Other (8000) leaves out nothing, so its videos and songs are Other too
+			return categories.Length > 0 ? categories : aCategories;
 		}
 
 		static int[] ParseCategories(string aCategories)

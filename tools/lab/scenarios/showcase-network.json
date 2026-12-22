@@ -10,6 +10,7 @@
     "warmupSeconds": 5,
     "minIntervalSeconds": 3,
     "jitterSeconds": 1,
+    "maxPerDay": 6,
     "replySeconds": 10,
     "quietSeconds": 3,
     "maxSeconds": 20

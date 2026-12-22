@@ -389,27 +389,27 @@ Many networks have a bot that lists the new releases in a channel, one a line, w
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `channel` | | One of the definition's `channels` |
-| `nick` | | Regular expression for the nick of the bot |
+| `nick` | | Regular expression for the nick of the bot. Write it as `^…$`: `List` alone is any nick that contains it |
 | `line` | `^\[(?<day>\d{1,2})/(?<month>\d{1,2})\]\s+(?<name>\S.*\S)$` | A line with a release: the group `name`, and `day` and `month` (and `year`) of its date if it has one |
 | `categories` | none | What the channel carries: `tv`, `movies`, `music` or more of them |
 | `exclude` | none | Regular expression of names to leave out |
 | `skipSections` | none | Regular expression of section headers whose lines are left out, up to the next header |
-| `section` | `^\[#?\S+\s+(?<name>[^\]]+)\]$` | The header line of a section, like `[#EXAMPLE New magazines]` |
+| `section` | `^\[#?\S+\s+[^\]]+\]$` | The header line of a section, like `[#EXAMPLE New magazines]` |
 
-XG reads only the lines of that nick in that channel, and only channel messages (`privmsg` in the log of `XG_CHANNEL_TEXT`), not notices. The nick is not checked further: who takes it while the bot is away can put names in the feed, but a grab of one still needs a real pack with that name.
+XG reads only the lines of that nick in that channel, and only channel messages (`privmsg` in the log of `XG_CHANNEL_TEXT`), not notices. The nick is not checked further: a person who takes it while the bot is away can put names in the feed. What limits that: a grab of one still needs a real pack with that name from a bot that is online; a showcase adds at most 500 new releases an hour (a WARN in the log says when more are left out); of the 20,000 XG keeps, those of the showcase with the most go first; and grabs use at most a third of the searches of a day, so the rest is left for your own.
 
 **What a release is** comes from its name:
 
-- an episode (`1x04`, `S01E04`, `S01 E04`) is TV, whatever the channel carries, also when the bot cut the name before its extension;
-- a video or an archive of a season (`S01`), and a video with a full date, is TV;
+- an episode (`1x04`, `S01E04`, `S01 E04`, up to `29x6520`) is TV, whatever the channel carries, also when the bot cut the name before its extension;
+- a video or an archive of a season (`S01`, but not `Season 3` before a year), and a video with a date in digits (`2026.12.22`, `22.12.2026`), is TV. Sonarr refuses `dd.MM.yyyy` when both numbers are 12 or less, as it can not tell the day from the month;
 - a video with a year is a film, but not in a channel with only `tv`;
-- a video with none of these is a film in a channel with `movies` and not `tv`;
+- an `.iso` is a film only in a channel with `movies`;
 - songs, and archives, are music in a channel with `music`;
-- anything else (newspapers, books, programs) is left out.
+- anything else (newspapers, books, programs, a film without a year, which Radarr can not read) is left out.
 
-**How long.** A release is in the feed for 7 days from its date (`XG_SHOWCASE_DAYS`, 1 to 90), and until the bot has not listed it for 3 days. The dates are in the time zone of the machine (`TZ` in Docker). The same release in several channels or networks is one item. While none of its networks is connected it is not in the feed.
+**How long.** A release is in the feed for 7 days from the newest date a bot gave it (`XG_SHOWCASE_DAYS`, 1 to 90), or from when XG first heard of it if it has none, and until the bot has not listed it for 3 days. The dates are in the time zone of the machine (`TZ` in Docker). The same release in several channels or networks is one item, also with its episode written another way (`5x03`, `S05E03`). While none of its networks is connected it is not in the feed.
 
-**A grab** takes a packet XG knows with that name, from a bot that is online; else it looks for the pack as a search does (`xdccEu` or `search`, with their limits), only on the networks that listed the release, for at most 45 seconds. It asks for the name up to the episode or the year. When no bot has the pack, the answer is HTTP 404: the *Arr rejects that release and takes another. The release is then hidden for 24 hours, or, when a network did not answer, after the third time for 6 hours. On a network with neither `xdccEu` nor `search` only packets its bots announce are found.
+**A grab** takes a packet XG knows with that name, from a bot that is online; else it looks for the pack as a search does (`xdccEu` or `search`, with their limits), only on the networks that listed the release, for at most 45 seconds. It asks for the name up to the episode or the year, as the bot writes it, and uses at most a third of the day's limit (`search.maxPerDay`, and 100 of the 300 of xdcc.eu). Only then does a longer name count, when it is the only one: the same words with the group at the end, or for a name the bot cut, the same words up to the cut. At most 20 grabs look for their pack at the same time, one more is not found at once. When no bot has the pack, the answer is HTTP 404: the *Arr rejects that release and takes another. The release is then hidden for 24 hours, or, when a network did not answer, after the third time for 6 hours. On a network with neither `xdccEu` nor `search` only packets its bots announce are found.
 
 Each grab is one line of the log, `Showcase: resolved <network> <title>` (INFO) or `Showcase: not found <network> <title>` (WARN), so that `grep -c` tells how many find a pack.
 
@@ -454,6 +454,8 @@ You can use one key for everything or one key per application.
 | API Key | your XG API key |
 | Categories | Movies (2000), TV (5000), Audio (3000) for Lidarr |
 | Sync Profile | *Standard*, with RSS on: the feed has the newest packets and what the [showcases](#showcases) list. A profile without RSS leaves only the searches |
+
+Prowlarr answers a grab from a Usenet indexer with a redirect to XG, so **Sonarr, Radarr and Lidarr must reach XG at the address in *URL***, not only Prowlarr: no `localhost` of another container.
 
 The Prowlarr test asks XG for its newest packets, so **at least one bot must be online** with packets when you press *Test*.
 
@@ -548,9 +550,9 @@ Lidarr names the artist and the album (`t=music`), and every word of both must b
 
 - Text queries are matched against packet file names the same way the XG search does. Dots, dashes and underscores count as word separators, and `-word` excludes a word.
 - Sonarr episode searches become `S02E05`, `2x05` or `02x05`, whichever a packet uses. Season searches match every packet whose name contains a token starting with `S02`, `2x` or `02x`. Daily shows are matched by their date.
-- XG does not know whether a packet is a movie or an episode. The category comes from the request: movie searches are returned as Movies, TV searches as TV, music searches as Audio, other searches in the requested categories or as Other (8000). The feed without a search term (RSS) has no such request, so there each release is what its name says ([Showcases](#showcases) has the rules): an episode for Sonarr, a film for Radarr, songs and archives for Lidarr, and all of them, the rest as Other, for a request without a category. A video is never returned as Audio, nor a song as Movies or TV ([Lidarr](#6-lidarr-music)).
+- XG does not know whether a packet is a movie or an episode. The category comes from the request: movie searches are returned as Movies, TV searches as TV, music searches as Audio, other searches in the requested categories or as Other (8000). The feed without a search term (RSS) has no such request, so there each release is what its name says ([Showcases](#showcases) has the rules): an episode for Sonarr, a film for Radarr, songs and archives for Lidarr, and all of them, the rest as Other, for a request without a category. It ends after 10,000 items. A video is never returned as Audio, nor a song as Movies or TV ([Lidarr](#6-lidarr-music)).
 - The publish date is when the packet started to offer its file (when XG first saw it, or when the bot put a different file under that pack number). Bots announce their packets over and over, so the announcement time would make old packets look new. The feed without a search term (RSS) is sorted the same way.
-- An item of a [showcase](#showcases) has the size 0 (unknown: the *Arrs skip their size checks) unless XG knows a packet of it, and as its date when XG first heard of it, or the end of its day if XG heard of it later. Its grab can take up to 45 seconds. Text searches never return one.
+- An item of a [showcase](#showcases) has the size 0 (unknown: the *Arrs skip their size checks) unless XG knows a packet of it, then it has that packet's name and size. Its date is when XG first heard of it, or when it came back after it was hidden, not the date in the line: the *Arrs read the feed only up to the first date before their last sync. Its grab can take up to 45 seconds. Text searches never return one.
 - Bots reuse pack numbers. If a packet offers a different file by the time it is grabbed, the grab is refused, so the wrong file is never downloaded. The answer is HTTP 404, as for a packet that is gone.
 - On a network with a [network definition](#network-definitions-and-search), a search with a title first looks it up on xdcc.eu or asks one of its bots, so packs nobody announced are found too.
 
@@ -573,6 +575,7 @@ Lidarr names the artist and the album (`t=music`), and every word of both must b
 | Prowlarr/*Arr test: *Incorrect user credentials* or *API Key Incorrect* | The XG API key is still disabled. Enable it in XG (**Settings → API Keys**, click the key's card). |
 | Prowlarr test fails or finds nothing | No bot with packets is online in XG right now. Connect to a server and channel first, or add `&offline=1` to *Additional Parameters*. |
 | Sonarr or Radarr: *release not available*, and `Showcase: not found` in XG's log | No bot online has the pack of a release a [showcase](#showcases) listed. The *Arr takes another release; XG hides this one for a while. |
+| Sonarr's or Radarr's own test of the indexer: no results in the configured categories | The feed has only episodes for Sonarr and only films for Radarr, and there is none right now. Test again once a bot with one is online or a [showcase](#showcases) listed one. |
 | An XG result was sent to SABnzbd (or the other way round) | Set the indexer's *Download Client*, see [step 3](#3-sonarr-and-radarr-add-xg-as-download-client). |
 | Download completes in XG but the *Arr never imports it, or reports that a path does not exist | The *Arr sees the download folder under a different path. Add a [Remote Path Mapping](#4-remote-path-mapping). On unRAID, check that the share is mounted into the *Arr container at all; shares under `/mnt/remotes` (Unassigned Devices) need access mode *RW/Slave* in every container that uses them. |
 | Job failed: *The bot ... did not answer XG's requests for 15 minutes* | The bot is offline, overloaded or ignores XG. The *Arr can grab another release; change the limit with `XG_COMPAT_SILENT_BOT_SECONDS`. |

@@ -7,8 +7,9 @@
 # t=movie its film as Movies, with size 0, or the packet's when a bot announces the
 # release; never a magazine, a line of a skipped section, one of last week or of
 # another nick; the feed asks no bot. A grab asks one bot once and ends in the NZB
-# of its packet, which downloads, or in HTTP 404, and then the item is hidden. A
-# restart keeps the items, their dates and what is hidden.
+# of its packet, which downloads, or in HTTP 404, and then the item is hidden.
+# Grabs ask no more than a third of maxPerDay (6), a search still does. A restart
+# keeps the items, their dates and what is hidden.
 set -euo pipefail
 XG="$1"
 LAB="$(cd "$(dirname "$0")" && pwd)"
@@ -76,23 +77,24 @@ EPISODE="Von.Fock.S01E04.Episodio.4.ITA.WeB.DLMux.x264.ARH.mkv"
 PACKET="Von.Fock.S01.E04.Episodio.4.ITA.WeB-DLMux.x264-ARH.mkv"
 ANNOUNCED="Lab.Announced.1x02.ITA.720p.mkv"
 MISSING="Lab.Missing.1x07.ITA.WEB.x264.mkv"
+THIRD="Lab.Third.1x09.ITA.WEB.x264.mkv"
 FILM="Ray.Gunn.2026.WebRip.1080x264.ITA.AC3.Sub.Ita.Silvan.mkv"
 
 "$LAB/run.sh" "$XG" "$LAB/scenarios/showcase.json" "$STATE" >/dev/null
 ready || fail "XG did not start"
 for i in $(seq 1 60); do
 	got=$(items "t=tvsearch&cat=5000&extended=1&offset=0&limit=100" | sort)
-	grep -q "^$MISSING" <<<"$got" && grep -q "^$ANNOUNCED 5000 1048576" <<<"$got" && break
+	grep -q "^$THIRD" <<<"$got" && grep -q "^$ANNOUNCED 5000 1048576" <<<"$got" && break
 	sleep 1
 done
-want=$(printf '%s\n' "$EPISODE 5000 0" "$ANNOUNCED 5000 1048576" "$MISSING 5000 0" | sort)
+want=$(printf '%s\n' "$EPISODE 5000 0" "$ANNOUNCED 5000 1048576" "$MISSING 5000 0" "$THIRD 5000 0" | sort)
 [[ $got == "$want" ]] || fail "the TV feed: $got"
 ok "t=tvsearch: the episodes as TV, size 0 or that of the announced packet, once"
 
 got=$(items "t=movie&cat=2000&extended=1&offset=0&limit=100")
 [[ $got == "$FILM 2000 0" ]] || fail "the film feed: $got"
 ok "t=movie: the film as Movies"
-[[ $(items "t=search" | wc -l) -eq 4 ]] || fail "t=search: $(items "t=search")"
+[[ $(items "t=search" | wc -l) -eq 5 ]] || fail "t=search: $(items "t=search")"
 [[ -z $(items "t=tvsearch&q=Von%20Fock%20Nothing") ]] || fail "a search returned a showcase item"
 ok "no magazine, no skipped section, nothing old or of another nick"
 
@@ -133,6 +135,12 @@ ok "a release no bot has is a 404, then hidden and not asked for again"
 [[ $(grep -c "Showcase: resolved lab $EPISODE\$" "$STATE/xg.log") -eq 2 && $(grep -c "Showcase: not found lab $MISSING\$" "$STATE/xg.log") -eq 2 ]] \
 	|| fail "the log does not count the grabs: $(grep Showcase "$STATE/xg.log")"
 ok "every grab is one line of the log"
+
+[[ $(grab "$(link "$THIRD")" "$STATE/third.xml") == 404 ]] || fail "grab of $THIRD: $(cat "$STATE/third.xml")"
+[[ $(asked | wc -l) -eq $questions ]] || fail "a third grab asked: $(asked)"
+items "t=tvsearch&q=Lab%20Third" >/dev/null
+[[ $(asked | tail -1) == "LAB|Serie|01 lab.third" ]] || fail "a search did not ask: $(asked)"
+ok "grabs use a third of the day's searches, the others are left"
 
 # --- a restart, of XG alone ---
 feed=$(items "t=search&offline=1" dates)

@@ -240,7 +240,7 @@ namespace XG.Plugin.Webserver.Connect
 		{
 			new ConnectField { Name = "webHookUrl", Label = "Webhook URL", HelpText = "Discord channel webhook url", Type = "url", Privacy = "apiKey", Required = true },
 			new ConnectField { Name = "username", Label = "Username", HelpText = "The username to post as, defaults to Discord webhook default", Type = "textbox", Privacy = "userName" },
-			new ConnectField { Name = "avatar", Label = "Avatar", HelpText = "The web address of an image, e.g. https://example.com/xg.png, that Discord shows as the picture of these messages; empty keeps the one set on the webhook in Discord", Type = "url", Privacy = "normal" },
+			new ConnectField { Name = "avatar", Label = "Avatar", HelpText = "Link to an image, e.g. https://example.com/xg.png, shown as the picture of these messages in Discord; empty keeps the webhook's own", Type = "url", Privacy = "normal" },
 			new ConnectField { Name = "author", Label = "Author", HelpText = "Override the embed author that shows for this notification. Blank is instance name", Type = "textbox", Privacy = "normal" }
 		};
 

@@ -451,7 +451,7 @@ const logFiles = [
 const discordFields = [
   { name: 'webHookUrl', label: 'Webhook URL', helpText: 'Discord channel webhook url', type: 'url', privacy: 'apiKey', required: true, value: '' },
   { name: 'username', label: 'Username', helpText: 'The username to post as, defaults to Discord webhook default', type: 'textbox', privacy: 'userName', required: false, value: '' },
-  { name: 'avatar', label: 'Avatar', helpText: 'The web address of an image, e.g. https://example.com/xg.png, that Discord shows as the picture of these messages; empty keeps the one set on the webhook in Discord', type: 'url', privacy: 'normal', required: false, value: '' },
+  { name: 'avatar', label: 'Avatar', helpText: 'Link to an image, e.g. https://example.com/xg.png, shown as the picture of these messages in Discord; empty keeps the webhook\'s own', type: 'url', privacy: 'normal', required: false, value: '' },
   { name: 'author', label: 'Author', helpText: 'Override the embed author that shows for this notification. Blank is instance name', type: 'textbox', privacy: 'normal', required: false, value: '' },
 ];
 const webhookFields = [

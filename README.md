@@ -590,7 +590,7 @@ A page is `{page, pageSize, sortKey, sortDirection, totalRecords, records}`, `pa
 
 ## Connect
 
-Settings › Connect, as in Sonarr: where XG tells what happened. A connection is a **Discord** channel (its webhook URL; Username, Avatar and Author as in Sonarr, the Avatar's help saying that it takes the web address of an image, which Sonarr's does not) or a **Webhook** of your own (URL, POST or PUT, an optional user name and password sent as Basic), and the events it is sent for:
+Settings › Connect, as in Sonarr: where XG tells what happened. A connection is a **Discord** channel (its webhook URL; Username, Avatar and Author as in Sonarr, the Avatar's help saying that it takes a link to an image, which Sonarr's does not) or a **Webhook** of your own (URL, POST or PUT, an optional user name and password sent as Basic), and the events it is sent for:
 
 | Event | When |
 | --- | --- |

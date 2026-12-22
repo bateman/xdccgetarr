@@ -38,62 +38,45 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 		public const string Variable = "XG_JOB_FOLDER_CATEGORIES";
 		public const string DefaultCategories = "music";
 
-		public static readonly JobFolders None = new JobFolders(false, new string[0]);
+		public static readonly JobFolders None = new JobFolders(CategoryFolders.None);
+
+		readonly CategoryFolders _categories;
+
+		JobFolders(CategoryFolders aCategories)
+		{
+			_categories = aCategories;
+		}
 
 		/// <summary>every category gets job folders</summary>
-		public bool All { get; private set; }
-
-		public IList<string> Categories { get; private set; }
-
-		JobFolders(bool aAll, IList<string> aCategories)
+		public bool All
 		{
-			All = aAll;
-			Categories = aCategories;
+			get { return _categories.All; }
+		}
+
+		public IList<string> Categories
+		{
+			get { return _categories.Folders.Select(f => f.Category).ToList(); }
 		}
 
 		public bool Includes(string aCategory)
 		{
 			string category = (aCategory ?? "").Trim();
-			return CategoryFolders.CategoryError(category) == null && (All || Categories.Contains(category, StringComparer.OrdinalIgnoreCase));
+			return CategoryFolders.CategoryError(category) == null && (All || _categories.Folders.Any(f => string.Equals(f.Category, category, StringComparison.OrdinalIgnoreCase)));
 		}
 
 		/// <summary>
-		/// XG_JOB_FOLDER_CATEGORIES as XG_CATEGORY_FOLDERS: not set for music, empty, "0" or "false"
-		/// for none, "1", "true" or "all" for every category, or a list of categories. A wrong
-		/// category is logged and left out.
+		/// XG_JOB_FOLDER_CATEGORIES, read as XG_CATEGORY_FOLDERS: music when it is not set, none when
+		/// it is empty, "0" or "false", every category for "1", "true" or "all", or a list of categories
+		/// split at commas, semicolons and spaces. A wrong category is logged and left out.
 		/// </summary>
 		public static JobFolders FromVariable(string aValue)
 		{
-			string value = aValue == null ? DefaultCategories : aValue.Trim();
-			if (value == "" || value == "0" || value.Equals("false", StringComparison.OrdinalIgnoreCase))
-			{
-				Log.Info("FromVariable() no job folders: the finished files of every category go into its folder");
-				return None;
-			}
-			if (value == "1" || value.Equals("true", StringComparison.OrdinalIgnoreCase) || value.Equals("all", StringComparison.OrdinalIgnoreCase))
-			{
-				Log.Info("FromVariable() the finished file of every job goes into a folder of its own");
-				return new JobFolders(true, new string[0]);
-			}
-			var categories = new List<string>();
-			foreach (string category in value.Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(c => c.Trim()))
-			{
-				string error = CategoryFolders.CategoryError(category);
-				if (error != null)
-				{
-					Log.Error("FromVariable() " + Variable + ": " + error);
-				}
-				else if (!categories.Contains(category, StringComparer.OrdinalIgnoreCase))
-				{
-					categories.Add(category);
-				}
-			}
-			if (categories.Count == 0)
-			{
-				return None;
-			}
-			Log.Info("FromVariable() the finished file of a job of " + string.Join(", ", categories) + " goes into a folder of its own");
-			return new JobFolders(false, categories);
+			var categories = CategoryFolders.FromVariable(aValue ?? DefaultCategories, Variable);
+			var folders = categories == null || (!categories.All && categories.Folders.Count == 0) ? None : new JobFolders(categories);
+			Log.Info("FromVariable() " + (folders.All ? "the finished file of every job goes into a folder of its own"
+				: folders.Categories.Count > 0 ? "the finished file of a job of " + string.Join(", ", folders.Categories) + " goes into a folder of its own"
+				: "no job folders: the finished files of every category go into its folder"));
+			return folders;
 		}
 	}
 }

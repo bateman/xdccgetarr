@@ -78,6 +78,9 @@ jobs:
       - name: Resumed downloads
         run: tools/lab/check-resume.sh "$RUNNER_TEMP/xg"
 
+      - name: Music
+        run: tools/lab/check-music.sh "$RUNNER_TEMP/xg"
+
       - name: Build 3.4
         # the commit of the 3.4 image that XG's FATAL names for xgobjects.db4o
         # (63343bb is a 3.4.0.0 commit); the checkout is shallow,
@@ -101,6 +104,3 @@ jobs:
           name: upgrade
           path: ${{ runner.temp }}/upgrade/
           retention-days: 14
-
-      - name: Music
-        run: tools/lab/check-music.sh "$RUNNER_TEMP/xg"

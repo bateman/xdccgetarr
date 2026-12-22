@@ -481,7 +481,7 @@ Packets you start yourself in the XG web interface have no category and stay in 
 Lidarr searches XG as Sonarr does, through Prowlarr or with XG as its own indexer, and downloads with XG as its SABnzbd client.
 
 - **Through Prowlarr**: an XG indexer added before XG had the Audio category is not synced to Lidarr, because Prowlarr only syncs an indexer that has one of the app's Sync Categories (3000 to 3060 for Lidarr). Prowlarr reads an indexer's capabilities when it is saved, and keeps them for up to 7 days until it restarts: **restart Prowlarr, then open the XG indexer and save it again**, and add Lidarr in **Settings → Apps**.
-- **Directly**: in Lidarr **Settings → Indexers → + → Newznab**, URL `http://XG-HOST:5556/newznab`, API Path `/api`, your XG API key, Categories *Audio* (3000). Lidarr keeps an indexer's capabilities for up to 7 days: if XG was added before, restart Lidarr.
+- **Directly**: in Lidarr **Settings → Indexers → + → Newznab**, URL `http://XG-HOST:5556/newznab`, API Path `/api`, your XG API key, Categories *Audio* (3000). Its test asks for the newest music, so at least one bot with a packet that is no video must be online. Lidarr keeps an indexer's capabilities for up to 7 days: if XG was added before, restart Lidarr.
 - **Download client**: **Settings → Download Clients → + → SABnzbd** as in [step 3](#3-sonarr-and-radarr-add-xg-as-download-client), with the Category `music` (Lidarr's default, which always exists in XG), and the Remote Path Mapping of [step 4](#4-remote-path-mapping) if the paths differ.
 
 Lidarr names the artist and the album (`t=music`), and every word of both must be in the packet's name; a self-titled album is asked once, and the year, label, genre or track Lidarr may add are left out, as release names write them in many ways. Without them its RSS sync gets the newest packets. Videos are never returned to Lidarr, nor songs to Sonarr or Radarr; an archive (`.zip`, `.rar`, `.7z`, `.tar`) may hold either, so it is returned to all of them. XG does not know which bot carries music: a [network definition](#network-definitions-and-search) whose bot group has the category `music` is asked by Lidarr's searches.
@@ -492,10 +492,10 @@ Lidarr names the artist and the album (`t=music`), and every word of both must b
 | --- | --- |
 | *(not set)* | `music` |
 | *(empty)*, `0`, `false` | none: every file in its category's folder, as for Sonarr and Radarr |
-| `all`, `1`, `true` | every category |
-| `music,audiobooks` | the listed categories (plain names, as in `XG_CATEGORY_FOLDERS`; a wrong one is left out, with an ERROR in the log) |
+| `all`, `1`, `true` | every category, `tv` and `movies` too |
+| `music,audiobooks` | the listed categories, separated by commas, semicolons or spaces (plain names, as in `XG_CATEGORY_FOLDERS`; a wrong one is left out, with an ERROR in the log) |
 
-**Archives.** Albums on XDCC usually come as one `.zip` or `.rar`, and Lidarr imports only audio files: it does not unpack, and XG does not either. Use [Unpackerr](https://github.com/Unpackerr/unpackerr) with a `lidarr` section: its `url` and `api_key`, `protocols = "usenet,UsenetDownloadProtocol"` (XG is a Usenet client to Lidarr, and Unpackerr only handles torrents by default), and `paths` covering the folder XG's music downloads go to, as Unpackerr's container sees it. Unpackerr unpacks in the job's folder and Lidarr imports the songs. Without it Lidarr rejects an archive.
+**Archives.** Albums on XDCC usually come as one `.zip` or `.rar`, and Lidarr imports only audio files: it does not unpack, and XG does not either. Use [Unpackerr](https://github.com/Unpackerr/unpackerr) with a `lidarr` section: its `url` and `api_key`, `protocols = "torrent,TorrentDownloadProtocol,usenet,UsenetDownloadProtocol"` (XG is a Usenet client to Lidarr, and Unpackerr only handles torrents by default; the torrent names stay, so Lidarr's torrent downloads are still unpacked), and `paths` covering the folder XG's music downloads go to, as Unpackerr's container sees it. Unpackerr unpacks in the job's folder and Lidarr imports the songs. Without it Lidarr rejects an archive.
 
 **Quality.** Lidarr takes the quality from the release name: one without a codec (`FLAC`, `MP3`, `AAC`…), a bitrate (`320`, `V0`) or `WEB`, and not ending in an audio extension, is *Unknown*, which of Lidarr's default quality profiles only *Any* allows. Many XDCC album names are like that; use *Any*, or a profile of your own with *Unknown* in it.
 
@@ -548,7 +548,7 @@ The XG log (`docker logs xdccgetarr`, or System › Log Files) shows what happen
 - Removing a *downloading* item from the *Arr queue stops the XDCC transfer, and XG always deletes the partial file, even if the *Arr was asked to keep data.
 - XG has no pause of its own or priorities: only [Minimum Free Space](#minimum-free-space) pauses the downloads, and the SABnzbd `pause` and `resume` modes are not supported. SABnzbd priorities are accepted but ignored.
 - Bots that only offer passive (reverse) DCC need forwarded ports, see [Passive DCC](#passive-dcc).
-- Categories only get separate folders when Settings › Downloads (or `XG_CATEGORY_FOLDERS`) gives them one (see above).
+- Categories only get separate folders when Settings › Downloads (or `XG_CATEGORY_FOLDERS`) gives them one (see above), and a download its own folder only in a category of `XG_JOB_FOLDER_CATEGORIES` (`music`, see [Lidarr](#6-lidarr-music)).
 - Grabbing a packet that is already being downloaded for an *Arr returns the existing job instead of a second one.
 - The reported SABnzbd version is a fixed compatibility value.
 - API keys are passed in the URL, as Newznab and SABnzbd clients expect. Keep XG on your LAN (see below) and do not share these URLs.

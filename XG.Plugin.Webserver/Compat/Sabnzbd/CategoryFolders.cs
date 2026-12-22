@@ -119,9 +119,11 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 		/// <summary>
 		/// XG_CATEGORY_FOLDERS: "0" or "false" for none, "1", "true" or "all" for every category,
 		/// or a list of categories; null when it is empty or not set. A wrong category is logged and left out.
+		/// JobFolders reads its variable the same way (aVariable), and logs what it makes of it itself.
 		/// </summary>
-		public static CategoryFolders FromVariable(string aValue)
+		public static CategoryFolders FromVariable(string aValue, string aVariable = Variable)
 		{
+			bool log = aVariable == Variable;
 			string value = (aValue ?? "").Trim();
 			if (value == "")
 			{
@@ -133,7 +135,10 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			}
 			if (value == "1" || value.Equals("true", StringComparison.OrdinalIgnoreCase) || value.Equals("all", StringComparison.OrdinalIgnoreCase))
 			{
-				Log.Info("FromVariable() downloads go into a folder per category");
+				if (log)
+				{
+					Log.Info("FromVariable() downloads go into a folder per category");
+				}
 				return new CategoryFolders(true, new List<CategoryFolder>());
 			}
 			var folders = new List<CategoryFolder>();
@@ -142,14 +147,17 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 				string error = CategoryError(category);
 				if (error != null)
 				{
-					Log.Error("FromVariable() " + Variable + ": " + error);
+					Log.Error("FromVariable() " + aVariable + ": " + error);
 				}
 				else if (!folders.Any(f => string.Equals(f.Category, category, StringComparison.OrdinalIgnoreCase)))
 				{
 					folders.Add(new CategoryFolder { Category = category });
 				}
 			}
-			Log.Info("FromVariable() downloads of " + string.Join(", ", folders.Select(f => f.Category)) + " go into a folder per category");
+			if (log)
+			{
+				Log.Info("FromVariable() downloads of " + string.Join(", ", folders.Select(f => f.Category)) + " go into a folder per category");
+			}
 			return new CategoryFolders(false, folders);
 		}
 

@@ -108,11 +108,14 @@ namespace XG.Plugin.Webserver.Search
 
 		static Packets()
 		{
-			foreach (string extension in new[] { ".mp2", ".mp3", ".m4a", ".m4b", ".m4p", ".ogg", ".oga", ".opus", ".wma", ".wav", ".wv", ".flac", ".ape", ".aif", ".aiff", ".aifc" })
+			// Lidarr's audio files (MediaFileExtensions), then music it does not import (.aac .mka .alac .ac3
+			// .dsf .dff), which is no episode or movie either
+			foreach (string extension in new[] { ".mp2", ".mp3", ".m4a", ".m4b", ".m4p", ".ogg", ".oga", ".opus", ".wma", ".wav", ".wv", ".flac", ".ape", ".aif", ".aiff", ".aifc",
+				".aac", ".mka", ".alac", ".ac3", ".dsf", ".dff" })
 			{
 				Kinds[extension] = KindAudio;
 			}
-			foreach (string extension in new[] { ".mkv", ".avi", ".mp4", ".m4v", ".mov", ".wmv", ".mpg", ".mpeg", ".ts", ".m2ts", ".webm", ".flv", ".divx", ".ogm", ".iso" })
+			foreach (string extension in new[] { ".mkv", ".avi", ".mp4", ".m4v", ".mov", ".wmv", ".mpg", ".mpeg", ".ts", ".m2ts", ".webm", ".flv", ".divx", ".ogm", ".iso", ".vob", ".rmvb", ".3gp" })
 			{
 				Kinds[extension] = KindVideo;
 			}

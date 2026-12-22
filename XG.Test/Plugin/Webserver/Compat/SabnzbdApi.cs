@@ -21,6 +21,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using XG.Model.Domain;
@@ -933,6 +934,89 @@ namespace XG.Test.Plugin.Webserver.Compat
 			}
 		}
 
+		// finishes the album into its folder and points the stored folder (and its real path) to aTarget
+		string TamperedAlbumJob(string aTarget)
+		{
+			_data.Album.Enabled = false;
+			string id = AddFile(_data.Album, "music");
+			string folder = Path.GetDirectoryName(FinishIntoFolder(_data.Album, 5000));
+			var json = System.IO.File.ReadAllText(_store.Path).Replace(folder.Replace("\\", "\\\\") + "\"", aTarget.Replace("\\", "\\\\") + "\"");
+			System.IO.File.WriteAllText(_store.Path, json);
+			var folders = _tracker.Folders;
+			StartTracker();
+			_tracker.Folders = folders;
+			return id;
+		}
+
+		[Test]
+		public void HistoryDeleteOnlyInTheDownloadOrACategoryFolderTest()
+		{
+			_data.AddMusic();
+			// a folder of the folder named after tv, which is no category folder now
+			string show = Path.Combine(_readyPath, "tv", "Some Show");
+			Directory.CreateDirectory(show);
+			string id = TamperedAlbumJob(show);
+			Call("mode", "history", "name", "delete", "value", id, "del_files", "1");
+			Assert.IsTrue(Directory.Exists(show));
+		}
+
+		[Test]
+		public void HistoryDeleteNeverAboveACategoryFolderTest()
+		{
+			_tracker.Folders = new CategoryFolders(false, new[] { new CategoryFolder { Category = "music", Folder = "media/music" } });
+			_data.AddMusic();
+			string media = Path.Combine(_readyPath, "Media");
+			Directory.CreateDirectory(Path.Combine(media, "music"));
+			// on a file system that ignores case, Media is media
+			string id = TamperedAlbumJob(Path.Combine(_readyPath, "media"));
+			Directory.CreateDirectory(Path.Combine(_readyPath, "media", "music"));
+			Call("mode", "history", "name", "delete", "value", id, "del_files", "1");
+			Assert.IsTrue(Directory.Exists(Path.Combine(_readyPath, "media", "music")));
+			Assert.IsTrue(Directory.Exists(Path.Combine(media, "music")));
+		}
+
+		[Test]
+		public void HistoryDeleteNotThroughASwappedLinkTest()
+		{
+			_tracker.Folders = CategoryFolders.FromVariable("music");
+			_data.AddMusic();
+			string id = AddFile(_data.Album, "music");
+			string folder = Path.GetDirectoryName(FinishIntoFolder(_data.Album, 5000));
+			// the category's folder swapped for a link to elsewhere, with a folder of the same name
+			string elsewhere = Path.Combine(_dir, "elsewhere");
+			Directory.CreateDirectory(Path.Combine(elsewhere, Path.GetFileName(folder)));
+			System.IO.File.WriteAllBytes(Path.Combine(elsewhere, Path.GetFileName(folder), "keep.flac"), new byte[1]);
+			Directory.Delete(Path.Combine(_readyPath, "music"), true);
+			Directory.CreateSymbolicLink(Path.Combine(_readyPath, "music"), elsewhere);
+
+			Call("mode", "history", "name", "delete", "value", id, "del_files", "1");
+			Assert.IsTrue(System.IO.File.Exists(Path.Combine(elsewhere, Path.GetFileName(folder), "keep.flac")));
+		}
+
+		[Test]
+		public void NoEmptyJobFolderLeftTest()
+		{
+			_data.AddMusic();
+			// deleted from the queue while its move waits for space
+			string id = AddFile(_data.Album, "music");
+			var file = new XG.Model.Domain.File(_data.Album.Name, 5000);
+			_tracker.FileFinishing(file, new[] { _data.Album });
+			string folder = _tracker.ReadyFolder(file, new[] { _data.Album });
+			Assert.IsTrue(Directory.Exists(folder));
+			Call("mode", "queue", "name", "delete", "value", id, "del_files", "1");
+			Assert.IsFalse(Directory.Exists(folder));
+
+			// failed after a restart: the file is neither there nor in the Temporary Folder
+			AddFile(_data.Song, "music");
+			var song = new XG.Model.Domain.File(_data.Song.Name, 7000);
+			_tracker.FileFinishing(song, new[] { _data.Song });
+			folder = _tracker.ReadyFolder(song, new[] { _data.Song });
+			_data.Song.Enabled = false;
+			StartTracker();
+			Assert.AreEqual("Failed", (string)Call("mode", "history")["history"]["slots"].Single()["status"]);
+			Assert.IsFalse(Directory.Exists(folder));
+		}
+
 		[Test]
 		public void RestartFindsTheJobFolderTest()
 		{
@@ -988,10 +1072,76 @@ namespace XG.Test.Plugin.Webserver.Compat
 			Assert.AreEqual("Some.Band-Some.Album-2021-FLAC", CompatJobTracker.JobFolderName("Some.Band-Some.Album-2021-FLAC.zip", "Some.Band-Some.Album-2021-FLAC.zip"));
 			// the title of the packet, without the extension of the file
 			Assert.AreEqual("Some_Band_-_Album_(2021)", CompatJobTracker.JobFolderName("Some Band - Album (2021).ZIP", "x.zip"));
-			Assert.AreEqual("Some.Band.2021.FLAC", CompatJobTracker.JobFolderName("Some.Band.2021.FLAC", "Some.Band.2021.FLAC.rar"));
+			Assert.AreEqual("Some.Band.2021.WEB", CompatJobTracker.JobFolderName("Some.Band.2021.WEB", "Some.Band.2021.WEB.rar"));
+			// an archive the title names, sent as another one
+			Assert.AreEqual("Some.Band-Album", CompatJobTracker.JobFolderName("Some.Band-Album.zip", "Some.Band-Album.rar"));
+			Assert.AreEqual("Some.Band-Album", CompatJobTracker.JobFolderName("Some.Band-Album.flac", "Some.Band-Album.wav"));
+			Assert.AreEqual("Some.Band-Album.Live.mkv", CompatJobTracker.JobFolderName("Some.Band-Album.Live.mkv", "x.avi"));
 			Assert.AreEqual("_..", CompatJobTracker.JobFolderName("...zip", "a.zip"));
 			Assert.AreEqual("_..", CompatJobTracker.JobFolderName("../", "a.zip"), "no way up");
 			Assert.AreEqual(200, CompatJobTracker.JobFolderName(new string('a', 300) + ".zip", "a.zip").Length);
+
+			// at most 200 bytes, a character never cut in two
+			string wide = CompatJobTracker.JobFolderName(new string('\u97f3', 200) + ".zip", "a.zip");
+			Assert.AreEqual(66, wide.Length);
+			Assert.LessOrEqual(Encoding.UTF8.GetByteCount(wide), 200);
+			string emoji = CompatJobTracker.JobFolderName(string.Concat(Enumerable.Repeat("\ud83c\udfb5", 120)) + ".zip", "a.zip");
+			Assert.AreEqual(200, Encoding.UTF8.GetByteCount(emoji));
+			Assert.IsFalse(char.IsHighSurrogate(emoji[emoji.Length - 1]), "no half of a pair at the end");
+
+			// no format characters, which would show another name
+			Assert.AreEqual("Band_-_Al_bum", CompatJobTracker.JobFolderName("Band - Al\u200bbum.zip", "a.zip"));
+			Assert.AreEqual("_bmuc.zip", CompatJobTracker.JobFolderName("\u202ebmuc.zip.zip", "a.zip"));
+
+			if (OperatingSystem.IsWindows())
+			{
+				Assert.AreEqual("_NUL", CompatJobTracker.JobFolderName("NUL.zip", "a.zip"));
+				Assert.AreEqual("_com1.x", CompatJobTracker.JobFolderName("com1.x.zip", "a.zip"));
+				Assert.AreEqual("a_b_c", CompatJobTracker.JobFolderName("a<b|c.zip", "a.zip"));
+			}
+		}
+
+		[Test]
+		public void ALongNonAsciiJobFolderTest()
+		{
+			// 600 bytes as a title: the folder is made, its name in at most 255
+			var packet = new Packet { Id = 31, Name = new string('\u97f3', 200) + ".zip", Size = 100, LastMentioned = DateTime.UtcNow };
+			_data.OnlineBot.AddPacket(packet);
+			AddFile(packet, "music");
+			var file = new XG.Model.Domain.File(packet.Name, 100);
+			_tracker.FileFinishing(file, new[] { packet });
+			string folder = _tracker.ReadyFolder(file, new[] { packet });
+			Assert.IsTrue(Directory.Exists(folder));
+			Assert.AreEqual(_readyPath.TrimEnd(Path.DirectorySeparatorChar), Path.GetDirectoryName(folder));
+			StringAssert.StartsWith("\u97f3", Path.GetFileName(folder));
+		}
+
+		[Test]
+		public void AJobFolderThatCanNotBeMadeTest()
+		{
+			// the category's folder is a file: the file goes where it would without a job folder
+			_tracker.Folders = CategoryFolders.FromVariable("music");
+			System.IO.File.WriteAllText(Path.Combine(_readyPath, "music"), "");
+			_data.AddMusic();
+			AddFile(_data.Album, "music");
+			var file = new XG.Model.Domain.File(_data.Album.Name, 5000);
+			_tracker.FileFinishing(file, new[] { _data.Album });
+			Assert.AreEqual(Path.Combine(_readyPath, "music"), _tracker.ReadyFolder(file, new[] { _data.Album }));
+			Assert.IsNull(_tracker.Active().Single().JobFolder);
+		}
+
+		[Test]
+		public void NoJobFolderInTheUiFolderTest()
+		{
+			// a download folder inside the ui folder (refused by the settings, here not): no folder is made there
+			_readyPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ui", "xg-test-" + Guid.NewGuid().ToString("N")) + Path.DirectorySeparatorChar;
+			_data.AddMusic();
+			AddFile(_data.Album, "music");
+			var file = new XG.Model.Domain.File(_data.Album.Name, 5000);
+			_tracker.FileFinishing(file, new[] { _data.Album });
+			Assert.AreEqual(_readyPath, _tracker.ReadyFolder(file, new[] { _data.Album }));
+			Assert.IsFalse(Directory.Exists(_readyPath));
+			Assert.IsNull(_tracker.Active().Single().JobFolder);
 		}
 
 		#endregion

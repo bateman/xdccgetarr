@@ -302,6 +302,10 @@ namespace XG.Test.Plugin.Webserver.Compat
 			Assert.AreEqual("video", XG.Plugin.Webserver.Search.Packets.KindOf("a.flac.mkv"));
 			Assert.AreEqual("archive", XG.Plugin.Webserver.Search.Packets.KindOf("Album.mp3.zip"));
 			Assert.AreEqual("archive", XG.Plugin.Webserver.Search.Packets.KindOf("Album.7z"));
+			Assert.AreEqual("audio", XG.Plugin.Webserver.Search.Packets.KindOf("Album.aac"));
+			Assert.AreEqual("audio", XG.Plugin.Webserver.Search.Packets.KindOf("Album.DSF"));
+			Assert.AreEqual("video", XG.Plugin.Webserver.Search.Packets.KindOf("Movie.vob"));
+			Assert.AreEqual("video", XG.Plugin.Webserver.Search.Packets.KindOf("Movie.rmvb"));
 			Assert.AreEqual("other", XG.Plugin.Webserver.Search.Packets.KindOf("Album.part1.r00"));
 			Assert.AreEqual("other", XG.Plugin.Webserver.Search.Packets.KindOf("no extension"));
 			Assert.AreEqual("other", XG.Plugin.Webserver.Search.Packets.KindOf(null));

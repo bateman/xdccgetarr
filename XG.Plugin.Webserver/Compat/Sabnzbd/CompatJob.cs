@@ -84,6 +84,12 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 		/// </summary>
 		public string JobFolder { get; set; }
 
+		/// <summary>
+		/// JobFolder with every symbolic link on its way followed, when XG made it: a delete is refused
+		/// when it no longer leads there (a folder on the way swapped for a link).
+		/// </summary>
+		public string JobFolderRealPath { get; set; }
+
 		public DateTime? Finished { get; set; }
 
 		public string FailMessage { get; set; }

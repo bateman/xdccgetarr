@@ -198,6 +198,46 @@ namespace XG.Test.Plugin.Irc.Networks
 		}
 
 		[Test]
+		public void GrabsUseAThirdOfTheDayTest()
+		{
+			// grabs of showcase items, whose names anyone can post, must leave the rest to the user's searches
+			var settings = Settings();
+			settings.MaxPerDay = 6;
+			settings.QueueLimit = 5;
+			var queue = Queue(settings);
+			string reason;
+			Func<string, SearchRequest> grab = query => queue.Request("serie", query, out reason, true);
+
+			// the user's own do not count
+			for (int a = 0; a < 2; a++)
+			{
+				Answer(queue, Request(queue, "serie", "own" + a));
+				_now = _now.AddMinutes(1);
+			}
+			var first = grab("one");
+			var second = grab("two");
+			var third = grab("three");
+			var fourth = grab("four");
+			// a search for the same waits for it: then it is the user's
+			Assert.AreSame(fourth, Request(queue, "serie", "four"));
+			Answer(queue, first);
+			_now = _now.AddMinutes(1);
+			Answer(queue, second);
+			_now = _now.AddMinutes(1);
+			Answer(queue, fourth);
+			Assert.IsTrue(third.IsDone, "nobody must wait for a search that is not sent today");
+			Assert.IsFalse(third.Answered);
+			Assert.IsNull(queue.Request("serie", "five", out reason, true));
+			StringAssert.Contains("the limit of 2 searches", reason);
+
+			_now = _now.AddMinutes(1);
+			Answer(queue, Request(queue, "serie", "own2"));
+			Assert.IsNull(Request(queue, "serie", "own3"), "six in all");
+			_now = _now.AddDays(1);
+			Assert.IsNotNull(grab("five"));
+		}
+
+		[Test]
 		public void RetryTest()
 		{
 			var queue = Queue(Settings());

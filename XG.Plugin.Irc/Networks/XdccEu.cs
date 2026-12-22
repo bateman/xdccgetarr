@@ -158,6 +158,7 @@ namespace XG.Plugin.Irc.Networks
 		readonly object _lock = new object();
 		readonly Dictionary<string, DateTime> _answered = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
 		readonly Queue<DateTime> _sent = new Queue<DateTime>();
+		readonly Queue<DateTime> _sentForGrabs = new Queue<DateTime>();
 		DateTime _lastSent = DateTime.MinValue;
 
 		public XdccEuSearch() : this(Fetch, () => DateTime.Now, Thread.Sleep) {}
@@ -175,7 +176,8 @@ namespace XG.Plugin.Irc.Networks
 		/// within CacheTime, the daily limit is reached, the wait would end first or the request failed.
 		/// Then the packets XG already knows are the answer.
 		/// </summary>
-		public List<XdccEuRow> Search(string aUrl, string aQuery, TimeSpan aMaxWait)
+		/// <param name="aForGrab">for a grab of a showcase item: at most a third of the daily limit goes to these</param>
+		public List<XdccEuRow> Search(string aUrl, string aQuery, TimeSpan aMaxWait, bool aForGrab = false)
 		{
 			DateTime deadline = _now() + aMaxWait;
 			if (aMaxWait <= TimeSpan.Zero || !Monitor.TryEnter(_lock, aMaxWait))
@@ -193,13 +195,14 @@ namespace XG.Plugin.Irc.Networks
 					Log.Info("xdcc.eu '" + aQuery + "' not asked, answered at " + answered.ToString("HH:mm"));
 					return null;
 				}
-				while (_sent.Count > 0 && now - _sent.Peek() >= TimeSpan.FromDays(1))
-				{
-					_sent.Dequeue();
-				}
-				if (_sent.Count >= MaxPerDay)
+				if (InLastDay(_sent, now) >= MaxPerDay)
 				{
 					Log.Warn("xdcc.eu '" + aQuery + "' not asked, limit of " + MaxPerDay + " requests in 24 hours");
+					return null;
+				}
+				if (aForGrab && InLastDay(_sentForGrabs, now) >= MaxPerDay / 3)
+				{
+					Log.Warn("xdcc.eu '" + aQuery + "' not asked, limit of " + MaxPerDay / 3 + " requests in 24 hours for grabs of showcase items");
 					return null;
 				}
 				TimeSpan wait = _lastSent + MinInterval - now;
@@ -216,6 +219,10 @@ namespace XG.Plugin.Irc.Networks
 				TimeSpan left = deadline - now;
 				_lastSent = now;
 				_sent.Enqueue(now);
+				if (aForGrab)
+				{
+					_sentForGrabs.Enqueue(now);
+				}
 
 				List<XdccEuRow> rows;
 				bool truncated;
@@ -254,6 +261,15 @@ namespace XG.Plugin.Irc.Networks
 			{
 				Monitor.Exit(_lock);
 			}
+		}
+
+		static int InLastDay(Queue<DateTime> aSent, DateTime aNow)
+		{
+			while (aSent.Count > 0 && aNow - aSent.Peek() >= TimeSpan.FromDays(1))
+			{
+				aSent.Dequeue();
+			}
+			return aSent.Count;
 		}
 
 		/// <summary>

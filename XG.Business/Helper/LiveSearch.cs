@@ -34,7 +34,7 @@ namespace XG.Business.Helper
 		/// <param name="aTitle">the words of the search</param>
 		/// <param name="aSeason">the season of a tv search, null for none</param>
 		/// <param name="aCategories">tv, movies, music, or empty for every bot group</param>
-		/// <param name="aNetworks">the ids of the network definitions to ask, null for all</param>
+		/// <param name="aNetworks">the ids of the network definitions to ask, for a grab of a showcase item, which may use a third of the daily limits; null for all</param>
 		/// <returns>true when every network that can be searched was asked and answered in time</returns>
 		bool Search(string aTitle, int? aSeason, ICollection<string> aCategories, TimeSpan aMaxWait, ICollection<string> aNetworks = null);
 	}

@@ -184,6 +184,16 @@ namespace XG.Test.Plugin.Irc.Networks
 		}
 
 		[Test]
+		public void GrabsUseAThirdOfTheDayTest()
+		{
+			var search = new BotSearch(NetworkDefinition.FromJson(Definition.Replace("\"jitterSeconds\": 0", "\"jitterSeconds\": 0, \"maxPerDay\": 3")), () => _now, new Random(1));
+			Assert.AreEqual(1, search.Request("One", new[] { "tv" }, null, true).Count);
+			search.Tick(() => _users, (bot, text) => {});
+			CollectionAssert.IsEmpty(search.Request("Two", new[] { "tv" }, null, true));
+			Assert.AreEqual(1, search.Request("Two", new[] { "tv" }).Count);
+		}
+
+		[Test]
 		public void SilentBotTest()
 		{
 			var request = _search.Request("MobLand", new[] { "tv" }).Single();

@@ -134,7 +134,7 @@ namespace XG.Plugin.Irc.Networks
 		/// cacheHours and refused requests are left out: the packets XG knows are the answer then.
 		/// With a season the network's form of it is added (see NetworkDefinition.Season).
 		/// </summary>
-		public List<SearchRequest> Request(string aTitle, ICollection<string> aCategories, int? aSeason = null)
+		public List<SearchRequest> Request(string aTitle, ICollection<string> aCategories, int? aSeason = null, bool aForGrab = false)
 		{
 			var requests = new List<SearchRequest>();
 			string query = FormatQuery(_network.SearchTitle(aTitle, aSeason));
@@ -149,7 +149,7 @@ namespace XG.Plugin.Irc.Networks
 					continue;
 				}
 				string reason;
-				var request = _queue.Request(group.Name, query, out reason);
+				var request = _queue.Request(group.Name, query, out reason, aForGrab);
 				if (request != null)
 				{
 					requests.Add(request);

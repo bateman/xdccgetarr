@@ -222,6 +222,8 @@ namespace XG.Plugin.Irc
 		/// </summary>
 		public bool Search(string aTitle, int? aSeason, ICollection<string> aCategories, TimeSpan aMaxWait, ICollection<string> aNetworks = null)
 		{
+			// only a grab of a showcase item names its networks
+			bool forGrab = aNetworks != null;
 			IrcConnection[] connections = Connections().Where(c => c.Network != null && (aNetworks == null || aNetworks.Contains(c.Network.Id))).ToArray();
 			// a network that is not connected can not answer
 			bool answered = aNetworks == null || aNetworks.All(n => connections.Any(c => c.Network.Id == n));
@@ -239,7 +241,7 @@ namespace XG.Plugin.Irc
 				var search = connection.BotSearch;
 				if (search != null)
 				{
-					var asked = search.Request(aTitle, aCategories, aSeason);
+					var asked = search.Request(aTitle, aCategories, aSeason, forGrab);
 					// asked before, over a limit, or no group of the category
 					answered = answered && asked.Count > 0;
 					requests.AddRange(asked);
@@ -250,7 +252,7 @@ namespace XG.Plugin.Irc
 				}
 			}
 			// the bots answer at the pace of their queues meanwhile
-			answered &= SearchXdccEu(indexed, aTitle, aSeason, deadline);
+			answered &= SearchXdccEu(indexed, aTitle, aSeason, deadline, forGrab);
 			if (requests.Count == 0)
 			{
 				return answered;
@@ -275,7 +277,7 @@ namespace XG.Plugin.Irc
 		/// packs go into the model.
 		/// </summary>
 		/// <returns>false when xdcc.eu was not asked for one of them, or did not answer</returns>
-		bool SearchXdccEu(IEnumerable<IrcConnection> aConnections, string aTitle, int? aSeason, DateTime aDeadline)
+		bool SearchXdccEu(IEnumerable<IrcConnection> aConnections, string aTitle, int? aSeason, DateTime aDeadline, bool aForGrab)
 		{
 			var searches = aConnections
 				.Select(c => new { Connection = c, Url = c.Network.XdccEu.Url, Query = Networks.BotSearch.FormatQuery(c.Network.SearchTitle(aTitle, aSeason), " ") })
@@ -286,11 +288,11 @@ namespace XG.Plugin.Irc
 			{
 				var connections = search.Select(s => s.Connection).ToList();
 				// Radarr writes L'esorcista as "lesorcista", the bots L.Esorcista: nothing found, the words apart
-				int added = AskXdccEu(search.Key.Url, search.Key.Query, connections, aDeadline);
+				int added = AskXdccEu(search.Key.Url, search.Key.Query, connections, aDeadline, aForGrab);
 				string apart = added == 0 ? Elision.StripAll(search.Key.Query) : null;
 				if (apart != null)
 				{
-					added = AskXdccEu(search.Key.Url, apart, connections, aDeadline);
+					added = AskXdccEu(search.Key.Url, apart, connections, aDeadline, aForGrab);
 				}
 				answered &= added >= 0;
 			}
@@ -301,9 +303,9 @@ namespace XG.Plugin.Irc
 		/// Asks xdcc.eu once, the packs it names for these networks go into the model.
 		/// </summary>
 		/// <returns>how many, -1 when xdcc.eu was not asked (see XdccEu.Search)</returns>
-		int AskXdccEu(string aUrl, string aQuery, List<IrcConnection> aConnections, DateTime aDeadline)
+		int AskXdccEu(string aUrl, string aQuery, List<IrcConnection> aConnections, DateTime aDeadline, bool aForGrab)
 		{
-			var rows = _xdccEu.Search(aUrl, aQuery, aDeadline - DateTime.Now);
+			var rows = _xdccEu.Search(aUrl, aQuery, aDeadline - DateTime.Now, aForGrab);
 			if (rows == null)
 			{
 				return -1;

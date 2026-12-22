@@ -3,15 +3,15 @@
   "channel": "#lab",
   "announce_every": 20,
   "bots": [
-    { "nick": "LAB|Serie|01", "mode": "good", "ports": [43001, 43002], "announce": false, "search": true,
+    { "nick": "LAB|Serie|01", "mode": "good", "ports": [27001, 27002], "announce": false, "search": true,
       "packs": [ { "id": 11, "name": "Lab.Show.1x01.ITA.WEB-DLRip.x264-LAB.mkv", "size": 2097152 },
                  { "id": 12, "name": "Lab.Show.1x02.ITA.WEB-DLRip.x264-LAB.mkv", "size": 2097152 } ] },
-    { "nick": "LAB|Serie|02", "mode": "good", "ports": [43003, 43004], "announce": false, "search": true,
+    { "nick": "LAB|Serie|02", "mode": "good", "ports": [27003, 27004], "announce": false, "search": true,
       "packs": [ { "id": 11, "name": "Lab.Show.1x01.ITA.WEB-DLRip.x264-LAB.mkv", "size": 2097152 },
                  { "id": 12, "name": "Lab.Show.1x02.ITA.WEB-DLRip.x264-LAB.mkv", "size": 2097152 } ] },
-    { "nick": "LAB|Film|01", "mode": "good", "ports": [43005], "announce": false, "search": true,
+    { "nick": "LAB|Film|01", "mode": "good", "ports": [27005], "announce": false, "search": true,
       "packs": [ { "id": 7, "name": "Lab.Movie.2020.iTA-ENG.1080p.x265-LAB.mkv", "size": 3145728 } ] },
-    { "nick": "LAB-ANNOUNCER", "mode": "good", "ports": [43006],
+    { "nick": "LAB-ANNOUNCER", "mode": "good", "ports": [27006],
       "packs": [ { "id": 1, "name": "Announced.Show.S01E01.720p.mkv", "size": 1048576 } ] }
   ]
 }

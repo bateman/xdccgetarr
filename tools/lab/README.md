@@ -9,6 +9,10 @@ also for passive transfers, and the server can drop XG's IRC connection. Lab
 builds run with passive DCC on ports 15600-15604 (`XG_PASSIVE_DCC_PORTS=` turns
 it off).
 
+The bots' DCC ports in `scenarios/` stay below 32768: from there to 60999
+Linux hands ports to outgoing connections, and a bot whose port one of them
+has taken fails with "address already in use".
+
 Requirements: the dotnet SDK 10, Python 3 and access to `api.nuget.org`; Mono
 (`mono-devel`) only for refs of .NET Framework 4.8 (3.4 and 3.5, which
 check-upgrade.sh starts as the release before). No Docker needed. `build.sh`

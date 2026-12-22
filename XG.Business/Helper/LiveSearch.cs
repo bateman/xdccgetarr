@@ -34,7 +34,9 @@ namespace XG.Business.Helper
 		/// <param name="aTitle">the words of the search</param>
 		/// <param name="aSeason">the season of a tv search, null for none</param>
 		/// <param name="aCategories">tv, movies, music, or empty for every bot group</param>
-		void Search(string aTitle, int? aSeason, ICollection<string> aCategories, TimeSpan aMaxWait);
+		/// <param name="aNetworks">the ids of the network definitions to ask, null for all</param>
+		/// <returns>true when every network that can be searched was asked and answered in time</returns>
+		bool Search(string aTitle, int? aSeason, ICollection<string> aCategories, TimeSpan aMaxWait, ICollection<string> aNetworks = null);
 	}
 
 	/// <summary>
@@ -53,13 +55,10 @@ namespace XG.Business.Helper
 			set { _provider = value; }
 		}
 
-		public static void Search(string aTitle, int? aSeason, ICollection<string> aCategories, TimeSpan aMaxWait)
+		public static bool Search(string aTitle, int? aSeason, ICollection<string> aCategories, TimeSpan aMaxWait, ICollection<string> aNetworks = null)
 		{
 			var provider = _provider;
-			if (provider != null)
-			{
-				provider.Search(aTitle, aSeason, aCategories, aMaxWait);
-			}
+			return provider != null && provider.Search(aTitle, aSeason, aCategories, aMaxWait, aNetworks);
 		}
 	}
 }

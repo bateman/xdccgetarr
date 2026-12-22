@@ -396,7 +396,47 @@ namespace XG.Test.Plugin.Webserver.Compat
 			Assert.AreEqual(_data.Movie.Name, titles.Last());
 			Assert.AreEqual("6", doc.SelectSingleNode("/rss/channel/newznab:response/@total", CompatTestData.Namespaces(doc)).Value);
 
-			CollectionAssert.AreEqual(new[] { "5000" }, Categories(Search("t", "tvsearch", "cat", "5000")));
+		}
+
+		[Test]
+		public void FeedLabelTest()
+		{
+			// no search says what is wanted, so each packet is what its name says
+			_data.AddMusic();
+			var doc = Search("t", "tvsearch", "cat", "5000");
+			CollectionAssert.AreEqual(new[] { _data.Daily.Name, _data.Episode301.Name, _data.Episode206.Name, _data.Episode205.Name }, Titles(doc));
+			CollectionAssert.AreEqual(new[] { "5000" }, Categories(doc));
+			Assert.AreEqual("4", doc.SelectSingleNode("/rss/channel/newznab:response/@total", CompatTestData.Namespaces(doc)).Value);
+
+			doc = Search("t", "movie", "cat", "2000");
+			CollectionAssert.AreEqual(new[] { _data.MusicVideo.Name, _data.Movie.Name }, Titles(doc));
+			CollectionAssert.AreEqual(new[] { "2000" }, Categories(doc));
+			CollectionAssert.AreEqual(new[] { "5000" }, Categories(Search("t", "search", "cat", "5030,5040")));
+
+			// one category each, not every one of the request
+			doc = Search("t", "search", "cat", "2000,5000,3000");
+			CollectionAssert.AreEqual(new[] { "5000" }, CategoriesOf(doc, _data.Episode205.Name));
+			CollectionAssert.AreEqual(new[] { "2000" }, CategoriesOf(doc, _data.Movie.Name));
+			CollectionAssert.AreEqual(new[] { "3000" }, CategoriesOf(doc, _data.Song.Name));
+			CollectionAssert.AreEqual(new[] { "3000" }, CategoriesOf(doc, _data.Album.Name), "most albums are archives");
+			CollectionAssert.DoesNotContain(Titles(doc), _data.Special.Name);
+
+			// without a category everything, as the test of Prowlarr asks
+			doc = Search("t", "search");
+			Assert.AreEqual(10, Titles(doc).Count);
+			CollectionAssert.AreEqual(new[] { "8000" }, CategoriesOf(doc, _data.Special.Name));
+			CollectionAssert.AreEqual(new[] { "8000" }, CategoriesOf(doc, _data.Album.Name));
+			CollectionAssert.AreEqual(new[] { "2000" }, CategoriesOf(doc, _data.Movie.Name));
+		}
+
+		[Test]
+		public void TextWithoutWordsIsNoFeedTest()
+		{
+			// q is there, so the answer is that of a search: labelled by the request
+			var doc = Search("t", "tvsearch", "q", "-hdtv");
+			CollectionAssert.AreEqual(new[] { _data.Special.Name, _data.Daily.Name, _data.Movie.Name }, Titles(doc));
+			CollectionAssert.AreEqual(new[] { "5000" }, Categories(doc));
+			Assert.AreEqual(6, Titles(Search("t", "movie", "q", "???")).Count);
 		}
 
 		[Test]
@@ -455,7 +495,11 @@ namespace XG.Test.Plugin.Webserver.Compat
 		{
 			AssertError(Handle("t", "get", "apikey", CompatTestData.ApiKey), NewznabException.MissingParameter);
 			AssertError(Handle("t", "get", "id", "../../etc/passwd", "apikey", CompatTestData.ApiKey), NewznabException.IncorrectParameter);
-			AssertError(Handle("t", "get", "id", Guid.NewGuid().ToString(), "apikey", CompatTestData.ApiKey), NewznabException.NoSuchItem);
+			var gone = Handle("t", "get", "id", Guid.NewGuid().ToString(), "apikey", CompatTestData.ApiKey);
+			AssertError(gone, NewznabException.NoSuchItem);
+			Assert.AreEqual(404, gone.StatusCode, "Prowlarr takes an error in a 200 for a broken indexer");
+			Assert.AreEqual(200, Handle("t", "get", "apikey", CompatTestData.ApiKey).StatusCode);
+			Assert.AreEqual(200, Handle("t", "get", "id", _data.Movie.Guid.ToString(), "apikey", CompatTestData.ApiKey).StatusCode);
 		}
 
 		[Test]
@@ -512,7 +556,9 @@ namespace XG.Test.Plugin.Webserver.Compat
 			string fingerprint = NewznabHandler.Fingerprint(_data.Episode205);
 			// the bot now offers a different file under the same pack number
 			_data.Episode205.Name = "Other.Show.S01E01.mkv";
-			AssertError(Handle("t", "get", "id", _data.Episode205.Guid.ToString(), "v", fingerprint, "apikey", CompatTestData.ApiKey), NewznabException.NoSuchItem);
+			var changed = Handle("t", "get", "id", _data.Episode205.Guid.ToString(), "v", fingerprint, "apikey", CompatTestData.ApiKey);
+			AssertError(changed, NewznabException.NoSuchItem);
+			Assert.AreEqual(404, changed.StatusCode);
 		}
 	}
 }

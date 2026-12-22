@@ -64,13 +64,19 @@ namespace XG.Plugin.Irc.Networks
 			get { return _done.WaitOne(0); }
 		}
 
+		/// <summary>
+		/// A bot answered, also that it has nothing; false when the request was given up.
+		/// </summary>
+		public bool Answered { get; private set; }
+
 		internal string Key
 		{
 			get { return SearchQueue.Key(Group, Query); }
 		}
 
-		internal void Complete()
+		internal void Complete(bool aAnswered = false)
 		{
+			Answered = aAnswered;
 			_done.Set();
 		}
 
@@ -225,7 +231,7 @@ namespace XG.Plugin.Irc.Networks
 				}
 				PruneAnswered();
 			}
-			aRequest.Complete();
+			aRequest.Complete(aAnswered);
 		}
 
 		/// <summary>

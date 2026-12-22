@@ -84,6 +84,12 @@ namespace XG.Plugin.Irc.Networks
 		public string Season { get; set; }
 
 		/// <summary>
+		/// The bots that post the new releases of the network in a channel, for the RSS feed.
+		/// </summary>
+		[JsonProperty("showcases")]
+		public List<ShowcaseDefinition> Showcases { get; set; }
+
+		/// <summary>
 		/// The name of the file the definition was read from, set by NetworkDefinitions.Load. Internal, so that
 		/// JSON can not set it and a "fileName" field is still refused as unknown.
 		/// </summary>
@@ -94,6 +100,7 @@ namespace XG.Plugin.Irc.Networks
 			Enabled = true;
 			Channels = new List<string>();
 			BotGroups = new List<BotGroupDefinition>();
+			Showcases = new List<ShowcaseDefinition>();
 		}
 
 		public static NetworkDefinition FromJson(string aJson)
@@ -172,6 +179,10 @@ namespace XG.Plugin.Irc.Networks
 					errors.Add("botGroups names must be unique");
 				}
 			}
+			foreach (var showcase in Showcases ?? new List<ShowcaseDefinition>())
+			{
+				errors.AddRange(showcase == null ? new List<string> { "showcases has an empty entry" } : showcase.Validate(Channels));
+			}
 			return errors;
 		}
 
@@ -195,9 +206,9 @@ namespace XG.Plugin.Irc.Networks
 		/// Compiles a pattern of a definition. Bot messages are matched against it, so a
 		/// pathological pattern must not hang XG.
 		/// </summary>
-		public static Regex CompilePattern(string aPattern)
+		public static Regex CompilePattern(string aPattern, int aTimeoutMilliseconds = 1000)
 		{
-			return new Regex(aPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+			return new Regex(aPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(aTimeoutMilliseconds));
 		}
 
 		internal static string PatternError(string aField, string aPattern)
@@ -450,6 +461,99 @@ namespace XG.Plugin.Irc.Networks
 			if (Categories == null || Categories.Count == 0 || Categories.Any(c => c != NetworkDefinition.CategoryTv && c != NetworkDefinition.CategoryMovies && c != NetworkDefinition.CategoryMusic))
 			{
 				errors.Add("bot group " + Name + " categories must be tv, movies or music");
+			}
+			return errors;
+		}
+	}
+
+	/// <summary>
+	/// A bot that posts the new releases of the network in a channel, one name a line. Only the
+	/// lines of this nick in this channel are read, and other bots or people post there too.
+	/// </summary>
+	public class ShowcaseDefinition
+	{
+		/// <summary>
+		/// One of the definition's channels.
+		/// </summary>
+		[JsonProperty("channel")]
+		public string Channel { get; set; }
+
+		/// <summary>
+		/// A regular expression for the nick of the bot.
+		/// </summary>
+		[JsonProperty("nick")]
+		public string Nick { get; set; }
+
+		/// <summary>
+		/// A line with a release: the group "name", and "day" and "month" (and "year") of its date
+		/// if it has one.
+		/// </summary>
+		[JsonProperty("line")]
+		public string Line { get; set; }
+
+		/// <summary>
+		/// What the channel carries: tv, movies, music or more of them. It decides for a name that
+		/// does not tell itself.
+		/// </summary>
+		[JsonProperty("categories")]
+		public List<string> Categories { get; set; }
+
+		/// <summary>
+		/// A regular expression for the names to leave out; optional.
+		/// </summary>
+		[JsonProperty("exclude")]
+		public string Exclude { get; set; }
+
+		/// <summary>
+		/// The header line of a section, only read for skipSections.
+		/// </summary>
+		[JsonProperty("section")]
+		public string Section { get; set; }
+
+		/// <summary>
+		/// A regular expression for the headers whose lines are left out, up to the next header; optional.
+		/// </summary>
+		[JsonProperty("skipSections")]
+		public string SkipSections { get; set; }
+
+		public ShowcaseDefinition()
+		{
+			Line = "^\\[(?<day>\\d{1,2})/(?<month>\\d{1,2})\\]\\s+(?<name>\\S.*\\S)$";
+			Section = "^\\[#?\\S+\\s+(?<name>[^\\]]+)\\]$";
+			Categories = new List<string>();
+		}
+
+		internal List<string> Validate(ICollection<string> aChannels)
+		{
+			var errors = new List<string>();
+			string name = "showcase " + Channel;
+			if (aChannels == null || !aChannels.Contains(Channel, StringComparer.OrdinalIgnoreCase))
+			{
+				errors.Add(name + ": channel must be one of channels");
+			}
+			errors.AddRange(new[]
+			{
+				NetworkDefinition.PatternError(name + " nick", Nick),
+				NetworkDefinition.PatternError(name + " section", Section),
+				Exclude != null ? NetworkDefinition.PatternError(name + " exclude", Exclude) : null,
+				SkipSections != null ? NetworkDefinition.PatternError(name + " skipSections", SkipSections) : null
+			}.Where(e => e != null));
+			string error = NetworkDefinition.PatternError(name + " line", Line);
+			if (error != null)
+			{
+				errors.Add(error);
+			}
+			else
+			{
+				var groups = NetworkDefinition.CompilePattern(Line).GetGroupNames();
+				if (!groups.Contains("name") || groups.Contains("day") != groups.Contains("month"))
+				{
+					errors.Add(name + " line needs the group (?<name>...), and (?<day>...) and (?<month>...) or neither");
+				}
+			}
+			if (Categories != null && Categories.Any(c => c != NetworkDefinition.CategoryTv && c != NetworkDefinition.CategoryMovies && c != NetworkDefinition.CategoryMusic))
+			{
+				errors.Add(name + " categories must be tv, movies or music");
 			}
 			return errors;
 		}

@@ -186,6 +186,7 @@ namespace XG.Plugin.Webserver.V1
 		public List<string> Channels { get; set; }
 		public bool XdccEu { get; set; }
 		public bool Search { get; set; }
+		public List<string> Showcases { get; set; }
 		public bool HasNickServPassword { get; set; }
 	}
 
@@ -468,6 +469,7 @@ namespace XG.Plugin.Webserver.V1
 				Channels = aNetwork.Channels ?? new List<string>(),
 				XdccEu = aNetwork.XdccEu,
 				Search = aNetwork.Search,
+				Showcases = aNetwork.Showcases ?? new List<string>(),
 				HasNickServPassword = aNickServPassword
 			};
 		}

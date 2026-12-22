@@ -20,6 +20,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -35,6 +36,7 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 		public string ContentType { get; set; }
 		public byte[] Body { get; set; }
 		public string FileName { get; set; }
+		public int StatusCode { get; set; } = 200;
 
 		public static NewznabResponse Xml(string aXml)
 		{
@@ -94,7 +96,8 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 					case "tvsearch":
 					case "movie":
 					case "music":
-						return Search(NewznabRequest.Parse(aParameters), aApiUrl, apiKey);
+						var request = NewznabRequest.Parse(aParameters);
+						return request.IsFeed ? Feed(request, aApiUrl, apiKey) : Search(request, aApiUrl, apiKey);
 
 					case "get":
 						return Get(NewznabRequest.Get(aParameters, "id"), NewznabRequest.Get(aParameters, "v"));
@@ -105,7 +108,13 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 			}
 			catch (NewznabException ex)
 			{
-				return NewznabResponse.Xml(NewznabXml.Error(ex.Code, ex.Message));
+				var response = NewznabResponse.Xml(NewznabXml.Error(ex.Code, ex.Message));
+				// Prowlarr takes a 404 for a release that is gone, and an error in a 200 for a broken indexer
+				if (ex.Code == NewznabException.NoSuchItem)
+				{
+					response.StatusCode = 404;
+				}
+				return response;
 			}
 			catch (Exception ex)
 			{
@@ -146,12 +155,116 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 				{
 					continue;
 				}
-				item.DownloadUrl = aApiUrl + "?t=get&id=" + packet.Guid.ToString("D") + "&v=" + Fingerprint(packet) + "&apikey=" + Uri.EscapeDataString(aApiKey);
+				item.DownloadUrl = DownloadUrl(aApiUrl, packet.Guid, Fingerprint(packet), aApiKey);
 				items.Add(item);
 			}
 
 			Log.Info("Newznab " + aRequest.Function + (aRequest.IsRecent ? " (recent)" : " '" + string.Join(" ", aRequest.Required.Concat(aRequest.AnyOf.Select(g => "(" + string.Join("|", g) + ")"))) + "'") + " returned " + items.Count + " of " + result.Total);
 			return NewznabResponse.Xml(NewznabXml.Results(items, aRequest.Offset, result.Total, aApiUrl));
+		}
+
+		static string DownloadUrl(string aApiUrl, Guid aGuid, string aFingerprint, string aApiKey)
+		{
+			return aApiUrl + "?t=get&id=" + aGuid.ToString("D") + "&v=" + aFingerprint + "&apikey=" + Uri.EscapeDataString(aApiKey);
+		}
+
+		/// <summary>
+		/// The RSS feed: the newest packets and what the showcases list, newest first. No search says
+		/// what is wanted here, so each item is labelled by its name and Sonarr gets only episodes,
+		/// Radarr only films. Never asks a bot or xdcc.eu.
+		/// </summary>
+		NewznabResponse Feed(NewznabRequest aRequest, string aApiUrl, string aApiKey)
+		{
+			// Other (8000) stands for a request without categories: everything
+			var labels = LiveSearchCategories(aRequest.Categories);
+			var showcases = Showcases.Current;
+			var listed = showcases == null ? new List<ShowcaseItem>()
+				: showcases.Offered().Where(i => (labels.Count == 0 || labels.Contains(i.Label)) && (aRequest.ShowOfflineBots || i.Sources.Any(s => IsConnected(s.Host)))).ToList();
+
+			// a listed release XG has packets of is one item, with their size
+			var known = listed.Count == 0 ? new Dictionary<string, List<Packet>>()
+				: Webserver.Search.Packets.GetByKeys(listed.Select(i => i.Key), aRequest.ShowOfflineBots, !PassiveDcc.Enabled);
+			var copies = new HashSet<Packet>(known.Values.SelectMany(p => p).Where(p => labels.Count == 0 || LabelOf(p, labels) != null));
+			int wanted = aRequest.Offset + aRequest.Limit;
+			var recent = Webserver.Search.Packets.GetRecent(labels, aRequest.ShowOfflineBots, !PassiveDcc.Enabled, wanted + copies.Count);
+			var packets = new Queue<Packet>(recent.Packets.Where(p => p != null && !copies.Contains(p) && !string.IsNullOrWhiteSpace(PacketTitle(p))));
+			var showcase = new Queue<ShowcaseItem>(listed);
+
+			var items = new List<NewznabItem>();
+			while (items.Count < wanted && packets.Count + showcase.Count > 0)
+			{
+				if (showcase.Count == 0 || (packets.Count > 0 && packets.Peek().LastUpdated.ToUniversalTime() > showcase.Peek().FirstHeard))
+				{
+					var packet = packets.Dequeue();
+					var item = CreateItem(packet, new[] { CategoryOf(LabelOf(packet, labels)) });
+					item.DownloadUrl = DownloadUrl(aApiUrl, packet.Guid, Fingerprint(packet), aApiKey);
+					items.Add(item);
+				}
+				else
+				{
+					var item = showcase.Dequeue();
+					List<Packet> same;
+					var packet = known.TryGetValue(item.Key, out same) ? ShowcaseResolver.Best(item, same) : null;
+					items.Add(new NewznabItem
+					{
+						Guid = item.Guid,
+						Title = item.Title,
+						Description = "Showcase " + string.Join("; ", item.Sources.Select(s => s.Nick + " in " + s.Channel + " on " + s.Host)) + ", posted " + item.Posted.ToString("dd/MM", CultureInfo.InvariantCulture),
+						// 0 is an unknown size to the *Arrs, which skip their size checks then; Prowlarr drops an item without one
+						Size = packet != null ? PacketSize(packet) : 0,
+						PublishDate = PublishDate(item),
+						Categories = new[] { CategoryOf(item.Label) },
+						DownloadUrl = DownloadUrl(aApiUrl, item.Guid, Fingerprint(item), aApiKey)
+					});
+				}
+			}
+			int total = recent.Total - copies.Count + listed.Count;
+			var page = items.Skip(aRequest.Offset).ToList();
+			Log.Info("Newznab " + aRequest.Function + " (recent) returned " + page.Count + " of " + total);
+			return NewznabResponse.Xml(NewznabXml.Results(page, aRequest.Offset, total, aApiUrl));
+		}
+
+		static bool IsConnected(string aHost)
+		{
+			var server = Webserver.Search.Packets.Servers.Server(aHost);
+			return server != null && server.Connected;
+		}
+
+		/// <summary>
+		/// The label of a packet in a feed of these labels, null when it is none of them; as Packets.GetRecent.
+		/// </summary>
+		static string LabelOf(Packet aPacket, List<string> aLabels)
+		{
+			string label = ReleaseLabel.Parse(PacketTitle(aPacket)).Label;
+			if (aLabels.Count == 0 || aLabels.Contains(label))
+			{
+				return label;
+			}
+			return aLabels.Contains(ReleaseLabel.Music) && FileKind.Of(PacketTitle(aPacket)) == FileKind.Archive ? ReleaseLabel.Music : null;
+		}
+
+		static int CategoryOf(string aLabel)
+		{
+			switch (aLabel)
+			{
+				case ReleaseLabel.Tv:
+					return NewznabRequest.CategoryTv;
+				case ReleaseLabel.Movies:
+					return NewznabRequest.CategoryMovies;
+				case ReleaseLabel.Music:
+					return NewznabRequest.CategoryAudio;
+				default:
+					return NewznabRequest.CategoryOther;
+			}
+		}
+
+		/// <summary>
+		/// When XG first heard of the item, or the end of the day it was posted if XG only heard of it later.
+		/// </summary>
+		public static DateTime PublishDate(ShowcaseItem aItem)
+		{
+			var end = DateTime.SpecifyKind(aItem.Posted.Date.AddDays(1).AddSeconds(-1), DateTimeKind.Local).ToUniversalTime();
+			return aItem.FirstHeard < end ? aItem.FirstHeard : end;
 		}
 
 		/// <summary>
@@ -188,6 +301,16 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 			}
 
 			var packet = Webserver.Search.Packets.GetPacket(guid);
+			var item = packet == null ? ShowcaseItemOf(guid, aFingerprint) : null;
+			if (item != null)
+			{
+				packet = ShowcaseResolver.Resolve(item);
+				if (packet == null)
+				{
+					throw new NewznabException(NewznabException.NoSuchItem, NoPack(item));
+				}
+				aFingerprint = null;
+			}
 			if (packet == null)
 			{
 				throw new NewznabException(NewznabException.NoSuchItem, "No such item");
@@ -209,6 +332,21 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 			};
 		}
 
+		/// <summary>
+		/// The showcase item of a download link, null when there is none (any more).
+		/// </summary>
+		public static ShowcaseItem ShowcaseItemOf(Guid aGuid, string aFingerprint)
+		{
+			var showcases = Showcases.Current;
+			var item = showcases != null ? showcases.Find(aGuid) : null;
+			return item != null && (string.IsNullOrEmpty(aFingerprint) || aFingerprint == Fingerprint(item)) ? item : null;
+		}
+
+		public static string NoPack(ShowcaseItem aItem)
+		{
+			return "No pack found for '" + aItem.Title + "' on " + string.Join(", ", aItem.Sources.Select(s => s.Host).Distinct());
+		}
+
 		public static NewznabItem CreateItem(Packet aPacket, int[] aCategories)
 		{
 			return new NewznabItem
@@ -227,9 +365,19 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 		/// </summary>
 		public static string Fingerprint(Packet aPacket)
 		{
+			return Fingerprint(PacketTitle(aPacket) + "|" + PacketSize(aPacket));
+		}
+
+		public static string Fingerprint(ShowcaseItem aItem)
+		{
+			return Fingerprint(aItem.Key);
+		}
+
+		static string Fingerprint(string aText)
+		{
 			using (var sha1 = SHA1.Create())
 			{
-				var hash = sha1.ComputeHash(Encoding.UTF8.GetBytes(PacketTitle(aPacket) + "|" + PacketSize(aPacket)));
+				var hash = sha1.ComputeHash(Encoding.UTF8.GetBytes(aText));
 				return BitConverter.ToString(hash, 0, 6).Replace("-", "").ToLowerInvariant();
 			}
 		}

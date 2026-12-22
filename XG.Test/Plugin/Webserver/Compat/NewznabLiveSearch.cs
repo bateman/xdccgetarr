@@ -41,14 +41,16 @@ namespace XG.Test.Plugin.Webserver.Compat
 			public readonly List<string> Asked = new List<string>();
 			public Action OnSearch;
 
-			public void Search(string aTitle, int? aSeason, ICollection<string> aCategories, TimeSpan aMaxWait)
+			public bool Search(string aTitle, int? aSeason, ICollection<string> aCategories, TimeSpan aMaxWait, ICollection<string> aNetworks = null)
 			{
 				Asked.Add(aTitle + (aSeason.HasValue ? " s" + aSeason : "") + " [" + string.Join(",", aCategories) + "]");
 				Assert.AreEqual(NewznabHandler.LiveSearchWait, aMaxWait);
+				Assert.IsNull(aNetworks, "a search asks every network");
 				if (OnSearch != null)
 				{
 					OnSearch();
 				}
+				return true;
 			}
 		}
 

@@ -210,6 +210,35 @@ namespace XG.Test.Plugin.Webserver.Compat
 		}
 
 		[Test]
+		public void AddUrlOfShowcaseTest()
+		{
+			// Prowlarr set to redirect sends the link of a showcase item, which has no packet yet
+			var showcases = new XG.Business.Helper.Showcases(Path.Combine(_dir, "showcase.json"), 7);
+			XG.Business.Helper.Showcases.Current = showcases;
+			try
+			{
+				foreach (string title in new[] { "Some.Show.S02E05.720p.HDTV.x264.GRP.mkv", "Missing.Show.S02E05.mkv" })
+				{
+					showcases.Heard(title, "tv", title.Substring(0, title.IndexOf("S02") + 6), DateTime.Today, new XG.Business.Helper.ShowcaseSource { Network = "lab", Host = "irc.test", Channel = "#test", Nick = "Vetrina" });
+				}
+				Func<string, string> url = title => CompatTestData.ApiUrl + "?t=get&id=" + XG.Business.Helper.Showcases.GuidOf(XG.Business.Helper.ReleaseLabel.KeyOf(title)) + "&apikey=" + CompatTestData.ApiKey;
+
+				AssertError(Call("mode", "addurl", "name", url("Some.Show.S02E05.720p.HDTV.x264.GRP.mkv") + "&v=000000000000", "cat", "tv"), "Unknown XG packet");
+				Assert.IsFalse(_data.Episode205.Enabled);
+				var response = Call("mode", "addurl", "name", url("Some.Show.S02E05.720p.HDTV.x264.GRP.mkv"), "cat", "tv");
+				Assert.AreEqual(true, (bool)response["status"], response.ToString());
+				Assert.IsTrue(_data.Episode205.Enabled);
+
+				AssertError(Call("mode", "addurl", "name", url("Missing.Show.S02E05.mkv"), "cat", "tv"), "No pack found for 'Missing.Show.S02E05.mkv' on irc.test");
+				Assert.AreEqual(1, Call("mode", "queue")["queue"]["slots"].Count(), "no job that can not finish");
+			}
+			finally
+			{
+				XG.Business.Helper.Showcases.Current = null;
+			}
+		}
+
+		[Test]
 		public void QueueTest()
 		{
 			string tvId = AddFile(_data.Episode205, "tv");

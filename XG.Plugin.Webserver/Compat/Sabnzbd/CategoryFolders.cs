@@ -91,6 +91,23 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			return All ? category : null;
 		}
 
+		/// <summary>what the start logs of xg.config's folders, as FromVariable() does of the environment's</summary>
+		public string Describe()
+		{
+			if (Folders.Count == 0)
+			{
+				return All ? "downloads of every category go into a folder named after it" : "no category folders: downloads go into the Download Folder";
+			}
+			string rows = string.Join(", ", Folders.Select(f => f.Category + " into /" + (f.Folder ?? f.Category)));
+			return "downloads of " + rows + (All ? ", every other category into a folder named after it" : "");
+		}
+
+		/// <summary>logs xg.config's folders at the start, when no XG_CATEGORY_FOLDERS overrides them</summary>
+		public static void LogFromSettings(CategoryFolders aFolders)
+		{
+			Log.Info("FromSettings() " + aFolders.Describe());
+		}
+
 		/// <summary>the settings in effect: the environment's, else xg.config's</summary>
 		public static CategoryFolders Effective(Settings aSettings)
 		{

@@ -31,6 +31,17 @@
   flex: 0 1 400px;
 }
 
+/* a folder is shown below the Download Folder, "/tv": the slash is no part of what is saved */
+.slash {
+  color: var(--helpTextColor);
+}
+
+.folderInput {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .actions {
   display: flex;
   justify-content: flex-end;

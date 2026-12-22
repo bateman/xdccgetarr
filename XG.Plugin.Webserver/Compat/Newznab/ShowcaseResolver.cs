@@ -101,9 +101,11 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 				bool answered = ask;
 				Packet packet = null;
 				// each network in its own spelling, 1x04 finds no S01E04; as good as always one question
+				// and with its share of the time: a silent one must not take it all
+				int open = aItem.Sources.Select(s => s.Query).Distinct().Count();
 				foreach (var question in ask ? aItem.Sources.GroupBy(s => s.Query) : Enumerable.Empty<IGrouping<string, ShowcaseSource>>())
 				{
-					var left = Wait - watch.Elapsed;
+					var left = (Wait - watch.Elapsed) / open--;
 					answered &= left > TimeSpan.Zero && LiveSearch.Search(question.Key, null, new[] { aItem.Label }, left, question.Select(s => s.Network).Distinct().ToList());
 					packet = Exact(aItem);
 					if (packet != null)

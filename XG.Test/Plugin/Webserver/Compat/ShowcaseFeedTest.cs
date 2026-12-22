@@ -47,12 +47,14 @@ namespace XG.Test.Plugin.Webserver.Compat
 			public readonly List<string> Asked = new List<string>();
 			public Action OnSearch;
 			public bool Answered = true;
+			public readonly List<TimeSpan> Waits = new List<TimeSpan>();
 
 			public bool Search(string aTitle, int? aSeason, ICollection<string> aCategories, TimeSpan aMaxWait, ICollection<string> aNetworks = null)
 			{
 				lock (Asked)
 				{
 					Asked.Add(aTitle + (aSeason.HasValue ? " s" + aSeason : "") + " [" + string.Join(",", aCategories) + "] " + (aNetworks != null ? string.Join(",", aNetworks) : "all"));
+					Waits.Add(aMaxWait);
 				}
 				Assert.LessOrEqual(aMaxWait, aNetworks != null ? ShowcaseResolver.Wait : NewznabHandler.LiveSearchWait);
 				if (OnSearch != null)
@@ -418,6 +420,8 @@ namespace XG.Test.Plugin.Webserver.Compat
 			Heard("New.Show.1x04.ITA.mkv", 0, "irc.third", "third");
 			AssertGone(Get("New.Show.1x04.ITA.mkv"));
 			CollectionAssert.AreEqual(new[] { "New.Show.1x04 [tv] test,third", "New.Show.S01E04 [tv] other" }, _provider.Asked);
+			Assert.LessOrEqual(_provider.Waits[0], ShowcaseResolver.Wait / 2, "a silent network leaves time for the other");
+			Assert.Greater(_provider.Waits[1], ShowcaseResolver.Wait / 2);
 
 			// nobody else is asked once a bot has it
 			_now = _now.AddHours(24);

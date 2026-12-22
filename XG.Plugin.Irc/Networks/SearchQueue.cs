@@ -147,7 +147,12 @@ namespace XG.Plugin.Irc.Networks
 				var waiting = _waiting.FirstOrDefault(r => SameKey(r.Key, key));
 				if (waiting != null)
 				{
-					waiting.ForGrab &= aForGrab;
+					if (waiting.ForGrab && !aForGrab)
+					{
+						waiting.ForGrab = false;
+						_waiting.Remove(waiting);
+						Enqueue(waiting);
+					}
 					return waiting;
 				}
 				DateTime answered;
@@ -174,8 +179,7 @@ namespace XG.Plugin.Irc.Networks
 					return null;
 				}
 				var request = new SearchRequest(aGroup, aQuery) { ForGrab = aForGrab };
-				int grab = aForGrab ? -1 : _waiting.FindIndex(r => r.ForGrab);
-				_waiting.Insert(grab < 0 ? _waiting.Count : grab, request);
+				Enqueue(request);
 				return request;
 			}
 		}
@@ -260,7 +264,7 @@ namespace XG.Plugin.Irc.Networks
 		}
 
 		/// <summary>
-		/// The asked bot did not answer: the request goes first again, for another bot of its group.
+		/// The asked bot did not answer: the request goes first again, for another bot of its group; a grab after the searches.
 		/// </summary>
 		public void Retry(SearchRequest aRequest)
 		{
@@ -269,7 +273,7 @@ namespace XG.Plugin.Irc.Networks
 				if (_running == aRequest)
 				{
 					_running = null;
-					_waiting.Insert(0, aRequest);
+					_waiting.Insert(aRequest.ForGrab ? _waiting.Count(r => !r.ForGrab) : 0, aRequest);
 				}
 			}
 		}
@@ -304,6 +308,12 @@ namespace XG.Plugin.Irc.Networks
 		static bool SameKey(string aKey, string aOther)
 		{
 			return string.Equals(aKey, aOther, StringComparison.OrdinalIgnoreCase);
+		}
+
+		// the searches come first, then the grabs
+		void Enqueue(SearchRequest aRequest)
+		{
+			_waiting.Insert(aRequest.ForGrab ? _waiting.Count : _waiting.Count(r => !r.ForGrab), aRequest);
 		}
 
 		int InLastDay(Queue<DateTime> aSent)

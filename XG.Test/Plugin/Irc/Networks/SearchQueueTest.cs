@@ -218,13 +218,15 @@ namespace XG.Test.Plugin.Irc.Networks
 			var second = grab("two");
 			var third = grab("three");
 			var fourth = grab("four");
-			// a search for the same waits for it: then it is the user's
+			// a search for the same waits for it: then it is the user's, and goes first
 			Assert.AreSame(fourth, Request(queue, "serie", "four"));
+			Answer(queue, fourth);
+			_now = _now.AddMinutes(1);
 			Answer(queue, first);
 			_now = _now.AddMinutes(1);
 			Answer(queue, second);
 			_now = _now.AddMinutes(1);
-			Answer(queue, fourth);
+			Assert.IsNull(queue.Next());
 			Assert.IsTrue(third.IsDone, "nobody must wait for a search that is not sent today");
 			Assert.IsFalse(third.Answered);
 			Assert.IsNull(queue.Request("serie", "five", out reason, true));
@@ -257,6 +259,16 @@ namespace XG.Test.Plugin.Irc.Networks
 				Answer(queue, next);
 				_now = _now.AddMinutes(2);
 			}
+
+			// a bot that does not answer a grab does not put it before a search either
+			Assert.AreEqual("grab2", queue.Next().Query);
+			queue.Sent();
+			var three = Request(queue, "serie", "three");
+			queue.Retry(queue.Running);
+			_now = _now.AddMinutes(2);
+			Answer(queue, three);
+			_now = _now.AddMinutes(2);
+			Assert.AreEqual("grab2", queue.Next().Query);
 		}
 
 		[Test]

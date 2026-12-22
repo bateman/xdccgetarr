@@ -908,9 +908,13 @@ namespace XG.Test.Plugin.Webserver.Compat
 			_readyPath = Path.GetDirectoryName(install) + Path.DirectorySeparatorChar;
 			_data.AddMusic();
 			string made = null;
+			// a fresh test run has no ui folder in its bin folder: make one, so there is one to protect
+			string ui = Path.Combine(install, "ui");
+			bool madeUi = !Directory.Exists(ui);
+			Directory.CreateDirectory(ui);
 			try
 			{
-				foreach (string target in new[] { install, Path.Combine(install, "ui") })
+				foreach (string target in new[] { install, ui })
 				{
 					_data.Album.Enabled = false;
 					string id = AddFile(_data.Album, "music");
@@ -923,13 +927,17 @@ namespace XG.Test.Plugin.Webserver.Compat
 					Assert.IsTrue(Directory.Exists(target), target);
 					Directory.Delete(made, true);
 				}
-				Assert.IsTrue(Directory.Exists(Path.Combine(install, "ui")));
+				Assert.IsTrue(Directory.Exists(ui));
 			}
 			finally
 			{
 				if (made != null && Directory.Exists(made))
 				{
 					Directory.Delete(made, true);
+				}
+				if (madeUi && Directory.Exists(ui) && Directory.GetFileSystemEntries(ui).Length == 0)
+				{
+					Directory.Delete(ui);
 				}
 			}
 		}

@@ -5,7 +5,7 @@
   "announce_every": 86400,
   "announce_gap": 2,
   "bots": [
-    { "nick": "LAB-COMPAT", "mode": "good", "ports": [46001],
+    { "nick": "LAB-COMPAT", "mode": "good", "ports": [30001],
       "packs": [ { "id": 1, "name": "Compat.Show.S01E01.720p.mkv", "size": 1048576 },
                  { "id": 2, "name": "Compat.Show.S01E02.720p.mkv", "size": 1048576 },
                  { "id": 3, "name": "Compat.Show.S01E02.720p.srt", "size": 65536 },

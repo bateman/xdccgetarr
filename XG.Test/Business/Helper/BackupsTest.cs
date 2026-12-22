@@ -79,7 +79,8 @@ namespace XG.Test.Business.Helper
 			var file = _backups.Create(BackupType.Manual);
 
 			Assert.AreEqual(1, _saved, "xg.config is written first");
-			StringAssert.IsMatch(@"^xg_backup_v4\.0\.0\.0_\d{4}\.\d\d\.\d\d_\d\d\.\d\d\.\d\d\.zip$", file.Name);
+			// the version is only in INFO
+			StringAssert.IsMatch(@"^xg_\d{4}\.\d\d\.\d\d_\d{4}\.zip$", file.Name);
 			Assert.AreEqual(Path.Combine(_dir, "Backups", "manual", file.Name), file.Path);
 			using (var zip = ZipFile.OpenRead(file.Path))
 			{
@@ -105,12 +106,77 @@ namespace XG.Test.Business.Helper
 		}
 
 		[Test]
-		public void TwoBackupsInTheSameSecond()
+		public void TwoBackupsInTheSameMinute()
 		{
 			var names = Enumerable.Range(0, 3).Select(_ => _backups.Create(BackupType.Manual).Name).ToList();
-			Assert.AreEqual(3, names.Distinct().Count());
 			Assert.IsTrue(names.All(n => Backups.FileName.IsMatch(n)), string.Join(", ", names));
 			Assert.AreEqual(3, _backups.List().Count);
+			// as a finished download: _(1), _(2), … of the first; a new minute in between starts again
+			string stem = names[0].Substring(0, names[0].Length - ".zip".Length);
+			var expected = new[] { stem + ".zip", stem + "_(1).zip", stem + "_(2).zip" };
+			if (names.All(n => n.StartsWith(stem, StringComparison.Ordinal)))
+			{
+				CollectionAssert.AreEqual(expected, names);
+			}
+			else
+			{
+				Assert.AreEqual(3, names.Distinct().Count(), string.Join(", ", names));
+			}
+		}
+
+		[Test]
+		public void TheNamesOfOlderXgsAreStillBackups()
+		{
+			string made = _backups.Create(BackupType.Manual).Path;
+			foreach (BackupType type in new[] { BackupType.Manual, BackupType.Scheduled })
+			{
+				foreach (string name in new[] { "xg_backup_v4.0.0.0_2026.12.01_07.25.30.zip", "xg_backup_v3.5.1.0_2026.12.01_07.25.30_2.zip" })
+				{
+					string path = Path.Combine(_backups.FolderOf(type), name);
+					Directory.CreateDirectory(Path.GetDirectoryName(path));
+					File.Copy(made, path, true);
+					File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-30));
+					var found = _backups.Find(type, name);
+					Assert.IsNotNull(found, name);
+					Assert.AreEqual(type, found.Type);
+					Assert.IsTrue(_backups.List().Any(f => f.Type == type && f.Name == name), name);
+					_backups.PrepareRestore(found.Path);
+					Assert.IsTrue(File.Exists(_dir + Backups.DatabaseFile + Backups.RestoreSuffix), name);
+				}
+			}
+			// the retention goes by the file's time, whatever its name: the scheduled ones go
+			Assert.AreEqual(2, _backups.CleanupOld(28, DateTime.UtcNow));
+			Assert.IsFalse(_backups.List().Any(f => f.Type == BackupType.Scheduled));
+			Assert.AreEqual(3, _backups.List().Count(f => f.Type == BackupType.Manual));
+		}
+
+		[Test]
+		public void NoOtherFileIsABackup()
+		{
+			string folder = _backups.FolderOf(BackupType.Scheduled);
+			Directory.CreateDirectory(folder);
+			var others = new[]
+			{
+				"xg_2026.12.21_1206_(x).zip", "xg_2026.12.21_1206_1.zip", "xg_2026.12.21_1206().zip", "xg_2026.12.21_120.zip",
+				"xg_2026.12.21_12.06.zip", "xg_2026.12.21_1206.zip.tmp", ".xg_2026.12.21_1206.zip.sqlite", "xg_2026.12.21_1206 (1).zip",
+				"xg_backup_.zip", "xg_backup_2026.12.01_07.25.30.zip", "xg_backup_v4.0.0.0_2026.12.01_07.25.30_(1).zip",
+				"xg_backup_v4.0.0.0_2026.12.01_072530.zip", "sonarr_backup_v4.0.0.0_2026.12.01_07.25.30.zip", "notes.zip"
+			};
+			foreach (string name in others)
+			{
+				File.WriteAllText(Path.Combine(folder, name), "no backup");
+				Assert.IsFalse(Backups.FileName.IsMatch(name), name);
+				Assert.IsNull(_backups.Find(BackupType.Scheduled, name), name);
+			}
+			Assert.IsFalse(Backups.FileName.IsMatch("xg_2026.12.21_1206.zip\n"));
+			Assert.IsEmpty(_backups.List());
+			// nor is any of them aged out
+			foreach (string name in others)
+			{
+				File.SetLastWriteTimeUtc(Path.Combine(folder, name), DateTime.UtcNow.AddDays(-30));
+			}
+			Assert.AreEqual(0, _backups.CleanupOld(28, DateTime.UtcNow));
+			Assert.AreEqual(others.Length, Directory.GetFiles(folder).Length);
 		}
 
 		[Test]

@@ -20,6 +20,7 @@ import ModalHeader from 'Components/Modal/ModalHeader';
 import { kinds, sizes } from 'Helpers/Props';
 import translate from 'Utilities/String/translate';
 import styles from '../EditModal.module.css';
+import folderStyles from './CategoryFolders.module.css';
 
 // as XG checks them: a plain name, and a folder below the Download Folder
 export function categoryError(category: string, others: CategoryFolder[]) {
@@ -127,13 +128,16 @@ function EditCategoryFolderModalContent({ rows, index, onModalClose, onDeletePre
           </FormLabel>
           <FormInputHelpText text="Relative to the Download Folder, e.g. tv or Series/TV; XG creates it" />
           <div>
-            <TextInput
-              id="folder"
-              name="folder"
-              value={folder}
-              hasError={isChecked && !!errors.folder}
-              onChange={({ value }) => setFolder(value)}
-            />
+            <div className={folderStyles.folderInput}>
+              <span className={folderStyles.slash}>/</span>
+              <TextInput
+                id="folder"
+                name="folder"
+                value={folder}
+                hasError={isChecked && !!errors.folder}
+                onChange={({ value }) => setFolder(value)}
+              />
+            </div>
             <FormInputHelpText text={isChecked ? errors.folder : undefined} isError={true} />
           </div>
         </FormRow>

@@ -26,7 +26,8 @@ function CategoryFolderRow({ rows, index, isReadOnly }: { rows: CategoryFolder[]
   return (
     <div className={styles.row}>
       <div className={styles.category}>{category}</div>
-      <div className={styles.folder} title={folder}>
+      <div className={styles.folder} title={`/${folder}`}>
+        <span className={styles.slash}>/</span>
         {folder}
       </div>
 

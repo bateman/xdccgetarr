@@ -155,11 +155,14 @@ describe('Settings › Downloads', () => {
       categoryFolders: [...downloads.categoryFolders, { category: 'anime', folder: 'Anime' }],
     });
     expect(await screen.findByText('Anime')).toBeTruthy();
+    // shown below the Download Folder, with a slash that is no part of what is saved
+    expect(screen.getByTitle('/Anime').textContent).toBe('/Anime');
 
     fireEvent.click(screen.getByLabelText('Edit Category Folder, movies'));
     dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Edit Category Folder')).toBeTruthy();
     expect((within(dialog).getByLabelText('Folder') as HTMLInputElement).value).toBe('Movies/XDCC');
+    expect((within(dialog).getByLabelText('Folder').parentElement as HTMLElement).textContent).toBe('/');
     fireEvent.change(within(dialog).getByLabelText('Folder'), { target: { value: 'films' } });
     fireEvent.click(within(dialog).getByText('Save'));
     await vi.waitFor(() => expect(puts(fetchMock)).toHaveLength(2));

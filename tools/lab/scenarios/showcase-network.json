@@ -1,0 +1,23 @@
+{
+  "id": "lab",
+  "name": "XG lab with a showcase",
+  "server": { "host": "127.0.0.1", "port": 16667 },
+  "channels": [ "#lab" ],
+  "season": "{season}x",
+  "search": {
+    "separator": ".",
+    "noResult": "non ho trovato nulla",
+    "warmupSeconds": 5,
+    "minIntervalSeconds": 3,
+    "jitterSeconds": 1,
+    "replySeconds": 10,
+    "quietSeconds": 3,
+    "maxSeconds": 20
+  },
+  "botGroups": [
+    { "name": "serie", "nick": "^LAB\\|Serie\\|\\d+$", "categories": [ "tv" ] }
+  ],
+  "showcases": [
+    { "channel": "#LAB", "nick": "^LAB\\|Vetrine$", "skipSections": "edicola" }
+  ]
+}

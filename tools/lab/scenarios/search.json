@@ -2,6 +2,9 @@
   "port": 16667,
   "channel": "#lab",
   "announce_every": 20,
+  "showcases": [
+    { "nick": "LAB|Vetrine", "lines": [ "[{today}] Ray Gunn 2026 WebRip 1080x264 ITA AC3 Sub Ita Silvan mkv" ] }
+  ],
   "bots": [
     { "nick": "LAB|Serie|01", "mode": "good", "ports": [27001, 27002], "announce": false, "search": true,
       "packs": [ { "id": 11, "name": "Lab.Show.1x01.ITA.WEB-DLRip.x264-LAB.mkv", "size": 2097152 },

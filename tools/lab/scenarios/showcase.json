@@ -1,0 +1,27 @@
+{
+  "port": 16667,
+  "channel": "#lab",
+  "announce_every": 20,
+  "showcases": [
+    { "nick": "LAB|Vetrine", "every": 10,
+      "lines": [ "[XDCCManage PerlBot v1.1]",
+                 "[#LAB Novità Serie TV]",
+                 "\u000304[{today}]\u000f Von Fock S01 E04 Episodio 4 ITA WeB DLMux x264 ARH mkv",
+                 "[{days:-1}] Lab Announced 1x02 ITA 720p mkv",
+                 "[{today}] Lab Missing 1x07 ITA WEB x264 mkv",
+                 "[{days:-9}] Lab Old 1x01 ITA WEB x264 mkv",
+                 "[#LAB Novità Film]",
+                 "[{days:-1}] Ray Gunn 2026 WebRip 1080x264 ITA AC3 Sub Ita Silvan mkv",
+                 "[#LAB Novità Edicola]",
+                 "[{today}] la Regione 22 Dicembre 2026 pdf",
+                 "[{today}] Lab Hidden 1x01 ITA mkv" ] },
+    { "nick": "someone",
+      "lines": [ "[{today}] Lab Fake 1x01 ITA WEB x264 mkv" ] }
+  ],
+  "bots": [
+    { "nick": "LAB|Serie|01", "mode": "good", "ports": [27001, 27002], "announce": false, "search": true,
+      "packs": [ { "id": 12, "name": "Von.Fock.S01.E04.Episodio.4.ITA.WeB-DLMux.x264-ARH.mkv", "size": 2097152 } ] },
+    { "nick": "LAB-ANNOUNCER", "mode": "good", "ports": [27006],
+      "packs": [ { "id": 1, "name": "Lab.Announced.1x02.ITA.720p.mkv", "size": 1048576 } ] }
+  ]
+}

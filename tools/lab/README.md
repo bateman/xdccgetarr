@@ -59,6 +59,13 @@ never by the RSS feed, and the found episode downloads.
 `tools/lab/check-index.sh <build dir>` does the same with the search on a fake
 xdcc.eu page: one request for the title and the season, only the network's bots
 that are in the channel, sizes included, no subtitles, and no bot gets a question.
+A film a showcase lists is looked for there when it is grabbed, not before.
+
+`tools/lab/check-showcase.sh <build dir>` has a bot list releases in the channel
+(`"showcases"` in `scenarios/showcase.json`): the RSS feeds have its episodes as TV
+and its film as Movies, no magazine, nothing old and nothing of another nick, and
+ask no bot; a grab asks one bot once and gives the NZB of its packet, which
+downloads, or HTTP 404, and then the item is hidden; a restart keeps all of it.
 
 `tools/lab/check-drop.sh <build dir>` has the IRC server drop XG's connection,
 first by closing it 10 seconds after the join, then by resetting it in the
@@ -128,5 +135,5 @@ Files:
 - `scenarios/*.json` – bot setups
 - `XgLab.cs` – starts XG like XG.Application, seeds the lab server and API key
 - `build.sh`, `run.sh`, `stop.sh`, `check.sh`, `check-resume.sh`, `check-search.sh`,
-  `check-index.sh`, `check-compat.sh`, `check-drop.sh`, `torture.py`
+  `check-index.sh`, `check-showcase.sh`, `check-compat.sh`, `check-drop.sh`, `torture.py`
 - `compat/` – the answers `check-compat.sh` expects

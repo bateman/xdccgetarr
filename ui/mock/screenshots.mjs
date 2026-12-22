@@ -1,6 +1,7 @@
 // Screenshots of every page against the mock server, for review in CI artifacts.
 // On the phone (the light pass) it also fails when anything sticks out on the right:
-// every page must fit the screen without scrolling sideways.
+// every page must fit the screen without scrolling sideways. A table wider than the
+// screen scrolls sideways in its own container, as Sonarr's: only that container must fit.
 import { chromium } from 'playwright';
 
 const base = process.env.BASE ?? 'http://localhost:5558';
@@ -23,12 +24,33 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
     if (!phone) {
       return;
     }
-    const wide = await page.evaluate(() =>
-      [...document.querySelectorAll('body *')]
-        .filter((element) => element.getBoundingClientRect().right > window.innerWidth + 1)
+    const wide = await page.evaluate(() => {
+      // a container that scrolls sideways only, as a table's (overflow-x set, overflow-y
+      // hidden); not a vertical scroller such as the sidebar, whose overflow-x only
+      // computes to auto from its overflow-y
+      const scrollsSideways = (element) => {
+        const style = getComputedStyle(element);
+        return ['auto', 'scroll'].includes(style.overflowX) && style.overflowY === 'hidden';
+      };
+      const inScroller = (element) => {
+        for (let parent = element.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+          if (scrollsSideways(parent)) {
+            return true;
+          }
+        }
+        return false;
+      };
+      const found = [...document.querySelectorAll('body *')]
+        .filter((element) => element.getBoundingClientRect().right > window.innerWidth + 1 && !inScroller(element))
         .slice(0, 5)
-        .map((element) => `<${element.tagName.toLowerCase()} class="${element.className}"> ${Math.round(element.getBoundingClientRect().right)}px`)
-    );
+        .map((element) => `<${element.tagName.toLowerCase()} class="${element.className}"> ${Math.round(element.getBoundingClientRect().right)}px`);
+      // the page itself
+      const pageWidth = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth);
+      if (pageWidth > window.innerWidth + 1) {
+        found.unshift(`the page: ${pageWidth}px`);
+      }
+      return found;
+    });
     if (wide.length > 0) {
       console.error(`${name}: wider than the ${viewport.width}px screen:\n  ${wide.join('\n  ')}`);
       process.exitCode = 1;
@@ -210,7 +232,7 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
   await page.waitForSelector('[title="No Changes"]');
   await shot('settings-ui-saved');
   await page.goto(base + '/activity/history');
-  await page.waitForSelector('td[data-label="Date"]');
+  await page.waitForSelector('tbody td');
   await shot('history-ui-formats');
   await page.goto(base + '/settings/ui');
   await page.selectOption('#theme', 'auto');

@@ -2,7 +2,7 @@
 // (GPL-3.0-or-later), modified for XDCCGetarr on 2026-12-21: Date instead of moment,
 // the duration in seconds; no Cancel: XG starts a queued run at once, so there is
 // nothing to cancel; a name without series or the calling app's User-Agent, which XG's
-// runs do not have; XG's phone cards (data-cell, data-label).
+// runs do not have.
 import React, { useEffect, useState } from 'react';
 import { Command } from 'Api/types';
 import Icon, { IconProps } from 'Components/Icon';
@@ -13,7 +13,6 @@ import { useUiSettings } from 'Settings/UI/uiSettings';
 import formatDateTime from 'Utilities/Date/formatDateTime';
 import formatTimeSpan from 'Utilities/Date/formatTimeSpan';
 import { formatTaskDate } from 'Utilities/Date/relativeTime';
-import translate from 'Utilities/String/translate';
 import styles from './QueuedTaskRow.module.css';
 
 const titleCase = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
@@ -114,27 +113,27 @@ export default function QueuedTaskRow(props: Command) {
         </span>
       </TableRowCell>
 
-      <TableRowCell data-cell="name">
+      <TableRowCell>
         <span className={styles.commandName}>{commandName}</span>
       </TableRowCell>
 
-      <TableRowCell className={styles.queued} data-label={translate('Queued')} title={formatDateTime(queued, longDateFormat, timeFormat)}>
+      <TableRowCell className={styles.queued} title={formatDateTime(queued, longDateFormat, timeFormat)}>
         {queuedAt}
       </TableRowCell>
 
-      <TableRowCell className={styles.started} data-label={translate('Started')} title={formatDateTime(started, longDateFormat, timeFormat)}>
+      <TableRowCell className={styles.started} title={formatDateTime(started, longDateFormat, timeFormat)}>
         {startedAt}
       </TableRowCell>
 
-      <TableRowCell className={styles.ended} data-label={translate('Ended')} title={formatDateTime(ended, longDateFormat, timeFormat)}>
+      <TableRowCell className={styles.ended} title={formatDateTime(ended, longDateFormat, timeFormat)}>
         {endedAt}
       </TableRowCell>
 
-      <TableRowCell className={styles.duration} data-label={translate('Duration')}>
+      <TableRowCell className={styles.duration}>
         {duration == null ? '' : formatTimeSpan(duration) || '00:00:00'}
       </TableRowCell>
 
-      <TableRowCell className={styles.actions} data-cell="actions" />
+      <TableRowCell className={styles.actions} />
     </TableRow>
   );
 }

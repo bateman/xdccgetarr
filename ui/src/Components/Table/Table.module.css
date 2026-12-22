@@ -1,4 +1,3 @@
-/* modified for XDCCGetarr on 2026-12-19: rows become cards on phones. */
 .tableContainer {
   &.horizontalScroll {
     overflow-x: auto;
@@ -20,91 +19,5 @@
       overflow-y: hidden;
       width: 100%;
     }
-  }
-}
-
-/*
- * Phones: every row is a card, nothing scrolls sideways. A page marks its cells:
- * data-cell="name" opens the first line and wraps, data-cell="actions" ends it,
- * data-cell="wide" gets a line of its own, data-label="Size" shows its label before
- * the value; a cell without marks (a status icon) comes first. Of the header only
- * the sortable cells stay, as the sort buttons.
- */
-@media (--breakpointSmall) {
-  .table,
-  .table thead,
-  .table tbody {
-    display: block;
-  }
-
-  .table thead tr {
-    display: flex;
-    flex-wrap: wrap;
-  }
-
-  .table th:not([aria-sort]) {
-    display: none;
-  }
-
-  .table tbody tr {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 12px;
-    padding: 12px 4px;
-    border-top: 1px solid var(--borderColor);
-  }
-
-  /* the end of the first line; the margin takes back one of its two gaps */
-  .table tbody tr::after {
-    order: 3;
-    flex-basis: 100%;
-    margin-top: -6px;
-    height: 0;
-    content: '';
-  }
-
-  .table tbody td {
-    padding: 0;
-    border-top: 0;
-    white-space: normal;
-  }
-
-  .table tbody td[data-cell='name'] {
-    order: 1;
-    flex: 1 1 0;
-    min-width: 0;
-    font-weight: 600;
-    overflow-wrap: anywhere;
-  }
-
-  .table tbody td[data-cell='actions'] {
-    order: 2;
-    margin-left: auto;
-  }
-
-  .table tbody td[data-label],
-  .table tbody td[data-cell='wide'] {
-    order: 4;
-    color: var(--inkSoft);
-  }
-
-  .table tbody td[data-cell='wide'] {
-    flex-basis: 100%;
-  }
-
-  /* a label without a value, e.g. a packet never seen */
-  .table tbody td[data-label]:empty {
-    display: none;
-  }
-
-  .table tbody td[data-label]::before {
-    margin-right: 6px;
-    color: var(--inkMuted);
-    content: attr(data-label);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    font-weight: 600;
-    font-size: 11px;
   }
 }

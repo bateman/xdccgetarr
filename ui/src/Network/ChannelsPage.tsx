@@ -163,9 +163,9 @@ function ChannelsPage() {
                       <TableRowCell>
                         <Icon name={channelState.name} kind={channelState.kind} title={channelState.title} />
                       </TableRowCell>
-                      <TableRowCell data-cell="name">{channel.name}</TableRowCell>
-                      <TableRowCell data-label="Users">{channel.userCount}</TableRowCell>
-                      <TableRowCell data-label="Bots">
+                      <TableRowCell>{channel.name}</TableRowCell>
+                      <TableRowCell>{channel.userCount}</TableRowCell>
+                      <TableRowCell>
                         {/* the count opens the list of the bots */}
                         <Link
                           className={styles.botCount}
@@ -176,10 +176,10 @@ function ChannelsPage() {
                           {channel.botCount}
                         </Link>
                       </TableRowCell>
-                      <TableRowCell className={styles.topic} data-cell="wide">
+                      <TableRowCell className={styles.topic}>
                         {channel.topic}
                       </TableRowCell>
-                      <TableRowCell data-label="Ask Versions">
+                      <TableRowCell>
                         <IconButton
                           name={channel.askForVersion ? icons.CHECK_SQUARE : icons.SQUARE}
                           title={
@@ -191,7 +191,7 @@ function ChannelsPage() {
                           onPress={() => update.mutate({ guid: channel.guid, askForVersion: !channel.askForVersion })}
                         />
                       </TableRowCell>
-                      <TableRowCell data-cell="actions">
+                      <TableRowCell>
                         <IconButton
                           name={channel.enabled ? icons.CHECK_SQUARE : icons.SQUARE}
                           title={channel.enabled ? 'Enabled: click to disable' : 'Disabled: click to enable'}

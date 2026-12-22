@@ -19,9 +19,3 @@
 
   margin-left: 8px;
 }
-
-@media (--breakpointSmall) {
-  .lastMessage {
-    max-width: 100%;
-  }
-}

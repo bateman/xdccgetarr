@@ -1,8 +1,12 @@
-/* as Sonarr's System/Logs/LogFiles.css */
+/* as Sonarr's System/Logs/LogFiles.module.css and LogFilesTableRow.module.css */
 .location {
-  margin-bottom: 20px;
+  composes: alert from 'Components/Alert.module.css';
+
+  margin-bottom: 24px;
 }
 
 .download {
+  composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
+
   width: 100px;
 }

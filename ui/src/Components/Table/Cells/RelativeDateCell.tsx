@@ -1,6 +1,6 @@
 // Based on Sonarr's Components/Table/Cells/RelativeDateCell.tsx (GPL-3.0-or-later),
-// modified for XDCCGetarr on 2026-12-20: the cell's other props (data-label) passed
-// through, a date may be null.
+// modified for XDCCGetarr on 2026-12-20: the cell's other props passed through,
+// a date may be null.
 // modified for XDCCGetarr on 2026-12-21: the UI settings of UiSettingsProvider.
 import React from 'react';
 import { useUiSettings } from 'Settings/UI/uiSettings';

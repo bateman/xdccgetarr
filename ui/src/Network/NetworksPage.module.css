@@ -7,16 +7,6 @@
   overflow-wrap: anywhere;
 }
 
-@media (--breakpointSmall) {
-  .topic {
-    min-width: 0;
-  }
-
-  .topic:empty {
-    display: none;
-  }
-}
-
 /* the bot count of a channel opens its bots */
 .botCount {
   composes: link from 'Components/Link/Link.module.css';

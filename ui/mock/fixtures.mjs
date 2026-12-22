@@ -75,6 +75,9 @@ const packets = Array.from({ length: 63 }, (_, i) => ({
   downloading: i === 2,
 }));
 
+// a long release name, to see it wrap on a wide screen and stay one line on a phone
+const longName = 'Some.Long.Show.Name.S01E01.The.Episode.Title.Here.ITALiAN.ENGLiSH.1080p.AMZN.WEB.DDP5.1.H.264.mkv';
+
 const files = [
   {
     guid: 'f1', name: 'Example.Movie.2002.iTALiAN.1080p.WEB-DL.x264-EX.mkv', size: 1_574_000_000, currentSize: 612_000_000,
@@ -84,6 +87,11 @@ const files = [
   {
     guid: 'f2', name: 'Example.Show.1x05.ITA.WEBRip.x264-EX.mkv', size: 420_000_000, currentSize: 0,
     speed: 0, timeMissing: 0, botName: 'EX|Serie|01', state: 'incomplete',
+  },
+  {
+    guid: 'f3', name: longName, size: 2_150_000_000, currentSize: 0,
+    speed: 0, timeMissing: 0, botName: 'EX|Serie|02', state: 'incomplete',
+    arrJob: { nzoId: 'xg_3', category: 'sonarr', client: 'Sonarr' },
   },
 ];
 
@@ -99,7 +107,7 @@ const history = Array.from({ length: 57 }, (_, i) => {
   const finished = Date.UTC(2026, 11, 19, 21, 0) - i * 47 * 60_000;
   return {
     nzoId: `xg_h${i}`,
-    name: show ? `Example.Show.2x${String(10 - (i % 10)).padStart(2, '0')}.iTALiAN.1080p.WEB-DL.x264-EX.mkv` : `Example.Movie.${1990 + i}.iTALiAN.1080p.BluRay.x264-EX.mkv`,
+    name: i === 0 ? longName : show ? `Example.Show.2x${String(10 - (i % 10)).padStart(2, '0')}.iTALiAN.1080p.WEB-DL.x264-EX.mkv` : `Example.Movie.${1990 + i}.iTALiAN.1080p.BluRay.x264-EX.mkv`,
     category: show ? 'sonarr' : 'radarr',
     client: i > 50 ? null : show ? 'Sonarr' : 'Radarr',
     status: failed ? 'failed' : 'completed',
@@ -113,6 +121,7 @@ const history = Array.from({ length: 57 }, (_, i) => {
 
 // [type, object 1, its parent, object 2]: a packet of its bot, a channel of its server
 const events = [
+  ['packetRequested', longName, 'EX|Serie|02'],
   ['packetCompleted', 'Example.Movie.2002.iTALiAN.1080p.WEB-DL.x264-EX.mkv', 'EX|Film|03'],
   ['botConnected', 'Example.Movie.2002.iTALiAN.1080p.WEB-DL.x264-EX.mkv', 'EX|Film|03'],
   ['packetRequested', 'Example.Movie.2002.iTALiAN.1080p.WEB-DL.x264-EX.mkv', 'EX|Film|03'],
@@ -272,8 +281,8 @@ function channelMessage(body) {
 const STATS_INTERVAL = 300;
 // System → Backup: a scheduled and a manual backup; a restore answers, the mock does not restart
 const backups = [
-  { id: 1834729115, name: 'xg_backup_v4.0.0.0_2026.12.21_07.25.30.zip', type: 'scheduled', size: 1_482_311, time: '2026-12-21T06:25:30Z' },
-  { id: 772041893, name: 'xg_backup_v4.0.0.0_2026.12.14_07.25.12.zip', type: 'manual', size: 1_401_977, time: '2026-12-14T06:25:12Z' },
+  { id: 1834729115, name: 'xg_2026.12.21_0725.zip', type: 'scheduled', size: 1_482_311, time: '2026-12-21T06:25:30Z' },
+  { id: 772041893, name: 'xg_2026.12.14_0725.zip', type: 'manual', size: 1_401_977, time: '2026-12-14T06:25:12Z' },
 ].map((b) => ({ ...b, path: `/system/backup/${b.id}/file` }));
 
 // System → Tasks: XG's recurring jobs with their default intervals, times relative to now;
@@ -426,6 +435,11 @@ const logFiles = [
     filename: 'xg.1.txt',
     lastWriteTime: '2026-12-20T23:59:12Z',
     text: logLine('2026-12-20 23:59:12.4', 'INFO', 'XG.Business.App', 'OnShutdown() triggered by SIGTERM'),
+  },
+  {
+    filename: 'xg.2.txt',
+    lastWriteTime: '2026-12-18T11:12:05Z',
+    text: logLine('2026-12-18 11:12:05.9', 'INFO', 'XG.Business.App', 'Load() 1002 objects'),
   },
   {
     filename: 'xg.debug.txt',
@@ -626,8 +640,11 @@ export function fixtures(method, route, body) {
   }
   if (method === 'POST' && path === '/system/backup') {
     const now = new Date();
-    const stamp = now.toISOString().slice(0, 19).replace('T', '_').replaceAll('-', '.').replaceAll(':', '.');
-    const backup = { id: now.getTime() % 2_000_000_000, name: `xg_backup_v4.0.0.0_${stamp}.zip`, type: 'manual', size: 1_490_000, time: now.toISOString() };
+    const stem = `xg_${now.toISOString().slice(0, 16).replace('T', '_').replaceAll('-', '.').replace(':', '')}`;
+    // as XG: a second one in the same minute gets _(1), _(2), …
+    let name = `${stem}.zip`;
+    for (let n = 1; backups.some((b) => b.type === 'manual' && b.name === name); n++) name = `${stem}_(${n}).zip`;
+    const backup = { id: now.getTime() % 2_000_000_000, name, type: 'manual', size: 1_490_000, time: now.toISOString() };
     backup.path = `/system/backup/${backup.id}/file`;
     backups.unshift(backup);
     return backup;
@@ -649,7 +666,7 @@ export function fixtures(method, route, body) {
     // the web password of the mock, as XG asks for its own
     return body?.password === 'test' ? { restartRequired: true } : { status: 401, body: { message: 'The password is wrong', passwordRequired: true } };
   }
-  // System → Log Files: the current file, a rolled one, the debug file
+  // System → Log Files: the current file, two rolled ones (an older one shows its date), the debug file
   if (method === 'GET' && path === '/log/file') {
     return logFiles.map(({ text, ...file }) => ({ ...file, size: text.length }));
   }

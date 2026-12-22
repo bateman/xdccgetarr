@@ -1,5 +1,5 @@
 /* modified for XDCCGetarr on 2026-12-20: an acid lime (header #b6e630 with dark text) instead of Sonarr's blue for the accent, links and header, both themes. */
-/* modified for XDCCGetarr on 2026-12-20: the light success alert darker (border L 62% to 50%, text 47% to 40%, same hue and chroma), so it does not pass for the lime info alert; the dark theme tells them apart already. */
+/* modified for XDCCGetarr on 2026-12-21: the info alert back to Sonarr's blue (hue 215, its accent for the background), not the lime accent. */
 :root {
   /* Surfaces */
   --paper: oklch(97% 0.010 260);
@@ -142,12 +142,12 @@
   --alertDangerBorderColor: oklch(58% 0.165 28);
   --alertDangerBackgroundColor: oklch(58% 0.165 28 / 0.08);
   --alertDangerColor: oklch(44% 0.130 28);
-  --alertInfoBorderColor: oklch(64% 0.165 127);
-  --alertInfoBackgroundColor: color-mix(in oklch, var(--accent) 8%, transparent);
-  --alertInfoColor: oklch(50% 0.130 128);
-  --alertSuccessBorderColor: oklch(50% 0.115 148);
-  --alertSuccessBackgroundColor: oklch(50% 0.115 148 / 0.08);
-  --alertSuccessColor: oklch(40% 0.085 148);
+  --alertInfoBorderColor: oklch(78% 0.130 215);
+  --alertInfoBackgroundColor: color-mix(in oklch, oklch(78% 0.130 215) 8%, transparent);
+  --alertInfoColor: oklch(50% 0.130 215);
+  --alertSuccessBorderColor: oklch(62% 0.115 148);
+  --alertSuccessBackgroundColor: oklch(62% 0.115 148 / 0.08);
+  --alertSuccessColor: oklch(47% 0.085 148);
   --alertWarningBorderColor: oklch(72% 0.130 65);
   --alertWarningBackgroundColor: oklch(72% 0.130 65 / 0.08);
   --alertWarningColor: oklch(52% 0.095 65);
@@ -365,8 +365,8 @@
   --alertDangerBorderColor: oklch(62% 0.150 28);
   --alertDangerBackgroundColor: oklch(62% 0.150 28 / 0.10);
   --alertDangerColor: oklch(90% 0.007 260);
-  --alertInfoBorderColor: oklch(87% 0.210 124);
-  --alertInfoBackgroundColor: color-mix(in oklch, var(--accent) 10%, transparent);
+  --alertInfoBorderColor: oklch(82% 0.115 215);
+  --alertInfoBackgroundColor: color-mix(in oklch, oklch(82% 0.115 215) 10%, transparent);
   --alertInfoColor: oklch(90% 0.007 260);
   --alertSuccessBorderColor: oklch(66% 0.115 148);
   --alertSuccessBackgroundColor: oklch(66% 0.115 148 / 0.10);

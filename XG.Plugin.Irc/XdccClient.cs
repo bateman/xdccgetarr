@@ -791,7 +791,7 @@ namespace XG.Plugin.Irc
 				FireNotificationAdded(Notification.Types.ServerConnectFailed, Server, aReason: ex.Message);
 			}
 
-			_log.Info("connection stoped " + Server);
+			_log.Info("connection stopped " + Server);
 
 			Server.Connected = false;
 			Server.Commit();

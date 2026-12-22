@@ -89,6 +89,27 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.AreEqual(HttpStatus.NotFound, Send(Download(null, Password)).StatusCode);
 		}
 
+		[Test]
+		public void TheBackupsOfOlderXgsAreServedAsBefore()
+		{
+			string made = State.Backups.Create(BackupType.Manual).Path;
+			foreach (string type in new[] { "manual", "scheduled" })
+			{
+				string name = "xg_backup_v4.0.0.0_2026.12.01_07.25.30.zip";
+				Directory.CreateDirectory(Path.Combine(_dir, "Backups", type));
+				File.Copy(made, Path.Combine(_dir, "Backups", type, name));
+				var backup = JArray.Parse(Send(Request("GET", "/api/v1/system/backup")).BodyText()).Single(b => (string) b["name"] == name && (string) b["type"] == type);
+				int id = (int) backup["id"];
+
+				var file = Send(Download(id, Password));
+				Assert.AreEqual(HttpStatus.OK, file.StatusCode, type);
+				StringAssert.EndsWith(name, file.FilePath);
+				Assert.AreEqual(HttpStatus.OK, Send(Request("POST", "/api/v1/system/backup/restore/" + id, "{\"password\":\"" + Password + "\"}")).StatusCode, type);
+				Assert.AreEqual(HttpStatus.NoContent, Send(Request("DELETE", "/api/v1/system/backup/" + id)).StatusCode, type);
+				Assert.IsFalse(File.Exists(Path.Combine(_dir, "Backups", type, name)), type);
+			}
+		}
+
 		// the web password of the fixture
 		const string Password = "xgisgreat";
 

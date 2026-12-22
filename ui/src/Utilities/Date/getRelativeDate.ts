@@ -1,6 +1,5 @@
 // Based on Sonarr's Utilities/Date/getRelativeDate.ts (GPL-3.0-or-later),
-// modified for XDCCGetarr on 2026-12-21: Date and Intl instead of moment; a weekday for
-// the past week too (XG's dates are in the past), not only for the next one.
+// modified for XDCCGetarr on 2026-12-21: Date and Intl instead of moment.
 import translate from 'Utilities/String/translate';
 import { daysFrom, formatDate, formatWeekday, parseDate } from './dateParts';
 import formatDateTime from './formatDateTime';
@@ -67,7 +66,9 @@ function getRelativeDate({
     return includeTime ? translate('TomorrowAt', { time }) : translate('Tomorrow');
   }
 
-  if (Math.abs(days) < 7) {
+  // Sonarr's isInNextWeek: after now, up to the end of the sixth day from today; a date
+  // of the past week shows as a date
+  if (days > 0 && days < 7) {
     const day = formatWeekday(value);
 
     return includeTime ? translate('DayOfWeekAt', { day, time }) : day;

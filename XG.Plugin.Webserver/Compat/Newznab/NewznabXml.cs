@@ -52,6 +52,7 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 		static readonly Dictionary<int, string> CategoryNames = new Dictionary<int, string>
 		{
 			{ NewznabRequest.CategoryMovies, "Movies" },
+			{ NewznabRequest.CategoryAudio, "Audio" },
 			{ NewznabRequest.CategoryTv, "TV" },
 			{ NewznabRequest.CategoryOther, "Other" }
 		};
@@ -73,12 +74,13 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 				writer.WriteAttributeString("default", NewznabRequest.DefaultLimit.ToString(CultureInfo.InvariantCulture));
 				writer.WriteEndElement();
 
-				// only text based searching is supported, XG has no external ids
+				// only text based searching is supported, XG has no external ids; Lidarr only
+				// sends artist and album when all three are named (Prowlarr whichever are)
 				writer.WriteStartElement("searching");
 				WriteSearch(writer, "search", true, "q");
 				WriteSearch(writer, "tv-search", true, "q,season,ep");
 				WriteSearch(writer, "movie-search", true, "q");
-				WriteSearch(writer, "audio-search", false, "");
+				WriteSearch(writer, "audio-search", true, "q,artist,album");
 				WriteSearch(writer, "book-search", false, "");
 				writer.WriteEndElement();
 

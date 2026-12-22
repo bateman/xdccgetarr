@@ -82,11 +82,16 @@ namespace XG.Test.Plugin.Webserver.Compat
 			Assert.AreEqual("q", doc.SelectSingleNode("/caps/searching/search/@supportedParams").Value);
 			Assert.AreEqual("q,season,ep", doc.SelectSingleNode("/caps/searching/tv-search/@supportedParams").Value);
 			Assert.AreEqual("q", doc.SelectSingleNode("/caps/searching/movie-search/@supportedParams").Value);
-			Assert.AreEqual("no", doc.SelectSingleNode("/caps/searching/audio-search/@available").Value);
+			// Lidarr searches with t=music only when q, artist and album are all named
+			Assert.AreEqual("yes", doc.SelectSingleNode("/caps/searching/audio-search/@available").Value);
+			Assert.AreEqual("q,artist,album", doc.SelectSingleNode("/caps/searching/audio-search/@supportedParams").Value);
+			Assert.AreEqual("no", doc.SelectSingleNode("/caps/searching/book-search/@available").Value);
 			Assert.AreEqual("100", doc.SelectSingleNode("/caps/limits/@max").Value);
 
+			// Prowlarr syncs an indexer to Lidarr only with one of its categories (3000)
 			var categories = doc.SelectNodes("/caps/categories/category/@id").Cast<XmlNode>().Select(n => n.Value).ToList();
-			CollectionAssert.AreEquivalent(new[] { "2000", "5000", "8000" }, categories);
+			CollectionAssert.AreEqual(new[] { "2000", "3000", "5000", "8000" }, categories);
+			Assert.AreEqual("Audio", doc.SelectSingleNode("/caps/categories/category[@id='3000']/@name").Value);
 		}
 
 		[Test]
@@ -188,9 +193,122 @@ namespace XG.Test.Plugin.Webserver.Compat
 			CollectionAssert.AreEqual(new[] { "2000" }, Categories(Search("t", "search", "q", "some movie", "cat", "2000,2040")));
 			CollectionAssert.AreEqual(new[] { "5000" }, Categories(Search("t", "search", "q", "some movie", "cat", "5030,5040")));
 			CollectionAssert.AreEqual(new[] { "2000", "5000" }, Categories(Search("t", "search", "q", "some movie", "cat", "2000,5000")));
-			CollectionAssert.AreEqual(new[] { "8000" }, Categories(Search("t", "search", "q", "some movie", "cat", "3000")));
+			CollectionAssert.AreEqual(new[] { "8000" }, Categories(Search("t", "search", "q", "some movie", "cat", "7000")));
+			_data.AddMusic();
+			CollectionAssert.AreEqual(new[] { "3000" }, Categories(Search("t", "search", "q", "some band", "cat", "3000")));
+			CollectionAssert.AreEqual(new[] { "3000" }, Categories(Search("t", "search", "q", "some band", "cat", "3010,3040")));
+			CollectionAssert.AreEqual(new[] { "3000" }, Categories(Search("t", "music", "q", "some band", "cat", "5000")));
 			CollectionAssert.AreEqual(new[] { "2000" }, Categories(Search("t", "movie", "q", "some movie", "cat", "5000")));
 			CollectionAssert.AreEqual(new[] { "5000" }, Categories(Search("t", "tvsearch", "q", "some show")));
+		}
+
+		// the categories of the item titled aTitle
+		static List<string> CategoriesOf(XmlDocument aDoc, string aTitle)
+		{
+			var item = aDoc.SelectNodes("/rss/channel/item").Cast<XmlNode>().Single(i => i.SelectSingleNode("title").InnerText == aTitle);
+			return item.SelectNodes("newznab:attr[@name='category']/@value", CompatTestData.Namespaces(aDoc)).Cast<XmlNode>().Select(n => n.Value).ToList();
+		}
+
+		[Test]
+		public void MusicArtistAlbumTest()
+		{
+			// as Lidarr asks: an empty q, then the artist and the album
+			_data.AddMusic();
+			var doc = Search("t", "music", "cat", "3000,3010,3030,3040", "extended", "1", "offset", "0", "limit", "100", "q", "", "artist", "Some Band", "album", "Some Album");
+			CollectionAssert.AreEqual(new[] { _data.Album.Name }, Titles(doc), "every word required, no music video");
+			CollectionAssert.AreEqual(new[] { "3000" }, Categories(doc));
+
+			// no match without a word of the album
+			CollectionAssert.IsEmpty(Titles(Search("t", "music", "artist", "Some Band", "album", "Other Album")));
+		}
+
+		[Test]
+		public void MusicSelfTitledTest()
+		{
+			// Lidarr adds the year to a self-titled album; release names may not have one
+			_data.AddMusic();
+			var request = NewznabRequest.Parse(CompatTestData.Query("t", "music", "q", "", "artist", "Mono Lake", "album", "Mono Lake", "year", "2018"));
+			CollectionAssert.AreEqual(new[] { "Mono", "Lake" }, request.Title, "asked once");
+			CollectionAssert.AreEqual(new[] { _data.SelfTitled.Name }, Titles(Search("t", "music", "q", "", "artist", "Mono Lake", "album", "Mono Lake", "year", "2018")));
+			// label, genre and track are accepted and left out too
+			CollectionAssert.AreEqual(new[] { _data.SelfTitled.Name }, Titles(Search("t", "music", "artist", "Mono Lake", "label", "Nowhere", "genre", "Rock", "track", "Lake")));
+		}
+
+		[Test]
+		public void MusicArtistOnlyTest()
+		{
+			_data.AddMusic();
+			var doc = Search("t", "music", "q", "", "artist", "Some Band");
+			CollectionAssert.AreEquivalent(new[] { _data.Album.Name, _data.Song.Name }, Titles(doc));
+			// a dash in a name is no exclusion
+			var request = NewznabRequest.Parse(CompatTestData.Query("t", "music", "artist", "-M-", "album", "Le Tour"));
+			CollectionAssert.IsEmpty(request.Excluded);
+			CollectionAssert.AreEqual(new[] { "-M-", "Le", "Tour" }, request.Title);
+		}
+
+		[Test]
+		public void MusicRssTest()
+		{
+			// Lidarr's RSS sync, and its test: t=music without artist, album or q, no videos
+			_data.AddMusic();
+			Assert.IsTrue(NewznabRequest.Parse(CompatTestData.Query("t", "music", "q", "")).IsRecent);
+			var doc = Search("t", "music", "cat", "3000,3010,3030,3040", "extended", "1", "offset", "0", "limit", "100");
+			CollectionAssert.AreEqual(new[] { _data.Song.Name, _data.SelfTitled.Name, _data.Album.Name }, Titles(doc));
+			Assert.AreEqual("3", doc.SelectSingleNode("/rss/channel/newznab:response/@total", CompatTestData.Namespaces(doc)).Value, "left out by the index, a page is full");
+		}
+
+		[Test]
+		public void MusicTextSearchTest()
+		{
+			// Lidarr's second tier, and Prowlarr without audio-search: t=search in 3000 with artist and album as q
+			_data.AddMusic();
+			var doc = Search("t", "search", "cat", "3000,3010,3030,3040", "extended", "1", "q", "Some Band Some Album");
+			CollectionAssert.AreEqual(new[] { _data.Album.Name }, Titles(doc));
+			CollectionAssert.AreEqual(new[] { "3000" }, Categories(doc));
+		}
+
+		[Test]
+		public void KindExclusionTest()
+		{
+			_data.AddMusic();
+			// no song for Sonarr or Radarr, an archive may be anything
+			CollectionAssert.AreEquivalent(new[] { _data.Album.Name, _data.MusicVideo.Name }, Titles(Search("t", "tvsearch", "q", "some band")));
+			CollectionAssert.AreEquivalent(new[] { _data.Album.Name, _data.MusicVideo.Name }, Titles(Search("t", "movie", "q", "some band")));
+			CollectionAssert.AreEquivalent(new[] { _data.Album.Name, _data.MusicVideo.Name }, Titles(Search("t", "search", "q", "some band", "cat", "2000,5000")));
+			// no video for Lidarr
+			CollectionAssert.AreEquivalent(new[] { _data.Album.Name, _data.Song.Name }, Titles(Search("t", "music", "q", "some band")));
+			// Other leaves nothing out
+			var doc = Search("t", "search", "q", "some band");
+			CollectionAssert.AreEquivalent(new[] { _data.Album.Name, _data.Song.Name, _data.MusicVideo.Name }, Titles(doc));
+			CollectionAssert.AreEqual(new[] { "8000" }, Categories(doc));
+		}
+
+		[Test]
+		public void MixedCategoriesTest()
+		{
+			_data.AddMusic();
+			var doc = Search("t", "search", "q", "some band", "cat", "5000,3000,2000");
+			CollectionAssert.AreEquivalent(new[] { _data.Album.Name, _data.Song.Name, _data.MusicVideo.Name }, Titles(doc));
+			CollectionAssert.AreEqual(new[] { "2000", "5000" }, CategoriesOf(doc, _data.MusicVideo.Name));
+			CollectionAssert.AreEqual(new[] { "3000" }, CategoriesOf(doc, _data.Song.Name));
+			CollectionAssert.AreEqual(new[] { "2000", "3000", "5000" }, CategoriesOf(doc, _data.Album.Name));
+		}
+
+		[Test]
+		public void PacketKindTest()
+		{
+			Assert.AreEqual("audio", XG.Plugin.Webserver.Search.Packets.KindOf("a.FLAC"));
+			Assert.AreEqual("audio", XG.Plugin.Webserver.Search.Packets.KindOf("Some.Band-Song.mp3"));
+			Assert.AreEqual("video", XG.Plugin.Webserver.Search.Packets.KindOf("a.flac.mkv"));
+			Assert.AreEqual("archive", XG.Plugin.Webserver.Search.Packets.KindOf("Album.mp3.zip"));
+			Assert.AreEqual("archive", XG.Plugin.Webserver.Search.Packets.KindOf("Album.7z"));
+			Assert.AreEqual("audio", XG.Plugin.Webserver.Search.Packets.KindOf("Album.aac"));
+			Assert.AreEqual("audio", XG.Plugin.Webserver.Search.Packets.KindOf("Album.DSF"));
+			Assert.AreEqual("video", XG.Plugin.Webserver.Search.Packets.KindOf("Movie.vob"));
+			Assert.AreEqual("video", XG.Plugin.Webserver.Search.Packets.KindOf("Movie.rmvb"));
+			Assert.AreEqual("other", XG.Plugin.Webserver.Search.Packets.KindOf("Album.part1.r00"));
+			Assert.AreEqual("other", XG.Plugin.Webserver.Search.Packets.KindOf("no extension"));
+			Assert.AreEqual("other", XG.Plugin.Webserver.Search.Packets.KindOf(null));
 		}
 
 		[Test]

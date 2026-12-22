@@ -33,7 +33,7 @@ namespace XG.Business.Helper
 		/// </summary>
 		/// <param name="aTitle">the words of the search</param>
 		/// <param name="aSeason">the season of a tv search, null for none</param>
-		/// <param name="aCategories">tv, movies, or empty for every bot group</param>
+		/// <param name="aCategories">tv, movies, music, or empty for every bot group</param>
 		void Search(string aTitle, int? aSeason, ICollection<string> aCategories, TimeSpan aMaxWait);
 	}
 

@@ -37,6 +37,7 @@ namespace XG.Plugin.Irc.Networks
 	{
 		public const string CategoryTv = "tv";
 		public const string CategoryMovies = "movies";
+		public const string CategoryMusic = "music";
 
 		const string SeasonPlain = "{season}";
 		const string SeasonPadded = "{season:2}";
@@ -424,7 +425,7 @@ namespace XG.Plugin.Irc.Networks
 		public string Nick { get; set; }
 
 		/// <summary>
-		/// What the group offers: tv, movies or both; a search only goes to the groups of its category.
+		/// What the group offers: tv, movies, music or more of them; a search only goes to the groups of its category.
 		/// </summary>
 		[JsonProperty("categories")]
 		public List<string> Categories { get; set; }
@@ -446,9 +447,9 @@ namespace XG.Plugin.Irc.Networks
 			{
 				errors.Add(error);
 			}
-			if (Categories == null || Categories.Count == 0 || Categories.Any(c => c != NetworkDefinition.CategoryTv && c != NetworkDefinition.CategoryMovies))
+			if (Categories == null || Categories.Count == 0 || Categories.Any(c => c != NetworkDefinition.CategoryTv && c != NetworkDefinition.CategoryMovies && c != NetworkDefinition.CategoryMusic))
 			{
-				errors.Add("bot group " + Name + " categories must be tv, movies or both");
+				errors.Add("bot group " + Name + " categories must be tv, movies or music");
 			}
 			return errors;
 		}

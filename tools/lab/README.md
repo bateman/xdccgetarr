@@ -106,6 +106,15 @@ The lab API key is `0b1f5e2a-6c3d-4e7f-9a8b-1c2d3e4f5a6b` (override with
 `XG_LAB_API_KEY`), so the Newznab and SABnzbd APIs can be driven with curl
 exactly like Prowlarr, Sonarr and Radarr do.
 
+`tools/lab/check-music.sh <build dir>` searches and downloads as Lidarr does
+(`scenarios/music.json`: an album in an archive, a song, a music video and an
+episode): the caps have audio-search and Audio (3000); `t=music`, as the RSS feed
+and with the artist and the album, and `t=search` in 3000 return the album and
+the song as Audio, never the video, and a TV search no song; `get_config` has the
+category `music`; the album added in `music` completes in a folder of its own,
+which the history gives as its storage, the episode added in `tv` stays a file,
+and deleting the album's job with its files deletes the folder.
+
 `tools/lab/check-upgrade.sh <3.4 build dir> <build dir>` checks the upgrade from
 3.4, the release that imports 3.3's `xgobjects.db4o`: the build stops with a
 FATAL naming 3.4 on a folder with only `xgobjects.db4o`, starts on what 3.4

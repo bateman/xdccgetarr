@@ -71,6 +71,24 @@ namespace XG.Test.Plugin.Webserver.Compat
 			XG.Plugin.Webserver.Search.Packets.Initialize();
 		}
 
+		public Packet Album { get; private set; }
+		public Packet SelfTitled { get; private set; }
+		public Packet Song { get; private set; }
+		public Packet MusicVideo { get; private set; }
+
+		/// <summary>
+		/// Releases for Lidarr: an album in an archive, a self-titled one, a song and a music video,
+		/// newer than the other packets. Not there by default, so the other tests count what they did.
+		/// </summary>
+		public void AddMusic()
+		{
+			var time = new DateTime(2026, 1, 1, 13, 0, 0, DateTimeKind.Utc);
+			Album = Add(OnlineBot, 11, "Some.Band-Some.Album-2021-WEB-FLAC.zip", 5000, time.AddMinutes(1));
+			SelfTitled = Add(OnlineBot, 12, "Mono.Lake-Mono.Lake-2019-MP3-320.rar", 6000, time.AddMinutes(2));
+			Song = Add(OnlineBot, 13, "Some.Band-Other.Song-2022.flac", 7000, time.AddMinutes(3));
+			MusicVideo = Add(OnlineBot, 14, "Some.Band-Some.Album.Live-2021-1080p.mkv", 8000, time.AddMinutes(4));
+		}
+
 		static Packet Add(Bot aBot, int aId, string aName, Int64 aSize, DateTime aLastMentioned)
 		{
 			// in these tests a packet started to offer its file when it was mentioned

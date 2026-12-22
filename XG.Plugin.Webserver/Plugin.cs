@@ -366,6 +366,8 @@ namespace XG.Plugin.Webserver
 			{
 				CategoryFolders.LogFromSettings(_compatJobTracker.Folders);
 			}
+			// XG_JOB_FOLDER_CATEGORIES: the categories whose file goes into a folder of its own, music when not set
+			_compatJobTracker.JobFolders = JobFolders.FromVariable(Environment.GetEnvironmentVariable(JobFolders.Variable));
 			FileActions.ReadyFolderResolver = _compatJobTracker.ReadyFolder;
 			WebState.Current.CompatJobTracker = _compatJobTracker;
 

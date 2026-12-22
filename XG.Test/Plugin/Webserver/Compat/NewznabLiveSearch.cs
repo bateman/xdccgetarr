@@ -101,6 +101,19 @@ namespace XG.Test.Plugin.Webserver.Compat
 		}
 
 		[Test]
+		public void MusicSearchAsksMusicGroupsTest()
+		{
+			// Lidarr: t=music with the artist and the album, a self-titled album once, and its t=search tier
+			Search("t", "music", "q", "", "artist", "Some Band", "album", "Some Album");
+			Search("t", "music", "q", "", "artist", "Mono Lake", "album", "Mono Lake", "year", "2019");
+			Search("t", "search", "q", "Some Band Some Album", "cat", "3000,3010");
+			Search("t", "search", "q", "Lioness", "cat", "2000,3000,5000");
+			// its RSS sync never asks
+			Search("t", "music", "cat", "3000");
+			CollectionAssert.AreEqual(new[] { "Some Band Some Album [music]", "Mono Lake [music]", "Some Band Some Album [music]", "Lioness [tv,movies,music]" }, _provider.Asked);
+		}
+
+		[Test]
 		public void SeasonOfTvSearchTest()
 		{
 			// a season search and an episode search name the season; a daily episode's "season" is its year

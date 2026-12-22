@@ -74,7 +74,7 @@ check_threads "connected"
 
 # first drop: the server closes the connection 10 seconds after the join
 wait_for "$STATE/irc.log" '"event": "irc_dropped"' 1 30 || fail "the server did not drop the connection"
-wait_for "$STATE/xg.log" "connection stoped" 1 30 || fail "XG did not notice the first drop"
+wait_for "$STATE/xg.log" "connection stopped" 1 30 || fail "XG did not notice the first drop"
 wait_for "$STATE/xg.log" "ServerReconnect(" 1 30 || fail "XG did not reconnect after the first drop"
 wait_for "$STATE/xg.log" "joined Channel|#lab" 2 60 || fail "XG did not join #lab again after the first drop"
 ok "the server closed the connection: XG logged it, connected again and joined #lab"
@@ -94,7 +94,7 @@ ok "announced after the reconnect, indexed and found by the search: $found"
 # second drop: the server resets the connection while LAB-DROP-DCC sends a file
 echo "enable LAB-DROP-DCC 1" >>"$STATE/cmd"
 wait_for "$STATE/irc.log" '"event": "irc_dropped"' 2 60 || fail "the server did not drop the connection during the transfer"
-wait_for "$STATE/xg.log" "connection stoped" 2 30 || fail "XG did not notice the second drop"
+wait_for "$STATE/xg.log" "connection stopped" 2 30 || fail "XG did not notice the second drop"
 wait_for "$STATE/xg.log" "ServerReconnect(" 2 30 || fail "XG did not reconnect after the second drop"
 wait_for "$STATE/xg.log" "joined Channel|#lab" 3 60 || fail "XG did not join #lab again after the second drop"
 ok "the server reset the connection during a transfer: XG logged it, connected again and joined #lab"

@@ -75,6 +75,7 @@ grab() {
 
 EPISODE="Von.Fock.S01E04.Episodio.4.ITA.WeB.DLMux.x264.ARH.mkv"
 PACKET="Von.Fock.S01.E04.Episodio.4.ITA.WeB-DLMux.x264-ARH.mkv"
+NAMED="Von.Fock.S01E04.Episodio.4.ITA.WeB-DLMux.x264-ARH.mkv"
 ANNOUNCED="Lab.Announced.1x02.ITA.720p.mkv"
 MISSING="Lab.Missing.1x07.ITA.WEB.x264.mkv"
 THIRD="Lab.Third.1x09.ITA.WEB.x264.mkv"
@@ -107,7 +108,8 @@ ok "the feeds asked no bot"
 [[ $(grab "$(link "$EPISODE")" "$STATE/episode.nzb") == 200 ]] || fail "grab of $EPISODE: $(cat "$STATE/episode.nzb")"
 grep -q "<meta type=\"xg-title\">$PACKET</meta>" "$STATE/episode.nzb" || fail "not the packet's NZB: $(cat "$STATE/episode.nzb")"
 [[ $(asked | grep -v nothing) == "LAB|Serie|01 von.fock.s01.e04" ]] || fail "expected one question, got: $(asked)"
-[[ $(grab "$(link "$EPISODE")" "$STATE/episode.nzb") == 200 ]] || fail "second grab"
+# now that XG knows the packet, the feed has its name
+[[ $(grab "$(link "$NAMED")" "$STATE/episode.nzb") == 200 ]] || fail "second grab: $(items "t=tvsearch")"
 [[ $(asked | grep -vc nothing) -eq 1 ]] || fail "asked again: $(asked)"
 ok "a grab asked one bot once and is the NZB of its packet"
 

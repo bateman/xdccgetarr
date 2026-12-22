@@ -86,6 +86,16 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 		volatile CategoryFolders _folders = CategoryFolders.None;
 
 		/// <summary>
+		/// The categories whose file goes into a folder of its own (XG_JOB_FOLDER_CATEGORIES).
+		/// </summary>
+		public JobFolders JobFolders
+		{
+			get { return _jobFolders; }
+			set { _jobFolders = value ?? JobFolders.None; }
+		}
+		volatile JobFolders _jobFolders = JobFolders.None;
+
+		/// <summary>
 		/// The folder of a category below the download folder, null if its downloads stay in the download
 		/// folder: also when it would be XG's ui folder, so get_config's dir is where the files really go.
 		/// </summary>
@@ -125,12 +135,12 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 		}
 
 		/// <summary>
-		/// Where XG should put a finished file: the category folder of its job, null for the download folder.
+		/// Where XG should put a finished file: the category folder of its job, or the job's own folder
+		/// in it (JobFolders), null for the download folder.
 		/// </summary>
 		public string ReadyFolder(XG.Model.Domain.File aFile, Packet[] aPackets)
 		{
 			var guids = PacketGuids(aFile, aPackets);
-			string category;
 			lock (_lock)
 			{
 				var job = _jobs.Where(j => j.State == CompatJobState.Active && guids.Contains(j.PacketGuid)).OrderByDescending(j => j.Finishing).FirstOrDefault()
@@ -140,13 +150,75 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 				{
 					return null;
 				}
-				category = job.Category;
+				// right before the move: checked again there
+				// the Download Folder read once: the folder returned is the one checked
+				string readyPath = _readyPath();
+				string folder = CategoryFolderName(job.Category, readyPath);
+				string baseFolder = folder != null ? Path.Combine(readyPath, folder) : readyPath;
+				if (!JobFolders.Includes(job.Category))
+				{
+					return folder != null ? baseFolder : null;
+				}
+				return JobFolderOf(job, aFile, baseFolder);
 			}
-			// right before the move: checked again there
-			// the Download Folder read once: the folder returned is the one checked
-			string readyPath = _readyPath();
-			string folder = CategoryFolderName(category, readyPath);
-			return folder != null ? Path.Combine(readyPath, folder) : null;
+		}
+
+		// the folder of a job, made now so that a second job of the same title gets another one; the
+		// same again for a move that waits for space
+		string JobFolderOf(CompatJob aJob, XG.Model.Domain.File aFile, string aBaseFolder)
+		{
+			if (aJob.JobFolder != null && Directory.Exists(aJob.JobFolder) && SamePath(Path.GetDirectoryName(aJob.JobFolder), aBaseFolder))
+			{
+				return aJob.JobFolder;
+			}
+			string path = FreeFolderName(Path.Combine(aBaseFolder, JobFolderName(aJob.Title, aFile.Name)));
+			if (V1.ConfigUpdate.InsideTheUi(path, System.Environment.CurrentDirectory))
+			{
+				Log.Warn("JobFolderOf() " + aJob.Id + " the folder of its category instead: " + path + " would be inside XG's ui folder, whose files are served to anyone");
+				return aBaseFolder;
+			}
+			Directory.CreateDirectory(path);
+			aJob.JobFolder = path;
+			Save();
+			Log.Info("JobFolderOf() " + aJob.Id + " goes into " + path);
+			return path;
+		}
+
+		/// <summary>
+		/// The name of a job's folder: its title without the extension of its file, as a file name of XG.
+		/// </summary>
+		public static string JobFolderName(string aTitle, string aFileName)
+		{
+			string name = aTitle ?? "";
+			string extension = Path.GetExtension(aFileName ?? "");
+			if (extension.Length > 1 && name.Length > extension.Length && name.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+			{
+				name = name.Substring(0, name.Length - extension.Length);
+			}
+			// a file name stays one, a title has no such limit
+			if (name.Length > MaxJobFolderName)
+			{
+				name = name.Substring(0, MaxJobFolderName);
+			}
+			return XG.Model.Domain.Helper.RemoveBadCharsFromFileName(name);
+		}
+
+		const int MaxJobFolderName = 200;
+
+		// as FileSystem.FreeFileName, with the number at the end: a folder has no extension
+		static string FreeFolderName(string aPath)
+		{
+			string path = aPath;
+			for (int i = 1; Directory.Exists(path) || System.IO.File.Exists(path); i++)
+			{
+				path = aPath + "_(" + i + ")";
+			}
+			return path;
+		}
+
+		static bool SamePath(string aPath1, string aPath2)
+		{
+			return string.Equals(Path.GetFullPath(aPath1).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(aPath2).TrimEnd(Path.DirectorySeparatorChar), StringComparison.Ordinal);
 		}
 
 		readonly object _lock = new object();
@@ -254,6 +326,11 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			if (mapped != null)
 			{
 				folders.Insert(0, Path.Combine(_readyPath(), mapped));
+			}
+			// the job's own folder first (JobFolders), made right before the move
+			if (aJob.JobFolder != null)
+			{
+				folders.Insert(0, aJob.JobFolder);
 			}
 
 			foreach (string folder in folders)
@@ -509,6 +586,11 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 				{
 					readyPath += Path.DirectorySeparatorChar;
 				}
+				if (aJob.JobFolder != null)
+				{
+					DeleteJobFolder(aJob, readyPath);
+					return;
+				}
 				var info = new FileInfo(aJob.StoragePath);
 				if (!info.FullName.StartsWith(readyPath, StringComparison.Ordinal))
 				{
@@ -524,6 +606,70 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			catch (Exception ex)
 			{
 				Log.Error("DeleteJobFile() " + aJob.Id, ex);
+			}
+		}
+
+		// the whole folder, with what Unpackerr unpacked into it, but only a folder XG made for the job:
+		// below the download folder, never it or a category's folder, nor a link, nor where XG's ui is
+		void DeleteJobFolder(CompatJob aJob, string aReadyPath)
+		{
+			var info = new DirectoryInfo(aJob.JobFolder);
+			string folder = info.FullName.TrimEnd(Path.DirectorySeparatorChar);
+			if (!folder.StartsWith(aReadyPath, StringComparison.Ordinal))
+			{
+				Log.Warn("DeleteJobFile() " + aJob.Id + " refusing to delete a folder outside of the ready folder");
+				return;
+			}
+			if (IsCategoryFolder(folder, aReadyPath))
+			{
+				Log.Warn("DeleteJobFile() " + aJob.Id + " refusing to delete the folder of a category: " + folder);
+				return;
+			}
+			if (!info.Exists)
+			{
+				return;
+			}
+			if (info.LinkTarget != null || TouchesTheUi(folder))
+			{
+				Log.Warn("DeleteJobFile() " + aJob.Id + " refusing to delete " + folder + ": a symbolic link, or XG's ui folder");
+				return;
+			}
+			info.Delete(true);
+			Log.Info("DeleteJobFile() " + aJob.Id + " deleted the folder " + folder);
+		}
+
+		bool IsCategoryFolder(string aFolder, string aReadyPath)
+		{
+			var categories = SabnzbdHandler.DefaultCategories.Concat(Folders.Folders.Select(f => f.Category)).Concat(Categories());
+			foreach (string category in categories)
+			{
+				// the folder named after it too, as FindFinishedFile looks there
+				foreach (string name in new[] { CategoryFolderName(category), CategoryFolders.CategoryError(category) == null ? category.Trim() : null })
+				{
+					if (name != null && SamePath(Path.Combine(aReadyPath, name), aFolder))
+					{
+						return true;
+					}
+				}
+			}
+			return false;
+		}
+
+		static bool TouchesTheUi(string aFolder)
+		{
+			if (V1.ConfigUpdate.InsideTheUi(aFolder, System.Environment.CurrentDirectory))
+			{
+				return true;
+			}
+			try
+			{
+				string folder = V1.ConfigUpdate.RealPath(aFolder).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+				string ui = V1.ConfigUpdate.RealPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Ui.UiHandler.Folder));
+				return ui.StartsWith(folder, StringComparison.OrdinalIgnoreCase);
+			}
+			catch (Exception)
+			{
+				return true;
 			}
 		}
 
@@ -727,6 +873,7 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 					else
 					{
 						Fail(job, "XG could not move the finished file into its download folder");
+						RemoveEmptyJobFolder(job);
 					}
 					changed = true;
 				}
@@ -781,6 +928,11 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 
 		void Complete(CompatJob aJob, string aPath)
 		{
+			// the file went elsewhere (its folder could not be made), so that is the storage
+			if (aJob.JobFolder != null && !SamePath(Path.GetDirectoryName(aPath), aJob.JobFolder))
+			{
+				aJob.JobFolder = null;
+			}
 			aJob.State = CompatJobState.Completed;
 			aJob.Finishing = false;
 			aJob.StoragePath = aPath;
@@ -796,6 +948,23 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			}
 			catch (Exception) {}
 			Log.Info("Complete() " + aJob.Id + " stored at " + aPath);
+		}
+
+		// made for a file that did not arrive
+		static void RemoveEmptyJobFolder(CompatJob aJob)
+		{
+			try
+			{
+				if (aJob.JobFolder != null && Directory.Exists(aJob.JobFolder) && !Directory.EnumerateFileSystemEntries(aJob.JobFolder).Any())
+				{
+					Directory.Delete(aJob.JobFolder);
+				}
+			}
+			catch (Exception ex)
+			{
+				Log.Warn("RemoveEmptyJobFolder() " + aJob.Id + ": " + ex.Message);
+			}
+			aJob.JobFolder = null;
 		}
 
 		/// <summary>a job failed, with why (Settings › Connect: On Failure)</summary>

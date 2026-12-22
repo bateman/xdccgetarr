@@ -31,7 +31,7 @@ using XG.Business.Helper;
 namespace XG.Plugin.Webserver.Compat.Sabnzbd
 {
 	/// <summary>
-	/// The minimal SABnzbd api Sonarr, Radarr and Prowlarr use for their SABnzbd download client.
+	/// The minimal SABnzbd api Sonarr, Radarr, Lidarr and Prowlarr use for their SABnzbd download client.
 	/// This is a compatibility facade for XDCC downloads; XG never contacts a Usenet server.
 	/// </summary>
 	public class SabnzbdHandler
@@ -47,7 +47,7 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 		/// <summary>
 		/// Categories which always exist, so the default *Arr categories pass the connection test.
 		/// </summary>
-		public static readonly string[] DefaultCategories = { "tv", "movies", "xg", "prowlarr" };
+		public static readonly string[] DefaultCategories = { "tv", "movies", "music", "xg", "prowlarr" };
 
 		public const string ContentType = "application/json";
 
@@ -340,7 +340,8 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 					{ "bytes", job.Size },
 					{ "status", completed ? "Completed" : "Failed" },
 					{ "fail_message", completed ? "" : job.FailMessage ?? "" },
-					{ "storage", completed ? job.StoragePath ?? "" : "" },
+					// a job folder as SABnzbd's: Lidarr imports the folder, Unpackerr unpacks in it
+					{ "storage", completed ? job.JobFolder ?? job.StoragePath ?? "" : "" },
 					{ "download_time", job.Finished.HasValue ? (int)Math.Max(0, (job.Finished.Value - job.Added).TotalSeconds) : 0 },
 					{ "completed", job.Finished.HasValue ? ToUnixTime(job.Finished.Value) : 0 }
 				});

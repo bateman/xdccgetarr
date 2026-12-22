@@ -79,6 +79,11 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 		/// </summary>
 		public string StoragePath { get; set; }
 
+		/// <summary>
+		/// The folder XG made for the job's file (JobFolders), its storage for the client; null for none.
+		/// </summary>
+		public string JobFolder { get; set; }
+
 		public DateTime? Finished { get; set; }
 
 		public string FailMessage { get; set; }

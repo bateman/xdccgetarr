@@ -1,4 +1,4 @@
-/* modified for XDCCGetarr on 2026-12-20: the temporary and download folders of GET /diskspace, a folder whose space is not known shows why, the load error as an alert, the table kept on screen while it refreshes, rows as cards on phones. */
+/* modified for XDCCGetarr on 2026-12-20: the temporary and download folders of GET /diskspace, a folder whose space is not known shows why, the load error as an alert, the table kept on screen while it refreshes. */
 import React from 'react';
 import { useDiskSpace } from 'Api/hooks';
 import Alert from 'Components/Alert';
@@ -69,13 +69,13 @@ function DiskSpace() {
               if (freeSpace == null || !totalSpace) {
                 return (
                   <TableRow key={`${item.label}:${item.path}`}>
-                    <TableRowCell data-cell="name">
+                    <TableRowCell>
                       {item.path}
 
                       {item.label && ` (${item.label})`}
                     </TableRowCell>
 
-                    <TableRowCell className={styles.error} colSpan={3} data-cell="wide">
+                    <TableRowCell className={styles.error} colSpan={3}>
                       {item.error ?? 'Unknown'}
                     </TableRowCell>
                   </TableRow>
@@ -86,21 +86,21 @@ function DiskSpace() {
 
               return (
                 <TableRow key={`${item.label}:${item.path}`}>
-                  <TableRowCell data-cell="name">
+                  <TableRowCell>
                     {item.path}
 
                     {item.label && ` (${item.label})`}
                   </TableRowCell>
 
-                  <TableRowCell className={styles.space} data-label="Free Space">
+                  <TableRowCell className={styles.space}>
                     {formatBytes(freeSpace)}
                   </TableRowCell>
 
-                  <TableRowCell className={styles.space} data-label="Total Space">
+                  <TableRowCell className={styles.space}>
                     {formatBytes(totalSpace)}
                   </TableRowCell>
 
-                  <TableRowCell className={styles.space} data-cell="wide">
+                  <TableRowCell className={styles.space}>
                     <ProgressBar
                       progress={diskUsage}
                       kind={diskUsageKind(diskUsage)}

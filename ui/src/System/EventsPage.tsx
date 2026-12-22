@@ -237,16 +237,16 @@ function EventsPage() {
                               </TableRowCell>
                             );
                           case 'time':
-                            return <RelativeDateCell key={name} date={notification.time} data-label="Time" />;
+                            return <RelativeDateCell key={name} date={notification.time} />;
                           case 'type':
                             return (
-                              <TableRowCell key={name} data-cell="name">
+                              <TableRowCell key={name}>
                                 {eventText(notification.type)}
                               </TableRowCell>
                             );
                           case 'objects':
                             return (
-                              <TableRowCell key={name} className={styles.objects} data-cell="wide">
+                              <TableRowCell key={name} className={styles.objects}>
                                 {breakableName(objectNames(notification))}
                               </TableRowCell>
                             );

@@ -1,10 +1,13 @@
-/* as Sonarr's System/Backup/BackupRow.css */
+/* as Sonarr's System/Backup/BackupRow.module.css */
 .type {
+  composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
+
   width: 20px;
   text-align: center;
 }
 
 .actions {
-  width: 70px;
-  white-space: nowrap;
+  composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
+
+  width: 75px;
 }

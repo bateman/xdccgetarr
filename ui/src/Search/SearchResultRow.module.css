@@ -10,13 +10,12 @@
   overflow-wrap: anywhere;
 }
 
-/* not bold on a phone's card either, where the release cell is */
+/* where it is, under the name */
 .details {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   margin-top: 4px;
-  font-weight: 400;
   gap: 6px;
 }
 
@@ -38,12 +37,4 @@
   composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
 
   width: 50px;
-}
-
-@media (--breakpointSmall) {
-  .age,
-  .size,
-  .actions {
-    width: auto;
-  }
 }

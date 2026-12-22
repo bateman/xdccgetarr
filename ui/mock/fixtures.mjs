@@ -75,6 +75,9 @@ const packets = Array.from({ length: 63 }, (_, i) => ({
   downloading: i === 2,
 }));
 
+// a long release name, to see it wrap on a wide screen and stay one line on a phone
+const longName = 'Some.Long.Show.Name.S01E01.The.Episode.Title.Here.ITALiAN.ENGLiSH.1080p.AMZN.WEB.DDP5.1.H.264.mkv';
+
 const files = [
   {
     guid: 'f1', name: 'Example.Movie.2002.iTALiAN.1080p.WEB-DL.x264-EX.mkv', size: 1_574_000_000, currentSize: 612_000_000,
@@ -84,6 +87,11 @@ const files = [
   {
     guid: 'f2', name: 'Example.Show.1x05.ITA.WEBRip.x264-EX.mkv', size: 420_000_000, currentSize: 0,
     speed: 0, timeMissing: 0, botName: 'EX|Serie|01', state: 'incomplete',
+  },
+  {
+    guid: 'f3', name: longName, size: 2_150_000_000, currentSize: 0,
+    speed: 0, timeMissing: 0, botName: 'EX|Serie|02', state: 'incomplete',
+    arrJob: { nzoId: 'xg_3', category: 'sonarr', client: 'Sonarr' },
   },
 ];
 
@@ -99,7 +107,7 @@ const history = Array.from({ length: 57 }, (_, i) => {
   const finished = Date.UTC(2026, 11, 19, 21, 0) - i * 47 * 60_000;
   return {
     nzoId: `xg_h${i}`,
-    name: show ? `Example.Show.2x${String(10 - (i % 10)).padStart(2, '0')}.iTALiAN.1080p.WEB-DL.x264-EX.mkv` : `Example.Movie.${1990 + i}.iTALiAN.1080p.BluRay.x264-EX.mkv`,
+    name: i === 0 ? longName : show ? `Example.Show.2x${String(10 - (i % 10)).padStart(2, '0')}.iTALiAN.1080p.WEB-DL.x264-EX.mkv` : `Example.Movie.${1990 + i}.iTALiAN.1080p.BluRay.x264-EX.mkv`,
     category: show ? 'sonarr' : 'radarr',
     client: i > 50 ? null : show ? 'Sonarr' : 'Radarr',
     status: failed ? 'failed' : 'completed',
@@ -113,6 +121,7 @@ const history = Array.from({ length: 57 }, (_, i) => {
 
 // [type, object 1, its parent, object 2]: a packet of its bot, a channel of its server
 const events = [
+  ['packetRequested', longName, 'EX|Serie|02'],
   ['packetCompleted', 'Example.Movie.2002.iTALiAN.1080p.WEB-DL.x264-EX.mkv', 'EX|Film|03'],
   ['botConnected', 'Example.Movie.2002.iTALiAN.1080p.WEB-DL.x264-EX.mkv', 'EX|Film|03'],
   ['packetRequested', 'Example.Movie.2002.iTALiAN.1080p.WEB-DL.x264-EX.mkv', 'EX|Film|03'],
@@ -428,6 +437,11 @@ const logFiles = [
     text: logLine('2026-12-20 23:59:12.4', 'INFO', 'XG.Business.App', 'OnShutdown() triggered by SIGTERM'),
   },
   {
+    filename: 'xg.2.txt',
+    lastWriteTime: '2026-12-18T11:12:05Z',
+    text: logLine('2026-12-18 11:12:05.9', 'INFO', 'XG.Business.App', 'Load() 1002 objects'),
+  },
+  {
     filename: 'xg.debug.txt',
     lastWriteTime: '2026-12-21T07:35:02Z',
     text: logLine('2026-12-21 07:35:02.7', 'DEBUG', 'XG.Plugin.Irc.IrcConnection', 'WriteLine(NickServ [credentials redacted])'),
@@ -652,7 +666,7 @@ export function fixtures(method, route, body) {
     // the web password of the mock, as XG asks for its own
     return body?.password === 'test' ? { restartRequired: true } : { status: 401, body: { message: 'The password is wrong', passwordRequired: true } };
   }
-  // System → Log Files: the current file, a rolled one, the debug file
+  // System → Log Files: the current file, two rolled ones (an older one shows its date), the debug file
   if (method === 'GET' && path === '/log/file') {
     return logFiles.map(({ text, ...file }) => ({ ...file, size: text.length }));
   }

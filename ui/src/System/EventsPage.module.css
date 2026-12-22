@@ -21,15 +21,18 @@
   color: var(--dangerColor);
 }
 
-/* packet and file names have no spaces */
+/* packet and file names have no spaces: on a wide screen they wrap at their dots
+   (breakableName), or anywhere, rather than widen the table; at 992px and less they
+   stay one line, under the cells' nowrap */
 .objects {
   composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
 
   overflow-wrap: anywhere;
 }
 
-@media (--breakpointSmall) {
-  .objects:empty {
+/* Chrome breaks at a <wbr> even under nowrap */
+@media (--breakpointMedium) {
+  .objects wbr {
     display: none;
   }
 }

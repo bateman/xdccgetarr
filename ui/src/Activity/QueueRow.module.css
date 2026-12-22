@@ -5,8 +5,20 @@
   width: 30px;
 }
 
+/* a release name has no spaces: on a wide screen it wraps at its dots (breakableName),
+   or anywhere, rather than widen the table; at 992px and less it stays one line, under
+   the cells' nowrap */
 .name {
+  composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
+
   overflow-wrap: anywhere;
+}
+
+/* Chrome breaks at a <wbr> even under nowrap */
+@media (--breakpointMedium) {
+  .name wbr {
+    display: none;
+  }
 }
 
 .timeLeft {
@@ -27,17 +39,4 @@
   width: 70px;
   text-align: right;
   white-space: nowrap;
-}
-
-@media (--breakpointSmall) {
-  /* a card has room: no fixed width, or "Time Left" wraps over two lines */
-  .timeLeft,
-  .progress {
-    width: auto;
-  }
-
-  /* a download not started has no bar: no empty line on its card */
-  .progress:empty {
-    display: none;
-  }
 }

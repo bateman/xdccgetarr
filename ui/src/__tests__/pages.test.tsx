@@ -664,8 +664,10 @@ describe('QueuePage', () => {
 
     const headers = [...document.querySelectorAll('thead th')].map((th) => th.textContent);
     expect(headers.slice(2, 5)).toEqual(['Name', 'Bot', 'For']);
-    const cells = [...document.querySelectorAll('tbody tr:first-child td[data-label]')].map((td) => td.getAttribute('data-label'));
-    expect(cells.slice(0, 2)).toEqual(['Bot', 'For']);
+    // the cells follow, under their headers
+    const cells = [...document.querySelectorAll('tbody tr:first-child td')].map((td) => td.textContent);
+    expect(cells[headers.indexOf('Bot')]).toMatch(/^EX\|/);
+    expect(cells[headers.indexOf('For')]).toBe('manual');
     const saved = JSON.parse(window.localStorage.getItem('xdccgetarr_queue_options')!);
     expect(saved.columns.map((column: { name: string }) => column.name).slice(0, 4)).toEqual(['status', 'name', 'botName', 'category']);
   });

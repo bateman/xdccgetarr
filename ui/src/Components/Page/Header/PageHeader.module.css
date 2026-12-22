@@ -1,5 +1,6 @@
 /* modified for XDCCGetarr on 2026-12-19: the name stays on phones and the logout button goes right (there is no search box). */
 /* modified for XDCCGetarr on 2026-12-20: the menu button after the name again, as in Sonarr; the logout button is the 34px chip of Sonarr's PageHeaderActionsMenu (.menuButton). */
+/* modified for XDCCGetarr on 2026-12-22: the menu button before the logo, in the colour of the name as both are on the accent. */
 .header {
   display: flex;
   align-items: center;
@@ -53,14 +54,15 @@
   display: none;
   justify-content: center;
   flex: 0 0 45px;
-  margin-right: 8px;
 }
 
 .sidebarToggle {
   composes: button from 'Components/Link/IconButton.module.css';
 
+  color: var(--pageHeaderBrandColor);
+
   &:hover {
-    color: var(--pageHeaderColor);
+    color: var(--pageHeaderBrandColor);
   }
 }
 
@@ -123,6 +125,7 @@
 @media (--sidebarCollapsible) {
   .logoContainer {
     flex: 0 0 auto;
+    padding-left: 0;
   }
 
   .sidebarToggleContainer {
@@ -135,10 +138,6 @@
     position: sticky;
     top: 0;
     z-index: var(--pageHeaderZIndex);
-  }
-
-  .logoContainer {
-    padding-left: 16px;
   }
 
   .donate {

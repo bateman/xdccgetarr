@@ -5,6 +5,7 @@
 // modified for XDCCGetarr on 2026-12-20: the instance name.
 // modified for XDCCGetarr on 2026-12-20: no logout without the login page.
 // modified for XDCCGetarr on 2026-12-21: the keyboard shortcuts modal, on ? and on a keyboard button (no actions menu).
+// modified for XDCCGetarr on 2026-12-22: the menu button before the logo.
 import React, { useCallback, useEffect, useState } from 'react';
 import { useAuth, useLogout } from 'Api/hooks';
 import IconButton from 'Components/Link/IconButton';
@@ -53,13 +54,6 @@ function PageHeader({ onSidebarToggle }: PageHeaderProps) {
 
   return (
     <div className={styles.header}>
-      <div className={styles.logoContainer}>
-        <Link className={styles.logoLink} to="/" aria-label="Home">
-          <Logo className={styles.logo} mono={true} />
-          <span className={styles.brandName}>{INSTANCE_NAME}</span>
-        </Link>
-      </div>
-
       <div className={styles.sidebarToggleContainer}>
         <IconButton
           id="sidebar-toggle-button"
@@ -68,6 +62,13 @@ function PageHeader({ onSidebarToggle }: PageHeaderProps) {
           aria-label="Menu"
           onPress={onSidebarToggle}
         />
+      </div>
+
+      <div className={styles.logoContainer}>
+        <Link className={styles.logoLink} to="/" aria-label="Home">
+          <Logo className={styles.logo} mono={true} />
+          <span className={styles.brandName}>{INSTANCE_NAME}</span>
+        </Link>
       </div>
 
       <div className={styles.right}>

@@ -25,6 +25,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 namespace XG.Plugin.Irc.Parser
@@ -48,6 +49,17 @@ namespace XG.Plugin.Irc.Parser
 		{
 			get { return _searchAnswer.FindSearch; }
 			set { _searchAnswer.FindSearch = value; }
+		}
+
+		readonly Types.Info.ShowcaseLine _showcaseLine = new Types.Info.ShowcaseLine();
+
+		/// <summary>
+		/// The showcases of a server, null if its network has none.
+		/// </summary>
+		public Func<XG.Model.Domain.Server, List<Networks.Showcase>> FindShowcases
+		{
+			get { return _showcaseLine.FindShowcases; }
+			set { _showcaseLine.FindShowcases = value; }
 		}
 
 		public void Initialize()
@@ -149,7 +161,12 @@ namespace XG.Plugin.Irc.Parser
 				Log.Debug("Parse() " + _messages.Count + " " + tMessage.Nick + " " + tMessage);
 
 				// a line of a live search answer means nothing else: "nothing found, try XDCC LIST" would make XG ask for the list
-				if (ParseSearchAnswer(tMessage))
+				if (ParseFirst(_searchAnswer, tMessage))
+				{
+					continue;
+				}
+				// nor does a release a showcase lists
+				if (ParseFirst(_showcaseLine, tMessage))
 				{
 					continue;
 				}
@@ -169,15 +186,15 @@ namespace XG.Plugin.Irc.Parser
 			}
 		}
 
-		bool ParseSearchAnswer(Message aMessage)
+		bool ParseFirst(AParser aParser, Message aMessage)
 		{
 			try
 			{
-				return _searchAnswer.Parse(aMessage);
+				return aParser.Parse(aMessage);
 			}
 			catch (Exception ex)
 			{
-				Log.Fatal("ParseThread() SearchAnswer failed on " + aMessage.Nick + ": " + aMessage.Text, ex);
+				Log.Fatal("ParseThread() " + aParser.GetType().Name + " failed on " + aMessage.Nick + ": " + Regex.Replace(aMessage.Text, "\\p{C}", "?"), ex);
 				return false;
 			}
 		}

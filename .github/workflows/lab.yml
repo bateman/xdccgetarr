@@ -2,7 +2,8 @@ name: Lab
 
 # Runs the real XG against the fake IRC network of tools/lab: the live search of
 # bots that only answer "xdcc search" (check-search.sh), the search on a fake
-# xdcc.eu page (check-index.sh), downloads through the SABnzbd API from good,
+# xdcc.eu page (check-index.sh), the releases a showcase bot lists, in the RSS feed
+# and grabbed (check-showcase.sh), downloads through the SABnzbd API from good,
 # flaky, refusing, mute, passive and silent bots (check.sh), and a server that
 # drops XG's IRC connection, once in the middle of a transfer (check-drop.sh),
 # transfers that break and resume (check-resume.sh), and the upgrade from 3.4,
@@ -68,6 +69,9 @@ jobs:
 
       - name: Search on xdcc.eu
         run: tools/lab/check-index.sh "$RUNNER_TEMP/xg"
+
+      - name: Showcase
+        run: tools/lab/check-showcase.sh "$RUNNER_TEMP/xg"
 
       - name: Downloads
         run: tools/lab/check.sh "$RUNNER_TEMP/xg"

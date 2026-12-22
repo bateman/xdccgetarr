@@ -144,7 +144,8 @@ namespace XG.Test.Plugin.Webserver.V1
 		[Test]
 		public void NetworkWithoutPassword()
 		{
-			var network = Map.Network(new NetworkSummary { Id = "lab", File = "lab.json", Host = "irc.lab", Port = 6697, Channels = new List<string> { "#lab" }, XdccEu = true }, true);
+			var network = Map.Network(new NetworkSummary { Id = "lab", File = "lab.json", Host = "irc.lab", Port = 6697, Channels = new List<string> { "#lab" }, XdccEu = true, Showcases = new List<string> { "#lab ^Vetrina$" } }, true);
+			CollectionAssert.AreEqual(new[] { "#lab ^Vetrina$" }, network.Showcases);
 			Assert.AreEqual("lab", network.Name);
 			Assert.IsTrue(network.Tls);
 			Assert.IsTrue(network.XdccEu);

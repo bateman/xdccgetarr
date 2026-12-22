@@ -232,12 +232,22 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 				return Error("Invalid XG packet id");
 			}
 
+			string fingerprint = Get(query, "v");
 			var packet = Webserver.Search.Packets.GetPacket(guid);
+			var item = packet == null ? Newznab.NewznabHandler.ShowcaseItemOf(guid, fingerprint) : null;
+			if (item != null)
+			{
+				packet = Newznab.ShowcaseResolver.Resolve(item);
+				if (packet == null)
+				{
+					return Error(Newznab.NewznabHandler.NoPack(item));
+				}
+				fingerprint = null;
+			}
 			if (packet == null)
 			{
 				return Error("Unknown XG packet, it may have been removed from the bot");
 			}
-			string fingerprint = Get(query, "v");
 			if (!string.IsNullOrEmpty(fingerprint) && fingerprint != Newznab.NewznabHandler.Fingerprint(packet))
 			{
 				return Error("The XG packet changed since it was found");

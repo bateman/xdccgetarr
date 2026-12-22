@@ -75,6 +75,10 @@ namespace XG.Plugin.Irc.Networks
 					continue;
 				}
 				Log.Info("network definition " + name + " loaded: " + definition.Id + " on " + HostName(definition) + ":" + definition.Server.Port);
+				if (definition.Showcases != null && definition.Showcases.Count > 0 && definition.Search == null && definition.XdccEu == null)
+				{
+					Log.Info("network definition " + name + " has showcases but no search or xdccEu: an item can only be grabbed when a bot announces its pack");
+				}
 				definition.FileName = name;
 				definitions.Add(definition);
 			}

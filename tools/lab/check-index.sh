@@ -8,7 +8,8 @@
 # title and the season, and returns the packs of the network's bots that are in
 # the channel, with their sizes, but neither subtitles nor the rows of other
 # servers, other channels or bots that left; the next episode of the season comes
-# from the same page; no bot gets a question; the found episode downloads.
+# from the same page; no bot gets a question; the found episode downloads; a film a
+# showcase lists is looked for there when it is grabbed, not before.
 set -euo pipefail
 XG="$1"
 LAB="$(cd "$(dirname "$0")" && pwd)"
@@ -36,6 +37,7 @@ ROWS = [
     ("127.0.0.1", "#other", "LAB|Serie|02", 12, "2.0M", "Lab.Show.1x02.OTHER.CHANNEL.mkv"),
     ("irc.elsewhere.example", "#lab", "OTHER|Bot|01", 3, "2.0M", "Lab.Show.1x02.OTHER.SERVER.mkv"),
     ("127.0.0.1", "#lab", "LAB|Film|01", 21, "3.0M", "L.Esorcista.II.L.Eretico.1977.iTALiAN.BDRip.x264-LAB.mkv"),
+    ("127.0.0.1", "#lab", "LAB|Film|01", 22, "3.0M", "Ray.Gunn.2026.WebRip.1080x264.iTA.AC3.Sub.Ita-Silvan.mkv"),
 ]
 
 def matches(query, name):
@@ -152,6 +154,15 @@ got="$(items 't=movie&q=lesorcista%20ii%20leretico%201977')"
 [[ "$(tail -2 "$STATE/page.log" | tr '\n' ',')" == "/search.php lesorcista ii leretico 1977,/search.php esorcista ii eretico 1977," ]] || fail "expected 'lesorcista ii leretico 1977', then the words apart, got: $(tr '\n' ',' <"$STATE/page.log")"
 ok "an Italian title without its apostrophes: nothing found, xdcc.eu asked again with the words apart"
 
+asked_before=$(wc -l <"$STATE/page.log")
+showcase=$(curl -sS -m 30 "$U/newznab/api?t=movie&cat=2000&apikey=$K" | python3 -c '
+import sys, xml.etree.ElementTree as ET
+print(*[i.findtext("link") for i in ET.parse(sys.stdin).getroot().iter("item") if i.findtext("title").startswith("Ray.Gunn.2026.")])')
+[[ -n "$showcase" && $(wc -l <"$STATE/page.log") -eq $asked_before ]] || fail "the film of the showcase in the feed: '$showcase', $(tr '\n' ',' <"$STATE/page.log")"
+curl -sS -m 90 "$showcase" | grep -q '<meta type="xg-title">Ray.Gunn.2026.WebRip.1080x264.iTA.AC3.Sub.Ita-Silvan.mkv</meta>' || fail "grab of the film of the showcase"
+[[ "$(tail -n +$((asked_before + 1)) "$STATE/page.log")" == "/search.php ray gunn 2026" ]] || fail "expected one request for 'ray gunn 2026', got: $(tr '\n' ',' <"$STATE/page.log")"
+ok "a film of a showcase is looked for on xdcc.eu when it is grabbed"
+
 link=$(curl -sS -m 90 "$U/newznab/api?t=tvsearch&q=Lab%20Show&season=1&ep=2&apikey=$K" | grep -o '<link>[^<]*t=get[^<]*' | head -1 | sed 's/<link>//; s/&amp;/\&/g' || true)
 [[ -n "$link" ]] || fail "no download link for Lab Show S01E02"
 curl -sS -o "$STATE/grab.nzb" "$link"
@@ -191,7 +202,7 @@ python3 - "$(curl -sS -b "xg.password=$cookie" -H "X-Requested-With: lab" "$U/ap
 import json, sys
 networks = json.loads(sys.argv[1])
 expected = {"id": "lab", "file": "lab.json", "name": "XG lab, searched on a fake xdcc.eu", "host": "127.0.0.1", "port": 16667,
-            "tls": False, "channels": ["#lab"], "xdccEu": True, "search": False, "hasNickServPassword": True}
+            "tls": False, "channels": ["#lab"], "xdccEu": True, "search": False, "showcases": ["#lab ^LAB\\|Vetrine$"], "hasNickServPassword": True}
 # XG's default IRC password, password123, is set and never shown
 ok = networks == [expected] and "password123" not in sys.argv[1]
 print(("ok   " if ok else "FAIL ") + "v1 networks: " + json.dumps(networks))

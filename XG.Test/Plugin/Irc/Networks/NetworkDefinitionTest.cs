@@ -99,6 +99,30 @@ namespace XG.Test.Plugin.Irc.Networks
 			Assert.IsFalse(result.Match("#3281  267x [684M] MobLand.1x01.mkv").Success);
 		}
 
+		static NetworkDefinition WithShowcase(string aShowcase)
+		{
+			return NetworkDefinition.FromJson(Arabaphenix.Replace("\"channels\"", "\"showcases\": [ " + aShowcase + " ], \"channels\""));
+		}
+
+		[Test]
+		public void ShowcaseTest()
+		{
+			CollectionAssert.IsEmpty(Valid().Showcases);
+			CollectionAssert.IsEmpty(WithShowcase(@"{ ""channel"": ""#ArabaFenice"", ""nick"": ""^Vetrina$"", ""categories"": [ ""tv"", ""movies"", ""music"" ], ""exclude"": ""x"", ""skipSections"": ""y"" }").Validate());
+
+			AssertInvalid(WithShowcase("null"), "empty entry");
+			AssertInvalid(WithShowcase(@"{ ""channel"": ""#other"", ""nick"": ""a"" }"), "one of channels");
+			AssertInvalid(WithShowcase(@"{ ""nick"": ""a"" }"), "one of channels");
+			AssertInvalid(WithShowcase(@"{ ""channel"": ""#arabafenice"" }"), "nick is missing");
+			AssertInvalid(WithShowcase(@"{ ""channel"": ""#arabafenice"", ""nick"": ""a"", ""line"": ""(?<day>.)(?<month>.)"" }"), "(?<name>...)");
+			AssertInvalid(WithShowcase(@"{ ""channel"": ""#arabafenice"", ""nick"": ""a"", ""line"": ""(?<day>.)(?<name>.)"" }"), "(?<month>...)");
+			AssertInvalid(WithShowcase(@"{ ""channel"": ""#arabafenice"", ""nick"": ""a"", ""categories"": [ ""books"" ] }"), "categories");
+			foreach (string field in new[] { "line", "exclude", "section", "skipSections" })
+			{
+				AssertInvalid(WithShowcase(@"{ ""channel"": ""#arabafenice"", ""nick"": ""a"", """ + field + @""": ""("" }"), field + " is not a valid regular expression");
+			}
+		}
+
 		[Test]
 		public void MisspelledFieldTest()
 		{

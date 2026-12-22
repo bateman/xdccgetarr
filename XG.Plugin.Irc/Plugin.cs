@@ -45,6 +45,7 @@ namespace XG.Plugin.Irc
 		// the live search of each network definition, by server name; filled before the first connection
 		readonly Dictionary<string, Networks.BotSearch> _botSearches = new Dictionary<string, Networks.BotSearch>(StringComparer.OrdinalIgnoreCase);
 		readonly Dictionary<string, Networks.NetworkDefinition> _networks = new Dictionary<string, Networks.NetworkDefinition>(StringComparer.OrdinalIgnoreCase);
+		readonly Dictionary<string, List<Networks.Showcase>> _showcases = new Dictionary<string, List<Networks.Showcase>>(StringComparer.OrdinalIgnoreCase);
 		readonly Networks.XdccEuSearch _xdccEu = new Networks.XdccEuSearch();
 		readonly Parser.Types.Info.Packet _xdccEuPackets = new Parser.Types.Info.Packet();
 
@@ -99,6 +100,7 @@ namespace XG.Plugin.Irc
 			_parser.OnNotificationAdded += AddNotification;
 			_parser.OnRemoveDownload += (aSender, aEventArgs) => BotDisconnect(aEventArgs.Value1);
 			_parser.FindSearch = FindSearch;
+			_parser.FindShowcases = FindShowcases;
 			_parser.Initialize();
 			FreeSpace.OnResumed += FreeSpaceResumed;
 			FreeSpace.OnReleased += FreeSpaceReleased;
@@ -116,6 +118,14 @@ namespace XG.Plugin.Irc
 				{
 					_botSearches[host] = new Networks.BotSearch(definition);
 				}
+				if (definition.Showcases != null && definition.Showcases.Count > 0)
+				{
+					_showcases[host] = definition.Showcases.Select(s => new Networks.Showcase(definition, s)).ToList();
+				}
+			}
+			if (_showcases.Count > 0)
+			{
+				Showcases.Current = new Showcases(Settings.Default.GetAppDataPath() + Showcases.FileName, Showcases.DaysFrom(Environment.GetEnvironmentVariable(Showcases.DaysVariable)));
 			}
 			Networks.NetworkDefinitions.Apply(Servers, definitions, Settings.Default.GetAppDataPath() + "networks.hosts");
 			LoadedNetworks.All = definitions.Select(d => new NetworkSummary
@@ -127,7 +137,8 @@ namespace XG.Plugin.Irc
 				Port = d.Server.Port,
 				Channels = d.Channels.ToList(),
 				XdccEu = d.XdccEu != null,
-				Search = d.Search != null
+				Search = d.Search != null,
+				Showcases = (d.Showcases ?? new List<Networks.ShowcaseDefinition>()).Select(s => s.Channel + " " + s.Nick).ToList()
 			}).ToList();
 			LiveSearch.Provider = this;
 
@@ -158,6 +169,12 @@ namespace XG.Plugin.Irc
 			}
 
 			_parser.DeInitialize();
+			var showcases = Showcases.Current;
+			if (showcases != null)
+			{
+				Showcases.Current = null;
+				showcases.Save();
+			}
 			FreeSpace.OnResumed -= FreeSpaceResumed;
 			FreeSpace.OnReleased -= FreeSpaceReleased;
 			FreeSpace.Forget();
@@ -188,6 +205,12 @@ namespace XG.Plugin.Irc
 			return aServer != null && _botSearches.TryGetValue(aServer.Name, out search) ? search : null;
 		}
 
+		List<Networks.Showcase> FindShowcases(Server aServer)
+		{
+			List<Networks.Showcase> showcases;
+			return aServer != null && _showcases.TryGetValue(aServer.Name, out showcases) ? showcases : null;
+		}
+
 		Networks.NetworkDefinition FindNetwork(Server aServer)
 		{
 			Networks.NetworkDefinition network;
@@ -197,9 +220,13 @@ namespace XG.Plugin.Irc
 		/// <summary>
 		/// Asks the networks which are ready, and waits for their answers at most aMaxWait.
 		/// </summary>
-		public void Search(string aTitle, int? aSeason, ICollection<string> aCategories, TimeSpan aMaxWait)
+		public bool Search(string aTitle, int? aSeason, ICollection<string> aCategories, TimeSpan aMaxWait, ICollection<string> aNetworks = null)
 		{
-			IrcConnection[] connections = Connections();
+			// only a grab of a showcase item names its networks
+			bool forGrab = aNetworks != null;
+			IrcConnection[] connections = Connections().Where(c => c.Network != null && (aNetworks == null || aNetworks.Contains(c.Network.Id))).ToArray();
+			// a network that is not connected can not answer
+			bool answered = aNetworks == null || aNetworks.All(n => connections.Any(c => c.Network.Id == n));
 
 			DateTime deadline = DateTime.Now + aMaxWait;
 			var requests = new List<Networks.SearchRequest>();
@@ -208,23 +235,27 @@ namespace XG.Plugin.Irc
 			{
 				if (!connection.SearchReady)
 				{
+					answered = answered && connection.BotSearch == null && connection.Network.XdccEu == null;
 					continue;
 				}
 				var search = connection.BotSearch;
 				if (search != null)
 				{
-					requests.AddRange(search.Request(aTitle, aCategories, aSeason));
+					var asked = search.Request(aTitle, aCategories, aSeason, forGrab);
+					// asked before, over a limit, or no group of the category
+					answered = answered && asked.Count > 0;
+					requests.AddRange(asked);
 				}
-				else if (connection.Network != null && connection.Network.XdccEu != null)
+				else if (connection.Network.XdccEu != null)
 				{
 					indexed.Add(connection);
 				}
 			}
 			// the bots answer at the pace of their queues meanwhile
-			SearchXdccEu(indexed, aTitle, aSeason, deadline);
+			answered &= SearchXdccEu(indexed, aTitle, aSeason, deadline, forGrab);
 			if (requests.Count == 0)
 			{
-				return;
+				return answered;
 			}
 
 			_log.Info("Search('" + aTitle + "') waits for " + string.Join(", ", requests.Select(r => r.ToString())));
@@ -234,40 +265,47 @@ namespace XG.Plugin.Irc
 				if (left <= TimeSpan.Zero || !request.Done.WaitOne(left))
 				{
 					_log.Info("Search('" + aTitle + "') answers with what is known, " + request + " is not complete yet");
-					break;
+					return false;
 				}
+				answered &= request.Answered;
 			}
+			return answered;
 		}
 
 		/// <summary>
 		/// One request to xdcc.eu for all networks searched there with the same words, their
 		/// packs go into the model.
 		/// </summary>
-		void SearchXdccEu(IEnumerable<IrcConnection> aConnections, string aTitle, int? aSeason, DateTime aDeadline)
+		/// <returns>false when xdcc.eu was not asked for one of them, or did not answer</returns>
+		bool SearchXdccEu(IEnumerable<IrcConnection> aConnections, string aTitle, int? aSeason, DateTime aDeadline, bool aForGrab)
 		{
 			var searches = aConnections
 				.Select(c => new { Connection = c, Url = c.Network.XdccEu.Url, Query = Networks.BotSearch.FormatQuery(c.Network.SearchTitle(aTitle, aSeason), " ") })
 				.Where(s => s.Query.Length > 0)
 				.GroupBy(s => new { s.Url, s.Query });
+			bool answered = true;
 			foreach (var search in searches)
 			{
 				var connections = search.Select(s => s.Connection).ToList();
 				// Radarr writes L'esorcista as "lesorcista", the bots L.Esorcista: nothing found, the words apart
-				string apart = AskXdccEu(search.Key.Url, search.Key.Query, connections, aDeadline) == 0 ? Elision.StripAll(search.Key.Query) : null;
+				int added = AskXdccEu(search.Key.Url, search.Key.Query, connections, aDeadline, aForGrab);
+				string apart = added == 0 ? Elision.StripAll(search.Key.Query) : null;
 				if (apart != null)
 				{
-					AskXdccEu(search.Key.Url, apart, connections, aDeadline);
+					added = AskXdccEu(search.Key.Url, apart, connections, aDeadline, aForGrab);
 				}
+				answered &= added >= 0;
 			}
+			return answered;
 		}
 
 		/// <summary>
 		/// Asks xdcc.eu once, the packs it names for these networks go into the model.
 		/// </summary>
 		/// <returns>how many, -1 when xdcc.eu was not asked (see XdccEu.Search)</returns>
-		int AskXdccEu(string aUrl, string aQuery, List<IrcConnection> aConnections, DateTime aDeadline)
+		int AskXdccEu(string aUrl, string aQuery, List<IrcConnection> aConnections, DateTime aDeadline, bool aForGrab)
 		{
-			var rows = _xdccEu.Search(aUrl, aQuery, aDeadline - DateTime.Now);
+			var rows = _xdccEu.Search(aUrl, aQuery, aDeadline - DateTime.Now, aForGrab);
 			if (rows == null)
 			{
 				return -1;

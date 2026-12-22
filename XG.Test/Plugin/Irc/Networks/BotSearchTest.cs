@@ -162,6 +162,7 @@ namespace XG.Test.Plugin.Irc.Networks
 			Assert.IsFalse(request.IsDone);
 			Wait(5);
 			Assert.IsTrue(request.IsDone);
+			Assert.IsTrue(request.Answered);
 			Assert.IsFalse(_search.OnMessage(_channel, bot, " - Pack #9 matches, \"Late.mkv\""));
 
 			// the title is not asked again, its packets are known
@@ -178,7 +179,18 @@ namespace XG.Test.Plugin.Irc.Networks
 			Assert.IsFalse(_search.OnMessage(_channel, AskedBot, "Sto cercando per \"nothing here\"..."));
 			Assert.IsTrue(_search.OnMessage(_channel, AskedBot, "Mi spiace, non ho trovato nulla. Prova con XDCC LIST"));
 			Assert.IsTrue(request.IsDone);
+			Assert.IsTrue(request.Answered, "nothing found is an answer");
 			CollectionAssert.IsEmpty(_search.Request("Nothing Here", new[] { "tv" }));
+		}
+
+		[Test]
+		public void GrabsUseAThirdOfTheDayTest()
+		{
+			var search = new BotSearch(NetworkDefinition.FromJson(Definition.Replace("\"jitterSeconds\": 0", "\"jitterSeconds\": 0, \"maxPerDay\": 3")), () => _now, new Random(1));
+			Assert.AreEqual(1, search.Request("One", new[] { "tv" }, null, true).Count);
+			search.Tick(() => _users, (bot, text) => {});
+			CollectionAssert.IsEmpty(search.Request("Two", new[] { "tv" }, null, true));
+			Assert.AreEqual(1, search.Request("Two", new[] { "tv" }).Count);
 		}
 
 		[Test]
@@ -200,6 +212,7 @@ namespace XG.Test.Plugin.Irc.Networks
 			// nobody left to ask: given up, and not cached
 			Wait(30);
 			Assert.IsTrue(request.IsDone);
+			Assert.IsFalse(request.Answered);
 			Assert.AreEqual(1, _search.Request("MobLand", new[] { "tv" }).Count);
 		}
 

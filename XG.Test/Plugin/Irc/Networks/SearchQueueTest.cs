@@ -198,6 +198,80 @@ namespace XG.Test.Plugin.Irc.Networks
 		}
 
 		[Test]
+		public void GrabsUseAThirdOfTheDayTest()
+		{
+			// grabs of showcase items, whose names anyone can post, must leave the rest to the user's searches
+			var settings = Settings();
+			settings.MaxPerDay = 6;
+			settings.QueueLimit = 5;
+			var queue = Queue(settings);
+			string reason;
+			Func<string, SearchRequest> grab = query => queue.Request("serie", query, out reason, true);
+
+			// the user's own do not count
+			for (int a = 0; a < 2; a++)
+			{
+				Answer(queue, Request(queue, "serie", "own" + a));
+				_now = _now.AddMinutes(1);
+			}
+			var first = grab("one");
+			var second = grab("two");
+			var third = grab("three");
+			var fourth = grab("four");
+			// a search for the same waits for it: then it is the user's, and goes first
+			Assert.AreSame(fourth, Request(queue, "serie", "four"));
+			Answer(queue, fourth);
+			_now = _now.AddMinutes(1);
+			Answer(queue, first);
+			_now = _now.AddMinutes(1);
+			Answer(queue, second);
+			_now = _now.AddMinutes(1);
+			Assert.IsNull(queue.Next());
+			Assert.IsTrue(third.IsDone, "nobody must wait for a search that is not sent today");
+			Assert.IsFalse(third.Answered);
+			Assert.IsNull(queue.Request("serie", "five", out reason, true));
+			StringAssert.Contains("the limit of 2 searches", reason);
+
+			_now = _now.AddMinutes(1);
+			Answer(queue, Request(queue, "serie", "own2"));
+			Assert.IsNull(Request(queue, "serie", "own3"), "six in all");
+			_now = _now.AddDays(1);
+			Assert.IsNotNull(grab("five"));
+		}
+
+		[Test]
+		public void SearchesGoBeforeGrabsTest()
+		{
+			var settings = Settings();
+			settings.MaxPerDay = 100;
+			settings.QueueLimit = 2;
+			var queue = Queue(settings);
+			string reason;
+			var grab = queue.Request("serie", "grab", out reason, true);
+			Assert.IsNotNull(queue.Request("serie", "grab2", out reason, true));
+			Assert.IsNull(queue.Request("serie", "grab3", out reason, true), "the queue is full for grabs");
+			var one = Request(queue, "serie", "one");
+			var two = Request(queue, "serie", "two");
+			Assert.IsNotNull(two, "grabs take no place of a search");
+			Assert.IsNull(Request(queue, "serie", "three"), "two searches wait");
+			foreach (var next in new[] { one, two, grab })
+			{
+				Answer(queue, next);
+				_now = _now.AddMinutes(2);
+			}
+
+			// a bot that does not answer a grab does not put it before a search either
+			Assert.AreEqual("grab2", queue.Next().Query);
+			queue.Sent();
+			var three = Request(queue, "serie", "three");
+			queue.Retry(queue.Running);
+			_now = _now.AddMinutes(2);
+			Answer(queue, three);
+			_now = _now.AddMinutes(2);
+			Assert.AreEqual("grab2", queue.Next().Query);
+		}
+
+		[Test]
 		public void RetryTest()
 		{
 			var queue = Queue(Settings());

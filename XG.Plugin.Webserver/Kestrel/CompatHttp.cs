@@ -129,7 +129,8 @@ namespace XG.Plugin.Webserver.Kestrel
 				var parameters = Parameters(aContext.Request.Query, form);
 				var upload = await Upload(form);
 				string client = CompatJob.ClientFromUserAgent(aContext.Request.Headers.UserAgent.ToString());
-				json = aHandler.Handle(parameters, upload, client);
+				// an addurl can wait for the bots as a search does, see Newznab
+				json = await Task.Factory.StartNew(() => aHandler.Handle(parameters, upload, client), TaskCreationOptions.LongRunning);
 			}
 			else
 			{
@@ -149,17 +150,17 @@ namespace XG.Plugin.Webserver.Kestrel
 			{
 				// Latin-1, as Nowin wrote it (KestrelHost lets this header through)
 				aContext.Response.Headers["Content-Disposition"] = "attachment; filename=\"" + result.FileName.Replace("\"", "") + "\"";
-				await Answer(aContext, result.Body, result.ContentType);
+				await Answer(aContext, result.Body, result.ContentType, result.StatusCode);
 			}
 			else
 			{
-				await Answer(aContext, result.Body, result.ContentType + "; charset=utf-8");
+				await Answer(aContext, result.Body, result.ContentType + "; charset=utf-8", result.StatusCode);
 			}
 		}
 
-		static Task Answer(HttpContext aContext, byte[] aBody, string aContentType)
+		static Task Answer(HttpContext aContext, byte[] aBody, string aContentType, int aStatusCode = StatusCodes.Status200OK)
 		{
-			aContext.Response.StatusCode = StatusCodes.Status200OK;
+			aContext.Response.StatusCode = aStatusCode;
 			aContext.Response.ContentType = aContentType;
 			return KestrelHttp.Body(aContext, aBody);
 		}

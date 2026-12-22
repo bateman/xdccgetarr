@@ -28,6 +28,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
+using log4net;
 using Lucene.Net.Analysis;
 using Lucene.Net.Analysis.Core;
 using Lucene.Net.Analysis.Miscellaneous;
@@ -38,6 +39,7 @@ using Lucene.Net.Index;
 using Lucene.Net.Search;
 using Lucene.Net.Store;
 using Lucene.Net.Util;
+using XG.Business.Helper;
 using XG.Extensions;
 using XG.Model.Domain;
 
@@ -46,6 +48,8 @@ namespace XG.Plugin.Webserver.Search
 	public static class Packets
 	{
 		#region VARIABLES
+
+		static readonly ILog Log = LogManager.GetLogger(typeof(Packets));
 
 		static Servers _servers;
 
@@ -82,58 +86,31 @@ namespace XG.Plugin.Webserver.Search
 		const int MAX_REPLACEMENTS_TWO_WILDCARDS_FIRST = 10;
 		const int MAX_REPLACEMENTS_TWO_WILDCARDS_SECOND = 30;
 
-		// they come next to the videos of a release, an *Arr must not take one for an episode or a movie
-		static readonly HashSet<string> SideFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-		{
-			".srt", ".sub", ".idx", ".ass", ".ssa", ".vtt", ".sup", ".nfo", ".sfv", ".md5", ".jpg", ".jpeg", ".png"
-		};
-
 		/// <summary>
 		/// A subtitle, an info file or a picture, by the extension of its name.
 		/// </summary>
 		public static bool IsSideFile(string aName)
 		{
-			int dot = (aName ?? "").LastIndexOf('.');
-			return dot >= 0 && SideFiles.Contains(aName.Substring(dot).Trim());
+			return FileKind.IsSideFile(aName);
 		}
 
 		// what a packet offers, by the extension of its name, so that a music search gets no videos and
 		// an episode or movie search no music; a packet of either kind may be in an archive
-		public const string KindAudio = "audio";
-		public const string KindVideo = "video";
-		public const string KindArchive = "archive";
-		public const string KindOther = "other";
-
-		static readonly Dictionary<string, string> Kinds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
-		static Packets()
-		{
-			// Lidarr's audio files (MediaFileExtensions), then music it does not import (.aac .mka .alac .ac3
-			// .dsf .dff), which is no episode or movie either
-			foreach (string extension in new[] { ".mp2", ".mp3", ".m4a", ".m4b", ".m4p", ".ogg", ".oga", ".opus", ".wma", ".wav", ".wv", ".flac", ".ape", ".aif", ".aiff", ".aifc",
-				".aac", ".mka", ".alac", ".ac3", ".dsf", ".dff" })
-			{
-				Kinds[extension] = KindAudio;
-			}
-			foreach (string extension in new[] { ".mkv", ".avi", ".mp4", ".m4v", ".mov", ".wmv", ".mpg", ".mpeg", ".ts", ".m2ts", ".webm", ".flv", ".divx", ".ogm", ".iso", ".vob", ".rmvb", ".3gp" })
-			{
-				Kinds[extension] = KindVideo;
-			}
-			foreach (string extension in new[] { ".zip", ".rar", ".7z", ".tar" })
-			{
-				Kinds[extension] = KindArchive;
-			}
-		}
+		public const string KindAudio = FileKind.Audio;
+		public const string KindVideo = FileKind.Video;
+		public const string KindArchive = FileKind.Archive;
+		public const string KindOther = FileKind.Other;
 
 		/// <summary>
 		/// audio, video, archive or other, by the last extension of a name.
 		/// </summary>
 		public static string KindOf(string aName)
 		{
-			int dot = (aName ?? "").LastIndexOf('.');
-			string kind;
-			return dot >= 0 && Kinds.TryGetValue(aName.Substring(dot).Trim(), out kind) ? kind : KindOther;
+			return FileKind.Of(aName);
 		}
+
+		// more bots than offer one release
+		const int MAX_COPIES = 100;
 
 		const string SIZE_STRING = "000000000000";
 
@@ -366,16 +343,7 @@ namespace XG.Plugin.Webserver.Search
 			{
 				query.Add(new MatchAllDocsQuery(), Occur.MUST);
 			}
-			if (!aShowOfflineBots)
-			{
-				query.Add(new TermQuery(new Term("Online", "1")), Occur.MUST);
-			}
-			if (aHidePassiveBots)
-			{
-				query.Add(new TermQuery(new Term("PassiveOnly", "1")), Occur.MUST_NOT);
-			}
-			// left out here and not after the search, so that a page is full and the *Arr asks for the next one
-			query.Add(new TermQuery(new Term("SideFile", "1")), Occur.MUST_NOT);
+			AddFilters(query, aShowOfflineBots, aHidePassiveBots);
 			foreach (string kind in aExcludedKinds)
 			{
 				query.Add(new TermQuery(new Term("Kind", kind)), Occur.MUST_NOT);
@@ -384,6 +352,86 @@ namespace XG.Plugin.Webserver.Search
 			using (var reader = DirectoryReader.Open(_writer, true))
 			{
 				return GetResult(new IndexSearcher(reader), query, BuildSort(aSort, aReverse), aStart, aLimit);
+			}
+		}
+
+		static void AddFilters(BooleanQuery aQuery, bool aShowOfflineBots, bool aHidePassiveBots)
+		{
+			if (!aShowOfflineBots)
+			{
+				aQuery.Add(new TermQuery(new Term("Online", "1")), Occur.MUST);
+			}
+			if (aHidePassiveBots)
+			{
+				aQuery.Add(new TermQuery(new Term("PassiveOnly", "1")), Occur.MUST_NOT);
+			}
+			// left out here and not after the search, so that a page is full and the *Arr asks for the next one
+			aQuery.Add(new TermQuery(new Term("SideFile", "1")), Occur.MUST_NOT);
+		}
+
+		/// <summary>
+		/// The newest packets that are one of aLabels by their name (ReleaseLabel), all without labels.
+		/// Music includes the archives, as albums mostly come in one and no name tells.
+		/// </summary>
+		public static Result GetRecent(ICollection<string> aLabels, bool aShowOfflineBots, bool aHidePassiveBots, int aLimit)
+		{
+			var query = new BooleanQuery();
+			query.Add(new MatchAllDocsQuery(), Occur.MUST);
+			if (aLabels.Count > 0)
+			{
+				var any = new BooleanQuery();
+				foreach (string label in aLabels)
+				{
+					any.Add(new TermQuery(new Term("Label", label)), Occur.SHOULD);
+				}
+				if (aLabels.Contains(ReleaseLabel.Music))
+				{
+					any.Add(new TermQuery(new Term("Kind", KindArchive)), Occur.SHOULD);
+				}
+				query.Add(any, Occur.MUST);
+			}
+			AddFilters(query, aShowOfflineBots, aHidePassiveBots);
+			using (var reader = DirectoryReader.Open(_writer, true))
+			{
+				return GetResult(new IndexSearcher(reader), query, BuildSort("LastUpdated", true), 0, aLimit);
+			}
+		}
+
+		/// <summary>
+		/// The packets of each key (ReleaseLabel.KeyOf) that has any: the same release, however its name is written.
+		/// </summary>
+		public static Dictionary<string, List<Packet>> GetByKeys(IEnumerable<string> aKeys, bool aShowOfflineBots, bool aHidePassiveBots)
+		{
+			var found = new Dictionary<string, List<Packet>>();
+			using (var reader = DirectoryReader.Open(_writer, true))
+			{
+				var searcher = new IndexSearcher(reader);
+				foreach (string key in aKeys)
+				{
+					var query = new BooleanQuery();
+					query.Add(new TermQuery(new Term("Key", key)), Occur.MUST);
+					AddFilters(query, aShowOfflineBots, aHidePassiveBots);
+					var packets = GetResult(searcher, query, Sort.INDEXORDER, 0, MAX_COPIES).Packets.Where(p => p != null).ToList();
+					if (packets.Count > 0)
+					{
+						found[key] = packets;
+					}
+				}
+			}
+			return found;
+		}
+
+		/// <summary>
+		/// The packets whose key starts with this text, with their total.
+		/// </summary>
+		public static Result GetByKeyStart(string aStart, bool aShowOfflineBots, bool aHidePassiveBots, int aLimit)
+		{
+			var query = new BooleanQuery();
+			query.Add(new PrefixQuery(new Term("Key", aStart)), Occur.MUST);
+			AddFilters(query, aShowOfflineBots, aHidePassiveBots);
+			using (var reader = DirectoryReader.Open(_writer, true))
+			{
+				return GetResult(new IndexSearcher(reader), query, Sort.INDEXORDER, 0, aLimit);
 			}
 		}
 
@@ -600,7 +648,16 @@ namespace XG.Plugin.Webserver.Search
 
 		static void UpdateIndex(Packet aPacket)
 		{
-			_writer.UpdateDocument(new Term("Guid", aPacket.Guid.ToString()), PacketToDocument(aPacket));
+			try
+			{
+				_writer.UpdateDocument(new Term("Guid", aPacket.Guid.ToString()), PacketToDocument(aPacket));
+			}
+			catch (Exception ex)
+			{
+				// one name must not keep the web server from starting, nor end the thread that changed the packet
+				Log.Error("UpdateIndex() can not index the packet " + aPacket.Guid + ", searches do not find it", ex);
+				return;
+			}
 			// keep the lookup in sync with every indexed document, results are resolved through it
 			lock (_packets.SyncRoot)
 			{
@@ -675,6 +732,8 @@ namespace XG.Plugin.Webserver.Search
 			doc.Add(new StringField("PassiveOnly", aPacket.Parent.OffersPassiveDccOnly ? "1" : "0", Field.Store.YES));
 			doc.Add(new StringField("SideFile", IsSideFile(name) ? "1" : "0", Field.Store.NO));
 			doc.Add(new StringField("Kind", KindOf(name), Field.Store.NO));
+			doc.Add(new StringField("Label", ReleaseLabel.Parse(indexed).Label, Field.Store.NO));
+			doc.Add(new StringField("Key", ReleaseLabel.KeyOf(indexed), Field.Store.NO));
 			doc.Add(new StringField("Enabled", aPacket.Enabled ? "1" : "0", Field.Store.YES));
 			doc.Add(new StringField("Connected", aPacket.Connected ? "1" : "0", Field.Store.YES));
 			return doc;

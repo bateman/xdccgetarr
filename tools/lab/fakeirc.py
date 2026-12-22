@@ -38,6 +38,10 @@ name contains the words as typed, or "non ho trovato nulla".
 time of an announcement in whole seconds, so a gap over a second gives every
 packet a time of its own, and searches sorted by it a fixed order.
 
+"showcases" of the network are bots without packs that list the releases of others in
+the channel: {"nick", "lines", "every" (seconds, default 20)}. In a line {today} is
+the date as dd/MM and {days:-3} that of three days ago.
+
 The server can drop a client's IRC connection, like a network that loses it:
 "drop_after" closes it (FIN, like a server closing the link) that many seconds
 after the client joined the channel, for the first "drop_times" joins (default 1);
@@ -54,6 +58,7 @@ import asyncio
 import hashlib
 import json
 import random
+import re
 import socket
 import sys
 import time
@@ -80,6 +85,13 @@ def format_size(size):
         if size >= factor:
             return "%.1f%s" % (size / factor, unit)
     return "%dB" % size
+
+
+def with_dates(line):
+    """{today} and {days:-3} as dd/MM, in the time zone XG runs in too."""
+    def day(match):
+        return time.strftime("%d/%m", time.localtime(time.time() + int(match.group(1) or 0) * 86400))
+    return re.sub(r"\{(?:today|days:(-?\d+))\}", day, line)
 
 
 class Offer:
@@ -340,6 +352,7 @@ class Network:
         self.announce_every = config.get("announce_every", 30)
         self.announce_gap = config.get("announce_gap", 0)
         self.bots = {b["nick"].lower(): Bot(self, b) for b in config["bots"]}
+        self.showcases = config.get("showcases", [])
         self.users = []
         self.drop_after = config.get("drop_after", 0)
         self.drop_times = config.get("drop_times", 1)
@@ -391,12 +404,14 @@ class Network:
             channel = rest.split()[0].lstrip(":")
             await user.send(":%s!xg@client JOIN :%s" % (user.nick, channel))
             if channel.lower() == self.channel.lower():
-                names = " ".join("+" + b.nick for b in self.bots.values())
+                names = " ".join("+" + b.nick for b in self.bots.values()) + "".join(" +" + s["nick"] for s in self.showcases)
                 await user.send(":%s 332 %s %s :XG lab channel" % (SERVER, user.nick, channel))
                 await user.send(":%s 353 %s = %s :%s %s" % (SERVER, user.nick, channel, user.nick, names))
                 await user.send(":%s 366 %s %s :End of NAMES" % (SERVER, user.nick, channel))
                 log("user_joined", nick=user.nick, channel=channel)
                 asyncio.ensure_future(self.announce_to(user))
+                for showcase in self.showcases:
+                    asyncio.ensure_future(self.list_to(user, showcase))
                 if self.drop_after and self.drop_times > 0 and not user.drop_scheduled:
                     self.drop_times -= 1
                     user.drop_scheduled = True
@@ -429,6 +444,13 @@ class Network:
                     if self.announce_gap:
                         await asyncio.sleep(self.announce_gap)
             await asyncio.sleep(self.announce_every)
+
+    async def list_to(self, user, showcase):
+        await asyncio.sleep(1)
+        while user in self.users:
+            for line in showcase["lines"]:
+                await user.send(":%s!bot@%s PRIVMSG %s :%s" % (showcase["nick"], SERVER, self.channel, with_dates(line)))
+            await asyncio.sleep(showcase.get("every", 20))
 
 
 async def main(path):

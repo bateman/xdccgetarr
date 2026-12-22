@@ -82,6 +82,14 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 			get { return Required.Count == 0 && AnyOf.Count == 0; }
 		}
 
+		/// <summary>
+		/// A recent feed asked without any text, as the RSS syncs do; "-word" or "???" is still a search.
+		/// </summary>
+		public bool IsFeed
+		{
+			get { return IsRecent && Title.Count == 0 && Excluded.Count == 0; }
+		}
+
 		NewznabRequest()
 		{
 			Required = new List<string>();
@@ -258,7 +266,8 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 
 		/// <summary>
 		/// XG does not know whether a packet is a movie or an episode, so the category
-		/// is taken from the request context instead of being guessed from the file name.
+		/// is taken from the request context instead of being guessed from the file name. The RSS
+		/// feed has no such context and does guess, see NewznabHandler.Feed.
 		/// </summary>
 		public static int[] ResolveCategories(string aFunction, int[] aRequested)
 		{

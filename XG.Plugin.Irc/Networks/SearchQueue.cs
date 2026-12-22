@@ -44,6 +44,11 @@ namespace XG.Plugin.Irc.Networks
 		/// </summary>
 		public HashSet<string> Asked { get; private set; }
 
+		/// <summary>
+		/// Only grabs of showcase items wait for it, which may use a third of the day's limit.
+		/// </summary>
+		public bool ForGrab { get; internal set; }
+
 		public SearchRequest(string aGroup, string aQuery)
 		{
 			Group = aGroup;
@@ -64,13 +69,19 @@ namespace XG.Plugin.Irc.Networks
 			get { return _done.WaitOne(0); }
 		}
 
+		/// <summary>
+		/// A bot answered, also that it has nothing; false when the request was given up.
+		/// </summary>
+		public bool Answered { get; private set; }
+
 		internal string Key
 		{
 			get { return SearchQueue.Key(Group, Query); }
 		}
 
-		internal void Complete()
+		internal void Complete(bool aAnswered = false)
 		{
+			Answered = aAnswered;
 			_done.Set();
 		}
 
@@ -95,6 +106,7 @@ namespace XG.Plugin.Irc.Networks
 		readonly List<SearchRequest> _waiting = new List<SearchRequest>();
 		readonly Dictionary<string, DateTime> _answered = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
 		readonly Queue<DateTime> _sent = new Queue<DateTime>();
+		readonly Queue<DateTime> _sentForGrabs = new Queue<DateTime>();
 		SearchRequest _running;
 		DateTime _nextSend = DateTime.MinValue;
 
@@ -120,7 +132,8 @@ namespace XG.Plugin.Irc.Networks
 		/// new one. Null if the query was answered within cacheHours, or if it is refused because
 		/// the queue is full or the daily limit is reached.
 		/// </summary>
-		public SearchRequest Request(string aGroup, string aQuery, out string aReason)
+		/// <param name="aForGrab">for a grab of a showcase item: at most a third of the daily limit goes to these</param>
+		public SearchRequest Request(string aGroup, string aQuery, out string aReason, bool aForGrab = false)
 		{
 			lock (_lock)
 			{
@@ -128,11 +141,18 @@ namespace XG.Plugin.Irc.Networks
 				aReason = null;
 				if (_running != null && SameKey(_running.Key, key))
 				{
+					_running.ForGrab &= aForGrab;
 					return _running;
 				}
 				var waiting = _waiting.FirstOrDefault(r => SameKey(r.Key, key));
 				if (waiting != null)
 				{
+					if (waiting.ForGrab && !aForGrab)
+					{
+						waiting.ForGrab = false;
+						_waiting.Remove(waiting);
+						Enqueue(waiting);
+					}
 					return waiting;
 				}
 				DateTime answered;
@@ -141,18 +161,25 @@ namespace XG.Plugin.Irc.Networks
 					aReason = "asked at " + answered.ToString("HH:mm") + ", the packets found then are used";
 					return null;
 				}
-				if (SentInLastDay() >= _settings.MaxPerDay)
+				if (InLastDay(_sent) >= _settings.MaxPerDay)
 				{
 					aReason = "the limit of " + _settings.MaxPerDay + " searches in 24 hours is reached";
 					return null;
 				}
-				if (_waiting.Count >= _settings.QueueLimit)
+				if (aForGrab && InLastDay(_sentForGrabs) >= _settings.MaxPerDay / 3)
 				{
-					aReason = _waiting.Count + " searches are already waiting";
+					aReason = "the limit of " + _settings.MaxPerDay / 3 + " searches in 24 hours for grabs of showcase items is reached";
 					return null;
 				}
-				var request = new SearchRequest(aGroup, aQuery);
-				_waiting.Add(request);
+				// grabs come by themselves and in bursts: a search neither waits behind them nor is refused for them
+				int ahead = _waiting.Count(r => aForGrab || !r.ForGrab);
+				if (ahead >= _settings.QueueLimit)
+				{
+					aReason = ahead + " searches are already waiting";
+					return null;
+				}
+				var request = new SearchRequest(aGroup, aQuery) { ForGrab = aForGrab };
+				Enqueue(request);
 				return request;
 			}
 		}
@@ -169,13 +196,17 @@ namespace XG.Plugin.Irc.Networks
 			{
 				if (_running == null && _waiting.Count > 0 && _now() >= _nextSend)
 				{
-					if (SentInLastDay() >= _settings.MaxPerDay)
+					// nobody should wait for searches which will not be sent today
+					if (InLastDay(_sent) >= _settings.MaxPerDay)
 					{
-						// nobody should wait for searches which will not be sent today
 						refused.AddRange(_waiting);
-						_waiting.Clear();
 					}
-					else
+					else if (InLastDay(_sentForGrabs) >= _settings.MaxPerDay / 3)
+					{
+						refused.AddRange(_waiting.Where(r => r.ForGrab));
+					}
+					_waiting.RemoveAll(refused.Contains);
+					if (_waiting.Count > 0)
 					{
 						next = _waiting[0];
 						_waiting.RemoveAt(0);
@@ -199,6 +230,10 @@ namespace XG.Plugin.Irc.Networks
 			{
 				DateTime now = _now();
 				_sent.Enqueue(now);
+				if (_running != null && _running.ForGrab)
+				{
+					_sentForGrabs.Enqueue(now);
+				}
 				_nextSend = now.AddSeconds(_settings.MinIntervalSeconds + _random.Next(_settings.JitterSeconds + 1));
 			}
 		}
@@ -225,11 +260,11 @@ namespace XG.Plugin.Irc.Networks
 				}
 				PruneAnswered();
 			}
-			aRequest.Complete();
+			aRequest.Complete(aAnswered);
 		}
 
 		/// <summary>
-		/// The asked bot did not answer: the request goes first again, for another bot of its group.
+		/// The asked bot did not answer: the request goes first again, for another bot of its group; a grab after the searches.
 		/// </summary>
 		public void Retry(SearchRequest aRequest)
 		{
@@ -238,7 +273,7 @@ namespace XG.Plugin.Irc.Networks
 				if (_running == aRequest)
 				{
 					_running = null;
-					_waiting.Insert(0, aRequest);
+					_waiting.Insert(aRequest.ForGrab ? _waiting.Count(r => !r.ForGrab) : 0, aRequest);
 				}
 			}
 		}
@@ -275,14 +310,20 @@ namespace XG.Plugin.Irc.Networks
 			return string.Equals(aKey, aOther, StringComparison.OrdinalIgnoreCase);
 		}
 
-		int SentInLastDay()
+		// the searches come first, then the grabs
+		void Enqueue(SearchRequest aRequest)
+		{
+			_waiting.Insert(aRequest.ForGrab ? _waiting.Count : _waiting.Count(r => !r.ForGrab), aRequest);
+		}
+
+		int InLastDay(Queue<DateTime> aSent)
 		{
 			DateTime dayAgo = _now().AddDays(-1);
-			while (_sent.Count > 0 && _sent.Peek() <= dayAgo)
+			while (aSent.Count > 0 && aSent.Peek() <= dayAgo)
 			{
-				_sent.Dequeue();
+				aSent.Dequeue();
 			}
-			return _sent.Count;
+			return aSent.Count;
 		}
 
 		void PruneAnswered()

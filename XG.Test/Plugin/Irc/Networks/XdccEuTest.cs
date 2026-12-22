@@ -115,6 +115,24 @@ namespace XG.Test.Plugin.Irc.Networks
 		}
 
 		[Test]
+		public void GrabsUseAThirdOfTheDayTest()
+		{
+			Func<string, List<XdccEuRow>> grab = query => _search.Search(XdccEuDefinition.DefaultUrl, query, TimeSpan.FromSeconds(60), true);
+			for (int a = 0; a < XdccEuSearch.MaxPerDay / 3; a++)
+			{
+				Assert.IsNotNull(grab("grab " + a));
+			}
+			Assert.IsNull(grab("one more"));
+			for (int a = XdccEuSearch.MaxPerDay / 3; a < XdccEuSearch.MaxPerDay; a++)
+			{
+				Assert.IsNotNull(Search("own " + a), "the rest is for the user's searches");
+			}
+			Assert.IsNull(Search("one more"));
+			_now = _now.AddDays(1);
+			Assert.IsNotNull(grab("one more"));
+		}
+
+		[Test]
 		public void QueryIsCachedTest()
 		{
 			Assert.AreEqual(3, Search("alice in borderland 3x").Count);

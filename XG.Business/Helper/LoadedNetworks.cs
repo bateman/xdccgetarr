@@ -35,6 +35,8 @@ namespace XG.Business.Helper
 		public List<string> Channels { get; set; }
 		public bool XdccEu { get; set; }
 		public bool Search { get; set; }
+		/// <summary>"channel nick" of each showcase, the nick as its pattern</summary>
+		public List<string> Showcases { get; set; }
 	}
 
 	/// <summary>

@@ -35,7 +35,8 @@ namespace XG.Plugin.Irc.Networks
 		public string Title { get; set; }
 		public string Label { get; set; }
 		public string Query { get; set; }
-		public DateTime Posted { get; set; }
+		/// <summary>null when the line has no date</summary>
+		public DateTime? Posted { get; set; }
 	}
 
 	/// <summary>
@@ -87,6 +88,11 @@ namespace XG.Plugin.Irc.Networks
 			get { return _network; }
 		}
 
+		public ShowcaseDefinition Definition
+		{
+			get { return _definition; }
+		}
+
 		public bool IsFrom(string aChannel, string aNick)
 		{
 			return aNick != null && aNick.Length <= MaxNick && string.Equals(aChannel, _definition.Channel, StringComparison.OrdinalIgnoreCase) && Match(_nick, aNick).Success;
@@ -112,10 +118,10 @@ namespace XG.Plugin.Irc.Networks
 			{
 				return _skipSections != null && ReadSection(aNick, text);
 			}
-			DateTime posted;
+			DateTime? posted;
 			string heard = line.Groups["name"].Value.Trim();
 			string name = Dots.Replace(heard, ".").Trim('.');
-			if (_skipping.Contains(aNick) || name.Length > MaxName || (_exclude != null && Match(_exclude, heard).Success) || !ReadDate(line, aToday, out posted))
+			if (_skipping.Contains(aNick) || name.Length > MaxName || IsExcluded(heard) || !ReadDate(line, aToday, out posted))
 			{
 				return true;
 			}
@@ -149,14 +155,27 @@ namespace XG.Plugin.Irc.Networks
 			return true;
 		}
 
+		// a name the pattern can not read in time may be one to leave out
+		bool IsExcluded(string aName)
+		{
+			try
+			{
+				return _exclude != null && _exclude.IsMatch(aName);
+			}
+			catch (RegexMatchTimeoutException)
+			{
+				return true;
+			}
+		}
+
 		/// <summary>
-		/// The day of a line, today when it names none. Without a year it is the last such day up to
+		/// The day of a line, null when it names none. Without a year it is the last such day up to
 		/// tomorrow (a network east of here): 31/12 read on 1 January was last year.
 		/// </summary>
 		/// <returns>false for a day that does not exist or is still to come</returns>
-		static bool ReadDate(Match aLine, DateTime aToday, out DateTime aPosted)
+		static bool ReadDate(Match aLine, DateTime aToday, out DateTime? aPosted)
 		{
-			aPosted = aToday;
+			aPosted = null;
 			if (!aLine.Groups["day"].Success)
 			{
 				return true;
@@ -168,11 +187,17 @@ namespace XG.Plugin.Irc.Networks
 			}
 			if (aLine.Groups["year"].Success)
 			{
-				return Number(aLine.Groups["year"], out year) && ToDate(year < 100 ? year + 2000 : year, month, day, out aPosted) && aPosted <= aToday.AddDays(1);
+				if (!Number(aLine.Groups["year"], out year))
+				{
+					return false;
+				}
+				aPosted = ToDate(year < 100 ? year + 2000 : year, month, day);
+				return aPosted <= aToday.AddDays(1);
 			}
 			for (year = aToday.Year + 1; year >= aToday.Year - 1; year--)
 			{
-				if (ToDate(year, month, day, out aPosted) && aPosted <= aToday.AddDays(1))
+				aPosted = ToDate(year, month, day);
+				if (aPosted <= aToday.AddDays(1))
 				{
 					return true;
 				}
@@ -185,15 +210,11 @@ namespace XG.Plugin.Irc.Networks
 			return int.TryParse(aGroup.Value, NumberStyles.None, CultureInfo.InvariantCulture, out aNumber);
 		}
 
-		static bool ToDate(int aYear, int aMonth, int aDay, out DateTime aDate)
+		// null for a day that does not exist
+		static DateTime? ToDate(int aYear, int aMonth, int aDay)
 		{
-			aDate = DateTime.MinValue;
-			if (aYear < 1 || aYear > 9998 || aMonth < 1 || aMonth > 12 || aDay < 1 || aDay > DateTime.DaysInMonth(aYear, aMonth))
-			{
-				return false;
-			}
-			aDate = new DateTime(aYear, aMonth, aDay);
-			return true;
+			bool exists = aYear >= 1 && aYear <= 9998 && aMonth >= 1 && aMonth <= 12 && aDay >= 1 && aDay <= DateTime.DaysInMonth(aYear, aMonth);
+			return exists ? new DateTime(aYear, aMonth, aDay) : (DateTime?) null;
 		}
 
 		static Match Match(Regex aRegex, string aText)

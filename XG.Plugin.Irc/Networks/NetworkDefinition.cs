@@ -519,7 +519,7 @@ namespace XG.Plugin.Irc.Networks
 		public ShowcaseDefinition()
 		{
 			Line = "^\\[(?<day>\\d{1,2})/(?<month>\\d{1,2})\\]\\s+(?<name>\\S.*\\S)$";
-			Section = "^\\[#?\\S+\\s+(?<name>[^\\]]+)\\]$";
+			Section = "^\\[#?\\S+\\s+[^\\]]+\\]$";
 			Categories = new List<string>();
 		}
 

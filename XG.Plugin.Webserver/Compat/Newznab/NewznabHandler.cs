@@ -57,6 +57,11 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 		/// </summary>
 		public static readonly TimeSpan LiveSearchWait = TimeSpan.FromSeconds(60);
 
+		/// <summary>
+		/// The RSS feed ends here: a page reads all before it. The *Arrs read 1000 items at most.
+		/// </summary>
+		public const int MaxFeedOffset = 10000;
+
 		readonly Func<string, bool> _isValidApiKey;
 
 		public NewznabHandler(Func<string, bool> aIsValidApiKey)
@@ -185,7 +190,7 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 			var known = listed.Count == 0 ? new Dictionary<string, List<Packet>>()
 				: Webserver.Search.Packets.GetByKeys(listed.Select(i => i.Key), aRequest.ShowOfflineBots, !PassiveDcc.Enabled);
 			var copies = new HashSet<Packet>(known.Values.SelectMany(p => p).Where(p => labels.Count == 0 || LabelOf(p, labels) != null));
-			int wanted = aRequest.Offset + aRequest.Limit;
+			int wanted = aRequest.Offset <= MaxFeedOffset ? aRequest.Offset + aRequest.Limit : 0;
 			var recent = Webserver.Search.Packets.GetRecent(labels, aRequest.ShowOfflineBots, !PassiveDcc.Enabled, wanted + copies.Count);
 			var packets = new Queue<Packet>(recent.Packets.Where(p => p != null && !copies.Contains(p) && !string.IsNullOrWhiteSpace(PacketTitle(p))));
 			var showcase = new Queue<ShowcaseItem>(listed);
@@ -193,7 +198,7 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 			var items = new List<NewznabItem>();
 			while (items.Count < wanted && packets.Count + showcase.Count > 0)
 			{
-				if (showcase.Count == 0 || (packets.Count > 0 && packets.Peek().LastUpdated.ToUniversalTime() > showcase.Peek().FirstHeard))
+				if (showcase.Count == 0 || (packets.Count > 0 && packets.Peek().LastUpdated.ToUniversalTime() > showcase.Peek().Since))
 				{
 					var packet = packets.Dequeue();
 					var item = CreateItem(packet, new[] { CategoryOf(LabelOf(packet, labels)) });
@@ -208,11 +213,13 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 					items.Add(new NewznabItem
 					{
 						Guid = item.Guid,
-						Title = item.Title,
+						// the first showcase to list it chose the spelling, the packet is what is downloaded
+						Title = packet != null ? ReleaseLabel.JoinEpisode(PacketTitle(packet)) : item.Title,
 						Description = "Showcase " + string.Join("; ", item.Sources.Select(s => s.Nick + " in " + s.Channel + " on " + s.Host)) + ", posted " + item.Posted.ToString("dd/MM", CultureInfo.InvariantCulture),
 						// 0 is an unknown size to the *Arrs, which skip their size checks then; Prowlarr drops an item without one
 						Size = packet != null ? PacketSize(packet) : 0,
-						PublishDate = PublishDate(item),
+						// not the day the bot wrote: a *Arr reads no further than the first date before its last sync
+						PublishDate = item.Since,
 						Categories = new[] { CategoryOf(item.Label) },
 						DownloadUrl = DownloadUrl(aApiUrl, item.Guid, Fingerprint(item), aApiKey)
 					});
@@ -256,15 +263,6 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 				default:
 					return NewznabRequest.CategoryOther;
 			}
-		}
-
-		/// <summary>
-		/// When XG first heard of the item, or the end of the day it was posted if XG only heard of it later.
-		/// </summary>
-		public static DateTime PublishDate(ShowcaseItem aItem)
-		{
-			var end = DateTime.SpecifyKind(aItem.Posted.Date.AddDays(1).AddSeconds(-1), DateTimeKind.Local).ToUniversalTime();
-			return aItem.FirstHeard < end ? aItem.FirstHeard : end;
 		}
 
 		/// <summary>

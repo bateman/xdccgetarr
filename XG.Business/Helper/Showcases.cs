@@ -41,7 +41,17 @@ namespace XG.Business.Helper
 		public string Network { get; set; }
 		public string Host { get; set; }
 		public string Channel { get; set; }
+		/// <summary>the nick of the definition, a pattern</summary>
+		public string Pattern { get; set; }
+		/// <summary>the nick that spoke last</summary>
 		public string Nick { get; set; }
+
+		/// <summary>the declared showcase it is</summary>
+		[JsonIgnore]
+		public string Id
+		{
+			get { return Network + " " + Channel + " " + Pattern; }
+		}
 	}
 
 	/// <summary>
@@ -57,7 +67,7 @@ namespace XG.Business.Helper
 		/// <summary>what the networks are asked at a grab, see ReleaseLabel.Query</summary>
 		public string Query { get; set; }
 
-		/// <summary>the day the bot wrote before the name, in the time zone of the machine</summary>
+		/// <summary>the newest day a bot wrote before the name, in the time zone of the machine</summary>
 		public DateTime Posted { get; set; }
 
 		public DateTime FirstHeard { get; set; }
@@ -71,6 +81,13 @@ namespace XG.Business.Helper
 
 		/// <summary>the grabs in a row without a pack and without an answer of every network</summary>
 		public int Attempts { get; set; }
+
+		/// <summary>since when it is in the feed: first heard, or not hidden any more</summary>
+		[JsonIgnore]
+		public DateTime Since
+		{
+			get { return HiddenUntil > FirstHeard ? HiddenUntil : FirstHeard; }
+		}
 
 		/// <summary>the words of the title, one item for each (ReleaseLabel.KeyOf)</summary>
 		[JsonIgnore]
@@ -114,6 +131,12 @@ namespace XG.Business.Helper
 		/// <summary>anyone can take the nick of a bot and post lines</summary>
 		public const int MaxItems = 20000;
 
+		/// <summary>the new items of one showcase in an hour: more than a bot lists of its last days after a join</summary>
+		public const int MaxNewPerHour = 500;
+
+		/// <summary>a full store is a few MB</summary>
+		const long MaxFileBytes = 100L * 1024 * 1024;
+
 		/// <summary>a bot that does not list an item for this long has taken it off</summary>
 		public static readonly TimeSpan Unheard = TimeSpan.FromDays(3);
 		static readonly TimeSpan HiddenAfterAnswer = TimeSpan.FromHours(24);
@@ -142,6 +165,15 @@ namespace XG.Business.Helper
 		readonly object _lock = new object();
 		readonly object _saveLock = new object();
 		DateTime _saved;
+
+		class Hour
+		{
+			public DateTime Start;
+			public int Items;
+		}
+
+		// by ShowcaseSource.Id, so only as many as the definitions declare
+		readonly Dictionary<string, Hour> _hours = new Dictionary<string, Hour>();
 
 		/// <param name="aPath">the file the items are kept in, read now</param>
 		/// <param name="aDays">how many days after its date an item is offered</param>
@@ -197,8 +229,9 @@ namespace XG.Business.Helper
 		/// <summary>
 		/// A bot listed a release; the same one of another channel or network is one item.
 		/// </summary>
+		/// <param name="aPosted">the day the bot named, null when it names none</param>
 		/// <returns>true for a new item</returns>
-		public bool Heard(string aTitle, string aLabel, string aQuery, DateTime aPosted, ShowcaseSource aSource)
+		public bool Heard(string aTitle, string aLabel, string aQuery, DateTime? aPosted, ShowcaseSource aSource)
 		{
 			string key = ReleaseLabel.KeyOf(aTitle);
 			var guid = GuidOf(key);
@@ -210,20 +243,32 @@ namespace XG.Business.Helper
 				ShowcaseItem item;
 				if (!_items.TryGetValue(guid, out item))
 				{
+					if (!MayAdd(aSource, now))
+					{
+						return false;
+					}
 					MakeRoom(now);
-					item = new ShowcaseItem { Key = key, Guid = guid, Title = aTitle, Label = aLabel, Query = aQuery, Posted = aPosted, FirstHeard = now };
+					item = new ShowcaseItem { Key = key, Guid = guid, Title = aTitle, Label = aLabel, Query = aQuery, Posted = aPosted ?? Today, FirstHeard = now };
 					_items.Add(guid, item);
 					added = true;
 				}
-				if (aPosted < item.Posted)
+				if (aPosted > item.Posted)
 				{
-					item.Posted = aPosted;
+					if (IsOld(item.Posted))
+					{
+						// posted again after it had left the feed: new there
+						item.FirstHeard = now;
+					}
+					item.Posted = aPosted.Value;
 				}
 				item.LastHeard = now;
-				// one per channel, or a pattern of many nicks would make the list grow
-				if (!item.Sources.Any(s => s.Network == aSource.Network && s.Channel == aSource.Channel && s.Nick == aSource.Nick))
+				// the last spelling and not the first: one posted with the bot's nick must not decide for good how the bots are asked
+				item.Query = aQuery;
+				// one per declared showcase, or a pattern of many nicks would make the list grow
+				if (!item.Sources.Any(s => s.Id == aSource.Id && s.Nick == aSource.Nick))
 				{
-					item.Sources = item.Sources.Where(s => s.Network != aSource.Network || s.Channel != aSource.Channel).Concat(new[] { aSource }).ToList();
+					int known = item.Sources.FindIndex(s => s.Id == aSource.Id);
+					item.Sources = known < 0 ? item.Sources.Append(aSource).ToList() : item.Sources.Select((s, i) => i == known ? aSource : s).ToList();
 				}
 				save = now - _saved >= SaveInterval;
 				if (save)
@@ -238,6 +283,22 @@ namespace XG.Business.Helper
 			return added;
 		}
 
+		// anyone can take the nick of the bot: whatever is posted then must not push everything else out of the feed
+		bool MayAdd(ShowcaseSource aSource, DateTime aNow)
+		{
+			Hour hour;
+			if (!_hours.TryGetValue(aSource.Id, out hour) || aNow - hour.Start >= TimeSpan.FromHours(1))
+			{
+				hour = _hours[aSource.Id] = new Hour { Start = aNow };
+			}
+			hour.Items++;
+			if (hour.Items == MaxNewPerHour + 1)
+			{
+				Log.Warn("Showcase: more than " + MaxNewPerHour + " new releases in an hour from " + aSource.Id + ", the others are left out until " + hour.Start.AddHours(1).ToLocalTime().ToString("HH:mm"));
+			}
+			return hour.Items <= MaxNewPerHour;
+		}
+
 		void MakeRoom(DateTime aNow)
 		{
 			if (_items.Count < MaxItems)
@@ -247,7 +308,8 @@ namespace XG.Business.Helper
 			RemoveUnheard(aNow);
 			if (_items.Count >= MaxItems)
 			{
-				_items.Remove(_items.Values.MinBy(i => i.FirstHeard).Guid);
+				// of the showcase with the most, so that a flood of one only replaces its own
+				_items.Remove(_items.Values.GroupBy(i => i.Sources[0].Id).MaxBy(g => g.Count()).MinBy(i => i.FirstHeard).Guid);
 			}
 		}
 
@@ -272,7 +334,7 @@ namespace XG.Business.Helper
 			lock (_lock)
 			{
 				DateTime now = _now();
-				return _items.Values.Where(i => IsCurrent(i) && i.HiddenUntil <= now).Select(i => i.Copy()).OrderByDescending(i => i.FirstHeard).ToList();
+				return _items.Values.Where(i => IsCurrent(i) && i.HiddenUntil <= now).Select(i => i.Copy()).OrderByDescending(i => i.Since).ToList();
 			}
 		}
 
@@ -343,15 +405,18 @@ namespace XG.Business.Helper
 			}
 			try
 			{
-				foreach (var item in JsonSerializer.Deserialize<List<ShowcaseItem>>(File.ReadAllText(_path)).Take(MaxItems))
+				if (new FileInfo(_path).Length > MaxFileBytes)
 				{
-					if (item == null || item.Title == null || item.Label == null || item.Query == null || item.Sources == null || item.Sources.Count == 0)
+					Log.Warn("Load() " + _path + " is larger than " + MaxFileBytes / 1024 / 1024 + " MB, starting without showcase items");
+					return;
+				}
+				foreach (var element in JsonSerializer.Deserialize<List<JsonElement>>(File.ReadAllText(_path)).Take(MaxItems))
+				{
+					var item = Read(element);
+					if (item != null)
 					{
-						continue;
+						_items[item.Guid] = item;
 					}
-					item.Key = ReleaseLabel.KeyOf(item.Title);
-					item.Guid = GuidOf(item.Key);
-					_items[item.Guid] = item;
 				}
 				RemoveUnheard(_now());
 				Log.Info("Load() " + _items.Count + " showcase items");
@@ -361,6 +426,34 @@ namespace XG.Business.Helper
 				// the bots list everything again
 				Log.Warn("Load() can not read " + _path + ", starting without showcase items: " + ex.Message);
 			}
+		}
+
+		// null for an item that is not whole, which must not break the feed or cost the others
+		ShowcaseItem Read(JsonElement aElement)
+		{
+			ShowcaseItem item;
+			try
+			{
+				item = aElement.Deserialize<ShowcaseItem>();
+			}
+			catch (JsonException)
+			{
+				return null;
+			}
+			if (item == null || item.Title == null || item.Query == null || item.Sources == null
+				|| (item.Label != ReleaseLabel.Tv && item.Label != ReleaseLabel.Movies && item.Label != ReleaseLabel.Music))
+			{
+				return null;
+			}
+			item.Sources = item.Sources.Where(s => s != null && s.Network != null && s.Host != null && s.Channel != null && s.Nick != null).ToList();
+			DateTime tomorrow = _now().AddDays(1);
+			if (item.Sources.Count == 0 || item.Posted > Today.AddDays(1) || item.FirstHeard > tomorrow || item.LastHeard > tomorrow || item.HiddenUntil > tomorrow)
+			{
+				return null;
+			}
+			item.Key = ReleaseLabel.KeyOf(item.Title);
+			item.Guid = GuidOf(item.Key);
+			return item;
 		}
 
 		/// <summary>

@@ -108,21 +108,20 @@ namespace XG.Business.Helper
 		// between two parts of a name; Parse has made every space and underscore a dot
 		const string Start = "(?<![\\p{L}\\p{N}])";
 		const string End = "(?![\\p{L}\\p{N}])";
-		const string Month = "gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|"
-			+ "january|february|march|april|may|june|july|august|september|october|november|december";
+		const string FourDigitYear = "(?:19|20)[0-9][0-9]";
 
-		// S01E04, S01.E04, 1x04 and 01x04, the first one of a double episode; never a codec after a number (10x265)
-		static readonly Regex Episode = new Regex(Start + "(?:s\\d{1,4}[.-]{0,3}e\\d{1,4}|\\d{1,2}x(?!26[45](?!\\d))\\d{2,3})(?!\\d)", Options);
-		static readonly Regex SplitEpisode = new Regex(Start + "(s\\d{1,4})[ ._-]{1,3}(e\\d{1,4})(?!\\d)", Options);
-		static readonly Regex Season = new Regex(Start + "(?:s\\d{1,2}|(?:season|stagione)\\.\\d{1,2})" + End, Options);
-		// a daily episode or a recorded broadcast: 2026.12.22, 22.12.2026, 22.Dicembre.2026
-		static readonly Regex Date = new Regex(Start + "(?:(?:19|20)\\d\\d[.-](?:0[1-9]|1[0-2])[.-](?:0[1-9]|[12]\\d|3[01])"
-			+ "|(?:0[1-9]|[12]\\d|3[01])[.-](?:0[1-9]|1[0-2])[.-](?:19|20)\\d\\d"
-			+ "|(?:0?[1-9]|[12]\\d|3[01])[.-](?:" + Month + ")[.-](?:19|20)\\d\\d)" + End, Options);
-		static readonly Regex Year = new Regex(Start + "(?:19[2-9]\\d|20\\d\\d)" + End, Options);
-		// where the title ends in a name without a year
-		static readonly Regex ReleaseWord = new Regex(Start + "(?:ita|italian|eng|english|multi|subita|(?:bd|br|dvd|web|hd|tv|hdtv|dl|nf)-?(?:rip|mux|dl)|web|dvd\\d?|bluray|hdtv|uhd|hdr|remux"
-			+ "|\\d{3,4}[pi]|[xh]\\.?26[45]|hevc|xvid|divx|ac3|dts|aac|flac|mp3)" + End, Options);
+		// S01E04, S01.E04, 1x04 and 01x04, the first one of a double episode, up to 29x6520; never a
+		// codec after a number (10x265). [0-9] and not \d, which other scripts' digits match too
+		static readonly Regex Episode = new Regex(Start + "(?:s([0-9]{1,4})[ ._-]{0,3}e([0-9]{1,4})|([0-9]{1,2})x(?!26[45](?![0-9]))([0-9]{2,4}))(?![0-9])", Options);
+		static readonly Regex SplitEpisode = new Regex(Start + "(s[0-9]{1,4})[ ._-]{1,3}(e[0-9]{1,4})(?![0-9])", Options);
+		// Open.Season.3.2010 is a film
+		static readonly Regex Season = new Regex(Start + "(?:s[0-9]{1,2}|(?:season|stagione)\\.[0-9]{1,2}(?![^\\p{L}\\p{N}]+" + FourDigitYear + End + "))" + End, Options);
+		// a daily episode: 2026.12.22, 22.12.2026
+		static readonly Regex Date = new Regex(Start + "(?:" + FourDigitYear + "[.-](?:0[1-9]|1[0-2])[.-](?:0[1-9]|[12][0-9]|3[01])"
+			+ "|(?:0[1-9]|[12][0-9]|3[01])[.-](?:0[1-9]|1[0-2])[.-]" + FourDigitYear + ")" + End, Options);
+		static readonly Regex Year = new Regex(Start + "(?:19[2-9][0-9]|20[0-9][0-9])" + End, Options);
+		// a word that is more than the group: a number, a resolution
+		static readonly Regex Number = new Regex("^[0-9]+[pi]?$", Options);
 
 		// an episode of these is a comic, a book or a program; an ending of no known kind may be a cut name
 		static readonly HashSet<string> Documents = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -170,7 +169,7 @@ namespace XG.Business.Helper
 
 			if (kind == FileKind.Audio ? aHints == null || hints.Contains(Music) : kind == FileKind.Archive && hints.Contains(Music))
 			{
-				return new ReleaseLabel(Music, UpToYear(name, false) ?? Title(name));
+				return new ReleaseLabel(Music, UpToYear(name, false) ?? name.Substring(0, name.Length - FileKind.Extension(name).Length));
 			}
 
 			bool video = kind == FileKind.Video;
@@ -202,10 +201,6 @@ namespace XG.Business.Helper
 					{
 						return new ReleaseLabel(Movies, year);
 					}
-					if (hints.Contains(Movies) && !hints.Contains(Tv))
-					{
-						return new ReleaseLabel(Movies, Title(name));
-					}
 				}
 			}
 			return new ReleaseLabel(Other, "");
@@ -222,32 +217,20 @@ namespace XG.Business.Helper
 			return match.Success ? aName.Substring(0, match.Index + match.Length) : null;
 		}
 
-		// the same with a year that can be one of a release: 2049 is part of a title. A film may be
-		// named by a year alone (1984)
+		// the name up to the first year that can be one of a release, 2049 is part of a title; null without one
 		static string UpToYear(string aName, bool aWithYear)
 		{
-			var years = Year.Matches(aName).Where(m => int.Parse(m.Value, CultureInfo.InvariantCulture) <= DateTime.UtcNow.Year + 1).ToList();
-			var year = years.FirstOrDefault(m => aName.Take(m.Index).Any(char.IsLetterOrDigit));
-			if (year == null)
-			{
-				return years.Count > 0 && aWithYear ? Title(aName) : null;
-			}
-			return aName.Substring(0, aWithYear ? year.Index + year.Length : year.Index);
-		}
-
-		// the name up to the first word that is not of its title, else without its extension
-		static string Title(string aName)
-		{
-			var match = ReleaseWord.Match(aName, Math.Min(1, aName.Length));
-			return match.Success ? aName.Substring(0, match.Index) : aName.Substring(0, aName.Length - FileKind.Extension(aName).Length);
+			var year = Year.Matches(aName).FirstOrDefault(m => int.Parse(m.Value, CultureInfo.InvariantCulture) <= DateTime.UtcNow.Year + 1 && aName.Take(m.Index).Any(char.IsLetterOrDigit));
+			return year == null ? null : aName.Substring(0, aWithYear ? year.Index + year.Length : year.Index);
 		}
 
 		/// <summary>
-		/// A word that is an episode, like s01e04 or 1x04.
+		/// A word that makes another release of a name, and not only names its group: an episode, a
+		/// number (Episodio 5, Part 2, a year) or a resolution.
 		/// </summary>
-		public static bool IsEpisode(string aWord)
+		public static bool IsOtherRelease(string aWord)
 		{
-			return Episode.IsMatch(aWord);
+			return Episode.IsMatch(aWord) || Number.IsMatch(aWord);
 		}
 
 		/// <summary>
@@ -260,19 +243,24 @@ namespace XG.Business.Helper
 
 		/// <summary>
 		/// The words of a name in lower case without accents, joined by dots: the same for every way
-		/// to write the name, with dots, dashes or spaces.
+		/// to write the name, with dots, dashes or spaces, S05E03, S5 E3 or 5x03. Never throws.
 		/// </summary>
 		public static string KeyOf(string aName)
 		{
-			var clean = new StringBuilder();
 			// no release name is as long, and the search index takes no word over 32,766 bytes
-			foreach (char c in JoinEpisode(aName).Take(MaxKey))
+			string name = aName ?? "";
+			name = name.Length > MaxKey ? name.Substring(0, MaxKey) : name;
+			try
 			{
 				// half a surrogate pair is no text Normalize takes
-				clean.Append(char.IsSurrogate(c) ? ' ' : c);
+				name = new string(name.Select(c => char.IsSurrogate(c) ? ' ' : c).ToArray()).Normalize(NormalizationForm.FormD);
+			}
+			catch (ArgumentException)
+			{
+				// nor are some other characters, like U+FFFE: then the accents stay
 			}
 			var key = new StringBuilder();
-			foreach (char c in clean.ToString().Normalize(NormalizationForm.FormD))
+			foreach (char c in name)
 			{
 				if (char.IsLetterOrDigit(c))
 				{
@@ -283,7 +271,14 @@ namespace XG.Business.Helper
 					key.Append('.');
 				}
 			}
-			return key.ToString().TrimEnd('.');
+			return Episode.Replace(key.ToString().TrimEnd('.'), m => m.Groups[1].Success
+				? "s" + TwoDigits(m.Groups[1].Value) + "e" + TwoDigits(m.Groups[2].Value)
+				: "s" + TwoDigits(m.Groups[3].Value) + "e" + TwoDigits(m.Groups[4].Value));
+		}
+
+		static string TwoDigits(string aNumber)
+		{
+			return aNumber.TrimStart('0').PadLeft(2, '0');
 		}
 	}
 }

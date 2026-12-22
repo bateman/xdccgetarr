@@ -45,17 +45,25 @@ namespace XG.Test.Business.Helper
 		[TestCase("Some.Show.S02.COMPLETE.ITA.1080p.mkv", "", "tv", "Some.Show.S02")]
 		[TestCase("Some.Show.Stagione.2.ITA.mkv", "", "tv", "Some.Show.Stagione.2")]
 		[TestCase("Daily.Show.2026.05.12.720p.WEB.mkv", "", "tv", "Daily.Show.2026.05.12")]
-		[TestCase("Il.Dibattito.22.Dicembre.2026.mkv", "", "tv", "Il.Dibattito.22.Dicembre.2026")]
+		[TestCase("Daily.Show.22.12.2026.WEB.mkv", "", "tv", "Daily.Show.22.12.2026")]
+		// a date in words is a title, and Sonarr does not read it
+		[TestCase("Nato.il.4.Luglio.1989.iTA.mkv", "", "movies", "Nato.il.4.Luglio.1989")]
+		[TestCase("Open.Season.3.2010.iTA.mkv", "", "movies", "Open.Season.3.2010")]
+		[TestCase("Open.Season.3.(2010).iTA.mkv", "", "movies", "Open.Season.3.(2010")]
+		[TestCase("Some.Show.Season.3.1080p.mkv", "", "tv", "Some.Show.Season.3")]
+		// Sonarr reads four digits
+		[TestCase("Un.Posto.Al.Sole.29x6520.ITA.mkv", "", "tv", "Un.Posto.Al.Sole.29x6520")]
+		[TestCase("Some.Movie.2026.1920x1080.x264.mkv", "", "movies", "Some.Movie.2026")]
+		// digits of another script are no number int.Parse takes
+		[TestCase("Some.Movie.20\u0661\u0662.mkv", "", "other", "")]
 		// a resolution or a number next to a codec is no episode
 		[TestCase("Ray.Gunn.2026.WebRip.1080x264.ITA.AC3.Sub.Ita.Silvan.mkv", "", "movies", "Ray.Gunn.2026")]
 		[TestCase("Some.Movie.2020.AC3.5.1x264.10x265.mkv", "", "movies", "Some.Movie.2020")]
 		[TestCase("Blade.Runner.2049.2017.1080p.mkv", "", "movies", "Blade.Runner.2049.2017")]
 		[TestCase("2012.2009.1080p.mkv", "", "movies", "2012.2009")]
-		[TestCase("1984.ITA.BDRip.mkv", "", "movies", "1984.")]
-		// only the channel tells
-		[TestCase("Viaggio.nell.isola.misteriosa.ITALIAN.BDRIP.NST.avi", "movies", "movies", "Viaggio.nell.isola.misteriosa.")]
-		[TestCase("Viaggio.nell.isola.misteriosa.ITALIAN.BDRIP.NST.avi", "", "other", "")]
-		[TestCase("Viaggio.nell.isola.misteriosa.ITALIAN.BDRIP.NST.avi", "tv,movies", "other", "")]
+		// Radarr can not read a film without a year, or with nothing else
+		[TestCase("1984.ITA.BDRip.mkv", "movies", "other", "")]
+		[TestCase("Viaggio.nell.isola.misteriosa.ITALIAN.BDRIP.NST.avi", "movies", "other", "")]
 		// Sonarr can not use a video of a tv channel without an episode
 		[TestCase("Some.Special.2026.ITA.mkv", "tv", "other", "")]
 		[TestCase("Some.Special.2026.ITA.mkv", "tv,movies", "movies", "Some.Special.2026")]
@@ -71,6 +79,7 @@ namespace XG.Test.Business.Helper
 		// music only where the channel says so
 		[TestCase("Some.Band.Some.Album.2021.FLAC.zip", "music", "music", "Some.Band.Some.Album.")]
 		[TestCase("Some.Band.Some.Album.2021.FLAC.zip", "", "other", "")]
+		[TestCase("Some.Band.Song.mp3", "music", "music", "Some.Band.Song")]
 		[TestCase("Some.Band.Song.mp3", "", "other", "")]
 		// nothing before the episode is no title to look for
 		[TestCase("1x02.mkv", "", "other", "")]
@@ -108,6 +117,16 @@ namespace XG.Test.Business.Helper
 			Assert.AreEqual(key, ReleaseLabel.KeyOf("Pokémon.It's.S01E04.WEB-DLRip.x264-UBi.mkv"));
 			Assert.AreEqual(key, ReleaseLabel.KeyOf("Pokemon Its S01 E04 WEB DLRip x264 UBi mkv"));
 			Assert.AreEqual("a.b", ReleaseLabel.KeyOf("a\ud800b"), "half a surrogate pair does not throw");
+			for (int c = 0; c <= char.MaxValue; c++)
+			{
+				Assert.DoesNotThrow(() => ReleaseLabel.KeyOf("a" + (char) c + "1x" + (char) c + "4"), "U+" + c.ToString("X4"));
+			}
+			foreach (string episode in new[] { "S05E03", "S5E3", "5x03", "05x03", "S005E03", "S05.E03", "s5 e03" })
+			{
+				Assert.AreEqual("some.show.s05e03.ita.mkv", ReleaseLabel.KeyOf("Some.Show." + episode + ".ITA.mkv"), episode);
+			}
+			Assert.AreEqual("un.posto.s29e6520", ReleaseLabel.KeyOf("Un.Posto.29x6520"));
+			Assert.AreEqual("a.10x264.1920x1080", ReleaseLabel.KeyOf("a.10x264.1920x1080"));
 			Assert.AreEqual("", ReleaseLabel.KeyOf(null));
 			// a Korean syllable is up to three letters of three bytes here
 			Assert.Less(System.Text.Encoding.UTF8.GetByteCount(ReleaseLabel.KeyOf(new string('\uac01', 4096))), 32766, "a word of the search index");

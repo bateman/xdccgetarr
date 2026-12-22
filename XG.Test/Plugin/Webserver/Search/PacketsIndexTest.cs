@@ -73,6 +73,27 @@ namespace XG.Test.Plugin.Webserver.Search
 			Assert.AreEqual(1, Search("big", "Name").Total);
 		}
 
+		[TestCase("Bad\ufffeName.S01E04.mkv")]
+		[TestCase(null)]
+		public void OnePacketDoesNotStopTheIndexTest(string aName)
+		{
+			// the name of a DCC SEND is kept as the bot sent it: at every start XG would fail on it again
+			var packet = CreatePacket(9, "Good.Name.S01E04.mkv", 109);
+			bot1.AddPacket(packet);
+			if (aName != null)
+			{
+				packet.RealName = aName;
+			}
+			else
+			{
+				packet.Name = null;
+			}
+			Assert.DoesNotThrow(() => packet.Commit());
+			Assert.DoesNotThrow(XG.Plugin.Webserver.Search.Packets.Initialize);
+			Assert.AreEqual(9, Search("dome", "Name").Total);
+			Assert.AreEqual(aName != null ? 1 : 0, Search("s01e04 -dome", "Name").Total);
+		}
+
 		[Test]
 		public void SameSortValueKeepsTheIndexOrderTest()
 		{

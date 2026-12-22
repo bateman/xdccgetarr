@@ -70,7 +70,7 @@ namespace XG.Test.Plugin.Irc.Networks
 		[TestCase("[22/12] American Horror Story NYC 11x10 Requiem 1981 1987 Part Two ITA DLMux x264 UBi mkv", "", "tv", "American.Horror.Story.NYC.11x10.Requiem.1981.1987.Part.Two.ITA.DLMux.x264.UBi.mkv")]
 		[TestCase("[22/12] la Regione 22 Dicembre 2026 pdf", "", null, null)]
 		[TestCase("[22/12] la Regione 22 Dicembre 2026 pdf", "movies", null, null)]
-		[TestCase("[20/12] Viaggio nell isola misteriosa ITALIAN BDRIP NST avi", "movies", "movies", "Viaggio.nell.isola.misteriosa.ITALIAN.BDRIP.NST.avi")]
+		[TestCase("[20/12] Viaggio nell isola misteriosa ITALIAN BDRIP NST avi", "movies", null, null)]
 		[TestCase("[22/12]   Some.Show.1x04.ITA..WEB-DLRip.x264-UBi.mkv.. ", "", "tv", "Some.Show.1x04.ITA.WEB-DLRip.x264-UBi.mkv")]
 		[TestCase("[22/12] Some\u001d Show\t1x04 I\u200bTA\u202e mkv", "", "tv", "Some.Show.1x04.ITA.mkv")]
 		public void LineTest(string aText, string aHint, string aLabel, string aTitle)
@@ -112,7 +112,7 @@ namespace XG.Test.Plugin.Irc.Networks
 			Assert.IsNull(Read(showcase, "[Richieste] 2026-12-24.21-30.#.Some.Show.1x04.ITA.mkv"), "still to come");
 
 			showcase = Create(d => d.Line = "^NEW (?<name>.+)$");
-			Assert.AreEqual(Today, Read(showcase, "NEW Some Show 1x04 mkv").Posted, "no date: today");
+			Assert.IsNull(Read(showcase, "NEW Some Show 1x04 mkv").Posted);
 		}
 
 		[TestCase("31/12", "2027-01-01", "2026-12-31")]
@@ -126,7 +126,7 @@ namespace XG.Test.Plugin.Irc.Networks
 		public void DateTest(string aDate, string aToday, string aPosted)
 		{
 			var release = Read(Create(), "[" + aDate + "] Some Show 1x04 mkv", DateTime.Parse(aToday));
-			Assert.AreEqual(aPosted, release != null ? release.Posted.ToString("yyyy-MM-dd") : null);
+			Assert.AreEqual(aPosted, release != null ? release.Posted.Value.ToString("yyyy-MM-dd") : null);
 		}
 
 		[Test]
@@ -135,6 +135,9 @@ namespace XG.Test.Plugin.Irc.Networks
 			var showcase = Create(d => d.Exclude = "\\b(x86|portable)\\b");
 			Assert.IsNull(Read(showcase, "[22/12] Some Tool S01 2026 Portable zip"));
 			Assert.IsNotNull(Read(showcase, "[22/12] Some Show 1x04 mkv"));
+			// not read in time: it may be one to leave out
+			showcase = Create(d => d.Exclude = "^(a+)+$");
+			Assert.IsNull(Read(showcase, "[22/12] " + new string('a', 60) + " 1x04 mkv"));
 		}
 
 		[Test]

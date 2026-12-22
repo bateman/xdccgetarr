@@ -44,26 +44,33 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 		/// </summary>
 		public static readonly TimeSpan Wait = TimeSpan.FromSeconds(45);
 
+		/// <summary>
+		/// The grabs that may look for their pack at the same time, each holds a thread.
+		/// </summary>
+		public const int MaxWaiting = 20;
+		static readonly SemaphoreSlim Waiting = new SemaphoreSlim(MaxWaiting);
+
 		// more than one release is no answer, so a few candidates tell
 		const int MaxCandidates = 200;
 
 		/// <returns>null when no bot online has the release</returns>
 		public static Packet Resolve(ShowcaseItem aItem)
 		{
-			var watch = Stopwatch.StartNew();
-			// a second grab at the same time takes what the first one finds
-			bool first = Monitor.TryEnter(aItem.Gate);
-			Packet packet = null;
-			if (first || Monitor.TryEnter(aItem.Gate, Wait))
+			var packet = Exact(aItem);
+			if (packet == null && Waiting.Wait(0))
 			{
 				try
 				{
-					packet = Find(aItem, first ? Wait - watch.Elapsed : TimeSpan.Zero);
+					packet = Look(aItem);
 				}
 				finally
 				{
-					Monitor.Exit(aItem.Gate);
+					Waiting.Release();
 				}
+			}
+			if (packet != null && Showcases.Current != null)
+			{
+				Showcases.Current.Found(aItem.Guid);
 			}
 			// one line for each grab, to count how many find a pack
 			string text = string.Join(",", aItem.Sources.Select(s => s.Network).Distinct()) + " " + aItem.Title;
@@ -78,61 +85,65 @@ namespace XG.Plugin.Webserver.Compat.Newznab
 			return packet;
 		}
 
-		static Packet Find(ShowcaseItem aItem, TimeSpan aWait)
+		static Packet Look(ShowcaseItem aItem)
 		{
-			var showcases = Showcases.Current;
-			var packet = Known(aItem);
-			if (packet == null && aWait > TimeSpan.Zero && showcases != null && !showcases.IsHidden(aItem.Guid))
+			var watch = Stopwatch.StartNew();
+			// a second grab at the same time takes what the first one finds
+			bool first = Monitor.TryEnter(aItem.Gate);
+			if (!first && !Monitor.TryEnter(aItem.Gate, Wait))
 			{
-				bool answered = LiveSearch.Search(aItem.Query, null, new[] { aItem.Label }, aWait, aItem.Sources.Select(s => s.Network).Distinct().ToList());
-				packet = Known(aItem);
-				if (packet == null)
+				return null;
+			}
+			try
+			{
+				var showcases = Showcases.Current;
+				bool ask = first && showcases != null && !showcases.IsHidden(aItem.Guid);
+				bool answered = ask && LiveSearch.Search(aItem.Query, null, new[] { aItem.Label }, Wait - watch.Elapsed, aItem.Sources.Select(s => s.Network).Distinct().ToList());
+				// a longer name only now: a bot may have had the very one
+				var packet = Exact(aItem) ?? Longer(aItem);
+				if (packet == null && ask)
 				{
 					showcases.NotFound(aItem.Guid, answered);
 				}
+				return packet;
 			}
-			if (packet != null && showcases != null)
+			finally
 			{
-				showcases.Found(aItem.Guid);
+				Monitor.Exit(aItem.Gate);
 			}
-			return packet;
 		}
 
-		static Packet Known(ShowcaseItem aItem)
+		static Packet Exact(ShowcaseItem aItem)
 		{
 			List<Packet> packets;
-			if (Webserver.Search.Packets.GetByKeys(new[] { aItem.Key }, false, !PassiveDcc.Enabled).TryGetValue(aItem.Key, out packets))
-			{
-				return Best(aItem, packets);
-			}
-			return Best(aItem, Longer(aItem));
+			return Webserver.Search.Packets.GetByKeys(new[] { aItem.Key }, false, !PassiveDcc.Enabled).TryGetValue(aItem.Key, out packets) ? Best(aItem, packets) : null;
 		}
 
 		/// <summary>
-		/// The packets of the one release whose name has every word of the item and more, like a
-		/// group the bot left out; none when there are several such releases.
+		/// A packet with the name of the item and more words at its end, the group the bot left out or
+		/// cut; null when there are several such releases.
 		/// </summary>
-		static List<Packet> Longer(ShowcaseItem aItem)
+		static Packet Longer(ShowcaseItem aItem)
 		{
-			string kind = FileKind.Of(aItem.Title);
-			// the extension is one of the words; without one the bot cut the name, and its last word may be half of one
-			bool cut = kind != FileKind.Video && kind != FileKind.Audio;
-			var words = aItem.Key.Split('.');
-			if (cut)
+			// a name without a known extension was cut, its last word may be half of one
+			bool cut = FileKind.Of(aItem.Title) == FileKind.Other;
+			int last = aItem.Key.LastIndexOf('.');
+			if (last < 0)
 			{
-				words = words.Take(words.Length - 1).ToArray();
+				return null;
 			}
-			// it has to start the same: Voice.1x04 is not The.Voice.1x04
-			string start = ReleaseLabel.KeyOf(aItem.Query) + ".";
-
-			// the index holds S01.E04 as two words, so it is asked without the episode
-			var required = Webserver.Search.Packets.AnalyzeName(string.Join(" ", words.Where(w => !ReleaseLabel.IsEpisode(w))));
-			var candidates = Webserver.Search.Packets.GetResults(required, new string[0], new string[0][], new string[0], false, !PassiveDcc.Enabled, 0, MaxCandidates, "LastUpdated", true);
-			var releases = candidates.Packets.Where(p => p != null).GroupBy(p => ReleaseLabel.KeyOf(NewznabHandler.PacketTitle(p))).Where(r =>
-				(r.Key + ".").StartsWith(start, StringComparison.Ordinal)
-				&& words.All(new HashSet<string>(r.Key.Split('.')).Contains)
-				&& ReleaseLabel.Parse(NewznabHandler.PacketTitle(r.First()), new[] { aItem.Label }).Label == aItem.Label).ToList();
-			return releases.Count == 1 && candidates.Total <= MaxCandidates ? releases[0].ToList() : new List<Packet>();
+			string start = aItem.Key.Substring(0, last);
+			// cut inside the word of its episode (1x04v), the rest would be any episode
+			if (!start.StartsWith(ReleaseLabel.KeyOf(aItem.Query), StringComparison.Ordinal))
+			{
+				return null;
+			}
+			string end = aItem.Key.Substring(last);
+			var candidates = Webserver.Search.Packets.GetByKeyStart(start, false, !PassiveDcc.Enabled, MaxCandidates);
+			var releases = candidates.Packets.Where(p => p != null).GroupBy(p => ReleaseLabel.KeyOf(NewznabHandler.PacketTitle(p)))
+				.Where(r => cut ? ReleaseLabel.Parse(NewznabHandler.PacketTitle(r.First()), new[] { aItem.Label }).Label == aItem.Label
+					: r.Key.EndsWith(end, StringComparison.Ordinal) && !r.Key.Substring(start.Length + 1).Split('.').Any(ReleaseLabel.IsOtherRelease)).ToList();
+			return releases.Count == 1 && candidates.Total <= MaxCandidates ? Best(aItem, releases[0]) : null;
 		}
 
 		/// <summary>

@@ -173,8 +173,8 @@ namespace XG.Test.Plugin.Webserver.Compat
 			Assert.AreEqual("0", Attribute(show, "size"), "Prowlarr drops an item without a size");
 			Assert.AreEqual("0", show.SelectSingleNode("enclosure/@length").Value);
 			Assert.AreEqual(GuidOf(Show).ToString(), show.SelectSingleNode("guid").InnerText);
-			// heard two days after it was posted: the end of that day
-			Assert.AreEqual(NewznabXml.FormatDate(posted.AddDays(1).AddSeconds(-1)), show.SelectSingleNode("pubDate").InnerText);
+			// when XG heard of it, not the day the bot wrote: Sonarr reads no further than an older date
+			Assert.AreEqual(NewznabXml.FormatDate(_now.AddMinutes(-10)), show.SelectSingleNode("pubDate").InnerText);
 			Assert.AreEqual("Showcase Vetrina in #test on irc.test, posted " + posted.ToString("dd'/'MM"), show.SelectSingleNode("description").InnerText);
 			string link = show.SelectSingleNode("link").InnerText;
 			Assert.AreEqual(CompatTestData.ApiUrl + "?t=get&id=" + GuidOf(Show) + "&v=" + NewznabHandler.Fingerprint(Showcases.Current.Find(GuidOf(Show))) + "&apikey=" + CompatTestData.ApiKey, link);
@@ -242,7 +242,8 @@ namespace XG.Test.Plugin.Webserver.Compat
 			var items = Items("t", "tvsearch");
 			Assert.AreEqual("4", _total);
 			Assert.AreEqual(4, items.Count);
-			var item = items.Single(i => i.SelectSingleNode("title").InnerText.Contains("S02E05"));
+			// under the name of the packet, whoever listed it first
+			var item = items.Single(i => i.SelectSingleNode("title").InnerText == "Some.Show.S02E05.720p.HDTV.x264-GRP.mkv");
 			Assert.AreEqual(GuidOf("Some.Show.S02E05.720p.HDTV.x264.GRP.mkv").ToString(), item.SelectSingleNode("guid").InnerText);
 			Assert.AreEqual("2000", Attribute(item, "size"));
 		}
@@ -302,6 +303,13 @@ namespace XG.Test.Plugin.Webserver.Compat
 				AssertGone(Get(Show));
 			}
 			StringAssert.DoesNotContain(Show, Titles(Items("t", "tvsearch")), "the third time");
+			// back, it is newer than what came meanwhile: Sonarr reads the first page only
+			_now = _now.AddHours(1);
+			Heard("Other.Show.1x01.mkv");
+			_now = _now.AddHours(5);
+			var first = Items("t", "tvsearch")[0];
+			Assert.AreEqual(Show, first.SelectSingleNode("title").InnerText);
+			Assert.AreEqual(NewznabXml.FormatDate(_now), first.SelectSingleNode("pubDate").InnerText);
 			Assert.AreEqual(3, _provider.Asked.Count);
 		}
 
@@ -334,13 +342,109 @@ namespace XG.Test.Plugin.Webserver.Compat
 			AssertGone(Get("New.Show.1x04.ITA.x264.mkv"));
 		}
 
+		[TestCase("Some.Serial.1x04.ITA.WEB.x264.mkv", "Some.Serial.1x04.ITA.2160p.WEB.x264.mkv")]
+		[TestCase("Some.Serial.1x04.ITA.WEB.x264.mkv", "Some.Serial.1x04.ITA.WEB.x264.2160p.mkv")]
+		[TestCase("Some.Serial.1x04.ITA.mkv", "Some.Serial.1x04.SUB.ITA.mkv")]
+		[TestCase("Some.Serial.Stagione.2.mkv", "Some.Serial.Stagione.2.Episodio.5.mkv")]
+		[TestCase("Some.Serial.Stagione.2.ITA.mkv", "Some.Serial.Stagione.2.Episodio.5.ITA.mkv")]
+		[TestCase("Alien.ITA.1080p.BluRay.mkv", "Alien.Romulus.2024.ITA.1080p.BluRay.mkv")]
+		[TestCase("Big.Show.S05E03.1080p.mkv", "Big.Show.S05E03.S05E04.1080p.CAM.mkv")]
+		[TestCase("Big.Show.S05E03.mkv", "Big.Show.S05E03.S05E04.mkv")]
+		// cut inside the word of the episode, and a cut name whose only pack is no video
+		[TestCase("Some.Serial.1x04v", "Some.Serial.1x05.mkv")]
+		[TestCase("Some.Serial.1x04.ITA.U", "Some.Serial.1x04.ITA.UBi.pdf")]
+		public void GetOtherReleaseTest(string aTitle, string aPacket)
+		{
+			Add(aPacket);
+			var showcases = Showcases.Current;
+			showcases.Heard(aTitle, "tv", ReleaseLabel.Parse(aTitle, new string[0]).Query, null, new ShowcaseSource { Network = "test", Host = "irc.test", Channel = "#test", Nick = "Vetrina" });
+			AssertGone(Get(aTitle));
+			Assert.AreEqual(1, _provider.Asked.Count);
+		}
+
+		[Test]
+		public void GetAsksBeforeALongerNameTest()
+		{
+			// a bot has the very one
+			Heard("New.Show.1x04.ITA.x264.mkv");
+			Add("New.Show.1x04.ITA.x264-UBi.mkv");
+			Packet packet = null;
+			_provider.OnSearch = () => packet = Add("New.Show.1x04.ITA.x264.mkv");
+			var response = Get("New.Show.1x04.ITA.x264.mkv");
+			AssertPacket(packet, response);
+		}
+
 		[Test]
 		public void GetCutNameTest()
 		{
 			// the bot cut the group and the extension; the file writes the episode as two words
 			Heard("New.Show.S01.E04.ITA.WEB.DLRip.x264.U");
-			var packet = Add("New.Show.S01.E04.ITA.WEB-DLRip.x264-NovaRip.mkv");
+			var packet = Add("New.Show.S01.E04.ITA.WEB-DLRip.x264-NovaRip.1080p.mkv");
 			AssertPacket(packet, Get("New.Show.S01E04.ITA.WEB.DLRip.x264.U"));
+			Add("New.Show.S01.E04.ITA.WEB-DLRip.x264-UBi.mkv");
+			AssertGone(Get("New.Show.S01E04.ITA.WEB.DLRip.x264.U"));
+		}
+
+		[Test]
+		public void SpellingsOfAnEpisodeAreOneItemTest()
+		{
+			foreach (string episode in new[] { "S05E03", "S5E3", "5x03", "S005E03" })
+			{
+				Heard("New.Show." + episode + ".ITA.mkv");
+			}
+			Assert.AreEqual(1, Showcases.Current.Offered().Count);
+			AssertGone(Get("New.Show.5x03.ITA.mkv"));
+			AssertGone(Get("New.Show.S5E3.ITA.mkv"));
+			CollectionAssert.AreEqual(new[] { "New.Show.S005E03 [tv] test" }, _provider.Asked, "one question, as it was last written");
+		}
+
+		[Test]
+		public void TooManyGrabsTest()
+		{
+			// each holds a thread for up to 45 seconds
+			using (var asked = new CountdownEvent(ShowcaseResolver.MaxWaiting))
+			using (var go = new ManualResetEventSlim())
+			{
+				_provider.OnSearch = () => { asked.Signal(); go.Wait(); };
+				var titles = Enumerable.Range(0, ShowcaseResolver.MaxWaiting + 1).Select(a => "New.Show.1x04." + a + ".mkv").ToList();
+				titles.ForEach(t => Heard(t));
+				var grabs = titles.Take(ShowcaseResolver.MaxWaiting).Select(t => Task.Factory.StartNew(() => Get(t), TaskCreationOptions.LongRunning)).ToArray();
+				try
+				{
+					Assert.IsTrue(asked.Wait(TimeSpan.FromSeconds(30)));
+					AssertGone(Get(titles.Last()));
+					Assert.AreEqual(ShowcaseResolver.MaxWaiting, _provider.Asked.Count);
+					// a pack XG has needs no wait
+					Heard("Some.Show.S02E05.720p.HDTV.x264.GRP.mkv");
+					AssertPacket(_data.Episode205, Get("Some.Show.S02E05.720p.HDTV.x264.GRP.mkv"));
+				}
+				finally
+				{
+					go.Set();
+					Task.WaitAll(grabs);
+				}
+				StringAssert.Contains(titles.Last(), Titles(Items("t", "tvsearch")), "not hidden");
+				_provider.OnSearch = null;
+				AssertGone(Get(titles.Last()));
+				Assert.AreEqual(ShowcaseResolver.MaxWaiting + 1, _provider.Asked.Count);
+			}
+		}
+
+		[Test]
+		public void DeepPageTest()
+		{
+			for (int a = 0; a < NewznabHandler.MaxFeedOffset + 10; a++)
+			{
+				if (a % Showcases.MaxNewPerHour == 0)
+				{
+					_now = _now.AddHours(1);
+				}
+				Heard("New.Show.1x04." + a + ".mkv");
+			}
+			Assert.AreEqual(14, Items("t", "tvsearch", "offset", "10000").Count);
+			CollectionAssert.IsEmpty(Items("t", "tvsearch", "offset", "10001"));
+			Assert.AreEqual("10014", _total);
+			CollectionAssert.IsEmpty(Items("t", "tvsearch", "offset", int.MaxValue.ToString()));
 		}
 
 		[Test]

@@ -28,6 +28,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
+using log4net;
 using Lucene.Net.Analysis;
 using Lucene.Net.Analysis.Core;
 using Lucene.Net.Analysis.Miscellaneous;
@@ -47,6 +48,8 @@ namespace XG.Plugin.Webserver.Search
 	public static class Packets
 	{
 		#region VARIABLES
+
+		static readonly ILog Log = LogManager.GetLogger(typeof(Packets));
 
 		static Servers _servers;
 
@@ -418,6 +421,20 @@ namespace XG.Plugin.Webserver.Search
 			return found;
 		}
 
+		/// <summary>
+		/// The packets whose key starts with these words and has more, with their total.
+		/// </summary>
+		public static Result GetByKeyStart(string aStart, bool aShowOfflineBots, bool aHidePassiveBots, int aLimit)
+		{
+			var query = new BooleanQuery();
+			query.Add(new PrefixQuery(new Term("Key", aStart + ".")), Occur.MUST);
+			AddFilters(query, aShowOfflineBots, aHidePassiveBots);
+			using (var reader = DirectoryReader.Open(_writer, true))
+			{
+				return GetResult(new IndexSearcher(reader), query, Sort.INDEXORDER, 0, aLimit);
+			}
+		}
+
 		static Results GetPredefinedResults(IndexSearcher aSearcher, Query aQuery,  Sort aSort, int aStart, int aLimit)
 		{
 			var results = new Results();
@@ -631,7 +648,16 @@ namespace XG.Plugin.Webserver.Search
 
 		static void UpdateIndex(Packet aPacket)
 		{
-			_writer.UpdateDocument(new Term("Guid", aPacket.Guid.ToString()), PacketToDocument(aPacket));
+			try
+			{
+				_writer.UpdateDocument(new Term("Guid", aPacket.Guid.ToString()), PacketToDocument(aPacket));
+			}
+			catch (Exception ex)
+			{
+				// one name must not keep the web server from starting, nor end the thread that changed the packet
+				Log.Error("UpdateIndex() can not index the packet " + aPacket.Guid + ", searches do not find it", ex);
+				return;
+			}
 			// keep the lookup in sync with every indexed document, results are resolved through it
 			lock (_packets.SyncRoot)
 			{

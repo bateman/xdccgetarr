@@ -5,7 +5,7 @@ name: Publish image
 # push to main; a version already published is not built again. Pull requests
 # build the image without publishing it. Since the hard fork (2026-12-19) no
 # upstream release is merged: CaptainEpix's last one, v3.3.3.2-mono2026, is
-# part of main (named mono-2026 until 2026-12-21).
+# part of main (named mono-2026 until 2026-12-22).
 
 on:
   push:

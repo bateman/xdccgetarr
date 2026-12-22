@@ -758,7 +758,7 @@ Application version:
 4.0.0.0
 ```
 
-Image tags are `<version>-<commit>`, for example `4.0.0.0-45e1fe3`; `latest` follows `main` (named `mono-2026` until 2026-12-21). The last upstream release, `v3.3.3.2-mono2026`, is where this fork started.
+Image tags are `<version>-<commit>`, for example `4.0.0.0-45e1fe3`; `latest` follows `main` (named `mono-2026` until 2026-12-22). The last upstream release, `v3.3.3.2-mono2026`, is where this fork started.
 
 ## File handlers
 

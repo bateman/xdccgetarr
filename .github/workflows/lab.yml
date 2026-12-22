@@ -11,7 +11,8 @@ name: Lab
 # check.sh and check-index.sh also try the web API v1 of the new web interface.
 # check-compat.sh compares what the Newznab and SABnzbd APIs answer with
 # tools/lab/compat/ and, when an answer differs, keeps all of them as the
-# compat-answers artifact.
+# compat-answers artifact. check-music.sh searches and downloads as Lidarr:
+# t=music, the Audio category and a job folder.
 
 on:
   pull_request:
@@ -100,3 +101,6 @@ jobs:
           name: upgrade
           path: ${{ runner.temp }}/upgrade/
           retention-days: 14
+
+      - name: Music
+        run: tools/lab/check-music.sh "$RUNNER_TEMP/xg"

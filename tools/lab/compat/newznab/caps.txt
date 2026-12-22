@@ -10,11 +10,12 @@ Content-Type: application/xml; charset=utf-8
     <search available="yes" supportedParams="q" />
     <tv-search available="yes" supportedParams="q,season,ep" />
     <movie-search available="yes" supportedParams="q" />
-    <audio-search available="no" supportedParams="" />
+    <audio-search available="yes" supportedParams="q,artist,album" />
     <book-search available="no" supportedParams="" />
   </searching>
   <categories>
     <category id="2000" name="Movies" />
+    <category id="3000" name="Audio" />
     <category id="5000" name="TV" />
     <category id="8000" name="Other" />
   </categories>

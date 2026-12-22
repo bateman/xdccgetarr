@@ -1,0 +1,13 @@
+{
+  "_comment": "check-music.sh: Lidarr's searches and downloads, an album in an archive, a song, a music video and an episode",
+  "port": 16667,
+  "channel": "#lab",
+  "announce_every": 20,
+  "bots": [
+    { "nick": "LAB-MUSIC", "mode": "good", "ports": [30101, 30102],
+      "packs": [ { "id": 1, "name": "Lab.Band-Lab.Album-2021-WEB-FLAC.zip", "size": 1048576 },
+                 { "id": 2, "name": "Lab.Band-Other.Song-2022.flac", "size": 524288 },
+                 { "id": 3, "name": "Lab.Band-Lab.Album.Live-2021-1080p.mkv", "size": 1048576 },
+                 { "id": 4, "name": "Lab.Show.S01E01.720p.mkv", "size": 1048576 } ] }
+  ]
+}

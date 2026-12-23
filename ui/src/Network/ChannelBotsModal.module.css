@@ -4,6 +4,44 @@
   width: 35px;
 }
 
+/* read again every 5 seconds: columns that fit their longest value keep their width.
+   On a wide screen a long value wraps, as before; at 992px and less it stays one line */
+.state,
+.count,
+.speed {
+  composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
+
+  font-variant-numeric: tabular-nums;
+}
+
+.state {
+  width: 130px;
+  min-width: 130px;
+}
+
+.count {
+  width: 80px;
+  min-width: 80px;
+}
+
+.speed {
+  width: 150px;
+  min-width: 150px;
+  white-space: nowrap;
+}
+
+@media (--breakpointMedium) {
+  .state {
+    width: 190px;
+    min-width: 190px;
+  }
+
+  .count {
+    width: 110px;
+    min-width: 110px;
+  }
+}
+
 /* the bot's last line, muted under its name, as the search rows' second line */
 .lastMessage {
   @add-mixin truncate;
@@ -12,6 +50,13 @@
   color: var(--inkMuted);
   font-weight: 400;
   font-size: 12px;
+}
+
+/* the window is narrower here: without this its table would scroll sideways */
+@media (--breakpointLarge) {
+  .lastMessage {
+    max-width: 260px;
+  }
 }
 
 .passive {

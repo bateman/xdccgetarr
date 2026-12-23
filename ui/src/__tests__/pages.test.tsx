@@ -467,7 +467,7 @@ describe('QueuePage', () => {
     renderAt('/activity/queue');
     expect(await screen.findByText('Example.2026.mkv')).toBeTruthy();
     expect(screen.getByText('radarr')).toBeTruthy();
-    expect(screen.getByText('2 KiB/s')).toBeTruthy();
+    expect(screen.getByText('2.0 KiB/s')).toBeTruthy();
     // the total only; what is left in the time's tooltip, as Sonarr's
     expect(screen.getByText('1000 B')).toBeTruthy();
     expect(screen.getByText('00:01:30').getAttribute('title')).toBe('750 B / 1000 B');
@@ -700,7 +700,11 @@ describe('format', () => {
     expect(formatBytes(1574000000)).toBe('1.5 GiB');
     expect(formatBytes(0)).toBe('0 B');
     expect(formatBytes('x')).toBe('');
-    expect(formatSpeed(2048)).toBe('2 KiB/s');
+    // a speed always has its decimal: the column would change its width without it
+    expect(formatSpeed(2048)).toBe('2.0 KiB/s');
+    expect(formatSpeed(333824)).toBe('326.0 KiB/s');
+    expect(formatSpeed(334233)).toBe('326.4 KiB/s');
+    expect(formatSpeed(1048570)).toBe('1.0 MiB/s');
     expect(formatSpeed(0)).toBe('');
     expect(percent(5, 0)).toBe(0);
     expect(percent(50, 40)).toBe(100);
@@ -1796,7 +1800,7 @@ describe('ChannelsPage', () => {
     expect(within(row('EX|Film|01')).getByText('42')).toBeTruthy();
     expect(within(row('EX|Film|01')).getByText('2 of 5 free')).toBeTruthy();
     expect(within(row('EX|Film|01')).getByText('3 of 20')).toBeTruthy();
-    expect(within(row('EX|Film|01')).getByText('record 3 MiB/s')).toBeTruthy();
+    expect(within(row('EX|Film|01')).getByText('record 3.0 MiB/s')).toBeTruthy();
     expect(within(row('EX|Serie|01')).getByText('Queued #3 · 00:21:00')).toBeTruthy();
     expect(within(row('EX|Serie|01')).getByText('Queued 21m, in position 3 of 20')).toBeTruthy();
     expect(within(row('EX|Doc|01')).getByText('Offline')).toBeTruthy();

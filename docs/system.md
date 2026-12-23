@@ -9,11 +9,11 @@ In **Settings › Connect**, XG can write to a **Discord** channel or call a **w
 | On Grab | XG asks a bot for a packet |
 | On Download | a file is finished |
 | On Failure | a download failed for good |
-| On Health Issue | System › Status has a new problem |
+| On Health Issue | System › Status has a new error. Tick *Include Health Warnings* for warnings too, such as a full disk |
 | On Health Restored | the problem is gone |
 
 - XG sends each message once, and doesn't try again.
-- With **Application URL** set (Settings › General › Host), a Discord message links to XG.
+- With **Application URL** set (Settings › General › Host, an advanced setting), a Discord message links to XG.
 - XG asks for your password when you change a connection.
 
 A webhook gets JSON like this. `eventType` is `Test`, `Grab`, `Download`, `Failure`, `Health` or `HealthRestored`:
@@ -32,18 +32,18 @@ A webhook gets JSON like this. `eventType` is `Test`, `Grab`, `Download`, `Failu
 
 ## Log files
 
-System › Log Files shows them. They are in `/config/.config/XG/logs/`, and `docker logs xdccgetarr` has the same lines.
+System › Log Files shows them. They are in `/config/.config/XG/logs/`, and `docker logs xdccgetarr` has the lines of `xg.txt`.
 
 | File | Has |
 | --- | --- |
 | `xg.txt` | the normal log |
-| `xg.debug.txt`, `xg.trace.txt` | more detail, with the Log Level *Debug* or *Trace* |
+| `xg.debug.txt`, `xg.trace.txt` | more detail, with the Log Level *Debug* or *Trace*; for now both have the same |
 
 Change the level in Settings › General › Logging. It works at once. A file starts anew at 1 MB, and XG keeps the last 50. Passwords and API keys show as `[redacted]`.
 
 ## Tasks
 
-System › Tasks lists what XG does by itself, and runs a task now.
+System › Tasks lists what XG does by itself, and runs one now, except the two that XG times itself: Process IRC Queues and Stats Sample.
 
 | Task | Every |
 | --- | --- |

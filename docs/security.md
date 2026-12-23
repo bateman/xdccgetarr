@@ -2,33 +2,35 @@
 
 **Don't put XG on the internet.** Keep it on your LAN, or behind a reverse proxy with TLS and a login of its own.
 
-The settings are in Settings › General, under Security and Host. Security and Allowed Hosts work at once, the other Host settings after a restart.
+The settings are in Settings › General, under Security and Host. Security, Allowed Hosts and Application URL work at once, the other Host settings after a restart.
 
 ## Login
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | Username, Password | `xdccgetarr`, `xgisgreat` | XG asks for your own password at the first login |
-| Authentication | Forms | the login page. `Basic` (the browser's window) and `External` (your proxy does the login) can only be set in `xg.config` or the [environment](environment.md) |
-| Authentication Required | Enabled | *Disabled for Local Addresses*: no login on your LAN. *Disabled for Localhost*: none on the machine itself |
+| Authentication | Forms | the login page. `Basic` (the browser's window, without Remember Me and password reset) and `External` (your proxy does the login) can only be set in `xg.config` or the [environment](environment.md) |
+| Authentication Required | Enabled | *Disabled for Local Addresses*: no login on your LAN. *Disabled for Localhost*: none from inside the container, so of little use with Docker |
 | Trusted Networks | none | your reverse proxies, for example `172.18.0.0/16` |
 | Allowed Hosts | any | the names XG answers to, for example `xg`, `localhost`, `xg.example.com` |
 
 - **Remember Me** keeps you logged in for 7 days, and longer if you use XG in the meantime.
 - **After 5 wrong passwords** your address has to wait 5 minutes.
 - **Some changes ask for the password again:** the username and password, file handlers, connections, and downloading or restoring a backup.
-- **The *arr apps** always need the API key, also where the login is off.
+- **The *arr apps** always need the API key, also where the login is off. They send it in the address, so don't share those links.
 
 ### If you turn the login off on your LAN
 
 Set Allowed Hosts too. Without it, a web page you visit could reach XG through your browser. List every name in use: the one in your browser, the container name that Sonarr uses, and `localhost` for a health check.
+
+Then open XG from another device, and look at *XG sees this browser as* in Settings › General › Security. If it isn't the address of that device, leave the login on: Docker or a proxy hides who is calling, and everybody would get in.
 
 ## Behind a reverse proxy
 
 1. Add the proxy's network to **Trusted Networks**. Otherwise XG always asks for the login, and one wrong guesser locks everybody out.
 2. Pass the browser's host on. In nginx: `proxy_set_header Host $host;` and `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`.
 3. Allow WebSockets for `/signalr/messages`, for live updates.
-4. For an address with a path, such as `https://home.example/xg/`, set **URL Base** to `/xg`, and add it to the address of XG in the *arr apps.
+4. For an address with a path, such as `https://home.example/xg/`, set **URL Base** to `/xg` (click *Show Advanced* to see it), and add it to the address of XG in the *arr apps. The proxy must pass the path on unchanged.
 
 With `External`, make sure XG can be reached only through the proxy: it asks nobody for a password.
 

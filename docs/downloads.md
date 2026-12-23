@@ -2,6 +2,8 @@
 
 Everything here is in **Settings › Downloads**, and works as soon as you save it. File handlers are in Settings › General.
 
+XG downloads 5 files at once, at full speed. To change that, see *Maximum Downloads* and *Speed Limit* in Settings › General. Cancelling a download deletes the part already received.
+
 ## Folders
 
 | Setting | Default | Meaning |
@@ -17,7 +19,7 @@ What you download by hand has no category, and stays in the Download Folder.
 
 ## Minimum Free Space
 
-100 MB by default. XG checks the Temporary Folder, and the Download Folder if it is on another disk.
+100 MB by default, and never less. XG checks the Temporary Folder, and the Download Folder if it is on another disk.
 
 - **Below the minimum, XG pauses.** Transfers that are running finish, and no new one starts. System › Status shows a warning.
 - **A file that doesn't fit waits,** and the other downloads go on. XG asks the bot again when there is room.

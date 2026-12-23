@@ -38,7 +38,7 @@ Add that bot to the [network file](networks.md), and its releases are in the RSS
 | anything else: magazines, programs, films without a year | nobody |
 
 - A release stays for 7 days (`XG_SHOWCASE_DAYS`), or until the bot hasn't listed it for 3 days.
-- Its size is 0, which means unknown, until XG knows a packet of it.
+- Its size is 0, which means unknown, until XG knows a packet of it. The apps can't check it against their size limits.
 - Sonarr doesn't accept dates like `05.12.2026`, where day and month can be swapped.
 
 ## When an app grabs one

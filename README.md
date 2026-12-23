@@ -2,7 +2,7 @@
 
 # XDCCGetarr
 
-XDCCGetarr (XG for short) downloads files from XDCC bots on IRC. You search and download from its web page, or let Prowlarr, Sonarr, Radarr and Lidarr do it: to them, XG is an indexer and a download client.
+XDCCGetarr (XG for short) downloads files from XDCC bots on IRC; each file a bot offers is a *packet*. You search and download from its web page, or let Prowlarr, Sonarr, Radarr and Lidarr do it: to them, XG is an indexer and a download client.
 
 ![The search page of XDCCGetarr](docs/images/search.png)
 
@@ -18,10 +18,13 @@ You need Docker. The image runs on amd64 and arm64.
        image: ghcr.io/bateman/xdccgetarr:latest
        container_name: xdccgetarr
        restart: unless-stopped
+       logging:
+         driver: json-file
+         options: { max-size: "10m", max-file: "3" }
        ports:
          - "5556:5556"
        environment:
-         TZ: Europe/Rome
+         TZ: Etc/UTC   # your time zone, such as America/New_York
        volumes:
          - ./config:/config
          - ./downloads:/downloads
@@ -43,7 +46,7 @@ You need Docker. The image runs on amd64 and arm64.
    | --- | --- | --- |
    | Settings › Downloads | Download Folder | `/downloads` |
    | Settings › General › IRC | Nick | your nick, the same on every network |
-   | Settings › General › IRC | NickServ Password | only if your nick is registered |
+   | Settings › General › IRC | NickServ Password | only if your nick is registered on the network |
 
 5. Open **Networks**, add a server, click it and add a channel. After a few minutes the packets its bots announce are in **Search**. Click the arrow of one to download it.
 
@@ -81,7 +84,7 @@ If you also use a real Usenet client, or want music, read [Sonarr and Radarr](do
 
 ## Add a network that only answers searches
 
-On many networks the bots announce nothing: you have to search. For these, create the folder `config/.config/XG/networks/` and put a file in it, for example `example.json`:
+On many networks the bots announce nothing: you have to search. For these, create a folder with `sudo mkdir -p config/.config/XG/networks`, and put a file in it, for example `example.json`:
 
 ```json
 {
@@ -94,7 +97,7 @@ On many networks the bots announce nothing: you have to search. For these, creat
 }
 ```
 
-Restart XG. It joins the channels, and looks up every search from the *arr apps on [xdcc.eu](https://www.xdcc.eu/networks.php), if that site covers the network. If it doesn't, XG can ask the bots instead.
+Restart XG. It joins the channels, and looks up every search from the *arr apps on [xdcc.eu](https://www.xdcc.eu/networks.php), if that site covers the network. If it doesn't, XG can ask the bots instead. On XG's own Search page, type a title and click **Ask the networks**.
 
 More in [Networks](docs/networks.md). To put a network's list of new releases in the RSS feed, see [Showcases](docs/showcases.md).
 

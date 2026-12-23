@@ -18,6 +18,7 @@ A backup is a zip such as `xg_2026.12.21_1206.zip`, with the settings, the netwo
 1. In System › Backup, choose a backup of the list, or upload a zip (500 MB at most).
 2. Enter your password.
 3. XG checks the zip, stops, and starts again with the restored data. The container needs `restart: unless-stopped`, as in the README.
+4. Log in with the username and password of that backup.
 
 A zip that isn't a good backup is refused, and nothing changes.
 

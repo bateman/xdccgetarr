@@ -17,6 +17,8 @@ It now mounts `./downloads` at `/downloads`. If you use it and update it, set th
 
 Nothing to do. Your username is `xdccgetarr`, with the password you had.
 
+Backups from those versions hold your web password in plain text, and so does an `xg.config.pre-restore` of that time. Delete them when you no longer need them.
+
 ## From an early 4.0
 
 If you had *Disabled for Trusted Networks*, look at Settings › General › Security: it is now *Disabled for Local Addresses*, and stays on only if Allowed Hosts is set. Trusted Networks is now the list of your reverse proxies.

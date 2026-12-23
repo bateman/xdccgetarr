@@ -7,7 +7,9 @@ There are two ways to add a network:
 
 ## A network file
 
-Put it in `/config/.config/XG/networks/<name>.json` (create the folder if it isn't there) and restart XG. At the start XG adds the server and the channels that are missing. One you disabled in the web page stays disabled.
+Put it in `/config/.config/XG/networks/<name>.json` (create the folder if it isn't there) and restart XG. At the start XG adds the server and the channels that are missing. One you disabled in the web page stays disabled, but one you deleted comes back.
+
+If you change `host`, XG removes the old server, with its channels and packets.
 
 If the file has a mistake, XG doesn't use it at all, and the log says why: look for `network definition`.
 
@@ -51,19 +53,23 @@ The limits are low, so that the network doesn't take XG for a flood: one message
 
 ## Fields
 
+A *regular expression* is a search pattern: `^Example` means "starts with Example".
+
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `id` | required | small letters, digits, `-` and `_` |
 | `name` | | for you |
 | `enabled` | `true` | `false`: XG ignores the file |
-| `server.host`, `server.port` | port `6667` | port 6697 uses TLS |
-| `channels` | | joined at start |
+| `server.host` | required | |
+| `server.port` | `6667` | 6697 uses TLS |
+| `channels` | required | joined at start; each starts with `#` |
 | `season` | none | how names write a season: `{season}x` for `3x01`, `s{season:2}e` for `S03E01`. Set it, or a long series may not fit in one answer |
 | `xdccEu` | none | `{}` to search on xdcc.eu; not together with `search` |
+| `search` | none | asks the bots; needs at least one bot group |
 | `showcases` | none | see [Showcases](showcases.md) |
-| `botGroups[].name` | | for you |
-| `botGroups[].nick` | | regular expression for bots with the same files; one of them is asked |
-| `botGroups[].categories` | | `tv`, `movies`, `music`: which searches ask this group |
+| `botGroups[].name` | required | a name of your own, different for each group |
+| `botGroups[].nick` | required | regular expression for bots with the same files; one of them is asked |
+| `botGroups[].categories` | required | `tv`, `movies`, `music`: which searches ask this group |
 | `search.command` | `xdcc search {query}` | the message to the bot |
 | `search.separator` | space | between the words of the title |
 | `search.result` | iroffer-dinoex | regular expression of a result line, with the groups `id` and `name` |

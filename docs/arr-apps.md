@@ -54,7 +54,7 @@ One mapping also covers the [category folders](downloads.md#a-folder-for-each-ca
 - If the transfer can't connect, XG asks the bot again, up to 3 times.
 - If the bot offers a different file than the one you grabbed, XG refuses it.
 - XG never overwrites a finished file: the second one gets `_(1)` in its name.
-- Removing a job that is downloading also deletes the part already received.
+- Removing a job that is downloading also deletes the part already received. A finished file is deleted only when the app asks for it, as when it removes an imported download.
 - XG ignores SABnzbd's priorities, pause and resume.
 
 ## Problems

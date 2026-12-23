@@ -6,21 +6,18 @@ A variable wins over the setting, and the page then shows the field as read-only
 
 | Variable | Example | Meaning |
 | --- | --- | --- |
-| `TZ` | `Europe/Rome` | the time zone of the log and of dates in channels |
+| `TZ` | `America/New_York` | the time zone of the log and of dates in channels |
 | **Downloads** | | |
 | `XG_CATEGORY_FOLDERS` | `tv,movies` | categories with a folder of their own; `all` for each one, `false` for none |
 | `XG_JOB_FOLDER_CATEGORIES` | `music` | categories where each download gets its own folder; `all`, or empty for none. Default `music` |
 | `XG_COMPAT_SILENT_BOT_SECONDS` | `900` | a bot silent this long fails the job |
 | `XG_SHOWCASE_DAYS` | `7` | how long a [showcase](showcases.md) release stays in the feed, 1 to 90 |
 | **[Passive DCC](passive-dcc.md)** | | |
-| `XG_PASSIVE_DCC_PORTS` | `50000-50004` | the ports |
-| `XG_PASSIVE_DCC_IP` | `203.0.113.7` | your public address |
-| `XG_PASSIVE_DCC_PORTS_FILE` | `/gluetun/forwarded_port` | a file with the ports |
-| `XG_PASSIVE_DCC_IP_URL` | `https://api.ipify.org` | a service that tells your address |
+| `XG_PASSIVE_DCC_PORTS`, `XG_PASSIVE_DCC_IP`, `XG_PASSIVE_DCC_PORTS_FILE`, `XG_PASSIVE_DCC_IP_URL` | | see [Passive DCC](passive-dcc.md#set-it-up) |
 | **[Security](security.md)** | | |
 | `XG__AUTH__METHOD` | `Forms` | `Forms`, `Basic` or `External` |
 | `XG__AUTH__REQUIRED` | `DisabledForLocalAddresses` | `Enabled`, `DisabledForLocalAddresses` or `DisabledForLocalhost` |
-| `XG__AUTH__USERNAME` | `me` | the username |
+| `XG__AUTH__USERNAME` | `me` | the username; a password reset must use the same one |
 | `XG__AUTH__TRUSTCGNATIPADDRESSES` | `true` | `100.64.0.0/10` (Tailscale) counts as local |
 | `XG__AUTH__RESETTOKEN` | 20 characters or more | for a [lost password](security.md#you-lost-the-password); remove it afterwards |
 | `XG__SERVER__ALLOWEDHOSTS` | `xg,localhost` | Allowed Hosts; `*` for any |
@@ -44,6 +41,7 @@ There is no variable for the password.
 | `showcase.json` | the releases of the [showcases](showcases.md) |
 | `xg.sessionkey` | signs the logins; delete it to log everybody out |
 | `xg.lock` | stops a second XG on the same folder |
+| `log4net.xml` | your own log setup, if you add one. It replaces the container's log, and doesn't hide passwords and keys |
 | `Backups/`, `logs/` | [backups](backups.md), [log files](system.md#log-files) |
 | `dl/`, `tmp/` | downloads, if you didn't change the folders |
 

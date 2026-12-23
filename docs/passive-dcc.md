@@ -19,7 +19,7 @@ With most bots, XG connects to the bot. With passive (reverse) DCC it is the bot
 | Setting | Variable | Meaning |
 | --- | --- | --- |
 | Ports | `XG_PASSIVE_DCC_PORTS` | `50000-50004`, or a list with commas. `50000:61234` listens on 50000 and tells the bot 61234 |
-| Public Address | `XG_PASSIVE_DCC_IP` | your public IPv4 address. Empty: XG finds it and shows it on the page |
+| Public Address | `XG_PASSIVE_DCC_IP` | your public IPv4 address. Empty: XG asks api.ipify.org, checkip.amazonaws.com or icanhazip.com, and shows it on the page |
 | Ports File (advanced) | `XG_PASSIVE_DCC_PORTS_FILE` | a file with the ports, read before each transfer |
 | Address Service (advanced) | `XG_PASSIVE_DCC_IP_URL` | a URL that answers with your address, instead of the ones XG uses |
 

@@ -1,11 +1,12 @@
 services:
   xg:
-    build: .
-    image: xdccgetarr
+    image: ghcr.io/bateman/xdccgetarr:latest
     container_name: xdccgetarr
     restart: unless-stopped
     ports:
       - "5556:5556"
+    environment:
+      TZ: Europe/Rome
     volumes:
       - ./config:/config
-      - ./downloads:/config/.config/XG/dl
+      - ./downloads:/downloads

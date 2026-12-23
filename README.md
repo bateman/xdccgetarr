@@ -138,5 +138,5 @@ There are [more problems with the *arr apps](docs/arr-apps.md#problems). System 
 ## Licence and credits
 
 - XDCCGetarr is free software under the [GNU GPL, version 3 or later](LICENSE).
-- It is a fork of XG (XDCC Grabscher) by Lars Formella and of xdcc-grabscher by CaptainEpix. The web page uses code from [Sonarr](ui/README.md#code-from-sonarr) (GPL-3.0-or-later).
+- It is a fork of XG (XDCC Grabscher) and of xdcc-grabscher. The web page uses code from [Sonarr](ui/README.md#code-from-sonarr) (GPL-3.0-or-later).
 - It includes the IRC library [SmartIrc4net](Meebey.SmartIrc4net/README.md) (LGPL-2.1-or-later).

@@ -352,7 +352,7 @@ stop_xg
 echo "ok   the first statistics sample counts the download, both bots, the 10 packets and the connected network"
 
 # --- 6. a rollback: 3.4 on what the new build wrote ---
-# 3.4 would take the hash of the web password for the password itself: as the README says,
+# 3.4 would take the hash of the web password for the password itself: as docs/upgrading.md says,
 # the password goes back into Password in plain text first, PasswordSalt emptied
 grep -q '<setting name="PasswordSalt" serializeAs="String">' "$DATA/xg.config" || fail "no hash of the web password in xg.config"
 grep -q 'xgisgreat' "$DATA/xg.config" && fail "xg.config holds the web password in plain text"

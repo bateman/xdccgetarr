@@ -81,6 +81,18 @@ namespace XG.Business.Helper
 		}
 
 		/// <summary>
+		/// XG's own console, when no log4net.xml sets one up: from Info on, without the secrets.
+		/// </summary>
+		public static ConsoleAppender Console()
+		{
+			var layout = new RedactingLayout("%date{yyyy-MM-dd HH:mm:ss} %-5level %logger{1}: %message%newline%exception");
+			layout.ActivateOptions();
+			var console = new ConsoleAppender { Name = "Console", Layout = layout, Threshold = Level.Info };
+			console.ActivateOptions();
+			return console;
+		}
+
+		/// <summary>
 		/// The level XG logs at: aEnvironment (XG__LOG__LEVEL) when it is one, else aSetting; null
 		/// for log4net's own. aError tells why aEnvironment was not taken.
 		/// </summary>

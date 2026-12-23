@@ -3,7 +3,7 @@
 The new web interface, a React + TypeScript single-page app built by Vite.
 XG serves it at `/`, or below the URL base of Settings › General › Host (`/v2`,
 where it was served next to the old interface, redirects there); it talks only
-to XG's `/api/v1` and its messages hub (see the main README, "Web API v1"). It is
+to XG's `/api/v1` and its messages hub (see [docs/api.md](../docs/api.md)). It is
 built with relative links: XG writes the URL base into the `<base href>` of
 `index.html` and the instance name into its `<title>`, and the app reads both
 from there (`src/Utilities/instance.ts`).

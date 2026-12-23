@@ -1,4 +1,4 @@
-// The resources of XDCCGetarr's /api/v1 (README, "Web API v1").
+// The resources of XDCCGetarr's /api/v1 (docs/api.md).
 export interface Paged<T> {
   page: number;
   pageSize: number;
@@ -323,7 +323,7 @@ export interface ApiKey {
   errorCount: number;
 }
 
-// A network definition loaded at start (README, "Network definitions and search")
+// A network definition loaded at start (docs/networks.md)
 export interface NetworkDefinition {
   id: string;
   file: string;

@@ -1,11 +1,15 @@
 services:
   xg:
-    build: .
-    image: xdccgetarr
+    image: ghcr.io/bateman/xdccgetarr:latest
     container_name: xdccgetarr
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
     ports:
       - "5556:5556"
+    environment:
+      TZ: Etc/UTC   # your time zone, such as America/New_York
     volumes:
       - ./config:/config
-      - ./downloads:/config/.config/XG/dl
+      - ./downloads:/downloads

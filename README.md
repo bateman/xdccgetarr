@@ -129,7 +129,6 @@ There are [more problems with the *arr apps](docs/arr-apps.md#problems). System 
 | [Security](docs/security.md), [Backups](docs/backups.md) | login, reverse proxy, restore |
 | [Notifications, logs and tasks](docs/system.md) | Discord, webhooks, log files, jobs |
 | [Environment variables](docs/environment.md), [Web API](docs/api.md) | reference |
-| [Differences from Sonarr](docs/differences-from-sonarr.md) | what works in another way, and why |
 | [Upgrading](docs/upgrading.md), [Changelog](CHANGELOG.md) | what's new, older versions |
 | [Building from source](docs/building.md) | without the ready-made image |
 

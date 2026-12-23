@@ -29,10 +29,8 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using log4net;
-using log4net.Appender;
 using log4net.Config;
 using log4net.Core;
-using log4net.Layout;
 using log4net.Repository.Hierarchy;
 using XG.Config.Properties;
 using XG.Business;
@@ -250,22 +248,10 @@ namespace XG.Application
 			}
 			else
 			{
-				// build our own, who logs only fatals to console
+				// build our own: the container's log, where the README sends whoever lost the password
 				Logger root = ((Hierarchy)LogManager.GetRepository()).Root;
 
-				var lAppender = new ConsoleAppender
-				{
-					Name = "Console",
-					Layout = new PatternLayout("%date{dd-MM-yyyy HH:mm:ss,fff} %5level [%2thread] %line:%logger.%message%n"),
-#if DEBUG
-					Threshold = Level.Info
-#else
-					Threshold = Level.Fatal
-#endif
-				};
-				lAppender.ActivateOptions();
-
-				root.AddAppender(lAppender);
+				root.AddAppender(FileLogging.Console());
 				// the log files from Info on: Debug only when the Log Level asks for it
 				root.Level = Level.Info;
 				root.Repository.Configured = true;

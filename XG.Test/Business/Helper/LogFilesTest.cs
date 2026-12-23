@@ -22,6 +22,7 @@ using System;
 using System.IO;
 using System.Linq;
 using log4net;
+using log4net.Core;
 using NUnit.Framework;
 using XG.Business.Helper;
 
@@ -64,6 +65,26 @@ namespace XG.Test.Business.Helper
 		public void Start()
 		{
 			_folder = Path.Combine(Path.GetTempPath(), "xg-logs-" + Guid.NewGuid().ToString("N"));
+		}
+
+		[Test]
+		public void ConsoleShowsInfoWithoutSecrets()
+		{
+			LogSecrets.Set("nickserv", new[] { "hunter22" });
+			var written = new StringWriter();
+			var before = System.Console.Out;
+			System.Console.SetOut(written);
+			try
+			{
+				var console = FileLogging.Console();
+				console.DoAppend(new LoggingEvent(null, null, "XG.Test", Level.Info, "identify hunter22", null));
+				console.DoAppend(new LoggingEvent(null, null, "XG.Test", Level.Debug, "details", null));
+			}
+			finally
+			{
+				System.Console.SetOut(before);
+			}
+			StringAssert.EndsWith("INFO  Test: identify [redacted]" + Environment.NewLine, written.ToString());
 		}
 
 		[TearDown]

@@ -25,6 +25,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using log4net;
 using log4net.Appender;
+using log4net.Config;
 using log4net.Core;
 using log4net.Layout;
 using log4net.Repository.Hierarchy;
@@ -78,6 +79,28 @@ namespace XG.Business.Helper
 		static Logger Root
 		{
 			get { return ((Hierarchy) LogManager.GetRepository()).Root; }
+		}
+
+		/// <summary>
+		/// Sets log4net up from aFile, else with XG's own console. An empty file counts as missing:
+		/// Docker leaves one behind where a log4net.xml was mounted. So does one log4net can not use,
+		/// or the container's log would stay empty.
+		/// </summary>
+		public static void Configure(Hierarchy aRepository, string aFile)
+		{
+			var file = new FileInfo(aFile);
+			if (file.Exists && file.Length > 0)
+			{
+				XmlConfigurator.Configure(aRepository, file);
+			}
+			if (!aRepository.Configured)
+			{
+				// the container's log, where the README sends whoever lost the password
+				aRepository.Root.AddAppender(Console());
+				// the log files from Info on: Debug only when the Log Level asks for it
+				aRepository.Root.Level = Level.Info;
+				aRepository.Configured = true;
+			}
 		}
 
 		/// <summary>

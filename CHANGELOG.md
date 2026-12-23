@@ -23,7 +23,7 @@ What changed for users. How to upgrade is in [docs/upgrading.md](docs/upgrading.
 - Each release in the RSS feed is labelled by its name: only episodes for Sonarr, only films for Radarr.
 - A file handler stops at the first command that fails.
 - `docker-compose.yml` uses the ready-made image, and mounts the downloads at `/downloads`.
-- The container's log (`docker logs`) shows what XG does, not only fatal errors.
+- The container's log (`docker logs`) shows what XG does, not only fatal errors. An empty or broken `log4net.xml` no longer silences it.
 - Shorter README, with the details in `docs/`.
 
 **Fixed**

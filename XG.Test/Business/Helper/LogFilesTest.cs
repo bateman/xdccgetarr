@@ -23,6 +23,7 @@ using System.IO;
 using System.Linq;
 using log4net;
 using log4net.Core;
+using log4net.Repository.Hierarchy;
 using NUnit.Framework;
 using XG.Business.Helper;
 
@@ -85,6 +86,26 @@ namespace XG.Test.Business.Helper
 				System.Console.SetOut(before);
 			}
 			StringAssert.EndsWith("INFO  Test: identify [redacted]" + Environment.NewLine, written.ToString());
+		}
+
+		[TestCase(null, "Console")]
+		[TestCase("", "Console")]
+		[TestCase("not xml", "Console")]
+		[TestCase("<log4net><appender name=\"Mine\" type=\"log4net.Appender.ConsoleAppender\" /><root><appender-ref ref=\"Mine\" /></root></log4net>", "Mine")]
+		public void OwnConsoleWithoutAUsableConfiguration(string aContent, string aAppender)
+		{
+			Directory.CreateDirectory(_folder);
+			string file = Path.Combine(_folder, "log4net.xml");
+			if (aContent != null)
+			{
+				File.WriteAllText(file, aContent);
+			}
+			var repository = (Hierarchy) LogManager.CreateRepository("test-" + Guid.NewGuid().ToString("N"));
+
+			FileLogging.Configure(repository, file);
+
+			Assert.IsTrue(repository.Configured);
+			CollectionAssert.AreEqual(new[] { aAppender }, repository.Root.Appenders.Cast<log4net.Appender.IAppender>().Select(a => a.Name));
 		}
 
 		[TearDown]

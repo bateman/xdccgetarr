@@ -44,6 +44,12 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 
 		public Guid PacketGuid { get; set; }
 
+		/// <summary>
+		/// The same file on other bots, grabbed while this job was active: asked one after the other
+		/// when the job's bot fails. Replaced as a whole, as the clones share it; null for none.
+		/// </summary>
+		public Guid[] OtherPackets { get; set; }
+
 		public string Title { get; set; }
 
 		public string Category { get; set; }

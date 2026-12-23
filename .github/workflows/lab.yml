@@ -6,7 +6,8 @@ name: Lab
 # and grabbed (check-showcase.sh), downloads through the SABnzbd API from good,
 # flaky, refusing, mute, passive and silent bots (check.sh), and a server that
 # drops XG's IRC connection, once in the middle of a transfer (check-drop.sh),
-# transfers that break and resume (check-resume.sh), and the upgrade from 3.4,
+# transfers that break and resume (check-resume.sh), a file grabbed from two bots
+# (check-duplicate.sh), and the upgrade from 3.4,
 # the release that imports 3.3's db4o data: 3.3's data alone stops XG, 3.4's
 # answers, a restart, a rollback (check-upgrade.sh).
 # check.sh and check-index.sh also try the web API v1 of the new web interface.
@@ -81,6 +82,9 @@ jobs:
 
       - name: Resumed downloads
         run: tools/lab/check-resume.sh "$RUNNER_TEMP/xg"
+
+      - name: The same file from two bots
+        run: tools/lab/check-duplicate.sh "$RUNNER_TEMP/xg"
 
       - name: Music
         run: tools/lab/check-music.sh "$RUNNER_TEMP/xg"

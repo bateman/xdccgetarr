@@ -80,6 +80,11 @@ reported as left behind.
 across two bots offering the same file and with a passive bot, and fails unless
 XG resumes and the finished files are complete and byte-identical.
 
+`tools/lab/check-duplicate.sh <build dir>` grabs the same file from two bots
+(`scenarios/duplicate.json`). While the first bot sends it, the second grab gets
+the first job, or a job of its own in another category, and the second bot is not
+asked. When the first bot fails, the second one is asked and the same job completes.
+
 `tools/lab/check-compat.sh <build dir>` pins what the Newznab and SABnzbd APIs
 answer Prowlarr, Sonarr and Radarr, so a new library or runtime can be shown to
 give them the same answers. On a network of its own (`scenarios/compat.json`: a
@@ -135,5 +140,6 @@ Files:
 - `scenarios/*.json` – bot setups
 - `XgLab.cs` – starts XG like XG.Application, seeds the lab server and API key
 - `build.sh`, `run.sh`, `stop.sh`, `check.sh`, `check-resume.sh`, `check-search.sh`,
-  `check-index.sh`, `check-showcase.sh`, `check-compat.sh`, `check-drop.sh`, `torture.py`
+  `check-index.sh`, `check-showcase.sh`, `check-compat.sh`, `check-drop.sh`, `check-duplicate.sh`,
+  `torture.py`
 - `compat/` – the answers `check-compat.sh` expects

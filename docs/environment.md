@@ -35,7 +35,7 @@ There is no variable for the password.
 | File | What it is |
 | --- | --- |
 | `xg.config` | the settings |
-| `xgobjects.sqlite` | networks, channels, bots, packets, API keys, statistics |
+| `xgobjects.sqlite` | networks, channels, bots, packets, API keys, statistics, the history of downloads |
 | `networks/` | your [network files](networks.md) |
 | `arr-jobs.json` | the jobs of the *arr apps |
 | `showcase.json` | the releases of the [showcases](showcases.md) |

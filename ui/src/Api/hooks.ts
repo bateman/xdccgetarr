@@ -357,7 +357,7 @@ export interface HistoryQuery {
   filter: string;
 }
 
-// The finished SABnzbd jobs; the filter only when it leaves some out
+// XG's own history of downloads; the filter only when it leaves some out
 export function useHistory({ filter, ...params }: HistoryQuery) {
   const search = { ...params, filter: filter === 'all' ? undefined : filter };
 
@@ -365,6 +365,15 @@ export function useHistory({ filter, ...params }: HistoryQuery) {
     queryKey: ['history', search],
     queryFn: () => api<Paged<HistoryItem>>('GET', `/history${query(search)}`),
     placeholderData: (previous) => previous,
+  });
+}
+
+export function useClearHistory() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: () => api<void>('DELETE', '/history'),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['history'] }),
   });
 }
 

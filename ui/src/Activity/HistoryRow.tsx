@@ -1,4 +1,4 @@
-// A finished job, after Sonarr's Activity/History/HistoryRow.tsx: its state, what it
+// A download that ended, after Sonarr's Activity/History/HistoryRow.tsx: its state, what it
 // was, and the details button that opens HistoryDetailsModal.
 import React, { useCallback, useState } from 'react';
 import { HistoryItem } from 'Api/types';
@@ -8,6 +8,7 @@ import TableRowCell from 'Components/Table/Cells/TableRowCell';
 import Column from 'Components/Table/Column';
 import TableRow from 'Components/Table/TableRow';
 import { icons } from 'Helpers/Props';
+import formatTimeSpan from 'Utilities/Date/formatTimeSpan';
 import formatBytes from 'Utilities/Number/formatBytes';
 import breakableName from 'Utilities/String/breakableName';
 import HistoryDetailsModal from './HistoryDetailsModal';
@@ -59,13 +60,31 @@ function HistoryRow({ item, columns }: HistoryRowProps) {
           case 'client':
             return (
               <TableRowCell key={name}>
-                {item.client}
+                {item.manual ? 'Manual' : item.client}
+              </TableRowCell>
+            );
+          case 'bot':
+            return (
+              <TableRowCell key={name}>
+                {item.bot}
+              </TableRowCell>
+            );
+          case 'network':
+            return (
+              <TableRowCell key={name}>
+                {item.network}
               </TableRowCell>
             );
           case 'size':
             return (
-              <TableRowCell key={name}>
+              <TableRowCell key={name} className={styles.size}>
                 {formatBytes(item.size)}
+              </TableRowCell>
+            );
+          case 'duration':
+            return (
+              <TableRowCell key={name}>
+                {formatTimeSpan(item.duration)}
               </TableRowCell>
             );
           case 'completed':

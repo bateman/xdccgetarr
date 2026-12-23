@@ -172,6 +172,28 @@ CREATE TABLE snapshot_network (
 ) WITHOUT ROWID;
 ";
 
+		// Activity › History, added in 4.0 without a new schema version: 3.4 and 3.5 leave a table they
+		// do not know alone, so going back to them still works
+		const string HistorySchema = @"
+CREATE TABLE download (
+	id INTEGER PRIMARY KEY,
+	nzo_id TEXT,
+	name TEXT,
+	manual INTEGER NOT NULL,
+	client TEXT,
+	category TEXT,
+	bot TEXT,
+	network TEXT,
+	size INTEGER NOT NULL,
+	started INTEGER,
+	finished INTEGER NOT NULL,
+	completed INTEGER NOT NULL,
+	message TEXT,
+	path TEXT
+);
+CREATE INDEX download_finished ON download (finished);
+";
+
 		/// <summary>
 		/// A table of objects: its columns and the fields they hold. The first column is the GUID, then
 		/// comes the parent's GUID for the tree tables; the parent is not a field, it is where the
@@ -496,6 +518,11 @@ CREATE TABLE snapshot_network (
 					Execute(Schema, transaction);
 					Execute("PRAGMA user_version = " + SchemaVersion, transaction);
 					SetMeta("created_by", aXgVersion, transaction);
+				}
+				if ((long) Scalar("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'download'", transaction) == 0)
+				{
+					Execute(HistorySchema, transaction);
+					HistoryIsNew = true;
 				}
 				SetMeta("schema_version", SchemaVersion.ToString(), transaction);
 				SetMeta("xg_version", aXgVersion, transaction);
@@ -855,7 +882,7 @@ CREATE TABLE snapshot_network (
 
 		#region BACKUP
 
-		/// <summary>the tables a store file must have to be one</summary>
+		/// <summary>the tables a store file must have to be one; the history came later, a backup may be without it</summary>
 		public static readonly string[] StoreTables = { "meta", "server", "channel", "bot", "packet", "file", "search", "api_key", "snapshot", "snapshot_server", "snapshot_network" };
 
 		// what XG's schema makes, as "type name": a store from elsewhere may hold nothing else
@@ -867,7 +894,7 @@ CREATE TABLE snapshot_network (
 				connection.Open();
 				using (var command = connection.CreateCommand())
 				{
-					command.CommandText = Schema;
+					command.CommandText = Schema + HistorySchema;
 					command.ExecuteNonQuery();
 					return ReadSchemaObjects(command);
 				}
@@ -1137,6 +1164,125 @@ CREATE TABLE snapshot_network (
 
 		#endregion
 
+		#region DOWNLOADS
+
+		/// <summary>this start made the table of the history</summary>
+		public bool HistoryIsNew { get; private set; }
+
+		// what /history sorts by, as SQL: never a text of a request
+		static readonly Dictionary<string, string> DownloadSortColumns = new Dictionary<string, string>
+		{
+			{ "completed", "finished" },
+			{ "name", "name COLLATE NOCASE" },
+			{ "client", "manual, client COLLATE NOCASE" },
+			{ "bot", "bot COLLATE NOCASE" },
+			{ "network", "network COLLATE NOCASE" },
+			{ "size", "size" },
+			{ "duration", "finished - started" }
+		};
+
+		static readonly Dictionary<string, string> DownloadFilters = new Dictionary<string, string>
+		{
+			{ "all", "" },
+			{ "completed", " AND completed = 1" },
+			{ "failed", " AND completed = 0" },
+			{ "manual", " AND manual = 1" }
+		};
+
+		public static IEnumerable<string> DownloadSortKeys { get { return DownloadSortColumns.Keys; } }
+
+		public static IEnumerable<string> DownloadFilterKeys { get { return DownloadFilters.Keys; } }
+
+		/// <summary>
+		/// Appends a download that ended, and removes those that ended before aOldest (UTC).
+		/// </summary>
+		public void AddDownload(DownloadRecord aDownload, DateTime aOldest)
+		{
+			lock (_dbLock)
+			{
+				ThrowIfDisposed();
+				using (var transaction = _connection.BeginTransaction())
+				using (var insert = Command("INSERT INTO download (nzo_id, name, manual, client, category, bot, network, size, started, finished, completed, message, path)" +
+					" VALUES ($0, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)", 13))
+				using (var delete = Command("DELETE FROM download WHERE finished < $0", 1))
+				{
+					Run(insert, transaction, ToDb(aDownload.NzoId), ToDb(aDownload.Name), ToDb(aDownload.Manual), ToDb(aDownload.Client), ToDb(aDownload.Category),
+						ToDb(aDownload.Bot), ToDb(aDownload.Network), aDownload.Size, aDownload.Started.HasValue ? aDownload.Started.Value.Ticks : (object) DBNull.Value,
+						aDownload.Finished.Ticks, ToDb(aDownload.Completed), ToDb(aDownload.Message), ToDb(aDownload.Path));
+					Run(delete, transaction, aOldest.Ticks);
+					transaction.Commit();
+				}
+			}
+		}
+
+		/// <summary>
+		/// The downloads that ended since aOldest (UTC) of one of DownloadFilterKeys, by one of
+		/// DownloadSortKeys: aTake of them after the first aSkip, and how many there are in all.
+		/// </summary>
+		public IList<DownloadRecord> Downloads(DateTime aOldest, string aFilter, string aSortKey, bool aDescending, long aSkip, int aTake, out int aTotal)
+		{
+			string from = " FROM download WHERE finished >= $0" + DownloadFilters[aFilter];
+			string direction = aDescending ? " DESC" : "";
+			// the newest first among equals
+			string order = string.Join(", ", DownloadSortColumns[aSortKey].Split(", ").Select(column => column + direction)) + ", finished DESC, id DESC";
+			var downloads = new List<DownloadRecord>();
+			lock (_dbLock)
+			{
+				ThrowIfDisposed();
+				using (var count = Command("SELECT COUNT(*)" + from, 1))
+				using (var select = Command("SELECT id, nzo_id, name, manual, client, category, bot, network, size, started, finished, completed, message, path" + from +
+					" ORDER BY " + order + " LIMIT $1 OFFSET $2", 3))
+				{
+					count.Parameters[0].Value = aOldest.Ticks;
+					aTotal = (int) (long) count.ExecuteScalar();
+					select.Parameters[0].Value = aOldest.Ticks;
+					select.Parameters[1].Value = aTake;
+					select.Parameters[2].Value = aSkip;
+					using (var reader = select.ExecuteReader())
+					{
+						while (reader.Read())
+						{
+							Func<int, string> text = column => reader.IsDBNull(column) ? null : reader.GetString(column);
+							downloads.Add(new DownloadRecord
+							{
+								Id = reader.GetInt64(0),
+								NzoId = text(1),
+								Name = text(2),
+								Manual = reader.GetInt64(3) != 0,
+								Client = text(4),
+								Category = text(5),
+								Bot = text(6),
+								Network = text(7),
+								Size = reader.GetInt64(8),
+								Started = reader.IsDBNull(9) ? (DateTime?) null : new DateTime(reader.GetInt64(9), DateTimeKind.Utc),
+								Finished = new DateTime(reader.GetInt64(10), DateTimeKind.Utc),
+								Completed = reader.GetInt64(11) != 0,
+								Message = text(12),
+								Path = text(13)
+							});
+						}
+					}
+				}
+			}
+			return downloads;
+		}
+
+		/// <summary>removes every download of the history</summary>
+		/// <returns>how many there were</returns>
+		public int ClearDownloads()
+		{
+			lock (_dbLock)
+			{
+				ThrowIfDisposed();
+				using (var command = Command("DELETE FROM download", 0))
+				{
+					return command.ExecuteNonQuery();
+				}
+			}
+		}
+
+		#endregion
+
 		#region HELPER
 
 		SqliteCommand Command(string aSql, int aParameters)
@@ -1170,10 +1316,11 @@ CREATE TABLE snapshot_network (
 			}
 		}
 
-		object Scalar(string aSql)
+		object Scalar(string aSql, SqliteTransaction aTransaction = null)
 		{
 			using (var command = _connection.CreateCommand())
 			{
+				command.Transaction = aTransaction;
 				command.CommandText = aSql;
 				return command.ExecuteScalar();
 			}

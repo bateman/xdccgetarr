@@ -752,11 +752,12 @@ describe('formatAge', () => {
 describe('HistoryPage', () => {
   const now = new Date();
   const jobs = [
-    { nzoId: 'a', name: 'Example.Show.1x01.mkv', category: 'sonarr', client: 'Sonarr', status: 'completed', size: 1073741824, added: '2026-12-19T12:00:00Z', completed: now.toISOString(), storage: '/downloads/sonarr/Example.Show.1x01.mkv' },
-    { nzoId: 'b', name: 'Example.2026.mkv', category: 'radarr', client: null, status: 'failed', size: 0, completed: '2026-12-19T19:00:00Z', failMessage: 'The bot only offers passive DCC transfers' },
+    { id: 3, nzoId: 'a', name: 'Example.Show.1x01.mkv', category: 'sonarr', manual: false, client: 'Sonarr', bot: 'EX|Serie|02', network: 'irc.example.org', duration: 400, status: 'completed', size: 1073741824, added: '2026-12-19T12:00:00Z', completed: now.toISOString(), storage: '/downloads/sonarr/Example.Show.1x01.mkv' },
+    { id: 2, nzoId: 'b', name: 'Example.2026.mkv', category: 'radarr', manual: false, client: null, status: 'failed', size: 0, completed: '2026-12-19T19:00:00Z', failMessage: 'The bot only offers passive DCC transfers' },
+    { id: 1, nzoId: null, name: 'Example.Manual.mkv', category: null, manual: true, client: null, bot: 'EX|Film|03', network: 'irc.example.org', status: 'failed', size: 0, completed: '2026-12-19T18:00:00Z', failMessage: 'The free disk space ran out' },
   ];
   const history = (method: string, path: string) =>
-    method === 'GET' && path.startsWith('/history?') ? { page: 1, pageSize: 20, totalRecords: 2, records: jobs } : undefined;
+    method === 'GET' && path.startsWith('/history?') ? { page: 1, pageSize: 20, totalRecords: 3, records: jobs } : undefined;
 
   it('shows finished jobs, newest first', async () => {
     const fetchMock = mockApi(history);
@@ -765,7 +766,10 @@ describe('HistoryPage', () => {
     expect(screen.getByText('sonarr')).toBeTruthy();
     expect(screen.getByText('1 GiB')).toBeTruthy();
     expect(screen.getByTitle('Download completed')).toBeTruthy();
-    expect(screen.getByTitle('Download failed')).toBeTruthy();
+    expect(screen.getAllByTitle('Download failed')).toHaveLength(2);
+    expect(screen.getByText('EX|Serie|02')).toBeTruthy();
+    expect(screen.getByText('00:06:40')).toBeTruthy();
+    expect(screen.getByText('Manual')).toBeTruthy();
     // the reason is in the details now
     expect(screen.queryByText('The bot only offers passive DCC transfers')).toBeNull();
     const [url] = requests(fetchMock, '/history');
@@ -795,6 +799,9 @@ describe('HistoryPage', () => {
     expect(value('Name')).toBe('Example.Show.1x01.mkv');
     expect(value('Category')).toBe('sonarr');
     expect(value('Client')).toBe('Sonarr');
+    expect(value('Bot')).toBe('EX|Serie|02');
+    expect(value('Network')).toBe('irc.example.org');
+    expect(value('Duration')).toBe('00:06:40');
     expect(value('Size')).toBe('1 GiB');
     expect(value('Added')).toMatch(/^Dec 19 2026 \d\d:\d\d:\d\d$/);
     expect(value('Source')).toBe('/downloads/sonarr/Example.Show.1x01.mkv');
@@ -836,6 +843,26 @@ describe('HistoryPage', () => {
     renderAt('/activity/history');
     await screen.findByText('Example.2026.mkv');
     expect(requests(fetchMock, '/history').at(-1)?.searchParams.get('page')).toBe('2');
+  });
+
+  it('clears the history after a question', async () => {
+    let cleared = false;
+    const fetchMock = mockApi((method, path) => {
+      if (method === 'DELETE' && path === '/history') {
+        cleared = true;
+        return {};
+      }
+      return cleared && path.startsWith('/history?') ? { page: 1, pageSize: 20, totalRecords: 0, records: [] } : history(method, path);
+    });
+    const deletes = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE').length;
+    renderAt('/activity/history');
+    await screen.findByText('Example.Manual.mkv');
+    fireEvent.click(screen.getByTitle('Clear'));
+    const dialog = await screen.findByRole('dialog');
+    expect(deletes()).toBe(0);
+    fireEvent.click(within(dialog).getByText('Clear'));
+    expect(await screen.findByText('No history found')).toBeTruthy();
+    expect(deletes()).toBe(1);
   });
 
   it('reads the history again on Refresh', async () => {

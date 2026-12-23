@@ -55,6 +55,9 @@ namespace XG.Plugin.Webserver
 		/// <summary>System → Backup (App.Backups)</summary>
 		public Backups Backups { get; set; }
 
+		/// <summary>Activity › History (App.History)</summary>
+		public DownloadHistory History { get; set; }
+
 		/// <summary>stops XG cleanly with the reason, for the container to start it again (a restore)</summary>
 		public Action<string> Restart { get; set; }
 		/// <summary>
@@ -95,6 +98,7 @@ namespace XG.Plugin.Webserver
 			WebState.Current.StartTime = DateTime.UtcNow;
 			WebState.Current.StatsSamples = StatsSamples;
 			WebState.Current.Backups = Backups;
+			WebState.Current.History = History;
 			WebState.Current.Restart = Restart;
 			WebState.Current.FirstStatsSample = FirstStatsSample;
 
@@ -373,6 +377,11 @@ namespace XG.Plugin.Webserver
 
 			FileActions.OnFileFinishing += FileFinishing;
 			FileActions.OnFileFinished += FileFinished;
+			if (History != null)
+			{
+				_compatJobTracker.OnDownloadEnded += History.Add;
+				_compatJobTracker.TellFinishedJobs = History.IsNew;
+			}
 			_compatJobTracker.Start();
 
 			var interval = TimeSpan.FromSeconds(Math.Max(5, Math.Min(60, _compatJobTracker.SilentBotTimeout.TotalSeconds / 4)));

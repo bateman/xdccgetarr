@@ -132,18 +132,26 @@ export interface XgFile {
 }
 
 export interface HistoryItem {
-  nzoId: string;
+  id: number;
+  // the job of the app; null for a download started in XG
+  nzoId?: string | null;
   name: string;
   category: string;
   // the User-Agent name of the *arr that added it; null for older jobs
   client?: string | null;
+  // started in XG's own pages
+  manual: boolean;
+  bot?: string | null;
+  network?: string | null;
   status: 'completed' | 'failed' | 'active';
   size: number;
   added?: string | null;
   completed?: string | null;
-  // only for failed jobs
+  // seconds from added to completed
+  duration?: number | null;
+  // only for failed downloads
   failMessage?: string | null;
-  // the file path, only for completed jobs
+  // the file path, only for completed downloads
   storage?: string | null;
 }
 
@@ -244,6 +252,8 @@ export interface XgConfig {
   backupFolder: string;
   backupInterval: number;
   backupRetention: number;
+  // days the history keeps a download, 0 for ever
+  historyMaxAge: number;
   // Security: in effect at once
   authenticationMethod: AuthenticationMethod;
   // the username of the login, changed with the current password only (PUT /password)

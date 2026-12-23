@@ -173,7 +173,7 @@ namespace XG.Test.Plugin.Webserver.V1
 				"GET /bots",
 				"GET /packets", "PUT /packets/{guid}",
 				"GET /files", "DELETE /files/{guid}",
-				"GET /history",
+				"GET /history", "DELETE /history",
 				"GET /searches", "POST /searches", "PUT /searches/{guid}", "DELETE /searches/{guid}",
 				"GET /apikeys", "POST /apikeys", "PUT /apikeys/{id}", "DELETE /apikeys/{id}",
 				"GET /networks",

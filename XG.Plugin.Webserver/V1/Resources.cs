@@ -128,14 +128,21 @@ namespace XG.Plugin.Webserver.V1
 
 	public class HistoryResource
 	{
+		public Int64 Id { get; set; }
 		public string NzoId { get; set; }
 		public string Name { get; set; }
 		public string Category { get; set; }
+		/// <summary>started in XG's own pages: no application, no nzoId</summary>
+		public bool Manual { get; set; }
 		public string Client { get; set; }
+		public string Bot { get; set; }
+		public string Network { get; set; }
 		public CompatJobState Status { get; set; }
 		public Int64 Size { get; set; }
 		public DateTime? Added { get; set; }
 		public DateTime? Completed { get; set; }
+		/// <summary>seconds from Added to Completed</summary>
+		public Int64? Duration { get; set; }
 		public string FailMessage { get; set; }
 		public string Storage { get; set; }
 	}
@@ -383,21 +390,25 @@ namespace XG.Plugin.Webserver.V1
 			return job == null ? null : new ArrJobResource { NzoId = job.Id, Category = job.Category, Client = job.Client };
 		}
 
-		public static HistoryResource History(CompatJob aJob)
+		public static HistoryResource History(global::XG.DB.DownloadRecord aDownload)
 		{
-			bool completed = aJob.State == CompatJobState.Completed;
 			return new HistoryResource
 			{
-				NzoId = aJob.Id,
-				Name = aJob.Title,
-				Category = aJob.Category,
-				Client = aJob.Client,
-				Status = aJob.State,
-				Size = aJob.Size,
-				Added = Json.Utc(aJob.Added),
-				Completed = Json.Utc(aJob.Finished),
-				FailMessage = completed ? null : aJob.FailMessage,
-				Storage = completed ? aJob.StoragePath : null
+				Id = aDownload.Id,
+				NzoId = aDownload.NzoId,
+				Name = aDownload.Name,
+				Category = aDownload.Category,
+				Manual = aDownload.Manual,
+				Client = aDownload.Client,
+				Bot = aDownload.Bot,
+				Network = aDownload.Network,
+				Status = aDownload.Completed ? CompatJobState.Completed : CompatJobState.Failed,
+				Size = aDownload.Size,
+				Added = Json.Utc(aDownload.Started),
+				Completed = Json.Utc(aDownload.Finished),
+				Duration = aDownload.Started.HasValue ? (Int64?) Math.Max(0, (Int64) (aDownload.Finished - aDownload.Started.Value).TotalSeconds) : null,
+				FailMessage = aDownload.Message,
+				Storage = aDownload.Path
 			};
 		}
 

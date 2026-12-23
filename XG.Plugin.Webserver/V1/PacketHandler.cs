@@ -180,7 +180,7 @@ namespace XG.Plugin.Webserver.V1
 			var tracker = State.CompatJobTracker;
 			if (tracker != null)
 			{
-				tracker.ForgetOtherPackets(aPacket.Guid);
+				tracker.StoppedByUser(aPacket.Guid);
 			}
 		}
 
@@ -206,10 +206,26 @@ namespace XG.Plugin.Webserver.V1
 			{
 				return Error(HttpStatus.BadRequest, error);
 			}
-			var tracker = State.CompatJobTracker;
-			var jobs = tracker != null ? tracker.History(null) : new List<CompatJob>();
-			var sorted = Lists.History(jobs, sortKey, sortDirection == Paging.Descending, filter);
-			return Ok(Paging.Create(sorted, page, pageSize, sortKey, sortDirection).Select(Map.History));
+			int total = 0;
+			var history = State.History;
+			var downloads = history != null ? history.Page(filter, sortKey, sortDirection == Paging.Descending, page, pageSize, out total) : new List<global::XG.DB.DownloadRecord>();
+			return Ok(new PagedResult<HistoryResource>
+			{
+				Page = page,
+				PageSize = pageSize,
+				SortKey = sortKey,
+				SortDirection = sortDirection,
+				TotalRecords = total,
+				Records = downloads.Select(Map.History).ToList()
+			});
+		}
+
+		/// <summary>the history of XG only: the jobs the *Arr apps still see stay</summary>
+		public HttpResponseData ClearHistory(HttpRequestData aRequest)
+		{
+			int removed = State.History != null ? State.History.Clear() : 0;
+			Log.Info("ClearHistory() removed " + removed + " downloads");
+			return NoContent();
 		}
 
 		#endregion

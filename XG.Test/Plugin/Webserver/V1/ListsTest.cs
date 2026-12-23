@@ -24,7 +24,6 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using XG.Model.Domain;
-using XG.Plugin.Webserver.Compat.Sabnzbd;
 using XG.Plugin.Webserver.V1;
 
 namespace XG.Test.Plugin.Webserver.V1
@@ -32,24 +31,6 @@ namespace XG.Test.Plugin.Webserver.V1
 	[TestFixture]
 	public class ListsTest
 	{
-		static readonly DateTime Start = new DateTime(2026, 12, 20, 10, 0, 0, DateTimeKind.Utc);
-
-		static List<CompatJob> Jobs()
-		{
-			// newest first, as the tracker answers them
-			return new List<CompatJob>
-			{
-				new CompatJob { Id = "XG_c", Title = "charlie.mkv", Size = 10, State = CompatJobState.Failed, Finished = Start.AddMinutes(3) },
-				new CompatJob { Id = "XG_a", Title = "Alpha.mkv", Size = 30, State = CompatJobState.Completed, Finished = Start.AddMinutes(2) },
-				new CompatJob { Id = "XG_b", Title = "bravo.mkv", Size = 20, State = CompatJobState.Completed, Finished = Start.AddMinutes(1) }
-			};
-		}
-
-		static string[] Ids(IEnumerable<CompatJob> aJobs)
-		{
-			return aJobs.Select(j => j.Id).ToArray();
-		}
-
 		[Test]
 		public void ParseChoice()
 		{
@@ -61,35 +42,12 @@ namespace XG.Test.Plugin.Webserver.V1
 			Assert.IsNull(Paging.ParseChoice("sortDirection", "ascending", Paging.Descending, Lists.SortDirections, out choice));
 			Assert.AreEqual("ascending", choice);
 
-			Assert.AreEqual("sortKey must be one of completed, name, size", Paging.ParseChoice("sortKey", "time", "completed", Lists.HistorySortKeys, out choice));
+			Assert.AreEqual("sortKey must be one of completed, name, client, bot, network, size, duration", Paging.ParseChoice("sortKey", "time", "completed", Lists.HistorySortKeys, out choice));
 			Assert.AreEqual("sortDirection must be one of ascending, descending", Paging.ParseChoice("sortDirection", "up", Paging.Descending, Lists.SortDirections, out choice));
-			Assert.AreEqual("filter must be one of all, completed, failed", Paging.ParseChoice("filter", "active", Lists.All, Lists.HistoryFilters, out choice));
+			Assert.AreEqual("filter must be one of all, completed, failed, manual", Paging.ParseChoice("filter", "active", Lists.All, Lists.HistoryFilters, out choice));
 			Assert.AreEqual("level must be one of all, info, warning, error", Paging.ParseChoice("level", "debug", Lists.All, Lists.NotificationLevels, out choice));
 			// the words are the API's, in its case
 			Assert.IsNotNull(Paging.ParseChoice("filter", "Failed", Lists.All, Lists.HistoryFilters, out choice));
-		}
-
-		[Test]
-		public void HistorySortKeys()
-		{
-			CollectionAssert.AreEqual(new[] { "XG_c", "XG_a", "XG_b" }, Ids(Lists.History(Jobs(), "completed", true, Lists.All)));
-			CollectionAssert.AreEqual(new[] { "XG_b", "XG_a", "XG_c" }, Ids(Lists.History(Jobs(), "completed", false, Lists.All)));
-			// names without regard to case
-			CollectionAssert.AreEqual(new[] { "XG_a", "XG_b", "XG_c" }, Ids(Lists.History(Jobs(), "name", false, Lists.All)));
-			CollectionAssert.AreEqual(new[] { "XG_c", "XG_b", "XG_a" }, Ids(Lists.History(Jobs(), "name", true, Lists.All)));
-			CollectionAssert.AreEqual(new[] { "XG_c", "XG_b", "XG_a" }, Ids(Lists.History(Jobs(), "size", false, Lists.All)));
-			CollectionAssert.AreEqual(new[] { "XG_a", "XG_b", "XG_c" }, Ids(Lists.History(Jobs(), "size", true, Lists.All)));
-		}
-
-		[Test]
-		public void HistoryFilter()
-		{
-			CollectionAssert.AreEqual(new[] { "XG_a", "XG_b" }, Ids(Lists.History(Jobs(), "completed", true, "completed")));
-			CollectionAssert.AreEqual(new[] { "XG_c" }, Ids(Lists.History(Jobs(), "completed", true, "failed")));
-			// a page counts only the jobs of the filter
-			var page = Paging.Create(Lists.History(Jobs(), "size", false, "completed"), 1, 1, "size", Paging.Ascending);
-			Assert.AreEqual(2, page.TotalRecords);
-			Assert.AreEqual("XG_b", page.Records.Single().Id);
 		}
 
 		[Test]

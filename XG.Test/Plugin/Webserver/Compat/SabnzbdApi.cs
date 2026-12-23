@@ -19,6 +19,7 @@
 //
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -183,6 +184,131 @@ namespace XG.Test.Plugin.Webserver.Compat
 			Assert.AreEqual(1, _tracker.Queue(null).Count);
 		}
 
+		#region HISTORY OF XG
+
+		List<global::XG.DB.DownloadRecord> _ended;
+
+		void KeepEnded()
+		{
+			_ended = new List<global::XG.DB.DownloadRecord>();
+			_tracker.OnDownloadEnded += _ended.Add;
+		}
+
+		static string Text(global::XG.DB.DownloadRecord aDownload)
+		{
+			return string.Join("|", aDownload.Name, aDownload.Manual ? "manual" : aDownload.Client, aDownload.Bot, aDownload.Network, aDownload.Size, aDownload.Completed);
+		}
+
+		void StartByHand(Packet aPacket)
+		{
+			aPacket.Enabled = true;
+			_tracker.PacketEnabledChanged(aPacket);
+		}
+
+		[Test]
+		public void EveryJobThatEndsIsToldOnceTest()
+		{
+			KeepEnded();
+			_tracker.Add(new SyntheticNzb(_data.Episode205.Guid, _data.Episode205.Name, 2000), "tv", 0, "Sonarr");
+			_tracker.Add(new SyntheticNzb(_data.Movie.Guid, _data.Movie.Name, 1000), "movies", 0, "Radarr");
+			Assert.IsEmpty(_ended);
+			string path = FinishDownload(_data.Episode205, _data.Episode205.Name, 1999);
+			Stop(_data.Movie);
+
+			CollectionAssert.AreEqual(new[]
+			{
+				_data.Episode205.Name + "|Sonarr|[XG]Online|irc.test|1999|True",
+				_data.Movie.Name + "|Radarr|[XG]Online|irc.test|1000|False"
+			}, _ended.Select(Text));
+			Assert.AreEqual(path, _ended[0].Path);
+			Assert.IsNull(_ended[0].Message);
+			Assert.AreEqual("tv", _ended[0].Category);
+			StringAssert.StartsWith("XG stopped the download", _ended[1].Message);
+			foreach (var ended in _ended)
+			{
+				Assert.IsNotNull(ended.NzoId);
+				Assert.LessOrEqual(ended.Started, ended.Finished);
+			}
+		}
+
+		[Test]
+		public void AJobOfASilentOrRemovedBotIsToldOnceTest()
+		{
+			KeepEnded();
+			AddFile(_data.Episode205);
+			AddFile(_data.Movie);
+			_data.Movie.Enabled = false;
+			_tracker.PacketEnabledChanged(_data.Movie);
+			_tracker.CheckSilentBots(DateTime.UtcNow + _tracker.SilentBotTimeout + TimeSpan.FromMinutes(1));
+			_tracker.PacketEnabledChanged(_data.Episode205);
+			AddFile(_data.Episode206);
+			_tracker.PacketRemoved(_data.Episode206);
+			Stop(_data.Episode206);
+
+			Assert.AreEqual(3, _ended.Count);
+			Assert.IsTrue(_ended.All(d => !d.Manual && !d.Completed && d.Bot == "[XG]Online"));
+		}
+
+		[Test]
+		public void ADownloadStartedByHandIsToldTest()
+		{
+			KeepEnded();
+			StartByHand(_data.Episode205);
+			FinishDownload(_data.Episode205, _data.Episode205.Name, 2000);
+			StartByHand(_data.Movie);
+			Stop(_data.Movie);
+			StartByHand(_data.Episode206);
+			_tracker.PacketRemoved(_data.Episode206);
+			Stop(_data.Episode206);
+
+			CollectionAssert.AreEqual(new[]
+			{
+				_data.Episode205.Name + "|manual|[XG]Online|irc.test|2000|True",
+				_data.Movie.Name + "|manual|[XG]Online|irc.test|1000|False",
+				_data.Episode206.Name + "|manual|[XG]Online|irc.test|2001|False"
+			}, _ended.Select(Text));
+			StringAssert.StartsWith("XG stopped the download", _ended[1].Message);
+			Assert.IsNotNull(_ended[0].Started);
+		}
+
+		[Test]
+		public void WhatTheUserOrAnAppCancelsIsNotToldTest()
+		{
+			KeepEnded();
+			StartByHand(_data.Movie);
+			_tracker.StoppedByUser(_data.Movie.Guid);
+			Stop(_data.Movie);
+
+			string id = AddFile(_data.Episode205);
+			Call("mode", "queue", "name", "delete", "value", id);
+			_tracker.PacketEnabledChanged(_data.Episode205);
+			Assert.IsEmpty(_ended);
+
+			// the next failure counts again
+			StartByHand(_data.Movie);
+			Stop(_data.Movie);
+			Assert.AreEqual(1, _ended.Count);
+		}
+
+		[Test]
+		public void ANewHistoryStartsWithTheJobsThereTest()
+		{
+			AddFile(_data.Episode205);
+			FinishDownload(_data.Episode205, _data.Episode205.Name, 2000);
+			AddFile(_data.Movie);
+			Stop(_data.Movie);
+
+			foreach (bool isNew in new[] { true, false })
+			{
+				_tracker = new CompatJobTracker(_store, XG.Plugin.Webserver.Search.Packets.GetPacket, () => _readyPath) { TellFinishedJobs = isNew };
+				KeepEnded();
+				_tracker.Start();
+				CollectionAssert.AreEqual(isNew ? new[] { _data.Episode205.Name, _data.Movie.Name } : new string[0], _ended.Select(d => d.Name));
+			}
+		}
+
+		#endregion
+
 		#region THE SAME FILE ON TWO BOTS
 
 		/// <summary>the file of another packet on a bot of its own, its name and size as that bot announces them</summary>
@@ -301,7 +427,7 @@ namespace XG.Test.Plugin.Webserver.Compat
 			var other = SameFile(_data.Episode205, "[XG]Other", 2000);
 			AddFile(_data.Episode205);
 			AddFile(other);
-			_tracker.ForgetOtherPackets(_data.Episode205.Guid);
+			_tracker.StoppedByUser(_data.Episode205.Guid);
 			Stop(_data.Episode205);
 			_tracker.CheckSilentBots(DateTime.UtcNow);
 			Assert.IsFalse(other.Enabled);

@@ -28,6 +28,10 @@ What you download by hand has no category, and stays in the Download Folder.
 
 XG goes on by itself a few seconds after you free some space.
 
+## History
+
+**Activity › History** keeps every finished and failed download, also the ones you started by hand, and after the app removed its job. **Clear** empties it; the files stay. It keeps a download for 365 days: change *Maximum Age* in Settings › General › History, or set 0 to keep all.
+
 ## File handlers
 
 XG can run a command on every finished file: Settings › General › File Handlers. Each handler has a regular expression, checked against the full path, and one or more commands. A command only runs if the one before it ended without an error (exit code 0).

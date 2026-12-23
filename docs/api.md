@@ -54,7 +54,7 @@ curl -b jar -H 'X-Requested-With: curl' http://localhost:5556/api/v1/system/stat
 | Route | What it does |
 | --- | --- |
 | `GET /files`, `DELETE /files/{guid}` | running and unfinished downloads; `DELETE` cancels one |
-| `GET /history?page=&filter=` | finished jobs of the *arr apps |
+| `GET`, `DELETE /history?page=&filter=` | every finished and failed download; `filter` is `all`, `completed`, `failed` or `manual`. `DELETE` clears them, not the jobs the *arr apps see |
 | `GET`, `DELETE /notifications` | the events; `DELETE` clears them |
 | `GET /stats?from=&to=` | the samples of the Stats page, 35 days at most |
 

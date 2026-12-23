@@ -93,7 +93,14 @@ class XgLab
 		}
 
 		_app.AddPlugin(new XG.Plugin.Irc.Plugin());
-		_app.AddPlugin(new XG.Plugin.Webserver.Plugin());
+		var webserver = new XG.Plugin.Webserver.Plugin();
+		// Activity › History, by reflection too
+		var history = typeof(App).GetProperty("History");
+		if (history != null)
+		{
+			webserver.GetType().GetProperty("History").SetValue(webserver, history.GetValue(_app, null), null);
+		}
+		_app.AddPlugin(webserver);
 		_app.OnShutdownComplete += delegate { Environment.Exit(0); };
 		_app.Start(typeof(App).ToString());
 		Console.WriteLine("LAB started");

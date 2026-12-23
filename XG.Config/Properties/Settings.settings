@@ -146,6 +146,9 @@
     <Setting Name="BackupRetention" Provider="XgSettingsProvider" Type="System.Int32" Scope="User">
       <Value Profile="(Default)">28</Value>
     </Setting>
+    <Setting Name="HistoryMaxAge" Provider="XgSettingsProvider" Type="System.Int32" Scope="User">
+      <Value Profile="(Default)">365</Value>
+    </Setting>
     <Setting Name="ShortDateFormat" Provider="XgSettingsProvider" Type="System.String" Scope="User">
       <Value Profile="(Default)">MMM D YYYY</Value>
     </Setting>

@@ -22,13 +22,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using XG.DB;
 using XG.Model.Domain;
-using XG.Plugin.Webserver.Compat.Sabnzbd;
 
 namespace XG.Plugin.Webserver.V1
 {
 	/// <summary>
-	/// The orders and filters of the history (GET /history) and of the events (GET /notifications).
+	/// The sort keys and filters of the history (GET /history) and the order of the events (GET /notifications).
 	/// </summary>
 	public static class Lists
 	{
@@ -41,37 +41,9 @@ namespace XG.Plugin.Webserver.V1
 		public const string Debug = "debug";
 
 		public static readonly string[] SortDirections = { Paging.Ascending, Paging.Descending };
-		public static readonly string[] HistorySortKeys = { "completed", "name", "size" };
-		public static readonly string[] HistoryFilters = { All, "completed", "failed" };
+		public static readonly string[] HistorySortKeys = SqliteStore.DownloadSortKeys.ToArray();
+		public static readonly string[] HistoryFilters = SqliteStore.DownloadFilterKeys.ToArray();
 		public static readonly string[] NotificationLevels = { All, Info, Warning, Error };
-
-		/// <summary>
-		/// The finished jobs of one state, or all, in the order asked for.
-		/// </summary>
-		public static IEnumerable<CompatJob> History(IEnumerable<CompatJob> aJobs, string aSortKey, bool aDescending, string aFilter)
-		{
-			var jobs = aJobs;
-			switch (aFilter)
-			{
-				case "completed":
-					jobs = jobs.Where(j => j.State == CompatJobState.Completed);
-					break;
-				case "failed":
-					jobs = jobs.Where(j => j.State == CompatJobState.Failed);
-					break;
-			}
-			switch (aSortKey)
-			{
-				case "name":
-					return aDescending
-						? jobs.OrderByDescending(j => j.Title, StringComparer.OrdinalIgnoreCase)
-						: jobs.OrderBy(j => j.Title, StringComparer.OrdinalIgnoreCase);
-				case "size":
-					return aDescending ? jobs.OrderByDescending(j => j.Size) : jobs.OrderBy(j => j.Size);
-				default:
-					return aDescending ? jobs.OrderByDescending(j => j.Finished) : jobs.OrderBy(j => j.Finished);
-			}
-		}
 
 		/// <summary>
 		/// The events of one level, or all, by time.

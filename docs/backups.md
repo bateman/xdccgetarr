@@ -9,7 +9,7 @@
 
 They are below `/config/.config/XG/`, on the same disk as XG. Copy them to another one.
 
-A backup is a zip such as `xg_2026.12.21_1206.zip`, with the settings, the networks and channels, the packets, the API keys and the jobs of the *arr apps. The downloads and the logs are not in it, and neither are your network files: copy `/config/.config/XG/networks/` yourself.
+A backup is a zip such as `xg_2026.12.21_1206.zip`, with the settings, the networks and channels, the packets, the API keys, the history of downloads and the jobs of the *arr apps. The downloads and the logs are not in it, and neither are your network files: copy `/config/.config/XG/networks/` yourself.
 
 **Keep backups private.** They hold the API keys and the NickServ password in plain text. That is why XG asks for your password when you download one.
 

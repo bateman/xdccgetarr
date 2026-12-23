@@ -15,6 +15,13 @@
   }
 }
 
+/* "400 MiB" on one line */
+.size {
+  composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
+
+  white-space: nowrap;
+}
+
 .details {
   composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
 

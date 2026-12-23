@@ -104,16 +104,22 @@ const failures = [
 const history = Array.from({ length: 57 }, (_, i) => {
   const failed = i % 5 === 3;
   const show = i % 2 === 0;
+  const manual = i % 7 === 2;
   const finished = Date.UTC(2026, 11, 19, 21, 0) - i * 47 * 60_000;
   return {
-    nzoId: `xg_h${i}`,
+    id: 57 - i,
+    nzoId: manual ? null : `xg_h${i}`,
     name: i === 0 ? longName : show ? `Example.Show.2x${String(10 - (i % 10)).padStart(2, '0')}.iTALiAN.1080p.WEB-DL.x264-EX.mkv` : `Example.Movie.${1990 + i}.iTALiAN.1080p.BluRay.x264-EX.mkv`,
-    category: show ? 'sonarr' : 'radarr',
-    client: i > 50 ? null : show ? 'Sonarr' : 'Radarr',
+    category: manual ? null : show ? 'sonarr' : 'radarr',
+    manual,
+    bot: show ? 'EX|Serie|02' : 'EX|Film|03',
+    network: 'irc.example-files.org',
+    client: i > 50 || manual ? null : show ? 'Sonarr' : 'Radarr',
     status: failed ? 'failed' : 'completed',
     size: 420_000_000 + i * 53_000_000,
     added: new Date(finished - 25 * 60_000).toISOString(),
     completed: new Date(finished).toISOString(),
+    duration: 25 * 60,
     failMessage: failed ? failures[i % failures.length] : null,
     storage: failed ? null : `/downloads/${show ? 'sonarr' : 'radarr'}/file${i}.mkv`,
   };
@@ -183,7 +189,7 @@ const config = {
   maxDownloadSpeedInKB: 0, readyPath: '/downloads/', tempPath: '/config/temp/',
   useWebserver: true, webserverPort: 5556, maxDownloads: 3,
   bindAddress: '*', urlBase: '', instanceName: 'XDCCGetarr', applicationUrl: '', logLevel: 'info', logSizeLimit: 1,
-  backupFolder: 'Backups', backupInterval: 7, backupRetention: 28,
+  backupFolder: 'Backups', backupInterval: 7, backupRetention: 28, historyMaxAge: 365,
   // Settings › UI: XG's defaults
   shortDateFormat: 'MMM D YYYY', longDateFormat: 'dddd, MMMM D YYYY', timeFormat: 'HH:mm', timeZone: '', showRelativeDates: true,
   theme: 'auto', headerColor: 'fullColor', enableColorImpairedMode: false,
@@ -598,14 +604,17 @@ export function fixtures(method, route, body) {
     return { status: 204 };
   }
   if (method === 'GET' && path === '/history') {
-    const sortKey = choice(params, 'sortKey', 'completed', ['completed', 'name', 'size']);
+    const sortKey = choice(params, 'sortKey', 'completed', ['completed', 'name', 'client', 'bot', 'network', 'size', 'duration']);
     const sortDirection = choice(params, 'sortDirection', 'descending', ['ascending', 'descending']);
-    const filter = choice(params, 'filter', 'all', ['all', 'completed', 'failed']);
+    const filter = choice(params, 'filter', 'all', ['all', 'completed', 'failed', 'manual']);
     const invalid = [sortKey, sortDirection, filter].find((c) => c.status);
     if (invalid) return invalid;
-    const values = { completed: (j) => j.completed, name: (j) => j.name, size: (j) => j.size };
-    const jobs = history.filter((j) => filter.value === 'all' || j.status === filter.value);
-    return paged(sortBy(jobs, values[sortKey.value], sortDirection.value === 'descending'), params, sortKey.value, sortDirection.value);
+    const jobs = history.filter((j) => filter.value === 'all' || (filter.value === 'manual' ? j.manual : j.status === filter.value));
+    return paged(sortBy(jobs, (j) => j[sortKey.value] ?? '', sortDirection.value === 'descending'), params, sortKey.value, sortDirection.value);
+  }
+  if (method === 'DELETE' && path === '/history') {
+    history.length = 0;
+    return { status: 204 };
   }
   if (method === 'GET' && path === '/system/task') {
     const now = Date.now();

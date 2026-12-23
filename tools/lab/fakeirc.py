@@ -21,7 +21,11 @@ Every bot has a DCC behaviour, so failures seen with real bots can be replayed:
   evil       answers every request with a different malformed DCC offer
 
 "offer_name" makes a bot offer its files under another name than it announces.
+  queue      puts every request in its queue and never sends
   late       starts listening only some time after sending the offer
+
+"queue_after" makes a bot send that many times, then queue every request. A pack's
+"content" replaces its name as the seed of its bytes, for another file of the same name.
 
 Any bot can set "ignore_cancel" to keep its pending offer despite XDCC CANCEL,
 and "cut_after" to close the first "cut_times" transfers (default: all) after
@@ -123,6 +127,7 @@ class Bot:
         self.evil_count = 0
         self.cut_after = config.get("cut_after", 0)
         self.cut_times = config.get("cut_times", 1 << 30)
+        self.queue_after = config.get("queue_after", 0 if self.mode == "queue" else 1 << 30)
         self.announce = config.get("announce", True)
         self.search = config.get("search", False)
         self.drop_irc_at = config.get("drop_irc_at", 0)
@@ -213,6 +218,13 @@ class Bot:
             await self.send_offer(user, offer)
             return
 
+        if self.queue_after <= 0:
+            log("bot_queued", bot=self.nick, user=user.nick, pack=pack["id"])
+            await user.notice(self.nick, "** All Slots Full, Added you to the main queue (for pack %d (\"%s\")) in position 3. "
+                                         "To Remove yourself at a later time type \"/MSG %s XDCC REMOVE %d\"." % (pack["id"], pack["name"], self.nick, pack["id"]))
+            return
+        self.queue_after -= 1
+
         if self.mode == "evil":
             line = EVIL_OFFERS[self.evil_count % len(EVIL_OFFERS)]
             self.evil_count += 1
@@ -267,7 +279,7 @@ class Bot:
             log("bot_listen_failed", bot=self.nick, port=offer.port, error=str(ex))
 
     async def transfer(self, user, offer, writer):
-        data = file_bytes(offer.pack["name"], offer.pack["size"])[offer.start:]
+        data = file_bytes(offer.pack.get("content", offer.pack["name"]), offer.pack["size"])[offer.start:]
         if isinstance(self.cut_after, list):
             cut = self.cut_after.pop(0) if self.cut_after else None
         else:

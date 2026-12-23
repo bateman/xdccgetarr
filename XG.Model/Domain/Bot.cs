@@ -60,6 +60,19 @@ namespace XG.Model.Domain
 		}
 
 		[Transient]
+		bool _mayBeQueued;
+
+		/// <summary>
+		/// The bot told of a free slot while XG was in its queue: XG asks again, but is still in the queue
+		/// with CurrentQueuedPacket. Until the next State.
+		/// </summary>
+		public bool MayBeQueued
+		{
+			get { return _mayBeQueued; }
+			set { _mayBeQueued = value; }
+		}
+
+		[Transient]
 		States _state;
 
 		public States State
@@ -67,6 +80,7 @@ namespace XG.Model.Domain
 			get { return GetProperty(ref _state); }
 			set
 			{
+				MayBeQueued = false;
 				SetProperty(ref _state, value, "State");
 
 				if (value == States.Waiting)

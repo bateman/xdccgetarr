@@ -50,6 +50,17 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 		/// </summary>
 		public Guid[] OtherPackets { get; set; }
 
+		/// <summary>
+		/// The packets this job asked for and left, silent, queued for long or failed: not chosen again as
+		/// a free bot (CompatJobTracker.FreeBot), only as OtherPackets. Replaced as a whole; null for none.
+		/// </summary>
+		public Guid[] LeftPackets { get; set; }
+
+		/// <summary>
+		/// The packet was started by hand before the application asked for it: the job stays on its bot.
+		/// </summary>
+		public bool KeepsBot { get; set; }
+
 		public string Title { get; set; }
 
 		public string Category { get; set; }

@@ -120,6 +120,12 @@ namespace XG.Business.Helper
 		/// </summary>
 		public static Func<XG.Model.Domain.File, Packet[], string> ReadyFolderResolver { get; set; }
 
+		/// <summary>
+		/// Optional: whether a packet whose file differs from the part another bot sent starts it again
+		/// without the part, instead of being disabled (CompatJobTracker.RestartsFile).
+		/// </summary>
+		public static Func<Packet, bool> RestartsFile { get; set; }
+
 		static string ReadyFolder(XG.Model.Domain.File aFile, Packet[] aPackets)
 		{
 			var resolver = ReadyFolderResolver;

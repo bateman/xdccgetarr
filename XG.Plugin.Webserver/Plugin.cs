@@ -292,7 +292,9 @@ namespace XG.Plugin.Webserver
 		public static Connect.ConnectEvent FinishedEvent(File aFile, Packet[] aPackets, string aPath, bool aMoved)
 		{
 			var type = aMoved ? Connect.ConnectEventType.Download : Connect.ConnectEventType.Failure;
-			var packet = aPackets != null ? aPackets.FirstOrDefault() : null;
+			// the bot that sent it, not another one asked for the same file
+			var sender = aFile.PacketGuid != Guid.Empty ? aFile.PacketGuid : aFile.PacketGuidOld;
+			var packet = aPackets != null ? aPackets.FirstOrDefault(p => p.Guid == sender) ?? aPackets.FirstOrDefault() : null;
 			var ev = packet != null ? EventOf(type, packet) : new Connect.ConnectEvent { Type = type };
 			ev.Title = aMoved ? System.IO.Path.GetFileName(aPath) : aFile.Name;
 			ev.Size = aFile.Size;
@@ -354,7 +356,7 @@ namespace XG.Plugin.Webserver
 			_compatJobTracker = new CompatJobTracker(
 				new CompatJobStore(Settings.Default.GetAppDataPath() + "arr-jobs.json"),
 				Search.Packets.GetPacket,
-				() => Settings.Default.ReadyPath);
+				() => Settings.Default.ReadyPath) { PacketsLike = Search.Packets.GetLike };
 
 			// XG_COMPAT_SILENT_BOT_SECONDS changes how long a silent bot is waited for
 			int seconds;
@@ -373,6 +375,7 @@ namespace XG.Plugin.Webserver
 			// XG_JOB_FOLDER_CATEGORIES: the categories whose file goes into a folder of its own, music when not set
 			_compatJobTracker.JobFolders = JobFolders.FromVariable(Environment.GetEnvironmentVariable(JobFolders.Variable));
 			FileActions.ReadyFolderResolver = _compatJobTracker.ReadyFolder;
+			FileActions.RestartsFile = _compatJobTracker.RestartsFile;
 			WebState.Current.CompatJobTracker = _compatJobTracker;
 
 			FileActions.OnFileFinishing += FileFinishing;
@@ -400,6 +403,7 @@ namespace XG.Plugin.Webserver
 			FileActions.OnFileFinishing -= FileFinishing;
 			FileActions.OnFileFinished -= FileFinished;
 			FileActions.ReadyFolderResolver = null;
+			FileActions.RestartsFile = null;
 		}
 
 		void FileFinishing(object aSender, EventArgs<File, Packet[]> aEventArgs)
@@ -419,9 +423,9 @@ namespace XG.Plugin.Webserver
 			{
 				_compatJobTracker.PacketEnabledChanged(packet);
 			}
-			// a packet asked for: the download started (On Grab)
+			// a packet asked for: the download started (On Grab), once for a job that moves to another bot
 			var connect = _connect;
-			if (packet != null && packet.Enabled && connect != null)
+			if (packet != null && packet.Enabled && connect != null && (_compatJobTracker == null || !_compatJobTracker.IsMoved(packet.Guid)))
 			{
 				connect.Publish(EventOf(Connect.ConnectEventType.Grab, packet));
 			}

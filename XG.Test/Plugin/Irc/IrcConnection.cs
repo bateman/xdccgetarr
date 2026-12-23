@@ -95,6 +95,38 @@ namespace XG.Test.Plugin.Irc
 		}
 
 		[Test]
+		public void TheQueueOfABotIsLeftEvenWhenItTellsOfAFreeSlotTest()
+		{
+			var server = new XG.Model.Domain.Server { Name = "irc.test" };
+			var channel = new XG.Model.Domain.Channel { Name = "#test" };
+			server.AddChannel(channel);
+			var bot = new XG.Model.Domain.Bot { Name = "Bot" };
+			channel.AddBot(bot);
+			var packet = new XG.Model.Domain.Packet { Id = 1, Name = "Some.Show.S01E04.mkv", Size = 100 };
+			bot.AddPacket(packet);
+			packet.Enabled = true;
+			var connection = new XG.Plugin.Irc.IrcConnection { Server = server };
+			typeof(XG.Plugin.Irc.IrcConnection).GetField("_client", BindingFlags.NonPublic | BindingFlags.Instance)
+				.SetValue(connection, new XG.Plugin.Irc.XdccClient());
+			int removed = 0;
+			connection.OnNotificationAdded += (s, e) => removed += e.Value1.Type == XG.Model.Domain.Notification.Types.PacketRemoved ? 1 : 0;
+
+			bot.State = XG.Model.Domain.Bot.States.Waiting;
+			// what Info.Status does on "1 of 1 slot open"
+			bot.State = XG.Model.Domain.Bot.States.Idle;
+			bot.MayBeQueued = true;
+			packet.Enabled = false;
+			Assert.AreEqual(1, removed, "XDCC REMOVE");
+
+			bot.State = XG.Model.Domain.Bot.States.Waiting;
+			packet.Enabled = true;
+			bot.State = XG.Model.Domain.Bot.States.Active;
+			bot.State = XG.Model.Domain.Bot.States.Idle;
+			packet.Enabled = false;
+			Assert.AreEqual(1, removed, "its transfer ended, nothing to leave");
+		}
+
+		[Test]
 		public void AHeldPacketIsNotRequestedUntilThereIsSpaceTest()
 		{
 			var channel = new XG.Model.Domain.Channel { Name = "#test" };

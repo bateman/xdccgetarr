@@ -10,7 +10,7 @@ A variable wins over the setting, and the page then shows the field as read-only
 | **Downloads** | | |
 | `XG_CATEGORY_FOLDERS` | `tv,movies` | categories with a folder of their own; `all` for each one, `false` for none |
 | `XG_JOB_FOLDER_CATEGORIES` | `music` | categories where each download gets its own folder; `all`, or empty for none. Default `music` |
-| `XG_COMPAT_SILENT_BOT_SECONDS` | `900` | a bot silent this long fails the job |
+| `XG_COMPAT_SILENT_BOT_SECONDS` | `900` | a bot silent this long fails the job; after a third of it XG tries a free bot with the same file |
 | `XG_SHOWCASE_DAYS` | `7` | how long a [showcase](showcases.md) release stays in the feed, 1 to 90 |
 | **[Passive DCC](passive-dcc.md)** | | |
 | `XG_PASSIVE_DCC_PORTS`, `XG_PASSIVE_DCC_IP`, `XG_PASSIVE_DCC_PORTS_FILE`, `XG_PASSIVE_DCC_IP_URL` | | see [Passive DCC](passive-dcc.md#set-it-up) |

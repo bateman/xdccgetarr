@@ -21,10 +21,30 @@
   }
 }
 
+/* read again every 2 seconds: a column that fits its longest value ("1023.9 KiB/s",
+   "999d 23:59:59") never changes its width, so the columns after it stay where they are */
+.size,
+.speed,
 .timeLeft {
   composes: cell from 'Components/Table/Cells/TableRowCell.module.css';
 
-  width: 100px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.size {
+  width: 95px;
+  min-width: 95px;
+}
+
+.speed {
+  width: 110px;
+  min-width: 110px;
+}
+
+.timeLeft {
+  width: 120px;
+  min-width: 120px;
 }
 
 .progress {

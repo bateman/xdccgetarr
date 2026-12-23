@@ -29,6 +29,7 @@ What changed for users. How to upgrade is in [docs/upgrading.md](docs/upgrading.
 **Fixed**
 - The instructions for a first start failed on an empty folder.
 - A network with an address that doesn't answer connects within seconds instead of minutes.
+- The columns of the queue and of a channel's bots no longer jump while the speed changes.
 
 **Removed**
 - The old web page and its API.

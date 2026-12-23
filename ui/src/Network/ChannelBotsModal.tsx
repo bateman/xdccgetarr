@@ -70,14 +70,9 @@ function ofTotal(current: number, total: number, suffix = '') {
   return total > 0 ? `${current} of ${total}${suffix}` : '';
 }
 
-function botSpeed(bot: Bot) {
-  const record = formatSpeed(bot.infoSpeedMax);
-
-  return [formatSpeed(bot.infoSpeedCurrent), record ? `record ${record}` : ''].filter(Boolean).join(' · ');
-}
-
 function BotRow({ bot }: { bot: Bot }) {
   const status = botStatus(bot);
+  const record = formatSpeed(bot.infoSpeedMax);
 
   return (
     <TableRow>
@@ -97,11 +92,14 @@ function BotRow({ bot }: { bot: Bot }) {
           </div>
         ) : null}
       </TableRowCell>
-      <TableRowCell>{status.text}</TableRowCell>
-      <TableRowCell>{bot.packetCount}</TableRowCell>
-      <TableRowCell>{ofTotal(bot.infoSlotCurrent, bot.infoSlotTotal, ' free')}</TableRowCell>
-      <TableRowCell>{ofTotal(bot.infoQueueCurrent, bot.infoQueueTotal)}</TableRowCell>
-      <TableRowCell>{botSpeed(bot)}</TableRowCell>
+      <TableRowCell className={styles.state}>{status.text}</TableRowCell>
+      <TableRowCell className={styles.count}>{bot.packetCount}</TableRowCell>
+      <TableRowCell className={styles.count}>{ofTotal(bot.infoSlotCurrent, bot.infoSlotTotal, ' free')}</TableRowCell>
+      <TableRowCell className={styles.count}>{ofTotal(bot.infoQueueCurrent, bot.infoQueueTotal)}</TableRowCell>
+      <TableRowCell className={styles.speed}>
+        {formatSpeed(bot.infoSpeedCurrent)}
+        {record ? <div>record {record}</div> : null}
+      </TableRowCell>
       <RelativeDateCell date={bot.lastContact} />
     </TableRow>
   );

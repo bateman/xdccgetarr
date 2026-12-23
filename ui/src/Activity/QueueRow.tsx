@@ -85,13 +85,13 @@ function QueueRow({
             );
           case 'size':
             return (
-              <TableRowCell key={column.name}>
+              <TableRowCell key={column.name} className={styles.size}>
                 {formatBytes(size)}
               </TableRowCell>
             );
           case 'speed':
             return (
-              <TableRowCell key={column.name}>
+              <TableRowCell key={column.name} className={styles.speed}>
                 {formatSpeed(file.speed)}
               </TableRowCell>
             );

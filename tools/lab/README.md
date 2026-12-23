@@ -85,6 +85,10 @@ XG resumes and the finished files are complete and byte-identical.
 the first job, or a job of its own in another category, and the second bot is not
 asked. When the first bot fails, the second one is asked and the same job completes.
 
+`tools/lab/check-free-bot.sh <build dir>` grabs files whose bot is busy, queues XG or
+breaks the transfer (`scenarios/free-bot.json`). The job goes to a free bot with the same
+file, never to both at once, and the history names that bot. A download started by hand stays.
+
 `tools/lab/check-compat.sh <build dir>` pins what the Newznab and SABnzbd APIs
 answer Prowlarr, Sonarr and Radarr, so a new library or runtime can be shown to
 give them the same answers. On a network of its own (`scenarios/compat.json`: a
@@ -141,5 +145,6 @@ Files:
 - `XgLab.cs` – starts XG like XG.Application, seeds the lab server and API key
 - `build.sh`, `run.sh`, `stop.sh`, `check.sh`, `check-resume.sh`, `check-search.sh`,
   `check-index.sh`, `check-showcase.sh`, `check-compat.sh`, `check-drop.sh`, `check-duplicate.sh`,
+  `check-free-bot.sh`,
   `torture.py`
 - `compat/` – the answers `check-compat.sh` expects

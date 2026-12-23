@@ -309,6 +309,191 @@ namespace XG.Test.Plugin.Webserver.Compat
 
 		#endregion
 
+		#region A FREE BOT
+
+		void UseFreeBots()
+		{
+			_tracker.PacketsLike = XG.Plugin.Webserver.Search.Packets.GetLike;
+		}
+
+		// asked long enough ago to try another bot, not long enough to fail
+		DateTime Slow()
+		{
+			return DateTime.UtcNow + _tracker.FreeBotTimeout + TimeSpan.FromSeconds(10);
+		}
+
+		string QueuedId()
+		{
+			return (string)Call("mode", "queue")["queue"]["slots"].Single()["nzo_id"];
+		}
+
+		[Test]
+		public void EpisodesGrabbedTogetherComeFromTwoBotsTest()
+		{
+			UseFreeBots();
+			var other = SameFile(_data.Episode206, "[XG]Free", 2050, "Some Show S02E06 720p HDTV x264-GRP.mkv");
+			AddFile(_data.Episode205);
+			string id = AddFile(_data.Episode206);
+
+			Assert.IsTrue(other.Enabled);
+			Assert.IsFalse(_data.Episode206.Enabled, "never two bots for one file");
+			var job = _tracker.Active().Single(j => j.Id == id);
+			Assert.AreEqual(other.Guid, job.PacketGuid);
+			Assert.AreEqual(_data.Episode206.Name, job.Title);
+			Assert.AreEqual("tv", job.Category);
+
+			// both bots have something to do now
+			var third = SameFile(_data.Episode301, "[XG]Third", 2002);
+			third.Parent.Connected = false;
+			AddFile(_data.Episode301);
+			Assert.IsTrue(_data.Episode301.Enabled);
+			Assert.IsFalse(third.Enabled, "offline");
+
+			KeepEnded();
+			FinishDownload(other, _data.Episode206.Name, 2050);
+			Assert.AreEqual("[XG]Free", _ended.Single().Bot);
+		}
+
+		[Test]
+		public void AWaitingJobGoesToABotThatGetsFreeTest()
+		{
+			UseFreeBots();
+			AddFile(_data.Episode205);
+			AddFile(_data.Episode206);
+			var other = SameFile(_data.Episode206, "[XG]Free", 2001);
+			other.Parent.State = Bot.States.Active;
+			_tracker.CheckSilentBots(DateTime.UtcNow);
+			Assert.IsFalse(other.Enabled, "not free");
+
+			other.Parent.State = Bot.States.Idle;
+			KeepEnded();
+			_tracker.CheckSilentBots(DateTime.UtcNow);
+			_tracker.PacketEnabledChanged(_data.Episode206);
+			Assert.IsTrue(other.Enabled);
+			Assert.IsFalse(_data.Episode206.Enabled);
+			Assert.IsEmpty(_ended, "a move is no failure");
+			Assert.IsTrue(_tracker.IsMoved(other.Guid), "no second On Grab");
+			Assert.IsTrue(_data.Episode205.Enabled, "its turn at the first bot");
+		}
+
+		[TestCase(Bot.States.Idle)]
+		[TestCase(Bot.States.Waiting)]
+		public void ASlowBotIsLeftOnceTest(Bot.States aState)
+		{
+			UseFreeBots();
+			var other = SameFile(_data.Episode205, "[XG]Free", 2000);
+			string id = AddFile(_data.Episode205);
+			_data.OnlineBot.State = aState;
+			_tracker.CheckSilentBots(DateTime.UtcNow);
+			Assert.IsTrue(_data.Episode205.Enabled, "it has some time");
+
+			var slow = Slow();
+			_tracker.CheckSilentBots(slow);
+			Assert.IsTrue(other.Enabled);
+			Assert.IsFalse(_data.Episode205.Enabled);
+			Assert.AreEqual(id, QueuedId());
+
+			// no way back to a bot that had its turn, but when the free one fails
+			_data.OnlineBot.State = Bot.States.Idle;
+			_tracker.CheckSilentBots(slow + _tracker.FreeBotTimeout + TimeSpan.FromSeconds(10));
+			Assert.IsTrue(other.Enabled);
+			Stop(other);
+			_tracker.CheckSilentBots(slow);
+			Assert.IsTrue(_data.Episode205.Enabled);
+			Stop(_data.Episode205);
+			Assert.AreEqual("Failed", (string)Call("mode", "history")["history"]["slots"].Single()["status"], "nobody left");
+		}
+
+		[Test]
+		public void TheJobsOfTwoCategoriesMoveTogetherTest()
+		{
+			UseFreeBots();
+			AddFile(_data.Episode205, "tv");
+			AddFile(SameFile(_data.Episode205, "[XG]Free", 2000), "xg");
+			_tracker.CheckSilentBots(Slow());
+			Assert.AreEqual(1, _tracker.Active().Select(j => j.PacketGuid).Distinct().Count());
+			Assert.AreNotEqual(_data.Episode205.Guid, _tracker.Active().First().PacketGuid);
+		}
+
+		[Test]
+		public void ADownloadStartedByHandStaysOnItsBotTest()
+		{
+			UseFreeBots();
+			var other = SameFile(_data.Episode205, "[XG]Free", 2000);
+			StartByHand(_data.Movie);
+			StartByHand(_data.Episode205);
+			AddFile(_data.Episode205);
+			_tracker.CheckSilentBots(Slow());
+			Assert.IsTrue(_data.Episode205.Enabled);
+			Assert.IsFalse(other.Enabled);
+		}
+
+		[Test]
+		public void NoFreeBotTest()
+		{
+			UseFreeBots();
+			int max = XG.Config.Properties.Settings.Default.MaxDownloads;
+			var before = FileActions.Files;
+			var other = SameFile(_data.Episode205, "[XG]Free", 2000);
+			SameFile(_data.Episode205, "[XG]Size", 2500);
+			AddFile(_data.Episode205);
+			try
+			{
+				// Maximum Downloads is reached
+				XG.Config.Properties.Settings.Default.MaxDownloads = 1;
+				FileActions.Files = new Files();
+				FileActions.Files.Add(new XG.Model.Domain.File("Running.mkv", 10) { Connected = true });
+				_tracker.CheckSilentBots(Slow());
+				Assert.IsFalse(other.Enabled);
+				XG.Config.Properties.Settings.Default.MaxDownloads = 0;
+
+				// all its slots are taken
+				other.Parent.InfoSlotTotal = 3;
+				_tracker.CheckSilentBots(Slow());
+				Assert.IsFalse(other.Enabled);
+
+				// it sends another file
+				other.Parent.InfoSlotCurrent = 1;
+				var more = new Packet { Id = 2, Name = "Else.mkv", Size = 5, Enabled = true };
+				other.Parent.AddPacket(more);
+				_tracker.CheckSilentBots(Slow());
+				Assert.IsFalse(other.Enabled);
+				Assert.IsTrue(_data.Episode205.Enabled, "it waits where it is");
+
+				more.Enabled = false;
+				_tracker.CheckSilentBots(Slow());
+				Assert.IsTrue(other.Enabled);
+			}
+			finally
+			{
+				XG.Config.Properties.Settings.Default.MaxDownloads = max;
+				FileActions.Files = before;
+			}
+		}
+
+		[Test]
+		public void AnotherBotsPartIsStartedAgainOnceTest()
+		{
+			UseFreeBots();
+			var other = SameFile(_data.Episode205, "[XG]Free", 2000);
+			AddFile(_data.Episode205);
+			Assert.IsFalse(_tracker.RestartsFile(_data.Episode205), "its own part");
+			_tracker.CheckSilentBots(Slow());
+			Assert.IsTrue(_tracker.RestartsFile(other));
+			Assert.IsFalse(_tracker.RestartsFile(other));
+		}
+
+		[Test]
+		public void TheFinishedEventNamesTheBotThatSentTheFileTest()
+		{
+			var other = SameFile(_data.Episode205, "[XG]Free", 2000);
+			var file = new XG.Model.Domain.File(other.Name, 2000) { Packet = other };
+			file.Packet = null;
+			Assert.AreEqual("[XG]Free", XG.Plugin.Webserver.Plugin.FinishedEvent(file, new[] { _data.Episode205, other }, "/dl/a.mkv", true).Bot);
+		}
+
+		#endregion
+
 		#region THE SAME FILE ON TWO BOTS
 
 		/// <summary>the file of another packet on a bot of its own, its name and size as that bot announces them</summary>

@@ -542,6 +542,15 @@ namespace XG.Plugin.Irc
 					else
 					{
 						string reason = "rollback check failed: the " + refL + " bytes sent from " + StartSize + " on differ from the part already downloaded";
+						var restarts = FileActions.RestartsFile;
+						if (restarts != null && restarts(Packet))
+						{
+							// the plugin asks the bot again when this ends, and then nothing is there to resume
+							_log.Warn("SaveData(" + Packet + ") " + reason + "; starting again without the part");
+							_removeFile = true;
+							_tcpClient.Close();
+							return;
+						}
 						_log.Error("SaveData(" + Packet + ") " + reason);
 						FireNotificationAdded(Notification.Types.PacketFileMismatch, Packet, File, reason);
 

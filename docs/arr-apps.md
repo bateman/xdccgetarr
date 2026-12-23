@@ -53,6 +53,7 @@ One mapping also covers the [category folders](downloads.md#a-folder-for-each-ca
 - A bot that says nothing for 15 minutes fails the job, and the app looks for another release.
 - If the transfer can't connect, XG asks the bot again, up to 3 times.
 - If an app grabs a file that XG is already getting from another bot, the grab joins the running download. The second bot is asked only if the first one fails.
+- If the bot is busy with another of your downloads, or doesn't send the file within 5 minutes, XG asks a free bot that has the same file. The job stays the same in the app. A download you start by hand stays on its bot.
 - If the bot offers a different file than the one you grabbed, XG refuses it.
 - XG never overwrites a finished file: the second one gets `_(1)` in its name.
 - Removing a job that is downloading also deletes the part already received. A finished file is deleted only when the app asks for it, as when it removes an imported download.

@@ -27,6 +27,7 @@ using System.Reflection;
 using System.Text;
 using log4net;
 using XG.Business.Helper;
+using XG.Config.Properties;
 using XG.DB;
 using XG.Model.Domain;
 
@@ -72,6 +73,24 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 		/// How long a bot may stay silent after XG asked it for a packet before the job fails.
 		/// </summary>
 		public TimeSpan SilentBotTimeout { get; set; }
+
+		/// <summary>
+		/// How long a bot may stay silent, or keep the request in its queue, before a free bot with the
+		/// same file is asked instead.
+		/// </summary>
+		public TimeSpan FreeBotTimeout
+		{
+			get { return TimeSpan.FromTicks(SilentBotTimeout.Ticks / 3); }
+		}
+
+		/// <summary>
+		/// The packets of online bots that may have the file of a name, for a job whose bot is busy; null for none.
+		/// </summary>
+		public Func<string, IEnumerable<Packet>> PacketsLike { get; set; }
+
+		// the packets jobs moved to, until a new job for them: a part from another bot may not fit theirs (RestartsFile)
+		readonly HashSet<Guid> _movedTo = new HashSet<Guid>();
+		DateTime _started = DateTime.MinValue;
 
 		// when a bot was last seen sending us a file; its next packet is only asked for afterwards
 		readonly Dictionary<Guid, DateTime> _botBusy = new Dictionary<Guid, DateTime>();
@@ -305,6 +324,7 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 		{
 			lock (_lock)
 			{
+				_started = DateTime.UtcNow;
 				_jobs = _store.Load();
 				if (TellFinishedJobs)
 				{
@@ -450,6 +470,7 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 				string category = string.IsNullOrWhiteSpace(aCategory) ? "*" : aCategory.Trim();
 				Int64 size = Newznab.NewznabHandler.PacketSize(packet);
 				Guid[] others = null;
+				bool keepsBot = packet.Enabled;
 				job = _jobs.FirstOrDefault(j => j.State == CompatJobState.Active && j.PacketGuid == packet.Guid);
 				if (job == null)
 				{
@@ -467,6 +488,7 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 						Log.Info("Add() packet " + packet.Guid + " is the file of " + running.Id + ", kept for when " + runningPacket.Parent + " fails");
 						packet = runningPacket;
 						job = string.Equals(running.Category, category, StringComparison.OrdinalIgnoreCase) ? running : null;
+						keepsBot = running.KeepsBot;
 					}
 				}
 				if (job != null)
@@ -485,6 +507,7 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 						Id = CompatJob.CreateId(),
 						PacketGuid = packet.Guid,
 						OtherPackets = others,
+						KeepsBot = keepsBot,
 						Title = title,
 						Category = category,
 						Client = aClient,
@@ -493,6 +516,15 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 						State = CompatJobState.Active,
 						Size = size
 					};
+					// episodes grabbed together: each from a bot of its own, if there is one
+					string busy = packet.Enabled ? null : BusyWith(packet);
+					var free = busy != null ? FreeBot(job) : null;
+					if (free != null)
+					{
+						MoveTo(job, free, busy, false);
+						packet = free;
+					}
+					_movedTo.Remove(packet.Guid);
 					_jobs.Add(job);
 					Save();
 					Log.Info("Add() " + job.Id + " for packet " + packet.Guid + " '" + title + "' in category " + job.Category);
@@ -832,6 +864,8 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 				job.State = CompatJobState.Active;
 				job.Finishing = false;
 				job.FailMessage = null;
+				job.LeftPackets = null;
+				_movedTo.Remove(job.PacketGuid);
 				job.Finished = null;
 				job.Added = DateTime.UtcNow;
 				Save();
@@ -881,6 +915,12 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 						packetsToStart.Add(packet);
 						continue;
 					}
+					string busyWith = paused || packet.Connected || FreeSpace.IsHeld(packet) ? null : BusyWith(packet);
+					if (busyWith != null && MoveToFreeBot(job, busyWith, false, aNowUtc, packetsToStart))
+					{
+						packetsToStop.Add(packet);
+						continue;
+					}
 					if (paused || bot.Packets.Any(p => p.Connected))
 					{
 						_botBusy[bot.Guid] = aNowUtc;
@@ -894,7 +934,8 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 						continue;
 					}
 
-					DateTime since = job.Added;
+					// after a restart XG asks anew
+					DateTime since = job.Added > _started ? job.Added : _started;
 					DateTime busy;
 					if (_botBusy.TryGetValue(bot.Guid, out busy) && busy > since)
 					{
@@ -903,6 +944,15 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 					if (_packetHeld.TryGetValue(packet.Guid, out busy) && busy > since)
 					{
 						since = busy;
+					}
+					if (aNowUtc - since >= FreeBotTimeout)
+					{
+						string slow = "the bot " + (bot.State == Bot.States.Waiting ? "keeps the request in its queue" : "did not send the file") + " for " + Math.Round(FreeBotTimeout.TotalMinutes, 1) + " minutes";
+						if (MoveToFreeBot(job, slow, true, aNowUtc, packetsToStart))
+						{
+							packetsToStop.Add(packet);
+							continue;
+						}
 					}
 					if (bot.LastMessageTime.ToUniversalTime() > since || aNowUtc - since < SilentBotTimeout)
 					{
@@ -968,9 +1018,12 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 					{
 						Log.Info("PacketEnabledChanged() " + job.Id + " follows packet " + inUse.PacketGuid + ", which is downloading the same file");
 						job.PacketGuid = inUse.PacketGuid;
+						job.KeepsBot = true;
 						continue;
 					}
-					string message = StopMessage(aPacket, tooBig, job.Added);
+					// the bot may have been asked later than the job was added (FreeBot, NextBot)
+					DateTime asked = AskedFor(aPacket) ?? job.Added;
+					string message = StopMessage(aPacket, tooBig, asked > job.Added ? asked : job.Added);
 					// a file too big for the disk is as big on the next bot
 					if (tooBig != null || !NextBot(job, message))
 					{
@@ -1123,9 +1176,101 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 				return false;
 			}
 			Log.Warn("NextBot() " + aJob.Id + " goes on with " + next.Parent + ": " + aReason);
+			aJob.LeftPackets = With(aJob.LeftPackets, aJob.PacketGuid);
 			aJob.PacketGuid = next.Guid;
 			aJob.OtherPackets = aJob.OtherPackets.Where(g => g != next.Guid).ToArray();
+			_movedTo.Add(next.Guid);
 			return true;
+		}
+
+		static Guid[] With(Guid[] aGuids, Guid aGuid)
+		{
+			return (aGuids ?? new Guid[0]).Union(new[] { aGuid }).ToArray();
+		}
+
+		// why a packet has to wait for its bot, which sends one file at a time; null when it is its turn
+		static string BusyWith(Packet aPacket)
+		{
+			var bot = aPacket.Parent;
+			var other = bot == null ? null : bot.Packets.Where(p => p != aPacket && (p.Connected || (p.Enabled && !FreeSpace.IsHeld(p) && (!aPacket.Enabled || p.EnabledTime < aPacket.EnabledTime))))
+				.OrderByDescending(p => p.Connected).FirstOrDefault();
+			return other != null ? "the bot is busy with " + Newznab.NewznabHandler.PacketTitle(other) : null;
+		}
+
+		/// <summary>
+		/// The same file on an online bot that has nothing to do for XG and is not known to be full;
+		/// null for none, or when no download may start now.
+		/// </summary>
+		Packet FreeBot(CompatJob aJob)
+		{
+			var files = FileActions.Files;
+			int max = Settings.Default.MaxDownloads;
+			if (PacketsLike == null || aJob.KeepsBot || FreeSpace.Paused || (max > 0 && files != null && files.All.Count(f => f.Connected) >= max))
+			{
+				return null;
+			}
+			// also those whose packet is enabled only after the lock (Add, CheckSilentBots)
+			var asked = new HashSet<Bot>(_jobs.Where(j => j.State == CompatJobState.Active).Select(j => _packetLookup(j.PacketGuid)).Where(p => p != null).Select(p => p.Parent));
+			return PacketsLike(aJob.Title).FirstOrDefault(p => p.Guid != aJob.PacketGuid && !(aJob.LeftPackets ?? new Guid[0]).Contains(p.Guid)
+				&& IsSameFile(aJob, Newznab.NewznabHandler.PacketTitle(p), Newznab.NewznabHandler.PacketSize(p))
+				&& p.Parent != null && p.Parent.Connected && p.Parent.State == Bot.States.Idle && !asked.Contains(p.Parent)
+				&& (p.Parent.InfoSlotTotal == 0 || p.Parent.InfoSlotCurrent > 0)
+				&& !p.Parent.Packets.Any(other => other.Enabled || other.Connected));
+		}
+
+		// the first bot stays for when the free one fails; aAsked: it had its turn and is not chosen as free again
+		void MoveTo(CompatJob aJob, Packet aPacket, string aReason, bool aAsked)
+		{
+			Log.Info("MoveTo() " + aJob.Id + " asks the free bot " + aPacket.Parent + " instead: " + aReason);
+			aJob.OtherPackets = With(aJob.OtherPackets, aJob.PacketGuid).Where(g => g != aPacket.Guid).ToArray();
+			if (aAsked)
+			{
+				aJob.LeftPackets = With(aJob.LeftPackets, aJob.PacketGuid);
+			}
+			aJob.PacketGuid = aPacket.Guid;
+		}
+
+		// moves a waiting job, with the jobs of other categories on the same packet, to a free bot
+		bool MoveToFreeBot(CompatJob aJob, string aReason, bool aAsked, DateTime aNowUtc, List<Packet> aPacketsToStart)
+		{
+			var jobs = _jobs.Where(j => j.State == CompatJobState.Active && j.PacketGuid == aJob.PacketGuid).ToList();
+			var free = jobs.Any(j => j.KeepsBot) ? null : FreeBot(aJob);
+			if (free == null)
+			{
+				return false;
+			}
+			foreach (var job in jobs)
+			{
+				MoveTo(job, free, aReason, aAsked);
+			}
+			_movedTo.Add(free.Guid);
+			// the time it has to answer starts now
+			_packetHeld[free.Guid] = aNowUtc;
+			aPacketsToStart.Add(free);
+			return true;
+		}
+
+		/// <summary>
+		/// Whether a job moved to this packet from another bot: the grab was told already.
+		/// </summary>
+		public bool IsMoved(Guid aPacketGuid)
+		{
+			lock (_lock)
+			{
+				return _movedTo.Contains(aPacketGuid) && _jobs.Any(j => j.State == CompatJobState.Active && j.PacketGuid == aPacketGuid);
+			}
+		}
+
+		/// <summary>
+		/// The part a first bot sent is not the start of this packet's file: true, once, when a job
+		/// moved to it, so the file starts again; false when the packet has failed.
+		/// </summary>
+		public bool RestartsFile(Packet aPacket)
+		{
+			lock (_lock)
+			{
+				return _movedTo.Remove(aPacket.Guid) && _jobs.Any(j => j.State == CompatJobState.Active && j.PacketGuid == aPacket.Guid);
+			}
 		}
 
 		/// <summary>

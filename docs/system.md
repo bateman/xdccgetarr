@@ -48,7 +48,7 @@ System › Tasks lists what XG does by itself, and runs one now, except the two 
 | Task | Every |
 | --- | --- |
 | Backup | 7 days |
-| Check Silent Bots | minute: fails the jobs of bots that say nothing |
+| Check Silent Bots | minute: moves the jobs of busy or slow bots to a free one, and fails those of bots that say nothing |
 | Process IRC Queues | 5 seconds: sends the waiting messages |
 | Remove Offline Bots | 20 minutes |
 | Stats Sample | 5 minutes: the numbers of System › Stats |

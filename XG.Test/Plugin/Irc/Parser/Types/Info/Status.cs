@@ -51,5 +51,16 @@ namespace XG.Test.Plugin.Irc.Parser.Types.Info
 			Assert.AreEqual(13, Bot.InfoSlotCurrent);
 			Assert.AreEqual(15, Bot.InfoSlotTotal);
 		}
+
+		[Test]
+		public void AFreeSlotWhileInTheQueueTest()
+		{
+			Bot.State = XG.Model.Domain.Bot.States.Waiting;
+			Parse(new XG.Plugin.Irc.Parser.Types.Info.Status(), "** 9 packs **  1 of 1 slot open");
+			Assert.AreEqual(XG.Model.Domain.Bot.States.Idle, Bot.State);
+			Assert.IsTrue(Bot.MayBeQueued, "XG has not left it");
+			Bot.State = XG.Model.Domain.Bot.States.Active;
+			Assert.IsFalse(Bot.MayBeQueued);
+		}
 	}
 }

@@ -70,6 +70,7 @@ namespace XG.Plugin.Irc.Parser.Types.Info
 				if (aBot.InfoSlotCurrent > 0 && aBot.State == Bot.States.Waiting)
 				{
 					aBot.State = Bot.States.Idle;
+					aBot.MayBeQueued = true;
 					FireQueueRequestFromBot(this, new EventArgs<Bot, int>(aBot, 0));
 				}
 			}

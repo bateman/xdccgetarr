@@ -355,6 +355,15 @@ namespace XG.Plugin.Webserver.Search
 			}
 		}
 
+		/// <summary>
+		/// The packets of online bots with every word of a name, for a job whose bot is busy.
+		/// </summary>
+		public static IEnumerable<Packet> GetLike(string aName)
+		{
+			var words = AnalyzeName(aName);
+			return words.Length == 0 ? new Packet[0] : GetResults(words, new string[0], new string[0][], new string[0], false, !PassiveDcc.Enabled, 0, MAX_COPIES, "Name", false).Packets;
+		}
+
 		static void AddFilters(BooleanQuery aQuery, bool aShowOfflineBots, bool aHidePassiveBots)
 		{
 			if (!aShowOfflineBots)

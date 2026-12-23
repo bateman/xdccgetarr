@@ -169,7 +169,7 @@ namespace XG.Plugin.Irc
 				}
 				else
 				{
-					if (tBot.State == Bot.States.Waiting || tBot.State == Bot.States.Active)
+					if (tBot.State == Bot.States.Waiting || tBot.State == Bot.States.Active || tBot.MayBeQueued)
 					{
 						Packet tmp = tBot.CurrentQueuedPacket;
 						if (tmp == tPack)

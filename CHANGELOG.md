@@ -13,6 +13,7 @@ What changed for users. How to upgrade is in [docs/upgrading.md](docs/upgrading.
 - Discord messages and webhooks.
 - Backups, by hand and every week, with restore.
 - A history of every finished and failed download, by hand or by an app, with its bot, duration and reason.
+- Downloads of the *arr apps go to a free bot with the same file when theirs is busy or slow.
 - Pages for tasks, events, log files and statistics.
 - Settings for dates, time zone, theme and colours.
 - Username, Remember Me, lockout after wrong passwords, and reset of a lost password.

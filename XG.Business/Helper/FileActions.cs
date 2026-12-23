@@ -203,7 +203,7 @@ namespace XG.Business.Helper
 
 		#region FINISH FILE
 
-		static bool IsFile(Packet aPacket, XG.Model.Domain.File aFile)
+		public static bool IsFile(Packet aPacket, XG.Model.Domain.File aFile)
 		{
 			if (!string.IsNullOrEmpty(aPacket.RealName) && XG.Model.Domain.Helper.ShrinkFileName(aPacket.RealName, aPacket.RealSize) == aFile.TmpName)
 			{
@@ -224,8 +224,14 @@ namespace XG.Business.Helper
 			{
 				return false;
 			}
-			string name = ShrunkName(aPacket.Name);
-			return name.Length >= MinShrunkName && name == ShrunkName(aFile.Name) && Math.Abs(aPacket.Size - aFile.Size) <= aFile.Size / 20;
+			return IsSameName(aPacket.Name, aFile.Name) && Math.Abs(aPacket.Size - aFile.Size) <= aFile.Size / 20;
+		}
+
+		/// <summary>the same name once shrunk, for names that keep enough of themselves</summary>
+		public static bool IsSameName(string aName1, string aName2)
+		{
+			string name = ShrunkName(aName1);
+			return name.Length >= MinShrunkName && name == ShrunkName(aName2);
 		}
 
 		const int MinShrunkName = 10;

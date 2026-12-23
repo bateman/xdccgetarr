@@ -1,0 +1,16 @@
+{
+  "_comment": "check-duplicate.sh: the same file on two bots, once with a first bot that works and once with one that refuses",
+  "port": 16667,
+  "channel": "#lab",
+  "announce_every": 20,
+  "bots": [
+    { "nick": "LAB-DUP-A", "mode": "good", "ports": [31001], "speed": 300000,
+      "packs": [ { "id": 1, "name": "Twice.Show.S01E01.720p.mkv", "size": 3145728 } ] },
+    { "nick": "LAB-DUP-B", "mode": "good", "ports": [31002],
+      "packs": [ { "id": 1, "name": "Twice.Show.S01E01.720p.mkv", "size": 3145728 } ] },
+    { "nick": "LAB-DUP-C", "mode": "refuse", "ports": [31003],
+      "packs": [ { "id": 1, "name": "Twice.Movie.2014.1080p.mkv", "size": 2097152 } ] },
+    { "nick": "LAB-DUP-D", "mode": "good", "ports": [31004],
+      "packs": [ { "id": 1, "name": "Twice.Movie.2014.1080p.mkv", "size": 2097152 } ] }
+  ]
+}

@@ -24,6 +24,7 @@ using System.Linq;
 using System.Text;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using XG.Business.Helper;
 using XG.Model.Domain;
 using XG.Plugin.Webserver.Compat.Newznab;
 using XG.Plugin.Webserver.Compat.Nzb;
@@ -181,6 +182,174 @@ namespace XG.Test.Plugin.Webserver.Compat
 			Assert.AreEqual(id, AddFile(_data.Episode205));
 			Assert.AreEqual(1, _tracker.Queue(null).Count);
 		}
+
+		#region THE SAME FILE ON TWO BOTS
+
+		/// <summary>the file of another packet on a bot of its own, its name and size as that bot announces them</summary>
+		Packet SameFile(Packet aPacket, string aBot, Int64 aSize, string aName = null)
+		{
+			var bot = new Bot { Name = aBot, Connected = true };
+			aPacket.Parent.Parent.AddBot(bot);
+			var packet = new Packet { Id = 1, Name = aName ?? aPacket.Name, Size = aSize, LastUpdated = DateTime.Now, LastMentioned = DateTime.Now };
+			bot.AddPacket(packet);
+			return packet;
+		}
+
+		void Stop(Packet aPacket)
+		{
+			aPacket.Enabled = false;
+			_tracker.PacketEnabledChanged(aPacket);
+		}
+
+		[Test]
+		public void TheSameFileFromAnotherBotIsTheSameJobTest()
+		{
+			var other = SameFile(_data.Episode205, "[XG]Other", 2050, "Some Show S02E05 720p HDTV x264-GRP.mkv");
+			int failed = 0;
+			_tracker.OnJobFailed += (job, message) => failed++;
+
+			string id = AddFile(_data.Episode205);
+			Assert.AreEqual(id, AddFile(other));
+			Assert.IsFalse(other.Enabled, "the file is asked for once");
+			Assert.AreEqual(1, Call("mode", "queue")["queue"]["slots"].Count());
+
+			FinishDownload(_data.Episode205, _data.Episode205.Name, 2000);
+			Assert.AreEqual(id, (string)Call("mode", "history")["history"]["slots"].Single()["nzo_id"]);
+			Assert.AreEqual(0, failed);
+
+			// the job is over: a new grab is a new download
+			Assert.AreNotEqual(id, AddFile(other));
+			Assert.IsTrue(other.Enabled);
+		}
+
+		[Test]
+		public void AnotherSizeOrNameIsAnotherJobTest()
+		{
+			string id = AddFile(_data.Episode205);
+			Assert.AreNotEqual(id, AddFile(SameFile(_data.Episode205, "[XG]Bigger", 2200)));
+			Assert.AreNotEqual(id, AddFile(SameFile(_data.Episode205, "[XG]Name", 2000, "Some.Show.S02E05.1080p.HDTV.x264-GRP.mkv")));
+			Assert.AreEqual(3, _tracker.Queue(null).Count);
+		}
+
+		[Test]
+		public void TheSameFileWhileItIsMovedTest()
+		{
+			var other = SameFile(_data.Episode205, "[XG]Other", 2000);
+			string id = AddFile(_data.Episode205);
+			_tracker.FileFinishing(new XG.Model.Domain.File(_data.Episode205.Name, 2000), new[] { _data.Episode205 });
+			Stop(_data.Episode205);
+
+			Assert.AreEqual(id, AddFile(other));
+			Assert.IsFalse(_data.Episode205.Enabled || other.Enabled, "the file is there already");
+		}
+
+		[Test]
+		public void TheSameFileInAnotherCategoryTest()
+		{
+			var other = SameFile(_data.Episode205, "[XG]Other", 2000);
+			string id = AddFile(_data.Episode205, "tv");
+			string second = AddFile(other, "xg");
+			Assert.AreNotEqual(id, second, "a client only sees its own category");
+			Assert.IsFalse(other.Enabled);
+
+			FinishDownload(_data.Episode205, _data.Episode205.Name, 2000);
+			Assert.AreEqual("Completed", (string)Call("mode", "history", "category", "tv")["history"]["slots"].Single()["status"]);
+			Assert.AreEqual("Completed", (string)Call("mode", "history", "category", "xg")["history"]["slots"].Single()["status"]);
+		}
+
+		[Test]
+		public void TheOtherBotIsAskedWhenTheFirstFailsTest()
+		{
+			var other = SameFile(_data.Episode205, "[XG]Other", 2000);
+			string id = AddFile(_data.Episode205);
+			AddFile(other);
+
+			// kept over a restart
+			StartTracker();
+			Stop(_data.Episode205);
+			Assert.AreEqual(id, (string)Call("mode", "queue")["queue"]["slots"].Single()["nzo_id"]);
+			_tracker.CheckSilentBots(DateTime.UtcNow);
+			Assert.IsTrue(other.Enabled);
+			Assert.IsFalse(_data.Episode205.Enabled);
+
+			// nobody left to ask
+			Stop(other);
+			Assert.AreEqual("Failed", (string)Call("mode", "history")["history"]["slots"].Single()["status"]);
+		}
+
+		[Test]
+		public void TheOtherBotIsAskedWhenTheFirstIsSilentTest()
+		{
+			var other = SameFile(_data.Episode205, "[XG]Other", 2000);
+			string id = AddFile(_data.Episode205);
+			AddFile(other);
+			var late = DateTime.UtcNow + _tracker.SilentBotTimeout + TimeSpan.FromMinutes(1);
+
+			Assert.AreEqual(1, _tracker.CheckSilentBots(late));
+			Assert.IsFalse(_data.Episode205.Enabled);
+			_tracker.CheckSilentBots(late);
+			Assert.IsTrue(other.Enabled);
+			Assert.AreEqual(0, _tracker.CheckSilentBots(late.AddMinutes(1)), "the other bot has its own time to answer");
+			Assert.AreEqual(id, (string)Call("mode", "queue")["queue"]["slots"].Single()["nzo_id"]);
+			Assert.AreEqual(1, _tracker.CheckSilentBots(late + _tracker.SilentBotTimeout + TimeSpan.FromMinutes(1)));
+			Assert.AreEqual("Failed", (string)Call("mode", "history")["history"]["slots"].Single()["status"]);
+		}
+
+		[Test]
+		public void NoOtherBotForAPacketTheUserStopsTest()
+		{
+			var other = SameFile(_data.Episode205, "[XG]Other", 2000);
+			AddFile(_data.Episode205);
+			AddFile(other);
+			_tracker.ForgetOtherPackets(_data.Episode205.Guid);
+			Stop(_data.Episode205);
+			_tracker.CheckSilentBots(DateTime.UtcNow);
+			Assert.IsFalse(other.Enabled);
+			Assert.AreEqual("Failed", (string)Call("mode", "history")["history"]["slots"].Single()["status"]);
+		}
+
+		[Test]
+		public void AJobFollowsTheFileFromAPacketWithoutAJobTest()
+		{
+			// asked for in XG's own pages, so there is no job to share
+			var running = SameFile(_data.Episode205, "[XG]Other", 2000);
+			var before = FileActions.Files;
+			FileActions.Files = new Files();
+			try
+			{
+				var file = new XG.Model.Domain.File(running.Name, 2000) { Connected = true, Packet = running };
+				FileActions.Files.Add(file);
+
+				string id = AddFile(_data.Episode205);
+				Stop(_data.Episode205);
+				Assert.AreEqual(id, (string)Call("mode", "queue")["queue"]["slots"].Single()["nzo_id"]);
+				FinishDownload(running, running.Name, 2000);
+				Assert.AreEqual("Completed", (string)Call("mode", "history")["history"]["slots"].Single()["status"]);
+			}
+			finally
+			{
+				FileActions.Files = before;
+			}
+		}
+
+		[Test]
+		public void OnlyTheBotsOwnWordsAboutTheRequestInTheFailMessageTest()
+		{
+			_data.OnlineBot.LastMessage = "** You already requested that pack";
+			_data.OnlineBot.LastMessageTime = DateTime.Now.AddHours(-1);
+			AddFile(_data.Episode205);
+			Stop(_data.Episode205);
+			AddFile(_data.Episode206);
+			_data.OnlineBot.LastMessage = "joined channel #test";
+			Stop(_data.Episode206);
+
+			foreach (var slot in Call("mode", "history")["history"]["slots"])
+			{
+				StringAssert.DoesNotContain("Last bot message", (string)slot["fail_message"]);
+			}
+		}
+
+		#endregion
 
 		[Test]
 		public void AddFileRejectsTest()

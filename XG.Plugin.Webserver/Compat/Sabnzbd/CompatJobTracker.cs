@@ -416,6 +416,9 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 
 		/// <summary>
 		/// Registers a job for a packet and starts the download with the normal XG machinery.
+		/// A file that a job is already getting from another bot is not asked for twice: the same
+		/// category gets that job's id, another one, which that job is not shown to, a job of its own
+		/// that follows the same packet. The other bot's packet is kept for when the first one fails.
 		/// </summary>
 		/// <param name="aClient">the application adding the job, see CompatJob.ClientFromUserAgent; null if not known</param>
 		public CompatJob Add(Nzb.SyntheticNzb aNzb, string aCategory, int aPriority, string aClient = null)
@@ -436,10 +439,36 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			CompatJob job;
 			lock (_lock)
 			{
+				string category = string.IsNullOrWhiteSpace(aCategory) ? "*" : aCategory.Trim();
+				Int64 size = Newznab.NewznabHandler.PacketSize(packet);
+				Guid[] others = null;
 				job = _jobs.FirstOrDefault(j => j.State == CompatJobState.Active && j.PacketGuid == packet.Guid);
+				if (job == null)
+				{
+					var same = _jobs.Where(j => j.State == CompatJobState.Active && IsSameFile(j, title, size)).ToList();
+					var running = same.FirstOrDefault(j => string.Equals(j.Category, category, StringComparison.OrdinalIgnoreCase)) ?? same.FirstOrDefault();
+					var runningPacket = running != null ? _packetLookup(running.PacketGuid) : null;
+					if (runningPacket != null)
+					{
+						others = (running.OtherPackets ?? new Guid[0]).Union(new[] { packet.Guid }).ToArray();
+						foreach (var other in same.Where(j => j.PacketGuid == running.PacketGuid))
+						{
+							other.OtherPackets = others;
+						}
+						Save();
+						Log.Info("Add() packet " + packet.Guid + " is the file of " + running.Id + ", kept for when " + runningPacket.Parent + " fails");
+						packet = runningPacket;
+						job = string.Equals(running.Category, category, StringComparison.OrdinalIgnoreCase) ? running : null;
+					}
+				}
 				if (job != null)
 				{
 					Log.Info("Add() packet " + packet.Guid + " is already tracked by " + job.Id);
+					// complete already, on its way to the download folder: nothing to ask for
+					if (job.Finishing)
+					{
+						return job.Clone();
+					}
 				}
 				else
 				{
@@ -447,13 +476,14 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 					{
 						Id = CompatJob.CreateId(),
 						PacketGuid = packet.Guid,
+						OtherPackets = others,
 						Title = title,
-						Category = string.IsNullOrWhiteSpace(aCategory) ? "*" : aCategory.Trim(),
+						Category = category,
 						Client = aClient,
 						Priority = aPriority,
 						Added = DateTime.UtcNow,
 						State = CompatJobState.Active,
-						Size = Newznab.NewznabHandler.PacketSize(packet)
+						Size = size
 					};
 					_jobs.Add(job);
 					Save();
@@ -785,7 +815,7 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 				{
 					throw new SabnzbdException("The XG packet no longer exists");
 				}
-				if (_jobs.Any(j => j != job && j.State == CompatJobState.Active && j.PacketGuid == job.PacketGuid))
+				if (_jobs.Any(j => j != job && j.State == CompatJobState.Active && (j.PacketGuid == job.PacketGuid || IsSameFile(j, job.Title, job.Size))))
 				{
 					throw new SabnzbdException("The XG packet is already being downloaded by another job");
 				}
@@ -815,7 +845,8 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 		/// <summary>
 		/// Fails the jobs whose bot did not answer at all since XG asked it for the packet,
 		/// so the client can try another release. Bots which answered, e.g. with a queue
-		/// position, are waited for as long as it takes.
+		/// position, are waited for as long as it takes. A job that moved to another bot
+		/// (NextBot) is asked for here, once the first bot's transfer is closed.
 		/// </summary>
 		public int CheckSilentBots(DateTime aNowUtc)
 		{
@@ -823,14 +854,22 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			// again on resume, as after a busy bot
 			bool paused = FreeSpace.Paused;
 			var packetsToStop = new List<Packet>();
+			var packetsToStart = new List<Packet>();
 			lock (_lock)
 			{
 				foreach (var job in _jobs.Where(j => j.State == CompatJobState.Active && !j.Finishing).ToList())
 				{
 					var packet = _packetLookup(job.PacketGuid);
 					var bot = packet != null ? packet.Parent : null;
-					if (bot == null || !packet.Enabled)
+					if (bot == null)
 					{
+						continue;
+					}
+					if (!packet.Enabled)
+					{
+						// the time its bot has to answer starts now
+						_packetHeld[packet.Guid] = aNowUtc;
+						packetsToStart.Add(packet);
 						continue;
 					}
 					if (paused || bot.Packets.Any(p => p.Connected))
@@ -861,7 +900,11 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 						continue;
 					}
 
-					Fail(job, "The bot " + bot.Name + " did not answer XG's requests for " + Math.Round(SilentBotTimeout.TotalMinutes, 1) + " minutes (it may be offline, overloaded or ignoring XG)");
+					string silent = "The bot " + bot.Name + " did not answer XG's requests for " + Math.Round(SilentBotTimeout.TotalMinutes, 1) + " minutes (it may be offline, overloaded or ignoring XG)";
+					if (!NextBot(job, silent))
+					{
+						Fail(job, silent);
+					}
 					packetsToStop.Add(packet);
 				}
 				if (packetsToStop.Count > 0)
@@ -870,10 +913,15 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 				}
 			}
 
-			// the jobs are failed already, so this only stops XG from asking again
+			// the jobs are failed or with another bot already, so this only stops XG from asking again
 			foreach (var packet in packetsToStop)
 			{
 				packet.Enabled = false;
+				packet.Commit();
+			}
+			foreach (var packet in packetsToStart)
+			{
+				packet.Enabled = true;
 				packet.Commit();
 			}
 			return packetsToStop.Count;
@@ -888,19 +936,32 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			// Minimum Free Space: an offer bigger than XG's disk
 			string tooBig;
 			FreeSpace.TooBig.TryRemove(aPacket.Guid, out tooBig);
+			var files = FileActions.Files;
+			var inUse = files != null ? files.All.FirstOrDefault(f => f.Connected && f.PacketGuid != Guid.Empty && f.PacketGuid != aPacket.Guid && FileActions.IsFile(aPacket, f)) : null;
 			lock (_lock)
 			{
 				bool changed = false;
 				foreach (var job in _jobs.Where(j => j.State == CompatJobState.Active && !j.Finishing && j.PacketGuid == aPacket.Guid))
 				{
+					changed = true;
+					// the file is coming from another bot already, started in XG's own pages: the job follows it
+					if (inUse != null)
+					{
+						Log.Info("PacketEnabledChanged() " + job.Id + " follows packet " + inUse.PacketGuid + ", which is downloading the same file");
+						job.PacketGuid = inUse.PacketGuid;
+						continue;
+					}
 					var bot = aPacket.Parent;
 					string message = tooBig ?? FailMessage(bot);
-					if (bot != null && !string.IsNullOrWhiteSpace(bot.LastMessage))
+					if (bot != null && bot.LastMessageTime.ToUniversalTime() > job.Added && !string.IsNullOrWhiteSpace(bot.LastMessage) && !XgsOwnNote.IsMatch(bot.LastMessage))
 					{
 						message += ". Last bot message: " + bot.LastMessage;
 					}
-					Fail(job, message);
-					changed = true;
+					// a file too big for the disk is as big on the next bot
+					if (tooBig != null || !NextBot(job, message))
+					{
+						Fail(job, message);
+					}
 				}
 				if (changed)
 				{
@@ -916,7 +977,10 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 				bool changed = false;
 				foreach (var job in _jobs.Where(j => j.State == CompatJobState.Active && !j.Finishing && j.PacketGuid == aPacket.Guid))
 				{
-					Fail(job, "The packet was removed from the bot");
+					if (!NextBot(job, "The packet was removed from the bot"))
+					{
+						Fail(job, "The packet was removed from the bot");
+					}
 					changed = true;
 				}
 				if (changed)
@@ -990,6 +1054,51 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 		#endregion
 
 		#region HELPER
+
+		// what XG notes as a bot's last message by itself (XdccClient, Parser.Types.Info.Packet)
+		static readonly System.Text.RegularExpressions.Regex XgsOwnNote = new System.Text.RegularExpressions.Regex(
+			"^(joined channel |parted channel |kicked from |banned from |quited$|initial creation$)");
+
+		// the announced sizes are rounded ("350M"), and a bot's answer to a search has none
+		static bool IsSameFile(CompatJob aJob, string aTitle, Int64 aSize)
+		{
+			return FileActions.IsSameName(aJob.Title, aTitle) &&
+				(aJob.Size <= 0 || aSize <= 0 || Math.Abs(aJob.Size - aSize) <= Math.Max(aJob.Size, aSize) / 20);
+		}
+
+		/// <summary>
+		/// Moves a job whose bot failed to the same file on another bot, one online first; false
+		/// when there is none. The next CheckSilentBots asks for it.
+		/// </summary>
+		bool NextBot(CompatJob aJob, string aReason)
+		{
+			// a pack number may have another file by now
+			var next = (aJob.OtherPackets ?? new Guid[0]).Where(g => g != aJob.PacketGuid).Select(_packetLookup)
+				.Where(p => p != null && p.Parent != null && IsSameFile(aJob, Newznab.NewznabHandler.PacketTitle(p), Newznab.NewznabHandler.PacketSize(p)))
+				.OrderByDescending(p => p.Parent.Connected).FirstOrDefault();
+			if (next == null)
+			{
+				return false;
+			}
+			Log.Warn("NextBot() " + aJob.Id + " goes on with " + next.Parent + ": " + aReason);
+			aJob.PacketGuid = next.Guid;
+			aJob.OtherPackets = aJob.OtherPackets.Where(g => g != next.Guid).ToArray();
+			return true;
+		}
+
+		/// <summary>
+		/// The user stops a packet in XG's own pages: its jobs fail, no other bot is asked.
+		/// </summary>
+		public void ForgetOtherPackets(Guid aPacketGuid)
+		{
+			lock (_lock)
+			{
+				foreach (var job in _jobs.Where(j => j.State == CompatJobState.Active && j.PacketGuid == aPacketGuid))
+				{
+					job.OtherPackets = null;
+				}
+			}
+		}
 
 		static string FailMessage(Bot aBot)
 		{

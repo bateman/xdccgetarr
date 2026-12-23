@@ -134,6 +134,10 @@ namespace XG.Plugin.Webserver.V1
 			{
 				return error;
 			}
+			if (!enabled.Value)
+			{
+				StoppedByUser(packet);
+			}
 			// like the packet hub: the IRC plugin requests or cancels the download
 			packet.Enabled = enabled.Value;
 			return Ok(Map.Packet(packet));
@@ -160,6 +164,7 @@ namespace XG.Plugin.Webserver.V1
 			// like the file hub: a running download is cancelled, a part is removed
 			if (file.Packet != null)
 			{
+				StoppedByUser(file.Packet);
 				file.Packet.Enabled = false;
 				file.Packet.Commit();
 			}
@@ -168,6 +173,15 @@ namespace XG.Plugin.Webserver.V1
 				State.Files.Remove(file);
 			}
 			return NoContent();
+		}
+
+		void StoppedByUser(Packet aPacket)
+		{
+			var tracker = State.CompatJobTracker;
+			if (tracker != null)
+			{
+				tracker.ForgetOtherPackets(aPacket.Guid);
+			}
 		}
 
 		List<CompatJob> ActiveJobs()

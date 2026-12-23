@@ -161,7 +161,8 @@ namespace XG.Test.Plugin.Webserver.V1
 			CollectionAssert.IsEmpty((JArray)Body(Send("GET", "/api/v1/files")));
 			AssertError(Send("DELETE", "/api/v1/files/" + Guid.NewGuid()), HttpStatus.NotFound, "Unknown guid");
 			Assert.AreEqual(0, (int)Body(Send("GET", "/api/v1/history"))["totalRecords"]);
-			AssertError(Send("GET", "/api/v1/history?filter=some"), HttpStatus.BadRequest, "filter must be one of all, completed, failed");
+			AssertError(Send("GET", "/api/v1/history?filter=some"), HttpStatus.BadRequest, "filter must be one of all, completed, failed, manual");
+			Assert.AreEqual(HttpStatus.NoContent, Send("DELETE", "/api/v1/history").StatusCode);
 
 			AssertError(Send("GET", "/api/v1/packets?sortKey=speed"), HttpStatus.BadRequest, "sortKey must be one of name, id, size, lastUpdated, lastMentioned");
 			AssertError(Send("GET", "/api/v1/packets?offline=maybe"), HttpStatus.BadRequest, "offline must be true or false");
@@ -171,6 +172,52 @@ namespace XG.Test.Plugin.Webserver.V1
 
 			AssertError(Send("GET", "/api/v1/release?ep=1"), HttpStatus.BadRequest, "ep needs season");
 			AssertError(Send("POST", "/api/v1/release", "{}"), HttpStatus.BadRequest, "guid is required");
+		}
+
+		[Test]
+		public void HistoryIsReadAndCleared()
+		{
+			string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "xg-history-" + Guid.NewGuid().ToString("N"));
+			System.IO.Directory.CreateDirectory(dir);
+			try
+			{
+				using (var store = new global::XG.DB.SqliteStore(System.IO.Path.Combine(dir, "xgobjects.sqlite"), "test"))
+				{
+					State.History = new DownloadHistory(store, () => State.Settings.HistoryMaxAge);
+					var now = DateTime.UtcNow;
+					State.History.Add(new global::XG.DB.DownloadRecord { NzoId = "XG_1", Name = "a.mkv", Client = "Sonarr", Category = "tv", Bot = "bot", Network = "irc.test", Size = 10, Started = now.AddMinutes(-5), Finished = now, Completed = true, Path = "/dl/a.mkv" });
+					State.History.Add(new global::XG.DB.DownloadRecord { Name = "b.mkv", Manual = true, Size = 20, Finished = now.AddDays(-20), Message = "why" });
+
+					var page = Body(Send("GET", "/api/v1/history?sortKey=size&sortDirection=ascending&pageSize=1"));
+					Assert.AreEqual(2, (int)page["totalRecords"]);
+					var record = page["records"].Single();
+					Assert.AreEqual("completed", (string)record["status"]);
+					Assert.AreEqual("bot", (string)record["bot"]);
+					Assert.AreEqual("irc.test", (string)record["network"]);
+					Assert.AreEqual("Sonarr", (string)record["client"]);
+					Assert.IsFalse((bool)record["manual"]);
+					Assert.AreEqual(300, (int)record["duration"]);
+
+					record = Body(Send("GET", "/api/v1/history?filter=manual"))["records"].Single();
+					Assert.AreEqual("failed", (string)record["status"]);
+					Assert.AreEqual("why", (string)record["failMessage"]);
+					Assert.IsTrue((bool)record["manual"]);
+					Assert.AreEqual(JTokenType.Null, record["duration"].Type);
+
+					// the maximum age: at once
+					AssertError(Send("PUT", "/api/v1/config", "{\"historyMaxAge\":-1}"), HttpStatus.BadRequest, "historyMaxAge must be a whole number from 0 to 3650");
+					Assert.AreEqual(365, (int)Body(Send("GET", "/api/v1/config"))["historyMaxAge"]);
+					Assert.AreEqual(HttpStatus.OK, Send("PUT", "/api/v1/config", "{\"historyMaxAge\":10}").StatusCode);
+					Assert.AreEqual(1, (int)Body(Send("GET", "/api/v1/history"))["totalRecords"]);
+
+					Assert.AreEqual(HttpStatus.NoContent, Send("DELETE", "/api/v1/history").StatusCode);
+					Assert.AreEqual(0, (int)Body(Send("GET", "/api/v1/history"))["totalRecords"]);
+				}
+			}
+			finally
+			{
+				System.IO.Directory.Delete(dir, true);
+			}
 		}
 
 		[Test]

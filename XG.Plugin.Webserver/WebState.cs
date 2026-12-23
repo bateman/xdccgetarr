@@ -132,6 +132,9 @@ namespace XG.Plugin.Webserver
 		/// <summary>System → Backup; null without the store</summary>
 		public global::XG.Business.Helper.Backups Backups { get; set; }
 
+		/// <summary>Activity › History; null without the store</summary>
+		public global::XG.Business.Helper.DownloadHistory History { get; set; }
+
 		/// <summary>System → Tasks: the scheduler's listed jobs and their runs (APlugin.Scheduler)</summary>
 		public Scheduler Scheduler { get; set; }
 

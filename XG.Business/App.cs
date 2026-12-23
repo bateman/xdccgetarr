@@ -56,6 +56,9 @@ namespace XG.Business
 		/// <summary>System → Backup</summary>
 		public Backups Backups { get; private set; }
 
+		/// <summary>Activity › History</summary>
+		public DownloadHistory History { get; private set; }
+
 		public IList<Snapshot> StatsSamples(DateTime aFrom, DateTime aTo)
 		{
 			var store = _storage.Store;
@@ -97,6 +100,8 @@ namespace XG.Business
 			LoadObjects();
 			Backups = new Backups(Settings.Default.GetAppDataPath(), () => Settings.Default.BackupFolder, Settings.Default.XgVersion,
 				_storage.Store, () => Settings.Default.Save());
+
+			History = new DownloadHistory(_storage.Store, () => Settings.Default.HistoryMaxAge);
 
 			_forgetFileNotifications = KeepFileNotifications(Notifications);
 

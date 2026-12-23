@@ -184,6 +184,87 @@ namespace XG.Test.DB.Sqlite
 			Console.WriteLine("SQLite " + Sql(_path, "SELECT sqlite_version()"));
 		}
 
+		static DownloadRecord Download(string aName, int aSize, DateTime aFinished, bool aCompleted = true)
+		{
+			return new DownloadRecord { Name = aName, Size = aSize, Finished = aFinished, Started = aFinished.AddSeconds(-aSize), Completed = aCompleted, Manual = !aCompleted, Client = aCompleted ? "Sonarr" : null };
+		}
+
+		static string Names(SqliteStore aStore, string aFilter, string aSortKey, bool aDescending, DateTime aOldest = default(DateTime), int aSkip = 0, int aTake = 10)
+		{
+			int total;
+			return string.Join(",", aStore.Downloads(aOldest, aFilter, aSortKey, aDescending, aSkip, aTake, out total).Select(d => d.Name)) + "/" + total;
+		}
+
+		[Test]
+		public void DownloadsTest()
+		{
+			var time = new DateTime(2026, 12, 20, 10, 0, 0, DateTimeKind.Utc).AddTicks(1234567);
+			using (var store = new SqliteStore(_path, "test", Never))
+			{
+				Assert.IsTrue(store.HistoryIsNew);
+				store.AddDownload(Download("bravo", 20, time.AddMinutes(1)), DateTime.MinValue);
+				store.AddDownload(Download("Alpha", 30, time.AddMinutes(2)), DateTime.MinValue);
+				store.AddDownload(Download("charlie", 10, time.AddMinutes(3), false), DateTime.MinValue);
+				store.AddDownload(new DownloadRecord { NzoId = "XG_1", Name = "delta", Client = "Radarr", Category = "movies", Bot = "bot", Network = "irc.test", Size = 5, Finished = time, Message = "why", Path = "/dl/delta" }, DateTime.MinValue);
+			}
+			using (var store = new SqliteStore(_path, "test", Never))
+			{
+				Assert.IsFalse(store.HistoryIsNew);
+				Assert.AreEqual("charlie,Alpha,bravo,delta/4", Names(store, "all", "completed", true));
+				Assert.AreEqual("Alpha,bravo,charlie,delta/4", Names(store, "all", "name", false));
+				Assert.AreEqual("Alpha,bravo,charlie,delta/4", Names(store, "all", "size", true));
+				Assert.AreEqual("bravo,charlie/4", Names(store, "all", "name", false, default(DateTime), 1, 2));
+				Assert.AreEqual("Alpha,bravo/2", Names(store, "completed", "completed", true));
+				Assert.AreEqual("charlie,delta/2", Names(store, "failed", "completed", true));
+				Assert.AreEqual("charlie/1", Names(store, "manual", "completed", true));
+				foreach (string key in SqliteStore.DownloadSortKeys)
+				{
+					StringAssert.EndsWith("/4", Names(store, "all", key, true), key);
+				}
+
+				int total;
+				var delta = store.Downloads(DateTime.MinValue, "all", "completed", false, 0, 1, out total).Single();
+				Assert.AreEqual("XG_1|delta|False|Radarr|movies|bot|irc.test|5||False|why|/dl/delta", string.Join("|",
+					delta.NzoId, delta.Name, delta.Manual, delta.Client, delta.Category, delta.Bot, delta.Network, delta.Size, delta.Started, delta.Completed, delta.Message, delta.Path));
+				Assert.AreEqual(time, delta.Finished);
+				Assert.AreEqual(DateTimeKind.Utc, delta.Finished.Kind);
+
+				// past the maximum age: not listed, and gone with the next one
+				Assert.AreEqual("charlie,Alpha/2", Names(store, "all", "completed", true, time.AddMinutes(2)));
+				store.AddDownload(Download("echo", 1, time.AddMinutes(4)), time.AddMinutes(2));
+				Assert.AreEqual(3L, Count(_path, "download"));
+
+				string copy = System.IO.Path.Combine(_dir, "copy.sqlite");
+				store.BackupTo(copy);
+				Assert.IsNull(SqliteStore.Check(copy));
+				Assert.AreEqual(3L, Count(copy, "download"));
+
+				Assert.AreEqual(3, store.ClearDownloads());
+				Assert.AreEqual("/0", Names(store, "all", "completed", true));
+			}
+		}
+
+		[Test]
+		public void AStoreFromBeforeTheHistoryTest()
+		{
+			List<string> before;
+			using (var store = new SqliteStore(_path, "test", Never))
+			{
+				store.Servers.Add(NewServer("irc.test", 1, 1, 3));
+				before = Dump(store);
+			}
+			Sql(_path, "DROP TABLE download");
+			Assert.IsNull(SqliteStore.Check(_path), "a backup from before can be restored");
+
+			using (var store = new SqliteStore(_path, "test", Never))
+			{
+				Assert.IsTrue(store.HistoryIsNew);
+				CollectionAssert.AreEqual(before, Dump(store));
+				Assert.AreEqual("/0", Names(store, "all", "completed", true));
+			}
+			Assert.AreEqual(1L, Sql(_path, "PRAGMA user_version"), "3.4 and 3.5 still open it");
+		}
+
 		[Test]
 		public void NewerSchemaIsRefusedTest()
 		{

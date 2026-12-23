@@ -178,6 +178,7 @@ namespace XG.Application
 					StatsSamples = app.StatsSamples,
 					FirstStatsSample = app.FirstStatsSample,
 					Backups = app.Backups,
+					History = app.History,
 					// after a restore: a clean stop; the container's restart policy starts XG again
 					Restart = aReason => new Thread(() =>
 					{

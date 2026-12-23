@@ -37,6 +37,7 @@ const NUMBER_FIELDS = {
   // days, Sonarr's ranges
   backupInterval: [1, 7],
   backupRetention: [1, 90],
+  historyMaxAge: [0, 3650],
   logSizeLimit: [1, 10],
 } as const;
 const CHECK_FIELDS = ['autoRegisterNickserv'] as const;
@@ -553,6 +554,17 @@ function GeneralSettingsPage() {
                   error={errors.backupRetention}
                 >
                   {text('backupRetention', 'number')}
+                </Setting>
+              </FieldSet>
+
+              <FieldSet legend="History" caption="The downloads that Activity › History lists">
+                <Setting
+                  name="historyMaxAge"
+                  label="Maximum Age"
+                  help="Older downloads leave the history, in days; 0 keeps all"
+                  error={errors.historyMaxAge}
+                >
+                  {text('historyMaxAge', 'number')}
                 </Setting>
               </FieldSet>
 

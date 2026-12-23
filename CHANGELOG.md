@@ -12,6 +12,7 @@ What changed for users. How to upgrade is in [docs/upgrading.md](docs/upgrading.
 - Settings for downloads: category folders, minimum free space and passive DCC.
 - Discord messages and webhooks.
 - Backups, by hand and every week, with restore.
+- A history of every finished and failed download, by hand or by an app, with its bot, duration and reason.
 - Pages for tasks, events, log files and statistics.
 - Settings for dates, time zone, theme and colours.
 - Username, Remember Me, lockout after wrong passwords, and reset of a lost password.

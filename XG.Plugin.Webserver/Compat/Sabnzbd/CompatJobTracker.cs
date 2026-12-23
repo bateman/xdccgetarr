@@ -27,6 +27,7 @@ using System.Reflection;
 using System.Text;
 using log4net;
 using XG.Business.Helper;
+using XG.DB;
 using XG.Model.Domain;
 
 namespace XG.Plugin.Webserver.Compat.Sabnzbd
@@ -305,6 +306,13 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			lock (_lock)
 			{
 				_jobs = _store.Load();
+				if (TellFinishedJobs)
+				{
+					foreach (var job in _jobs.Where(j => j.State != CompatJobState.Active).OrderBy(j => j.Finished))
+					{
+						TellEnded(job, _packetLookup(job.PacketGuid));
+					}
+				}
 				foreach (var job in _jobs.Where(j => j.State == CompatJobState.Active))
 				{
 					Reconcile(job);
@@ -621,6 +629,7 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 				var packet = _packetLookup(guid);
 				if (packet != null && packet.Enabled)
 				{
+					NoFailure(packet.Guid);
 					packet.Enabled = false;
 					packet.Commit();
 				}
@@ -916,6 +925,7 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			// the jobs are failed or with another bot already, so this only stops XG from asking again
 			foreach (var packet in packetsToStop)
 			{
+				NoFailure(packet.Guid);
 				packet.Enabled = false;
 				packet.Commit();
 			}
@@ -929,6 +939,11 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 
 		public void PacketEnabledChanged(Packet aPacket)
 		{
+			bool stopped;
+			lock (_lock)
+			{
+				stopped = _noFailure.Remove(aPacket.Guid);
+			}
 			if (aPacket.Enabled)
 			{
 				return;
@@ -941,6 +956,10 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			lock (_lock)
 			{
 				bool changed = false;
+				if (!stopped && !_jobs.Any(j => j.State == CompatJobState.Active && j.PacketGuid == aPacket.Guid))
+				{
+					TellManual(aPacket, inUse != null ? "The same file is already downloading from another bot" : StopMessage(aPacket, tooBig, aPacket.EnabledTime.ToUniversalTime()));
+				}
 				foreach (var job in _jobs.Where(j => j.State == CompatJobState.Active && !j.Finishing && j.PacketGuid == aPacket.Guid))
 				{
 					changed = true;
@@ -951,16 +970,11 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 						job.PacketGuid = inUse.PacketGuid;
 						continue;
 					}
-					var bot = aPacket.Parent;
-					string message = tooBig ?? FailMessage(bot);
-					if (bot != null && bot.LastMessageTime.ToUniversalTime() > job.Added && !string.IsNullOrWhiteSpace(bot.LastMessage) && !XgsOwnNote.IsMatch(bot.LastMessage))
-					{
-						message += ". Last bot message: " + bot.LastMessage;
-					}
+					string message = StopMessage(aPacket, tooBig, job.Added);
 					// a file too big for the disk is as big on the next bot
 					if (tooBig != null || !NextBot(job, message))
 					{
-						Fail(job, message);
+						Fail(job, message, aPacket);
 					}
 				}
 				if (changed)
@@ -975,11 +989,20 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			lock (_lock)
 			{
 				bool changed = false;
+				if (aPacket.Enabled)
+				{
+					// told once, also when the IRC plugin disables it afterwards
+					_noFailure.Add(aPacket.Guid);
+					if (!_jobs.Any(j => j.State == CompatJobState.Active && j.PacketGuid == aPacket.Guid))
+					{
+						TellManual(aPacket, "The packet was removed from the bot");
+					}
+				}
 				foreach (var job in _jobs.Where(j => j.State == CompatJobState.Active && !j.Finishing && j.PacketGuid == aPacket.Guid))
 				{
 					if (!NextBot(job, "The packet was removed from the bot"))
 					{
-						Fail(job, "The packet was removed from the bot");
+						Fail(job, "The packet was removed from the bot", aPacket);
 					}
 					changed = true;
 				}
@@ -996,6 +1019,8 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			lock (_lock)
 			{
 				bool changed = false;
+				// disabled right after this: they are finished
+				_noFailure.UnionWith(aPackets.Where(p => p != null && p.Enabled).Select(p => p.Guid));
 				foreach (var job in _jobs.Where(j => j.State == CompatJobState.Active && guids.Contains(j.PacketGuid)))
 				{
 					job.Finishing = true;
@@ -1013,7 +1038,10 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 
 		public void FileFinished(XG.Model.Domain.File aFile, IEnumerable<Packet> aPackets, string aReadyPath, bool aSuccess)
 		{
+			const string notMoved = "XG could not move the finished file into its download folder";
 			var guids = PacketGuids(aFile, aPackets);
+			// the packet that sent the file; not known any more when XG was started again since
+			var sender = _packetLookup(aFile.PacketGuid != Guid.Empty ? aFile.PacketGuid : aFile.PacketGuidOld) ?? aPackets.FirstOrDefault(p => p != null);
 			lock (_lock)
 			{
 				bool changed = false;
@@ -1021,13 +1049,27 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 				{
 					if (aSuccess)
 					{
-						Complete(job, aReadyPath);
+						Complete(job, aReadyPath, sender);
 					}
 					else
 					{
-						Fail(job, "XG could not move the finished file into its download folder");
+						Fail(job, notMoved, sender);
 					}
 					changed = true;
+				}
+				if (!changed)
+				{
+					TellEnded(new DownloadRecord
+					{
+						Name = aSuccess ? Path.GetFileName(aReadyPath) : aFile.Name,
+						Manual = true,
+						Size = aFile.Size,
+						Started = sender != null ? AskedFor(sender) : null,
+						Finished = DateTime.UtcNow,
+						Completed = aSuccess,
+						Message = aSuccess ? null : notMoved,
+						Path = aSuccess ? aReadyPath : null
+					}, sender);
 				}
 				if (changed)
 				{
@@ -1087,17 +1129,101 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 		}
 
 		/// <summary>
-		/// The user stops a packet in XG's own pages: its jobs fail, no other bot is asked.
+		/// The user stops a packet in XG's own pages: its jobs fail, no other bot is asked. One
+		/// started there too is no failure.
 		/// </summary>
-		public void ForgetOtherPackets(Guid aPacketGuid)
+		public void StoppedByUser(Guid aPacketGuid)
 		{
 			lock (_lock)
 			{
+				_noFailure.Add(aPacketGuid);
 				foreach (var job in _jobs.Where(j => j.State == CompatJobState.Active && j.PacketGuid == aPacketGuid))
 				{
 					job.OtherPackets = null;
 				}
 			}
+		}
+
+		// packets about to be disabled that did not fail: finished, stopped by the user or an application,
+		// or told already; until they are disabled, or enabled again
+		readonly HashSet<Guid> _noFailure = new HashSet<Guid>();
+
+		void NoFailure(Guid aPacketGuid)
+		{
+			lock (_lock)
+			{
+				_noFailure.Add(aPacketGuid);
+			}
+		}
+
+		/// <summary>
+		/// A download ended, finished or failed: a job's, or one started in XG's own pages (Activity › History).
+		/// </summary>
+		public event Action<DownloadRecord> OnDownloadEnded;
+
+		/// <summary>Start() tells the jobs that ended before too: the history is new</summary>
+		public bool TellFinishedJobs { get; set; }
+
+		void TellEnded(DownloadRecord aDownload, Packet aPacket)
+		{
+			var bot = aPacket != null ? aPacket.Parent : null;
+			var server = bot != null && bot.Parent != null ? bot.Parent.Parent : null;
+			aDownload.Bot = bot != null ? bot.Name : null;
+			aDownload.Network = server != null ? server.Name : null;
+			var ended = OnDownloadEnded;
+			if (ended != null)
+			{
+				ended(aDownload);
+			}
+		}
+
+		void TellEnded(CompatJob aJob, Packet aPacket)
+		{
+			bool completed = aJob.State == CompatJobState.Completed;
+			TellEnded(new DownloadRecord
+			{
+				NzoId = aJob.Id,
+				Name = aJob.Title,
+				Client = aJob.Client,
+				Category = aJob.Category,
+				Size = aJob.Size,
+				Started = aJob.Added,
+				Finished = aJob.Finished ?? DateTime.UtcNow,
+				Completed = completed,
+				Message = completed ? null : aJob.FailMessage,
+				Path = completed ? aJob.StoragePath : null
+			}, aPacket);
+		}
+
+		// a packet started in XG's own pages that failed
+		void TellManual(Packet aPacket, string aMessage)
+		{
+			TellEnded(new DownloadRecord
+			{
+				Name = Newznab.NewznabHandler.PacketTitle(aPacket),
+				Manual = true,
+				Size = Newznab.NewznabHandler.PacketSize(aPacket),
+				Started = AskedFor(aPacket),
+				Finished = DateTime.UtcNow,
+				Message = aMessage
+			}, aPacket);
+		}
+
+		static DateTime? AskedFor(Packet aPacket)
+		{
+			return aPacket.EnabledTime.Year > 1 ? aPacket.EnabledTime.ToUniversalTime() : (DateTime?) null;
+		}
+
+		// why XG stopped a packet, with what its bot said since it was asked for
+		static string StopMessage(Packet aPacket, string aTooBig, DateTime aAskedFor)
+		{
+			var bot = aPacket.Parent;
+			string message = aTooBig ?? FailMessage(bot);
+			if (bot != null && bot.LastMessageTime.ToUniversalTime() > aAskedFor && !string.IsNullOrWhiteSpace(bot.LastMessage) && !XgsOwnNote.IsMatch(bot.LastMessage))
+			{
+				message += ". Last bot message: " + bot.LastMessage;
+			}
+			return message;
 		}
 
 		static string FailMessage(Bot aBot)
@@ -1123,7 +1249,8 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 				: "XG stopped the download (bot unavailable, request denied or disabled in XG)";
 		}
 
-		void Complete(CompatJob aJob, string aPath)
+		/// <param name="aPacket">the packet that sent the file, null for the job's own</param>
+		void Complete(CompatJob aJob, string aPath, Packet aPacket = null)
 		{
 			// the file went elsewhere (its folder could not be made), so that is the storage
 			if (aJob.JobFolder != null && !SamePath(Path.GetDirectoryName(aPath), aJob.JobFolder))
@@ -1146,6 +1273,7 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			}
 			catch (Exception) {}
 			Log.Info("Complete() " + aJob.Id + " stored at " + aPath);
+			TellEnded(aJob, aPacket ?? _packetLookup(aJob.PacketGuid));
 		}
 
 		// made for a file that did not arrive: the job failed or was deleted
@@ -1169,7 +1297,7 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 		/// <summary>a job failed, with why (Settings › Connect: On Failure)</summary>
 		public event Action<CompatJob, string> OnJobFailed;
 
-		void Fail(CompatJob aJob, string aMessage)
+		void Fail(CompatJob aJob, string aMessage, Packet aPacket = null)
 		{
 			aJob.State = CompatJobState.Failed;
 			aJob.Finishing = false;
@@ -1182,6 +1310,7 @@ namespace XG.Plugin.Webserver.Compat.Sabnzbd
 			{
 				failed(aJob, aMessage);
 			}
+			TellEnded(aJob, aPacket ?? _packetLookup(aJob.PacketGuid));
 		}
 
 		static bool MatchesCategory(CompatJob aJob, string aCategory)

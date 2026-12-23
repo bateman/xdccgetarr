@@ -62,6 +62,8 @@ namespace XG.Plugin.Webserver.V1
 		public string BackupFolder { get; set; }
 		public int BackupInterval { get; set; }
 		public int BackupRetention { get; set; }
+		/// <summary>days the history keeps a download, 0 for ever</summary>
+		public int HistoryMaxAge { get; set; }
 
 		// Security: in effect at once
 		public AuthenticationMethod AuthenticationMethod { get; set; }
@@ -188,6 +190,7 @@ namespace XG.Plugin.Webserver.V1
 				BackupFolder = aSettings.BackupFolder,
 				BackupInterval = aSettings.BackupInterval,
 				BackupRetention = aSettings.BackupRetention,
+				HistoryMaxAge = aSettings.HistoryMaxAge,
 				LogLevel = FileLogging.EnvironmentLevel ?? SavedLogLevel(aSettings) ?? FileLogging.CurrentLevel ?? "info",
 				LogSizeLimit = aSettings.LogSizeLimit,
 				ShortDateFormat = UiOptions.ShortDateFormats.Valid(aSettings.ShortDateFormat),
@@ -260,6 +263,7 @@ namespace XG.Plugin.Webserver.V1
 		public string BackupFolder { get; private set; }
 		public int? BackupInterval { get; private set; }
 		public int? BackupRetention { get; private set; }
+		public int? HistoryMaxAge { get; private set; }
 		public string LogLevel { get; private set; }
 		public int? LogSizeLimit { get; private set; }
 
@@ -394,7 +398,8 @@ namespace XG.Plugin.Webserver.V1
 				MaxDownloads = reader.Int("maxDownloads", 0, int.MaxValue),
 				// Sonarr's ranges
 				BackupInterval = reader.Int("backupInterval", 1, 7),
-				BackupRetention = reader.Int("backupRetention", 1, 90)
+				BackupRetention = reader.Int("backupRetention", 1, 90),
+				HistoryMaxAge = reader.Int("historyMaxAge", 0, 3650)
 			};
 			// the nick goes into IRC commands
 			if (update.IrcNick != null && (update.IrcNick.Trim().Length == 0 || update.IrcNick.Any(char.IsWhiteSpace)))
@@ -702,6 +707,7 @@ namespace XG.Plugin.Webserver.V1
 			if (BackupFolder != null) aSettings.BackupFolder = BackupFolder;
 			if (BackupInterval.HasValue) aSettings.BackupInterval = BackupInterval.Value;
 			if (BackupRetention.HasValue) aSettings.BackupRetention = BackupRetention.Value;
+			if (HistoryMaxAge.HasValue) aSettings.HistoryMaxAge = HistoryMaxAge.Value;
 			if (LogLevel != null) aSettings.LogLevel = LogLevel;
 			if (LogSizeLimit.HasValue) aSettings.LogSizeLimit = LogSizeLimit.Value;
 			if (ShortDateFormat != null) aSettings.ShortDateFormat = ShortDateFormat;

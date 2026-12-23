@@ -173,6 +173,7 @@ namespace XG.Plugin.Webserver.V1
 			Add("DELETE", "/files/{guid}", packets.DeleteFile);
 
 			Add("GET", "/history", packets.ListHistory);
+			Add("DELETE", "/history", packets.ClearHistory);
 
 			Add("GET", "/searches", searches.ListSearches);
 			Add("POST", "/searches", searches.AddSearch);

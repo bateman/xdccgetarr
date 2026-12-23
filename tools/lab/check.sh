@@ -356,6 +356,39 @@ for path in system/status channels bots files searches apikeys networks notifica
 done
 echo "ok   v1 status, channels, bots, files, searches, apikeys, networks and notifications answer"
 
+# XG's own history: a download started by hand is in it too, the apps' jobs stay in it
+# after the apps removed them, and Clear empties it but not what the apps see
+guid=$(curl -sS -b "xg.password=$cookie" -H "X-Requested-With: lab" "$V/release?term=good%20show" | python3 -c 'import json, sys; print(next(r["guid"] for r in json.load(sys.stdin) if r["title"] == "Good.Show.S01E01.720p.mkv"))')
+json_post -o /dev/null -b "xg.password=$cookie" -H "X-Requested-With: lab" -d "{\"guid\":\"$guid\"}" "$V/release"
+v1_history() {
+	curl -sS -b "xg.password=$cookie" -H "X-Requested-With: lab" "$V/history?pageSize=500$1"
+}
+for i in $(seq 1 20); do
+	[[ $(v1_history "&filter=manual") == *'"status":"completed"'* ]] && break
+	sleep 1
+done
+sab_jobs() {
+	curl -sS "$U/sabnzbd/api?mode=history&apikey=$K" | grep -o '"nzo_id"' | wc -l
+}
+jobs=$(sab_jobs)
+first=$(curl -sS "$U/sabnzbd/api?mode=history&apikey=$K" | python3 -c 'import json, sys; print(json.load(sys.stdin)["history"]["slots"][0]["nzo_id"])')
+curl -sS -o /dev/null "$U/sabnzbd/api?mode=history&name=delete&value=$first&apikey=$K"
+[[ $(sab_jobs) == $((jobs - 1)) ]] || fail "the app did not remove its job $first"
+python3 - "$(v1_history "")" "$first" <<'PY'
+import json, sys
+page = json.loads(sys.argv[1])
+records = page["records"]
+manual = [r for r in records if r["manual"]]
+ok = len(manual) == 1 and manual[0]["status"] == "completed" and manual[0]["nzoId"] is None and manual[0]["storage"].endswith(".mkv")
+ok = ok and any(r["nzoId"] == sys.argv[2] for r in records)
+ok = ok and all(r["bot"] and r["network"] and r["duration"] is not None for r in records)
+print(("ok   " if ok else "FAIL ") + "v1 history: by hand too, and after the app removed its job: " + json.dumps(manual)[:400])
+sys.exit(0 if ok else 1)
+PY
+code=$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE -b "xg.password=$cookie" -H "X-Requested-With: lab" "$V/history")
+[[ $code == 204 && $(v1_history "") == *'"totalRecords":0'* && $(sab_jobs) == $((jobs - 1)) ]] || fail "v1 DELETE /history answers HTTP $code: $(v1_history "")"
+echo "ok   v1 DELETE /history empties XG's history, not the apps'"
+
 # An api key goes by its id in URLs, never by the key: proxies log URLs
 created=$(json_post -b "xg.password=$cookie" -H "X-Requested-With: lab" -d '{"name":"lab-id"}' "$V/apikeys")
 read -r key_id key < <(python3 -c 'import json, sys; k = json.loads(sys.argv[1]); print(k["id"], k["key"])' "$created")

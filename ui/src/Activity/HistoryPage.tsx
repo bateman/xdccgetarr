@@ -1,8 +1,9 @@
 import React, { useCallback, useState } from 'react';
-import { useHistory } from 'Api/hooks';
+import { useClearHistory, useHistory } from 'Api/hooks';
 import Alert from 'Components/Alert';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import FilterMenu from 'Components/Menu/FilterMenu';
+import ConfirmModal from 'Components/Modal/ConfirmModal';
 import PageContent from 'Components/Page/PageContent';
 import PageContentBody from 'Components/Page/PageContentBody';
 import PageHeading from 'Components/Page/PageHeading';
@@ -31,12 +32,15 @@ const FILTERS: Filter[] = [
   { key: 'all', label: 'All', filters: [] },
   { key: 'completed', label: 'Completed', filters: [{ key: 'status', value: 'completed', type: 'equal' }] },
   { key: 'failed', label: 'Failed', filters: [{ key: 'status', value: 'failed', type: 'equal' }] },
+  { key: 'manual', label: 'Manual', filters: [{ key: 'manual', value: [true], type: 'equal' }] },
 ];
 
 function HistoryPage() {
   const { columns, pageSize, sortKey, sortDirection, selectedFilterKey } = useHistoryOptions();
   const { page, goToPage } = usePage('history');
   const [isTableOptionsModalOpen, setIsTableOptionsModalOpen] = useState(false);
+  const [isClearModalOpen, setIsClearModalOpen] = useState(false);
+  const clear = useClearHistory();
   const { data, isLoading, error, isFetching, refetch } = useHistory({
     page,
     pageSize,
@@ -48,7 +52,12 @@ function HistoryPage() {
   const totalPages = data ? Math.max(1, Math.ceil(data.totalRecords / pageSize)) : 1;
   const goTo = (target: number) => goToPage(Math.min(Math.max(target, 1), totalPages));
 
-  // as Sonarr: back to the first page, where the newest jobs are
+  const handleClearConfirmed = () => {
+    setIsClearModalOpen(false);
+    clear.mutate(undefined, { onSuccess: () => goToPage(1) });
+  };
+
+  // as Sonarr: back to the first page, where the newest downloads are
   const handleRefreshPress = () => (page === 1 ? refetch() : goToPage(1));
 
   // a filter leaves fewer pages: from the first one
@@ -82,6 +91,16 @@ function HistoryPage() {
           onPress={handleRefreshPress}
         />
 
+        <ToolbarItem
+          id="clear"
+          priority={1}
+          groupId="left"
+          label="Clear"
+          iconName={icons.CLEAR}
+          isSpinning={clear.isPending}
+          onPress={() => setIsClearModalOpen(true)}
+        />
+
         <PageToolbarSpacer />
 
         <ToolbarItem
@@ -109,6 +128,9 @@ function HistoryPage() {
 
         {isLoading ? <LoadingIndicator /> : null}
         {!isFetching && error ? <Alert kind={kinds.DANGER}>Unable to load history</Alert> : null}
+        {clear.error ? (
+          <Alert kind={kinds.DANGER}>Could not clear the history: {clear.error.message}</Alert>
+        ) : null}
         {!error && data && data.totalRecords === 0 ? (
           <Alert kind={kinds.INFO}>No history found</Alert>
         ) : null}
@@ -124,7 +146,7 @@ function HistoryPage() {
             >
               <TableBody>
                 {data.records.map((item) => (
-                  <HistoryRow key={item.nzoId} item={item} columns={columns} />
+                  <HistoryRow key={item.id} item={item} columns={columns} />
                 ))}
               </TableBody>
             </Table>
@@ -139,6 +161,16 @@ function HistoryPage() {
           </div>
         ) : null}
       </PageContentBody>
+
+      <ConfirmModal
+        isOpen={isClearModalOpen}
+        kind={kinds.DANGER}
+        title="Clear History"
+        message="Are you sure you want to clear the history? The files and the jobs of the apps stay."
+        confirmLabel="Clear"
+        onConfirm={handleClearConfirmed}
+        onCancel={() => setIsClearModalOpen(false)}
+      />
 
       <TableOptionsModal
         isOpen={isTableOptionsModalOpen}

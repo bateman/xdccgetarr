@@ -29,6 +29,7 @@ What changed for users. How to upgrade is in [docs/upgrading.md](docs/upgrading.
 **Fixed**
 - The instructions for a first start failed on an empty folder.
 - A network with an address that doesn't answer connects within seconds instead of minutes.
+- An empty or broken `log4net.xml` in the data folder no longer leaves the container's log empty.
 
 **Removed**
 - The old web page and its API.

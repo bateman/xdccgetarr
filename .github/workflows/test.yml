@@ -46,7 +46,7 @@ jobs:
         # what is below it
         shell: bash
         run: |
-          scope="XG.Test.Plugin.Webserver XG.Test.Config.XgSettingsProviderTest XG.Test.Plugin.Irc.Networks XG.Test.Plugin.Irc.ChannelTextTest XG.Test.Plugin.Irc.IrcConnection XG.Test.Plugin.Irc.Parser.Types.Info XG.Test.Business.Helper.ElisionTest XG.Test.Business.Helper.FileHandlerMatchTest XG.Test.Business.Helper.FileHandlerArgumentsTest XG.Test.Model.Domain.Helper XG.Test.Plugin.SchedulerTest XG.Test.SmartIrc4net XG.Test.DB.Sqlite"
+          scope="XG.Test.Plugin.Webserver XG.Test.Config.XgSettingsProviderTest XG.Test.Plugin.Irc.Networks XG.Test.Plugin.Irc.ChannelTextTest XG.Test.Plugin.Irc.IrcConnection XG.Test.Plugin.Irc.Parser.Types.Info XG.Test.Business.Helper.ElisionTest XG.Test.Business.Helper.FileLoggingTest XG.Test.Business.Helper.FileHandlerMatchTest XG.Test.Business.Helper.FileHandlerArgumentsTest XG.Test.Model.Domain.Helper XG.Test.Plugin.SchedulerTest XG.Test.SmartIrc4net XG.Test.DB.Sqlite"
           filter=$(printf 'FullyQualifiedName~%s.|' $scope)
           dotnet test XG.Test/XG.Test.csproj -c Release -nologo --filter "${filter%|}" | tee "$RUNNER_TEMP/test.log"
           # a filter that matches nothing is no failure for dotnet test

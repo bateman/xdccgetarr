@@ -41,7 +41,7 @@ There is no variable for the password.
 | `showcase.json` | the releases of the [showcases](showcases.md) |
 | `xg.sessionkey` | signs the logins; delete it to log everybody out |
 | `xg.lock` | stops a second XG on the same folder |
-| `log4net.xml` | your own log setup, if you add one. It replaces the container's log, and doesn't hide passwords and keys |
+| `log4net.xml` | your own log setup, if you add one. It replaces the container's log, and doesn't hide passwords and keys. An empty or invalid file is not used |
 | `Backups/`, `logs/` | [backups](backups.md), [log files](system.md#log-files) |
 | `dl/`, `tmp/` | downloads, if you didn't change the folders |
 

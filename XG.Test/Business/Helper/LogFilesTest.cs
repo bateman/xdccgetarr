@@ -87,6 +87,56 @@ namespace XG.Test.Business.Helper
 			StringAssert.EndsWith("INFO  Test: identify [redacted]" + Environment.NewLine, written.ToString());
 		}
 
+		const string OwnLog = "<log4net><appender name='A' type='log4net.Appender.ConsoleAppender'><layout type='log4net.Layout.PatternLayout'><conversionPattern value='own: %message%newline' /></layout></appender><root><level value='INFO' /><appender-ref ref='A' /></root></log4net>";
+
+		[TestCase(null, false)]
+		[TestCase("", false)]
+		[TestCase(" \n\t", false)]
+		[TestCase("no xml", true)]
+		[TestCase("<log4net threshold='OFF'><root><level value='OFF' /></root></log4net>", true)]
+		public void TheOwnConsoleStartsWithoutAUsableFile(string aContent, bool aWarns)
+		{
+			string file = Path.Combine(_folder, "log4net.xml");
+			string written = ConfigureAndLog(file, aContent);
+
+			StringAssert.Contains("INFO  FileLoggingTest: identify [redacted]", written);
+			StringAssert.DoesNotContain("a debug line", written);
+			Assert.AreEqual(aWarns ? 1 : 0, written.Split('\n').Count(l => l.Contains("WARN ") && l.Contains(file)), written);
+		}
+
+		[Test]
+		public void AFileWithAnAppenderReplacesTheOwnConsole()
+		{
+			string written = ConfigureAndLog(Path.Combine(_folder, "log4net.xml"), OwnLog);
+
+			Assert.AreEqual("own: identify hunter22" + Environment.NewLine, written);
+		}
+
+		static string ConfigureAndLog(string aFile, string aContent)
+		{
+			Directory.CreateDirectory(Path.GetDirectoryName(aFile));
+			if (aContent != null)
+			{
+				File.WriteAllText(aFile, aContent);
+			}
+			LogSecrets.Set("nickserv", new[] { "hunter22" });
+			var written = new StringWriter();
+			var before = System.Console.Out;
+			System.Console.SetOut(written);
+			try
+			{
+				FileLogging.Configure(aFile);
+				Log.Info("identify hunter22");
+				Log.Debug("a debug line");
+			}
+			finally
+			{
+				LogManager.GetRepository().ResetConfiguration();
+				System.Console.SetOut(before);
+			}
+			return written.ToString();
+		}
+
 		[TearDown]
 		public void Stop()
 		{

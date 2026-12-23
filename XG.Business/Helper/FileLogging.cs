@@ -25,6 +25,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using log4net;
 using log4net.Appender;
+using log4net.Config;
 using log4net.Core;
 using log4net.Layout;
 using log4net.Repository.Hierarchy;
@@ -78,6 +79,44 @@ namespace XG.Business.Helper
 		static Logger Root
 		{
 			get { return ((Hierarchy) LogManager.GetRepository()).Root; }
+		}
+
+		/// <summary>
+		/// log4net.xml (aFile) when it sets up an appender, else XG's own console. An empty file counts
+		/// as missing: Docker leaves one as the mount point of a log4net.xml that is no longer mounted.
+		/// </summary>
+		public static void Configure(string aFile)
+		{
+			var repository = (Hierarchy) LogManager.GetRepository();
+			string problem = null;
+			try
+			{
+				if (File.Exists(aFile) && !string.IsNullOrWhiteSpace(File.ReadAllText(aFile)))
+				{
+					// for a file that is not XML log4net writes why to stderr, and throws nothing
+					XmlConfigurator.Configure(repository, new FileInfo(aFile));
+					if (repository.GetAppenders().Length > 0)
+					{
+						return;
+					}
+					problem = "is not valid XML or adds no appender";
+				}
+			}
+			catch (Exception ex)
+			{
+				problem = "can not be read (" + ex.GetType().Name + ")";
+			}
+
+			// without the levels a file that adds no appender may have set
+			repository.ResetConfiguration();
+			repository.Root.AddAppender(Console());
+			// the log files from Info on: Debug only when the Log Level asks for it
+			repository.Root.Level = Level.Info;
+			repository.Configured = true;
+			if (problem != null)
+			{
+				Log.Warn("Configure() " + aFile + " " + problem + ": using XG's own console log");
+			}
 		}
 
 		/// <summary>

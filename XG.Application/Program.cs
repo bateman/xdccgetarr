@@ -29,8 +29,6 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using log4net;
-using log4net.Config;
-using log4net.Core;
 using log4net.Repository.Hierarchy;
 using XG.Config.Properties;
 using XG.Business;
@@ -241,21 +239,7 @@ namespace XG.Application
 		/// </summary>
 		static void ConfigureLog()
 		{
-			if (File.Exists(Settings.Default.GetAppDataPath() + "log4net.xml"))
-			{
-				// load settings from file
-				XmlConfigurator.Configure(new FileInfo(Settings.Default.GetAppDataPath() + "log4net.xml"));
-			}
-			else
-			{
-				// build our own: the container's log, where the README sends whoever lost the password
-				Logger root = ((Hierarchy)LogManager.GetRepository()).Root;
-
-				root.AddAppender(FileLogging.Console());
-				// the log files from Info on: Debug only when the Log Level asks for it
-				root.Level = Level.Info;
-				root.Repository.Configured = true;
-			}
+			FileLogging.Configure((Hierarchy)LogManager.GetRepository(), Settings.Default.GetAppDataPath() + "log4net.xml");
 		}
 
 		static void LogRestore(RestoreResult aRestored)

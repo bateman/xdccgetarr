@@ -4,14 +4,12 @@
 import React, { useCallback, useState } from 'react';
 import { usePackets, useDownloadPacket } from 'Api/hooks';
 import { Packet } from 'Api/types';
-import Button from 'Components/Link/Button';
 import LoadingIndicator from 'Components/Loading/LoadingIndicator';
 import Column from 'Components/Table/Column';
 import Table from 'Components/Table/Table';
 import TableBody from 'Components/Table/TableBody';
 import TablePager from 'Components/Table/TablePager';
 import { Filter } from 'Filters/Filter';
-import { kinds } from 'Helpers/Props';
 import { SortDirection } from 'Helpers/Props/sortDirections';
 import formatBytes from 'Utilities/Number/formatBytes';
 import ReleaseActions from './ReleaseActions';
@@ -90,10 +88,9 @@ interface KnownPacketsProps {
   term: string;
   // bytes a packet must be larger than; 0 for any
   size: number;
-  onAskNetworksPress: () => void;
 }
 
-function KnownPackets({ term, size, onAskNetworksPress }: KnownPacketsProps) {
+function KnownPackets({ term, size }: KnownPacketsProps) {
   const { selectedFilterKey, sortKey, sortDirection } = useSearchOptions();
   // another filter (the heading's menu) starts again on the first page
   const [paging, setPaging] = useState({ filterKey: selectedFilterKey, page: 1 });
@@ -136,16 +133,9 @@ function KnownPackets({ term, size, onAskNetworksPress }: KnownPacketsProps) {
 
       {data.totalRecords === 0 ? (
         <NoResults term={term}>
-          {sizeDetail ? `No known packet ${sizeDetail.toLowerCase()} matches.` : 'No known packet matches.'}
-          {selectedFilterKey === 'excludeOfflineBots'
-            ? ' Packets of offline bots are hidden: Filter → All shows them.'
-            : null}{' '}
-          Ask the networks: it searches the bots and xdcc.eu as a Prowlarr search does.
-          <div className={styles.emptyAction}>
-            <Button kind={kinds.PRIMARY} onPress={onAskNetworksPress}>
-              Ask the networks
-            </Button>
-          </div>
+          {sizeDetail ? `No known files ${sizeDetail.toLowerCase()} match.` : 'No known files match.'} Press
+          Search to look on the networks too.
+          {selectedFilterKey === 'excludeOfflineBots' ? ' The filter hides files of offline bots.' : null}
         </NoResults>
       ) : (
         <>

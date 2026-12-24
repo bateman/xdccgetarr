@@ -1,9 +1,9 @@
 // The search of XG, after Sonarr's AddSeries/AddNewSeries/AddNewSeries.tsx: the
-// packets XG knows are searched as the term is typed; the networks only when asked,
-// as Sonarr's interactive search asks the indexers. The term, and the networks
-// when asked, are in the URL (?term=…&mode=networks); a saved search adds its size
-// (&size=, bytes), until the term is typed again.
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+// packets XG knows are searched as the term is typed; the networks only with the
+// Search button or Enter, as Sonarr's interactive search asks the indexers. The
+// term, and the networks when asked, are in the URL (?term=…&mode=networks); a
+// saved search adds its size (&size=, bytes), until the term is typed again.
+import React, { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { query } from 'Api/client';
 import { useAskNetworks, useIsAskingNetworks, useSavedSearches } from 'Api/hooks';
@@ -77,13 +77,14 @@ function SearchPage() {
     }
   }, [term]);
 
-  // the typing paused: the known packets are searched for the new term, of any size
+  // the typing paused: the known packets are searched for the new term, of any size.
+  // Also when Enter was pressed and the text put back before the pause
   useEffect(() => {
-    if (debouncedTerm !== urlTerm.current) {
+    if (debouncedTerm === typed && debouncedTerm !== urlTerm.current) {
       urlTerm.current = debouncedTerm;
       navigate({ search: query({ term: debouncedTerm }) }, { replace: true });
     }
-  }, [debouncedTerm, navigate]);
+  }, [debouncedTerm, navigate, typed]);
 
   const handleSearchInputChange = useCallback(({ value }: InputChanged<string>) => {
     setText(value);
@@ -120,8 +121,8 @@ function SearchPage() {
   const canSearch = typed.length >= MIN_TERM_LENGTH;
 
   // every press asks again: the bots may have answered more since
-  const handleAskNetworksPress = useCallback(() => {
-    if (!canSearch) {
+  const handleSearchPress = useCallback(() => {
+    if (!canSearch || isAsking) {
       return;
     }
 
@@ -132,37 +133,33 @@ function SearchPage() {
       // a new history entry: Back shows the known packets again
       navigate({ search: query({ term: typed, mode: 'networks' }) });
     }
-  }, [askNetworks, canSearch, isNetworksMode, navigate, term, typed]);
+  }, [askNetworks, canSearch, isAsking, isNetworksMode, navigate, term, typed]);
+
+  // Enter in the box
+  const handleSubmit = useCallback(
+    (event: FormEvent) => {
+      event.preventDefault();
+      handleSearchPress();
+    },
+    [handleSearchPress]
+  );
 
   let results: React.ReactNode;
 
   if (!canSearch) {
     results = (
       <div className={styles.emptyState}>
-        <div className={styles.emptyTitle}>
-          It's easy to find a release, just start typing the name of the release
-          you want to download.
-        </div>
-        <div className={styles.emptyBody}>
-          The packets XG knows are searched as you type. Ask the networks to
-          search their bots and xdcc.eu too, as a Prowlarr search does.
-        </div>
+        <div className={styles.emptyTitle}>Known files are listed as you type.</div>
+        <div className={styles.emptyBody}>Press Search to look on the networks too.</div>
       </div>
     );
   } else if (typed !== term) {
     // as Sonarr's: loading from the first key, not only once the typing pauses
     results = <LoadingIndicator />;
   } else if (isNetworksMode) {
-    results = <NetworkResults term={term} onAskNetworksPress={handleAskNetworksPress} />;
+    results = <NetworkResults term={term} />;
   } else {
-    results = (
-      <KnownPackets
-        key={`${term}\n${size}`}
-        term={term}
-        size={size}
-        onAskNetworksPress={handleAskNetworksPress}
-      />
-    );
+    results = <KnownPackets key={`${term}\n${size}`} term={term} size={size} />;
   }
 
   return (
@@ -195,15 +192,15 @@ function SearchPage() {
               <SpinnerButton
                 isSpinning={isAsking}
                 isDisabled={!canSearch}
-                onPress={handleAskNetworksPress}
+                onPress={handleSearchPress}
               >
-                Ask the networks
+                Search
               </SpinnerButton>
             </>
           }
         />
 
-        <div className={styles.searchSticky} role="search">
+        <form className={styles.searchSticky} role="search" onSubmit={handleSubmit}>
           <div className={styles.searchWrap}>
             <Icon className={styles.searchIcon} name={icons.SEARCH} size={18} />
 
@@ -215,6 +212,7 @@ function SearchPage() {
               placeholder="eg. Alice in Borderland 2x05"
               aria-label="Search term"
               autoFocus={true}
+              autoComplete="off"
               onChange={handleSearchInputChange}
             />
 
@@ -228,7 +226,7 @@ function SearchPage() {
               />
             ) : null}
           </div>
-        </div>
+        </form>
 
         {results}
       </PageContentBody>

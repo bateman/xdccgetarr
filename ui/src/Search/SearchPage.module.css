@@ -96,10 +96,6 @@
   line-height: 1.55;
 }
 
-.emptyAction {
-  margin-top: 20px;
-}
-
 .error {
   margin-top: 6px;
   color: var(--dangerColor);

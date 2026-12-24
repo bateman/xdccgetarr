@@ -254,8 +254,8 @@ export function usePackets(params: PacketQuery) {
 }
 
 // Asking the networks (live search, xdcc.eu) like a Prowlarr search does sends the
-// term to IRC bots and to xdcc.eu: only when the user presses the button, never on
-// every keystroke, nor because a link or a reload has ?mode=networks. Never retried
+// term to IRC bots and to xdcc.eu: only when the user presses Search or Enter, never
+// on every keystroke, nor because a link or a reload has ?mode=networks. Never retried
 // either: a failed ask is asked again only by another press
 const releasesQuery = (term: string) => ({
   queryKey: ['release', term],

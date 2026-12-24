@@ -97,7 +97,7 @@ On many networks the bots announce nothing: you have to search. For these, creat
 }
 ```
 
-Restart XG. It joins the channels, and looks up every search from the *arr apps on [xdcc.eu](https://www.xdcc.eu/networks.php), if that site covers the network. If it doesn't, XG can ask the bots instead. On XG's own Search page, type a title and click **Ask the networks**.
+Restart XG. It joins the channels, and looks up every search from the *arr apps on [xdcc.eu](https://www.xdcc.eu/networks.php), if that site covers the network. If it doesn't, XG can ask the bots instead. On XG's own Search page, type a title and press **Search**.
 
 More in [Networks](docs/networks.md). To put a network's list of new releases in the RSS feed, see [Showcases](docs/showcases.md).
 

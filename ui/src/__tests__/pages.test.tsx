@@ -85,18 +85,22 @@ describe('SearchPage', () => {
   const type = async (value: string) =>
     fireEvent.change(await screen.findByLabelText('Search term'), { target: { value } });
   const row = (name: string) => screen.getByText(name).closest('tr') as HTMLElement;
+  // the only one: getByRole fails on two. The sidebar's Search is a link
+  const searchButton = () => screen.getByRole('button', { name: 'Search' }) as HTMLButtonElement;
+  // what a browser does on Enter in the box
+  const pressEnter = () => fireEvent.submit(screen.getByRole('search'));
   // a link or a reload with ?mode=networks asks nothing until the button is pressed
-  const askFromLink = async (term: string) => {
-    const prompt = await screen.findByText(`Ask the networks for '${term}'`);
-    fireEvent.click(within(prompt.parentElement as HTMLElement).getByRole('button', { name: 'Ask the networks' }));
+  const askFromLink = async () => {
+    await screen.findByText('Press Search to look on the networks.');
+    fireEvent.click(searchButton());
   };
 
   it('shows what it can do until a term is typed', async () => {
     const fetchMock = mockApi(() => undefined);
     renderAt('/');
-    expect(await screen.findByText(/just start typing/)).toBeTruthy();
+    expect(await screen.findByText(/Known files are listed as you type/)).toBeTruthy();
     expect(screen.getByRole('heading').textContent).toContain('XDCC · Search');
-    expect((screen.getByText('Ask the networks').closest('button') as HTMLButtonElement).disabled).toBe(true);
+    expect(searchButton().disabled).toBe(true);
     expect(requests(fetchMock, '/packets')).toHaveLength(0);
   });
 
@@ -307,11 +311,12 @@ describe('SearchPage', () => {
     await type('example');
     expect(await screen.findByText("Couldn't find any results for 'example'")).toBeTruthy();
     // a known packet of an offline bot may be what the user looks for
-    expect(screen.getByText(/Packets of offline bots are hidden: Filter → All shows them\./)).toBeTruthy();
+    expect(
+      screen.getByText('No known files match. Press Search to look on the networks too. The filter hides files of offline bots.')
+    ).toBeTruthy();
     expect(requests(fetchMock, '/release')).toHaveLength(0);
 
-    // from the empty state, as from the heading
-    fireEvent.click(within(screen.getByText(/No known packet matches/)).getByText('Ask the networks'));
+    fireEvent.click(searchButton());
     expect(await screen.findByText('Example.2026.mkv')).toBeTruthy();
     expect(router.state.location.search).toBe('?term=example&mode=networks');
     expect(screen.getByText('2 hours')).toBeTruthy();
@@ -321,18 +326,53 @@ describe('SearchPage', () => {
     expect(requests(fetchMock, '/release', 'POST')).toHaveLength(1);
 
     // every press asks again; the rows, and what was grabbed, stay meanwhile
-    const askButton = () => screen.getByText('Ask the networks').closest('button') as HTMLButtonElement;
-    fireEvent.click(askButton());
+    fireEvent.click(searchButton());
     await vi.waitFor(() => expect(requests(fetchMock, '/release')).toHaveLength(2));
-    await vi.waitFor(() => expect(askButton().disabled).toBe(true));
+    await vi.waitFor(() => expect(searchButton().disabled).toBe(true));
     expect(screen.getByText('Example.2026.mkv')).toBeTruthy();
     expect(screen.getByTitle('Added to download queue')).toBeTruthy();
 
     await act(async () => answerSecond(new Response('', { status: 502, statusText: 'Bad Gateway' })));
     expect(await screen.findByText('Bad Gateway')).toBeTruthy();
     expect(screen.getByText('Example.2026.mkv')).toBeTruthy();
-    expect(askButton().disabled).toBe(false);
+    expect(searchButton().disabled).toBe(false);
     expect(requests(fetchMock, '/release')).toHaveLength(2);
+  });
+
+  it('asks the networks on Enter: once, for the text in the box, and not for a too short one', async () => {
+    const fetchMock = mockApi((method, path) => {
+      if (method === 'GET' && path.startsWith('/packets?')) return packets([]);
+      if (method === 'GET' && path.startsWith('/release?')) return NEVER;
+      return undefined;
+    });
+    const router = renderRouterAt('/');
+    await type('e');
+    pressEnter();
+    expect(router.state.location.search).toBe('');
+    expect(requests(fetchMock, '/release')).toHaveLength(0);
+
+    // before the typing pause ends, and again while the search runs
+    await type('example 2026');
+    pressEnter();
+    await vi.waitFor(() => expect(searchButton().disabled).toBe(true));
+    pressEnter();
+    expect(router.state.location.search).toBe('?term=example+2026&mode=networks');
+    expect(requests(fetchMock, '/release').map((url) => url.searchParams.get('term'))).toEqual(['example 2026']);
+  });
+
+  it('lists the known files again when Enter is followed at once by the text from before', async () => {
+    mockApi((method, path) => {
+      if (method === 'GET' && path.startsWith('/packets?')) return packets([packet]);
+      if (method === 'GET' && path.startsWith('/release?')) return NEVER;
+      return undefined;
+    });
+    const router = renderRouterAt('/?term=example');
+    await screen.findByText('Example.2026.mkv');
+    await type('examples');
+    pressEnter();
+    await type('example');
+    expect(await screen.findByText('Example.2026.mkv')).toBeTruthy();
+    expect(router.state.location.search).toBe('?term=example');
   });
 
   it('asks the networks once per press: a failed ask is not repeated by itself', async () => {
@@ -342,7 +382,7 @@ describe('SearchPage', () => {
         : undefined
     );
     renderAt('/?term=example&mode=networks');
-    await askFromLink('example');
+    await askFromLink();
     // with the app's retries the error would come after two more asks, seconds later
     expect(await screen.findByText('xdcc.eu did not answer')).toBeTruthy();
     expect(requests(fetchMock, '/release')).toHaveLength(1);
@@ -355,9 +395,9 @@ describe('SearchPage', () => {
       return undefined;
     });
     const router = renderRouterAt('/?term=example&mode=networks');
-    expect(await screen.findByText("Ask the networks for 'example'")).toBeTruthy();
+    expect(await screen.findByText('Press Search to look on the networks.')).toBeTruthy();
     expect(requests(fetchMock, '/release')).toHaveLength(0);
-    await askFromLink('example');
+    await askFromLink();
     expect(await screen.findByText('Example.2026.mkv')).toBeTruthy();
     expect((screen.getByLabelText('Search term') as HTMLInputElement).value).toBe('example');
     expect(requests(fetchMock, '/release')).toHaveLength(1);
@@ -368,7 +408,7 @@ describe('SearchPage', () => {
 
     // the clear button empties the box, the URL and the results
     fireEvent.click(screen.getByLabelText('Clear search'));
-    expect(await screen.findByText(/just start typing/)).toBeTruthy();
+    expect(await screen.findByText(/Known files are listed as you type/)).toBeTruthy();
     await vi.waitFor(() => expect(router.state.location.search).toBe(''));
   });
 
@@ -384,7 +424,7 @@ describe('SearchPage', () => {
     const pause = () => act(() => new Promise((resolve) => setTimeout(resolve, 400)));
     await type('example');
     await screen.findByText('Example.2026.mkv');
-    fireEvent.click(screen.getByText('Ask the networks'));
+    fireEvent.click(searchButton());
     await vi.waitFor(() => expect(router.state.location.search).toBe('?term=example&mode=networks'));
     await type('example 2025');
     expect(await screen.findByText('Example.2025.mkv')).toBeTruthy();
@@ -408,7 +448,7 @@ describe('SearchPage', () => {
     expect(shown.slice(-1)).toEqual(['']);
     expect(shown.filter((search) => search !== '' && search !== '?term=example')).toEqual([]);
     expect(router.state.location.search).toBe('');
-    expect(screen.getByText(/just start typing/)).toBeTruthy();
+    expect(screen.getByText(/Known files are listed as you type/)).toBeTruthy();
   });
 
   it('sorts and filters what the networks found', async () => {
@@ -418,7 +458,7 @@ describe('SearchPage', () => {
         : undefined
     );
     renderAt('/?term=example&mode=networks');
-    await askFromLink('example');
+    await askFromLink();
     await screen.findByText('Example.A.mkv');
     const titles = () => [...document.querySelectorAll('tbody tr')].map((tr) => tr.querySelector('td')?.firstChild?.textContent);
     // XG's order until a column is picked
@@ -444,7 +484,7 @@ describe('SearchPage', () => {
       return undefined;
     });
     renderAt('/?term=nothing&mode=networks');
-    await askFromLink('nothing');
+    await askFromLink();
     expect(await screen.findByText("Couldn't find any results for 'nothing'")).toBeTruthy();
     expect(screen.getByText('No bot on the networks has it.')).toBeTruthy();
 

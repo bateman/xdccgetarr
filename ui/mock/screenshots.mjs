@@ -104,7 +104,7 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
   await page.waitForSelector('[role=dialog]', { state: 'detached' });
 
   // the networks, when asked; a grab that worked and one that did not
-  await page.getByRole('button', { name: 'Ask the networks' }).click();
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
   await page.waitForSelector('input[name=releaseFilter]');
   await shot('search-networks');
   await page.locator('tbody tr').nth(0).getByRole('button').click();
@@ -113,7 +113,7 @@ for (const [scheme, viewport] of [['dark', { width: 1440, height: 900 }], ['ligh
   await page.waitForSelector('[title="Unknown packet"]');
   await shot('search-grab');
 
-  // nothing found: the networks can be asked from there
+  // no known file matches
   await page.fill('input[name=packetSearch]', 'nothing like this');
   await page.waitForSelector("text=Couldn't find any results");
   await shot('search-no-results');

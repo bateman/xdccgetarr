@@ -5,7 +5,7 @@ name: Tests
 # touches: packet search, the Newznab
 # indexer and the SABnzbd client, the network definitions and live bot search,
 # the announcement parsers that turn bot lines into packets, the threads of an
-# IRC connection (XG.Test.SmartIrc4net), the web API v1
+# IRC connection (XG.Test.SmartIrc4net), how a download ends in the log, the web API v1
 # of the new web interface (its tests are in XG.Test.Plugin.Webserver.V1), and the
 # SQLite store, what XG starts on (also: not on 3.3's xgobjects.db4o alone) and
 # the statistics samples (XG.Test.DB.Sqlite). The SQLite tests run a second time
@@ -46,7 +46,7 @@ jobs:
         # what is below it
         shell: bash
         run: |
-          scope="XG.Test.Plugin.Webserver XG.Test.Config.XgSettingsProviderTest XG.Test.Plugin.Irc.Networks XG.Test.Plugin.Irc.ChannelTextTest XG.Test.Plugin.Irc.IrcConnection XG.Test.Plugin.Irc.Parser.Types.Info XG.Test.Business.Helper.ElisionTest XG.Test.Business.Helper.FileHandlerMatchTest XG.Test.Business.Helper.FileHandlerArgumentsTest XG.Test.Model.Domain.Helper XG.Test.Plugin.SchedulerTest XG.Test.SmartIrc4net XG.Test.DB.Sqlite"
+          scope="XG.Test.Plugin.Webserver XG.Test.Config.XgSettingsProviderTest XG.Test.Plugin.Irc.Networks XG.Test.Plugin.Irc.ChannelTextTest XG.Test.Plugin.Irc.IrcConnection XG.Test.Plugin.Irc.BotDownloadTest XG.Test.Plugin.Irc.Parser.Types.Info XG.Test.Business.Helper.ElisionTest XG.Test.Business.Helper.FileHandlerMatchTest XG.Test.Business.Helper.FileHandlerArgumentsTest XG.Test.Model.Domain.Helper XG.Test.Plugin.SchedulerTest XG.Test.SmartIrc4net XG.Test.DB.Sqlite"
           filter=$(printf 'FullyQualifiedName~%s.|' $scope)
           dotnet test XG.Test/XG.Test.csproj -c Release -nologo --filter "${filter%|}" | tee "$RUNNER_TEMP/test.log"
           # a filter that matches nothing is no failure for dotnet test

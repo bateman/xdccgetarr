@@ -33,6 +33,7 @@ What changed for users. How to upgrade is in [docs/upgrading.md](docs/upgrading.
 - A network with an address that doesn't answer connects within seconds instead of minutes.
 - The columns of the queue and of a channel's bots no longer jump while the speed changes.
 - A file grabbed from two bots no longer fails the second grab, which made the *arr app block the release. The second bot is asked only if the first one fails.
+- Removing a running download, or stopping XG during one, no longer logs a FATAL error with a stack trace.
 
 **Removed**
 - The old web page and its API.

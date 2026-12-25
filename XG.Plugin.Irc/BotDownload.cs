@@ -179,6 +179,12 @@ namespace XG.Plugin.Irc
 						_log.Info("StartRun() end");
 					}
 				}
+				// XG closed the connection itself: the packet was disabled, or XG is shutting down (the scheduler
+				// stops before the plugins). Not AllowRunning: the connection watcher clears that one, too
+				catch (Exception) when (_removeFile || Scheduler.IsShutdown)
+				{
+					_log.Info("StartRun() download of " + Packet + " stopped");
+				}
 				catch (ObjectDisposedException) {}
 				catch (Exception ex)
 				{

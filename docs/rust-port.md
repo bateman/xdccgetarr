@@ -168,7 +168,7 @@ Except the messages hub and the last two rows, which the owner decided, nothing 
 - **The messages hub stays**, with WebSocket and long polling, without server-sent events.
 - **The image is on Ubuntu with `curl`**, as now: file handlers and the documented health check use its programs. Memory is the same as with the binary alone.
 - **Known bugs of the .NET version are copied first**, then fixed in both. Otherwise the comparison cannot tell a bug from a mistake.
-- **The .NET version on `main` keeps its memory settings.** The three settings above are only used in CI, to compare the Rust version with .NET at its best.
+- **The .NET image on `main` gets no memory settings.** The three settings above are only used in CI, to compare the Rust version with .NET at its best.
 - **All PRs go ahead**, in order.
 
 **Known bugs, to copy and then fix in both.** Each PR adds what it finds.

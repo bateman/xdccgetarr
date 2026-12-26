@@ -49,7 +49,7 @@ wait_for() {
 
 "$LAB/run.sh" "$XG" "$LAB/scenarios/drop.json" "$STATE" >/dev/null
 started || fail "XG did not start"
-PID="$(pgrep -f '^(mono XgLab\.exe|dotnet XgLab\.dll)' | head -1 || true)"
+PID="$(pgrep -f '^(mono XgLab\.exe|dotnet XgLab\.dll|\./XgLab\.rust)' | head -1 || true)"
 [[ -n "$PID" ]] || fail "no XG process"
 
 # SmartIrc4net's read, write and idle worker threads, and XG's two threads of the

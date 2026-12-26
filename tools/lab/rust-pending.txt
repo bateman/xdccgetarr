@@ -1,0 +1,53 @@
+# What the Rust version can not do yet: checks (checks.sh) and requests (compare.py), with the PR of
+# docs/rust-port.md expected to bring it. A line leaves this list with the PR that makes it pass:
+# CI fails when a listed one passes, and when any other fails.
+
+check.sh  # PR 14
+check-compat.sh  # PR 12
+check-drop.sh  # PR 10
+check-duplicate.sh  # PR 12
+check-free-bot.sh  # PR 12
+check-index.sh  # PR 13
+check-music.sh  # PR 13
+check-resume.sh  # PR 11
+check-search.sh  # PR 13
+check-showcase.sh  # PR 13
+
+GET /  # PR 5
+GET /networks  # PR 5
+GET /assets/lab.js  # PR 5
+GET /assets/missing.js  # PR 5
+GET /v2/networks  # PR 5
+GET /api/v1/nonexistent  # PR 5
+GET /api/v1/auth  # PR 5
+GET /api/v1/servers  # PR 5
+GET /api/v1/channels  # PR 5
+GET /api/v1/channels?server={127.0.0.1}  # PR 5
+GET /api/v1/bots  # PR 9
+GET /api/v1/bots?channel={#lab}  # PR 9
+GET /api/v1/packets  # PR 5
+GET /api/v1/packets?offline=true&page=2&pageSize=3  # PR 5
+GET /api/v1/packets?offline=true&sortKey=size&sortDirection=descending  # PR 6
+GET /api/v1/packets?term=show+s01  # PR 7
+GET /api/v1/packets?term=show+-refuse  # PR 7
+GET /api/v1/packets?bot={LAB-GOOD}  # PR 5
+GET /api/v1/packets?bot=00000000-0000-4000-8000-0000000000aa  # PR 5
+GET /api/v1/packets?page=0  # PR 5
+GET /api/v1/networks  # PR 6
+GET /api/v1/files  # PR 6
+GET /api/v1/history  # PR 6
+GET /api/v1/searches  # PR 6
+GET /api/v1/apikeys  # PR 6
+GET /api/v1/config  # PR 6
+GET /api/v1/notifications  # PR 14
+GET /api/v1/notification  # PR 14
+GET /api/v1/notification/schema  # PR 14
+GET /api/v1/stats  # PR 15
+GET /api/v1/system/status  # PR 6
+GET /api/v1/system/task  # PR 15
+GET /api/v1/system/backup  # PR 15
+GET /api/v1/command  # PR 15
+GET /api/v1/health  # PR 15
+GET /api/v1/diskspace  # PR 6
+GET /api/v1/log/file  # PR 15
+POST /signalr/messages/negotiate?negotiateVersion=1  # PR 6

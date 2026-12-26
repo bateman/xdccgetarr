@@ -3,7 +3,8 @@
 #
 #   tools/lab/run.sh <xg build dir> <scenario.json> <state dir>
 #
-# XG's web UI and APIs listen on port 15556, the API key is printed at start.
+# <xg build dir> is what build.sh made: the .NET version, or the Rust one with --rust.
+# XG's web UI and APIs listen on port 15556 (XG_LAB_PORT), the API key is printed at start.
 # Logs: <state dir>/irc.log (JSON events of the fake network), <state dir>/xg.log.
 # Commands (like clicking in the web UI): echo "enable LAB-GOOD 1" >> <state dir>/cmd
 # Stop with: tools/lab/stop.sh <state dir>
@@ -33,13 +34,14 @@ touch "$STATE/cmd"
 # keep the log of the previous XG run
 [[ -f "$STATE/xg.log" ]] && mv "$STATE/xg.log" "$STATE/xg.log.$(date +%s)"
 cd "$XG"
-# a .NET build has XgLab.dll, one of .NET Framework (3.4, 3.5) XgLab.exe for Mono
+# a .NET build has XgLab.dll, one of .NET Framework (3.4, 3.5) XgLab.exe for Mono, one of Rust XgLab.rust
 LAUNCH=(mono XgLab.exe)
 [[ -f XgLab.dll ]] && LAUNCH=(dotnet XgLab.dll)
+[[ -f XgLab.rust ]] && LAUNCH=(./XgLab.rust)
 # passive DCC on local ports; set XG_PASSIVE_DCC_PORTS= (empty) to test without it
 (tail -n 0 -f "$STATE/cmd" | HOME="$STATE/home" XDG_CONFIG_HOME="$STATE/home/.config" \
 	XG_PASSIVE_DCC_PORTS="${XG_PASSIVE_DCC_PORTS-15600-15604}" XG_PASSIVE_DCC_IP="${XG_PASSIVE_DCC_IP-127.0.0.1}" \
-	"${LAUNCH[@]}" 127.0.0.1 "$IRC_PORT" "$CHANNEL" "$API_KEY" 15556 >"$STATE/xg.log" 2>&1) &
+	"${LAUNCH[@]}" 127.0.0.1 "$IRC_PORT" "$CHANNEL" "$API_KEY" "${XG_LAB_PORT:-15556}" >"$STATE/xg.log" 2>&1) &
 echo $! >"$STATE/xg.pid"
 
 for i in $(seq 1 120); do

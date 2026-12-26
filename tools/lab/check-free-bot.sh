@@ -17,7 +17,7 @@ S="$U/sabnzbd/api"
 export NO_PROXY=127.0.0.1 no_proxy=127.0.0.1
 # a third of it is the time before another bot is asked, a quarter how often XG looks
 export XG_COMPAT_SILENT_BOT_SECONDS=60
-trap 'status=$?; [[ $status -ne 0 ]] && { tail -n 120 "$STATE/xg.log"; grep "\"bot_" "$STATE/irc.log" | tail -n 60; }; "$LAB/stop.sh" "$STATE"' EXIT
+trap 'status=$?; [[ $status -ne 0 ]] && { tail -n 120 "$STATE/xg.log"; grep "\"bot_" "$STATE/irc.log" | tail -n 60; } || true; "$LAB/stop.sh" "$STATE"' EXIT
 fail() { echo "FAIL: $*"; exit 1; }
 ok() { echo "ok   $*"; }
 

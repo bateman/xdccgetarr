@@ -88,7 +88,7 @@ start_xg() {
 stop_xg() {
 	echo quit >>"$STATE/cmd"
 	for i in $(seq 1 60); do
-		pgrep -f "XgLab\.(exe|dll)" >/dev/null || return 0
+		pgrep -f "XgLab\.(exe|dll|rust)" >/dev/null || return 0
 		sleep 1
 	done
 	fail "XG did not stop"

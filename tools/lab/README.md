@@ -24,6 +24,8 @@ one with the Build.Mono configuration and `XgLab.exe` for Mono.
 # build any git ref into a runnable directory
 tools/lab/build.sh 63343bb /tmp/xg-3.4
 tools/lab/build.sh HEAD /tmp/xg-head
+# the Rust version, which needs cargo; everything below takes this folder too
+tools/lab/build.sh --rust HEAD /tmp/xg-rust
 
 # start the fake network and XG (web UI and APIs on http://127.0.0.1:15556)
 tools/lab/run.sh /tmp/xg-head tools/lab/scenarios/bots.json /tmp/lab-state
@@ -38,6 +40,28 @@ tail /tmp/lab-state/irc.log                    # bots (JSON events)
 
 tools/lab/stop.sh /tmp/lab-state
 ```
+
+## The .NET and the Rust version
+
+`tools/lab/checks.sh <build dir>...` runs every check below on each build, but for
+`check-upgrade.sh` and `torture.py`. `tools/lab/compare.py <.NET build dir> <Rust build dir>`
+starts both on the same data, sends them the requests of `compare.txt` and shows every
+difference in the status, the headers and the body. The few things that may differ, such as
+the time, are listed at the top of the script, and each line says which of them it needed.
+
+```bash
+tools/lab/checks.sh /tmp/xg-head /tmp/xg-rust
+tools/lab/compare.py /tmp/xg-head /tmp/xg-rust
+tools/lab/compare.py /tmp/xg-head /tmp/xg-rust 'GET /api/v1/bots?channel={#lab}'
+```
+
+`rust-pending.txt` lists the checks and the requests that the Rust version can't pass yet.
+One that is listed must fail and any other must pass, so take a line out when it passes.
+
+## The checks
+
+`tools/lab/check-start.sh <build dir>` starts XG, stops it and starts it again: it must be
+connected, know the packets of the bots, and still have the same ones after the restart.
 
 `tools/lab/check.sh <build dir>` runs the whole Prowlarr/Sonarr path (search,
 NZB, addfile, download, history) against a good, a flaky, a refusing, a mute, a
@@ -143,8 +167,9 @@ Files:
 - `fakeirc.py` – IRC server and iroffer-like bots; see the header for bot modes
 - `scenarios/*.json` – bot setups
 - `XgLab.cs` – starts XG like XG.Application, seeds the lab server and API key
-- `build.sh`, `run.sh`, `stop.sh`, `check.sh`, `check-resume.sh`, `check-search.sh`,
+- `build.sh`, `run.sh`, `stop.sh`, `checks.sh`, `check.sh`, `check-start.sh`, `check-resume.sh`, `check-search.sh`,
   `check-index.sh`, `check-showcase.sh`, `check-compat.sh`, `check-drop.sh`, `check-duplicate.sh`,
   `check-free-bot.sh`,
   `torture.py`
+- `compare.py`, `compare.txt`, `rust-pending.txt` – the .NET and the Rust version side by side
 - `compat/` – the answers `check-compat.sh` expects

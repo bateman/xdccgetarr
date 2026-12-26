@@ -64,7 +64,7 @@ jobs:
       - name: Static binary
         run: |
           cargo build --release --locked --target ${{ matrix.arch }}-unknown-linux-musl
-          binary=target/${{ matrix.arch }}-unknown-linux-musl/release/xg-proof
+          binary=target/${{ matrix.arch }}-unknown-linux-musl/release/xg
           file "$binary" | grep -E "static(ally|-pie) linked"
           # it runs here: without arguments it says how to use it
           { "$binary" 2>&1 || true; } | grep "usage: xg "

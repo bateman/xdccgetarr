@@ -1,8 +1,10 @@
 name: Rust
 
-# The proof of docs/rust-port.md in rust/: format, clippy, tests, and the static
-# binary on amd64 and on arm64, where it also starts. Then the memory of the .NET
-# XG and of the proof on arm64, side by side in the run's summary. Publishes nothing.
+# The Rust version of docs/rust-port.md in rust/: format, clippy, tests, and the static
+# binary on amd64 and on arm64, where it also starts. In the lab, the checks and the
+# comparison with the .NET version: what tools/lab/rust-pending.txt lists must fail,
+# everything else must pass. After a merge, the memory of both on arm64, side by side in
+# the run's summary. Publishes nothing. The .NET version has its own Tests and Lab.
 
 on:
   push:
@@ -11,9 +13,9 @@ on:
       - "rust/**"
       - ".github/workflows/rust.yml"
   pull_request:
-    paths:
-      - "rust/**"
-      - ".github/workflows/rust.yml"
+    # a change of the .NET version can make the Rust one differ
+    paths-ignore:
+      - "ui/**"
   workflow_dispatch:
 
 concurrency:
@@ -65,7 +67,42 @@ jobs:
           binary=target/${{ matrix.arch }}-unknown-linux-musl/release/xg-proof
           file "$binary" | grep -E "static(ally|-pie) linked"
           # it runs here: without arguments it says how to use it
-          { "$binary" 2>&1 || true; } | grep "usage: xg-proof"
+          { "$binary" 2>&1 || true; } | grep "usage: xg "
+
+  lab:
+    name: Lab, Rust and .NET
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@v6
+
+      - name: Set up the dotnet SDK
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Set up Rust
+        run: |
+          rustup toolchain install "$RUST" --profile minimal
+          rustup default "$RUST"
+
+      - name: Build both
+        run: |
+          tools/lab/build.sh HEAD "$RUNNER_TEMP/net"
+          tools/lab/build.sh --rust HEAD "$RUNNER_TEMP/rust"
+
+      - name: Compare .NET with itself
+        # nothing may differ: a difference is one that the comparison has to know about
+        run: tools/lab/compare.py "$RUNNER_TEMP/net" "$RUNNER_TEMP/net"
+
+      - name: Compare .NET with Rust
+        if: ${{ !cancelled() }}
+        run: tools/lab/compare.py "$RUNNER_TEMP/net" "$RUNNER_TEMP/rust"
+
+      - name: Checks on Rust
+        if: ${{ !cancelled() }}
+        run: tools/lab/checks.sh "$RUNNER_TEMP/rust"
 
   memory:
     name: Memory on arm64

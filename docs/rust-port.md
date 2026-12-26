@@ -1,6 +1,6 @@
 # Porting XG to Rust: the plan
 
-Step 1 of [#95](https://github.com/bateman/xdccgetarr/issues/95): a plan and a [small proof](../rust/README.md). The port itself has not started. The work lives in the `rust` branch; `main` stays on .NET.
+The plan for [#95](https://github.com/bateman/xdccgetarr/issues/95). The port is under way: [rust/](../rust/README.md) says what is there, and [rust-pending.txt](../tools/lab/rust-pending.txt) what does not work yet. The work lives in the `rust` branch; `main` stays on .NET.
 
 **In short:** the port is feasible and would save most of the memory. It is a whole rewrite of about 40,000 lines, so the risk is not the technology but the many small behaviours to copy. About a third of the memory can be saved on .NET today, with three settings.
 
@@ -113,24 +113,24 @@ The proof did this for the store: .NET started on what Rust had written, and sho
 
 ## Order of work
 
-Each line is one PR into `rust` (the biggest may become two). From PR 6 on, every check runs on both versions, and any difference fails.
+Each line is one PR into `rust` (the biggest may become two). Every check runs on both versions. What the Rust one can't pass yet is listed in [rust-pending.txt](../tools/lab/rust-pending.txt), and each PR takes its lines out: CI fails when a listed check passes or any other fails.
 
 | # | PR | Check that proves it |
 |---|---|---|
-| 1 | The lab can start either version; CI for both | `run.sh` starts the proof and .NET |
+| 1 | The lab can start either version; CI for both | `check-start.sh` on both; `compare.py` finds no difference between .NET and itself |
 | 2 | Settings, environment, folders, lock, start and stop | files written by .NET, read and rewritten; same exit codes |
 | 3 | Store: load, save, history, snapshots | .NET → Rust → .NET |
 | 4 | Rules on names: release labels, categories, showcase IDs, dates | results recorded from .NET on a long list of names |
 | 5 | Web server, UI files, login, proxies, headers | the cases of the .NET security tests, over HTTP |
-| 6 | Reading part of `/api/v1`, and the hub | each GET compared on both |
-| 7 | Search and Newznab | `check-compat.sh` (newznab) |
-| 8 | IRC: connect, join, NickServ, send queue, waits | `check-drop.sh`; the time and text of every line sent, compared; user lists with an unusual prefix in 005, several prefixes, and no `PREFIX` |
+| 6 | Reading part of `/api/v1`, and the hub with WebSocket and long polling | each GET compared on both with `compare.py` |
+| 7 | Search and Newznab | the newznab requests of `check-compat.sh`, with `compare.py` |
+| 8 | IRC: connect, join, NickServ, send queue, waits | the reconnects of `check-drop.sh`; the time and text of every line sent, compared; user lists with an unusual prefix in 005, several prefixes, and no `PREFIX` |
 | 9 | Bot message parsers | the cases of the .NET parser tests |
-| 10 | Active DCC, resume, finishing files | `check.sh`, `check-resume.sh` |
-| 11 | Passive DCC, free space, file handlers | the passive scenarios of the lab |
+| 10 | Active DCC, resume, finishing files | `check-drop.sh`; `check-resume.sh` but for its passive bot |
+| 11 | Passive DCC, free space, file handlers | `check-resume.sh` |
 | 12 | SABnzbd and the \*arr jobs | `check-compat.sh`, `check-duplicate.sh`, `check-free-bot.sh` |
 | 13 | Live search, xdcc.eu, showcases, music | `check-search.sh`, `check-index.sh`, `check-showcase.sh`, `check-music.sh`; the xdcc.eu log line with and without nicks that look like bots |
-| 14 | Writing part of `/api/v1`, notifications | each call on both, then the store compared |
+| 14 | Writing part of `/api/v1`, notifications | `check.sh`; each call on both, then the store compared |
 | 15 | Scheduler, backups, logs, statistics, health | a backup made by one, restored by the other |
 | 16 | Image for amd64 and arm64, never tagged `latest` | `torture.py`, `check-upgrade.sh`, a week in the lab |
 
@@ -138,15 +138,15 @@ Each line is one PR into `rust` (the biggest may become two). From PR 6 on, ever
 
 ## Things that would behave differently
 
-Except the last two rows, which the owner asked for, nothing here is decided. Everything else that turns up is added to this list before it is built.
+Except the messages hub and the last two rows, which the owner decided, nothing here is decided. Everything else that turns up is added to this list before it is built.
 
 | What | Effect |
 |---|---|
 | `log4net.xml` | Cannot be read by Rust. The port would warn and use the standard log |
 | Regular expressions written by users | Most work. A few .NET-only forms do not, and would be refused with a message at start |
 | TLS | Two old cipher suites (ECDHE with CBC and SHA-256/384) are lost. TLS 1.2 servers with GCM and all TLS 1.3 servers are fine |
-| Status page | It shows the .NET version: the field needs another value |
-| Messages hub | WebSocket only in the proof, while .NET also offers long polling and server-sent events |
+| Status page | It shows the .NET version: `runtime`, `runtimeName`, `runtimeVersion` and `isNetCore` need other values. `databaseVersion` is that of the SQLite built in, 3.55.0 instead of 3.54.0 |
+| **Messages hub** (decided, PR 6) | WebSocket and long polling, while .NET also offers server-sent events |
 | **Channel user list** (asked for, PR 8) | The marks before a nick come from `PREFIX` in the server's 005 reply, and several in a row are removed. The same check for NICK, JOIN and MODE. Without `PREFIX`, today's `~ & @ + %`. .NET removes only one of those five, so a nick with another mark, such as `!`, never matches the bot's name on xdcc.eu |
 | **xdcc.eu log line** (asked for, PR 13) | When every row of a network is left out because its bots are absent, the line also says how many users XG sees in those channels, and up to five nicks that look like bots (with a `\|`), or that there are none. No other nick is logged |
 
@@ -163,12 +163,17 @@ Except the last two rows, which the owner asked for, nothing here is decided. Ev
 - after PR 8, with the store, search and IRC in place, memory is not under half of .NET with its best settings;
 - the port falls further behind `main` for a month.
 
-## Questions for the owner
+## Decisions
 
-| # | Question | Recommendation |
-|---|---|---|
-| 1 | Lower the memory of the .NET version now, with settings in its image? | Yes: the three settings above, after a few days of trial. It is three lines in the `Dockerfile` on `main`, saves about a third, and shows how much the port still adds |
-| 2 | Keep the messages hub, which the UI does not use? | Yes, it is documented and small. WebSocket and long polling, without server-sent events |
-| 3 | Image: only the binary (4 MB to download), or on Ubuntu with `curl` as now (38 MB)? | Ubuntu: file handlers and the documented health check use its programs. Memory is the same |
-| 4 | Known bugs of the .NET version, such as keeping the old nick after a nick collision: copy or fix? | Copy, then fix in both. Otherwise the comparison cannot tell a bug from a mistake |
-| 5 | Start PR 1 now, or when `main` is quiet? | PRs 1 to 4 now: they touch what moves least. The rest when `main` only gets fixes |
+- **The messages hub stays**, with WebSocket and long polling, without server-sent events.
+- **The image is on Ubuntu with `curl`**, as now: file handlers and the documented health check use its programs. Memory is the same as with the binary alone.
+- **Known bugs of the .NET version are copied first**, then fixed in both. Otherwise the comparison cannot tell a bug from a mistake.
+- **All PRs go ahead**, in order.
+
+**Known bugs, to copy and then fix in both.** Each PR adds what it finds.
+
+| What | PR |
+|---|---|
+| After a nick collision XG keeps using the old nick | 8 |
+
+**Still open:** lower the memory of the .NET version now, with settings in its image? Recommended: the three settings above, after a few days of trial. It is three lines in the `Dockerfile` on `main`, saves about a third, and shows how much the port still adds.

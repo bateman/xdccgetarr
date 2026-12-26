@@ -1,13 +1,21 @@
 #!/usr/bin/env bash
 # Builds a git ref of XG into a runnable lab directory.
 #
-#   tools/lab/build.sh <git ref> <output dir>
+#   tools/lab/build.sh [--rust] <git ref> <output dir>
 #
+# --rust builds the Rust version of rust/, which needs cargo and a C compiler only.
+# run.sh and the checks take either build the same way.
+# Without it, the .NET version:
 # Needs the dotnet SDK and NuGet access to api.nuget.org; refs of .NET Framework
 # 4.8 (3.4 and 3.5, which Mono runs) also need mono (mono-devel). Refs from before
 # the SDK-style projects (3.3 and older) are not built any more.
 set -euo pipefail
 
+RUST=
+if [[ ${1:-} == --rust ]]; then
+	RUST=1
+	shift
+fi
 REF="$1"
 OUT="$(realpath -m "$2")"
 LAB="$(cd "$(dirname "$0")" && pwd)"
@@ -17,6 +25,18 @@ trap 'cd /; git -C "$REPO" worktree remove --force "$WORK/src" >/dev/null 2>&1 |
 
 git -C "$REPO" worktree add -q --detach "$WORK/src" "$REF"
 cd "$WORK/src"
+
+if [[ -n $RUST ]]; then
+	# the target folder of the repository, so that only what changed is built again
+	CARGO_TARGET_DIR="$REPO/rust/target" cargo build --release --locked --manifest-path rust/Cargo.toml --bin xg-lab
+	rm -rf "$OUT"
+	mkdir -p "$OUT"
+	# named like the others, so that the scripts find its process
+	cp "$REPO/rust/target/release/xg-lab" "$OUT/XgLab.rust"
+	echo "$REF $(git rev-parse --short HEAD) (Rust)" >"$OUT/REVISION"
+	echo "built $REF ($(git rev-parse --short HEAD), Rust) into $OUT"
+	exit 0
+fi
 
 [[ -f Directory.Build.props ]] || { echo "$REF has no SDK-style projects (3.3 or older): not built" >&2; exit 1; }
 

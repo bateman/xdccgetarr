@@ -1,4 +1,4 @@
-# The proof as an image: one static binary and the web interface, nothing else.
+# The Rust version as an image: one static binary and the web interface, nothing else.
 # Build from the repository's root: docker build -f rust/Dockerfile .
 # Both binaries are built on the builder's own platform, zig is the C compiler and linker.
 FROM --platform=$BUILDPLATFORM python:3.14-slim-bookworm AS zig
@@ -24,7 +24,7 @@ COPY rust/ ./
 RUN case "$TARGETARCH" in amd64) arch=x86_64 ;; arm64) arch=aarch64 ;; esac \
  && rustup target add $arch-unknown-linux-musl \
  && cargo zigbuild --release --locked --target $arch-unknown-linux-musl \
- && cp target/$arch-unknown-linux-musl/release/xg-proof /xg-proof
+ && cp target/$arch-unknown-linux-musl/release/xg /xg
 
 
 FROM --platform=$BUILDPLATFORM node:26.15.1-bookworm-slim AS ui
@@ -42,10 +42,10 @@ RUN npm run build
 
 FROM scratch
 
-COPY --from=build /xg-proof /xg-proof
+COPY --from=build /xg /xg
 
 COPY --from=ui /ui/dist/ /ui/
 
 USER 99:100
 
-ENTRYPOINT ["/xg-proof"]
+ENTRYPOINT ["/xg"]

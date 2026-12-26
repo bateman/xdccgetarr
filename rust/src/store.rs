@@ -2,12 +2,14 @@
 
 use std::collections::HashMap;
 use std::error::Error;
+use std::path::Path;
 
 use rusqlite::{Connection, OpenFlags, Row, ToSql};
 
 use crate::model::{Bot, Channel, Common, Key, Model, NetDate, Packet, Server};
 
 const SCHEMA_VERSION: i64 = 1;
+const SCHEMA: &str = include_str!("schema.sql");
 
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 
@@ -18,9 +20,19 @@ pub struct Store {
     connection: Connection,
 }
 
+/// An empty store at `path`, where there must be none.
+pub fn create(path: &Path) -> Result<Connection> {
+    let mut connection = Connection::open(path)?;
+    connection.pragma_update(None, "journal_mode", "WAL")?;
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(SCHEMA)?;
+    transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+    transaction.commit()?;
+    Ok(connection)
+}
+
 impl Store {
     pub fn open(path: &str) -> Result<Store> {
-        // never creates one: the proof only runs on a store XG made
         let connection = Connection::open_with_flags(
             path,
             OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -226,5 +238,21 @@ pub fn row(model: &Model, key: Key) -> Option<Write> {
                 ],
             ))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Until the port replaces it, the .NET version must find the tables it knows.
+    #[test]
+    fn the_schema_is_that_of_dotnet() {
+        let source = include_str!("../../XG.DB/SqliteStore.cs").replace('\r', "");
+        let text = |name: &str| {
+            let (_, rest) = source.split_once(&format!("const string {name} = @\"\n")).unwrap();
+            rest.split_once("\";").unwrap().0.to_string()
+        };
+        assert_eq!(SCHEMA, text("Schema") + &text("HistorySchema"));
     }
 }

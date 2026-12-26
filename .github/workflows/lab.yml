@@ -1,6 +1,7 @@
 name: Lab
 
-# Runs the real XG against the fake IRC network of tools/lab: the live search of
+# Runs the real XG against the fake IRC network of tools/lab: a start, a stop and a
+# restart (check-start.sh), the live search of
 # bots that only answer "xdcc search" (check-search.sh), the search on a fake
 # xdcc.eu page (check-index.sh), the releases a showcase bot lists, in the RSS feed
 # and grabbed (check-showcase.sh), downloads through the SABnzbd API from good,
@@ -50,6 +51,9 @@ jobs:
 
       - name: Build
         run: tools/lab/build.sh HEAD "$RUNNER_TEMP/xg"
+
+      - name: Start and stop
+        run: tools/lab/check-start.sh "$RUNNER_TEMP/xg"
 
       - name: Compatibility answers
         id: compat

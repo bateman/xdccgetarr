@@ -1,11 +1,16 @@
 [package]
-name = "xg-proof"
+name = "xg"
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.90"
 license = "GPL-3.0-or-later"
 publish = false
-description = "A proof for docs/rust-port.md, not the port: XG's store, two of its APIs and IRC in one small process"
+description = "XG in Rust, not ready for use: see docs/rust-port.md"
+default-run = "xg"
+
+[[bin]]
+name = "xg-lab"
+path = "src/lab.rs"
 
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio", "ws"] }

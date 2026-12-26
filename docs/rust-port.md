@@ -124,12 +124,12 @@ Each line is one PR into `rust` (the biggest may become two). From PR 6 on, ever
 | 5 | Web server, UI files, login, proxies, headers | the cases of the .NET security tests, over HTTP |
 | 6 | Reading part of `/api/v1`, and the hub | each GET compared on both |
 | 7 | Search and Newznab | `check-compat.sh` (newznab) |
-| 8 | IRC: connect, join, NickServ, send queue, waits | `check-drop.sh`; the time and text of every line sent, compared |
+| 8 | IRC: connect, join, NickServ, send queue, waits | `check-drop.sh`; the time and text of every line sent, compared; user lists with an unusual prefix in 005, several prefixes, and no `PREFIX` |
 | 9 | Bot message parsers | the cases of the .NET parser tests |
 | 10 | Active DCC, resume, finishing files | `check.sh`, `check-resume.sh` |
 | 11 | Passive DCC, free space, file handlers | the passive scenarios of the lab |
 | 12 | SABnzbd and the \*arr jobs | `check-compat.sh`, `check-duplicate.sh`, `check-free-bot.sh` |
-| 13 | Live search, xdcc.eu, showcases, music | `check-search.sh`, `check-index.sh`, `check-showcase.sh`, `check-music.sh` |
+| 13 | Live search, xdcc.eu, showcases, music | `check-search.sh`, `check-index.sh`, `check-showcase.sh`, `check-music.sh`; the xdcc.eu log line with and without nicks that look like bots |
 | 14 | Writing part of `/api/v1`, notifications | each call on both, then the store compared |
 | 15 | Scheduler, backups, logs, statistics, health | a backup made by one, restored by the other |
 | 16 | Image for amd64 and arm64, never tagged `latest` | `torture.py`, `check-upgrade.sh`, a week in the lab |
@@ -138,7 +138,7 @@ Each line is one PR into `rust` (the biggest may become two). From PR 6 on, ever
 
 ## Things that would behave differently
 
-Nothing here is decided. Everything else that turns up is added to this list before it is built.
+Except the last two rows, which the owner asked for, nothing here is decided. Everything else that turns up is added to this list before it is built.
 
 | What | Effect |
 |---|---|
@@ -147,6 +147,8 @@ Nothing here is decided. Everything else that turns up is added to this list bef
 | TLS | Two old cipher suites (ECDHE with CBC and SHA-256/384) are lost. TLS 1.2 servers with GCM and all TLS 1.3 servers are fine |
 | Status page | It shows the .NET version: the field needs another value |
 | Messages hub | WebSocket only in the proof, while .NET also offers long polling and server-sent events |
+| **Channel user list** (asked for, PR 8) | The marks before a nick come from `PREFIX` in the server's 005 reply, and several in a row are removed. The same check for NICK, JOIN and MODE. Without `PREFIX`, today's `~ & @ + %`. .NET removes only one of those five, so a nick with another mark, such as `!`, never matches the bot's name on xdcc.eu |
+| **xdcc.eu log line** (asked for, PR 13) | When every row of a network is left out because its bots are absent, the line also says how many users XG sees in those channels, and up to five nicks that look like bots (with a `\|`), or that there are none. No other nick is logged |
 
 ## Risks, the biggest first
 

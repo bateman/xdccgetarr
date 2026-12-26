@@ -3,7 +3,8 @@
 # Both binaries are built on the builder's own platform, zig is the C compiler and linker.
 FROM --platform=$BUILDPLATFORM python:3.14-slim-bookworm AS zig
 
-RUN pip install --no-cache-dir --target /zig ziglang==0.17.1
+# not 0.16 or later: they replace musl's malloc with one that never gave back about 2 KB per connection
+RUN pip install --no-cache-dir --target /zig ziglang==0.15.2
 
 
 FROM --platform=$BUILDPLATFORM rust:1.100-slim-bookworm AS build

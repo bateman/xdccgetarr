@@ -94,7 +94,9 @@ jobs:
 
       - name: Compare .NET with itself
         # nothing may differ: a difference is one that the comparison has to know about
-        run: tools/lab/compare.py "$RUNNER_TEMP/net" "$RUNNER_TEMP/net"
+        run: |
+          cp -r "$RUNNER_TEMP/net" "$RUNNER_TEMP/net-copy"
+          tools/lab/compare.py "$RUNNER_TEMP/net" "$RUNNER_TEMP/net-copy"
 
       - name: Compare .NET with Rust
         if: ${{ !cancelled() }}

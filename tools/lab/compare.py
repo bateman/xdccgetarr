@@ -26,7 +26,8 @@ import subprocess
 import sys
 import tempfile
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
+from email.utils import parsedate_to_datetime
 
 LAB = pathlib.Path(__file__).resolve().parent
 SCENARIO = LAB / "scenarios/bots.json"
@@ -35,7 +36,8 @@ PORTS = {"net": 15556, "rust": 15566}
 LOGIN = '{"username":"xdccgetarr","password":"xgisgreat"}'
 
 # what may differ, and nothing else
-#   time      a date and time, up to CLOCK seconds apart
+#   time      a date and time, up to CLOCK seconds apart, that is not in the store they started from
+#   date header  up to CLOCK seconds apart
 #   duration  XG's uptime and how long a task took, up to CLOCK seconds apart
 #   id        a GUID that is not in the store they started from, and the ids of a hub connection
 #   version   the version of XG on its status page
@@ -43,10 +45,18 @@ LOGIN = '{"username":"xdccgetarr","password":"xgisgreat"}'
 #   port      each version has its own
 CLOCK = 60
 TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{0,6}[1-9])?Z")
+DATE_HEADER = re.compile(r"(?m)^date: .*")
 DURATION = re.compile(r'(?<="uptimeSeconds":)\d+|(?<="lastDuration":)[\d.]+|(?<="ended":"{time}","duration":)[\d.]+')
 GUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 CONNECTION = re.compile(r'(?<="connectionId":")[\w-]{22}(?=")|(?<="connectionToken":")[\w-]{22}(?=")')
 VERSION = re.compile(r'(?<="version":")[^"]*(?=","startTime":)')
+
+
+# the time columns of the store: .NET's binary dates
+DATES = {
+    "bot": ("last_message_time", "last_contact"),
+    "packet": ("last_updated", "last_mentioned"),
+}
 
 
 def ask(side, method, path, body=None, cookie=None):
@@ -81,6 +91,9 @@ def interface(build):
     (files / "assets").mkdir(parents=True, exist_ok=True)
     (files / "index.html").write_text("<!doctype html><title>lab-ui</title>")
     (files / "assets/lab.js").write_text('console.log("lab-asset")')
+    # the ETag and Last-Modified come from the file's time
+    for file in ("index.html", "assets/lab.js"):
+        os.utime(files / file, (1_700_000_000, 1_700_000_000))
 
 
 def start(side, build, state, only_xg):
@@ -96,6 +109,30 @@ def login():
     return next(value.split(";")[0] for name, value in headers if name == "set-cookie")
 
 
+def stored_values(path):
+    """The GUIDs and the dates of a store, the dates as /api/v1 writes them."""
+    values = {"00000000-0000-0000-0000-000000000000"}
+    with contextlib.closing(sqlite3.connect(path)) as store:
+        for table in ("server", "channel", "bot", "packet", "file", "search", "api_key"):
+            values.update(guid for guid, in store.execute("SELECT guid FROM " + table))
+        for table, columns in DATES.items():
+            for row in store.execute("SELECT %s FROM %s" % (", ".join(columns), table)):
+                for binary in row:
+                    # two bits of kind, then 100 ns ticks since year 1
+                    seconds, ticks = divmod(binary & ((1 << 62) - 1), 10_000_000)
+                    date = (datetime(1, 1, 1) + timedelta(seconds=seconds)).isoformat()
+                    values.add((date + ".%07d" % ticks).rstrip("0").rstrip(".") + "Z")
+    return values
+
+
+def header_time(line):
+    try:
+        return parsedate_to_datetime(line.removeprefix("date: ")).timestamp()
+    except ValueError:
+        # near nothing
+        return float("nan")
+
+
 def without_exceptions(answers, folders, stored):
     """Both answers as text, and the names of the exceptions they needed."""
     texts, used = [], []
@@ -104,13 +141,14 @@ def without_exceptions(answers, folders, stored):
         """An exception that both need in the same way changes nothing."""
         if new != texts and texts[0] != texts[1]:
             texts[:] = new
-            used.append(name)
+            if name not in used:
+                used.append(name)
 
     def near(name, pattern, seconds):
         """Only values that are close: any other stays, and differs."""
         found = [pattern.findall(text) for text in texts]
         if found[0] != found[1] and len(found[0]) == len(found[1]):
-            close = [abs(seconds(a) - seconds(b)) <= CLOCK for a, b in zip(*found)]
+            close = [not {a, b} & stored and abs(seconds(a) - seconds(b)) <= CLOCK for a, b in zip(*found)]
             marks = [iter(close), iter(close)]
             replace(name, [pattern.sub(lambda m, i=i: "{%s}" % name if next(marks[i]) else m[0], text) for i, text in enumerate(texts)])
 
@@ -120,15 +158,15 @@ def without_exceptions(answers, folders, stored):
 
     for status, headers, body in answers.values():
         # a length changes with what is excepted in the body, which is compared itself
-        values = {"date": "{time}", **({"content-length": "{right}"} if ("content-length", str(len(body))) in headers else {})}
-        lines = sorted("%s: %s" % (name, values.get(name, value)) for name, value in headers)
+        lines = sorted("%s: %s" % (name, "{right}" if (name, value) == ("content-length", str(len(body))) else value) for name, value in headers)
         texts.append("\n".join(["HTTP %d" % status, *lines, "", body.decode("utf-8", "backslashreplace")]))
     replace("folder", [text.replace(str(state), "{data}").replace(str(build), "{build}")
                        for text, (state, build) in zip(texts, folders)])
-    replace("port", [text.replace(str(port), "{port}") for text, port in zip(texts, PORTS.values())])
+    replace("port", [re.sub(r"(?<![\d.])%d(?!\d)" % port, "{port}", text) for text, port in zip(texts, PORTS.values())])
     if VERSION.findall(texts[0]) != VERSION.findall(texts[1]):
         replace("version", [VERSION.sub("{version}", text) for text in texts])
     replace("id", [CONNECTION.sub("{connection}", new_ids(text)) for text in texts])
+    near("date header", DATE_HEADER, header_time)
     near("time", TIME, lambda value: datetime.fromisoformat(value).timestamp())
     near("duration", DURATION, float)
     return texts, used
@@ -169,9 +207,7 @@ def compare(builds, requests, pending, folder):
         commands.write("quit\n")
     wait("the .NET version to stop", lambda: subprocess.run(["pgrep", "-f", r"XgLab\.dll"], stdout=subprocess.DEVNULL).returncode == 1)
 
-    with contextlib.closing(sqlite3.connect(states["net"] / "home/.config/XG/xgobjects.sqlite")) as store:
-        tables = ("server", "channel", "bot", "packet", "file", "search", "api_key")
-        stored = {guid for table in tables for guid, in store.execute("SELECT guid FROM " + table)}
+    stored = stored_values(states["net"] / "home/.config/XG/xgobjects.sqlite")
     states["rust"].mkdir()
     shutil.copytree(states["net"] / "home", states["rust"] / "home")
     for side in PORTS:
@@ -179,6 +215,8 @@ def compare(builds, requests, pending, folder):
     for side in PORTS:
         # every bot is back in the channel
         wait(side + " on the fake network", lambda: ask(side, "GET", "/api/v1/bots", None, cookie)[2].count(b'"connected":true') == 4)
+    # until the task that runs every 5 seconds has run on both
+    time.sleep(6)
     cookie = login()
 
     folders = [(states[side], builds[side]) for side in PORTS]
@@ -195,7 +233,8 @@ def compare(builds, requests, pending, folder):
         for attempt in range(1, 2 if request in pending else 4):
             answers = {side: ask(side, method, path, body[0] if body else None, cookie) for side in PORTS}
             texts, used = without_exceptions(answers, folders, stored)
-            if texts[0] == texts[1] or method != "GET":
+            statuses = {status for status, _, _ in answers.values()}
+            if texts[0] == texts[1] or method != "GET" or len(statuses) > 1:
                 break
             time.sleep(0.5)
         notes = ("; except: " + ", ".join(used) if used else "") + ("; at attempt %d" % attempt if attempt > 1 else "")

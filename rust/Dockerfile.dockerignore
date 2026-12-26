@@ -1,0 +1,6 @@
+*
+!rust
+!ui
+rust/target
+ui/node_modules
+ui/dist
